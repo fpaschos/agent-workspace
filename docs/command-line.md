@@ -389,13 +389,13 @@ status, where it comes from, what it does, its last firing and when it next fire
 
 ```json
 {"ok": true, "project": "/home/you/src/demo",
- "monitors": [{"name": "unstick", "file": "/home/you/src/demo/.agent-workspace/monitors/unstick.el",
+ "monitors": [{"name": "stuck-on-issue", "file": "/home/you/src/demo/.agent-workspace/monitors/stuck-on-issue.el",
                "origin": "project", "from": "starter, :when changed by project",
-               "layers": [{"origin": "starter", "file": ".../starters/monitors/unstick.eld", "how": null, "keys": []},
-                          {"origin": "project", "file": "/home/you/src/demo/.agent-workspace/monitors/unstick.el",
+               "layers": [{"origin": "starter", "file": ".../starters/monitors/stuck-on-issue.eld", "how": null, "keys": []},
+                          {"origin": "project", "file": "/home/you/src/demo/.agent-workspace/monitors/stuck-on-issue.el",
                            "how": "extends", "keys": ["when"]}],
                "off": null, "status": "on", "why": null, "trusted": true, "paused": false,
-               "when": "stalled 30m", "do": "send to #lead: Monitor unstick: an agent has stalled (below)...", "then": "tell you",
+               "when": "stalled 30m", "do": "send to #lead: Monitor stuck-on-issue: an agent has stalled (below)...", "then": "tell you",
                "tries": 3, "cooldown": 15,
                "last": {"time": 1797600000, "agent": "linus", "issue": "demo-a1b", "event": "stalled", "try": 1,
                         "did": "sent linus: You've shown no progress for 20 minutes.", "outcome": "moved",

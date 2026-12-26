@@ -31,7 +31,7 @@
 ;; project has monitors.  "◎ monitors", an icon where an agent's avatar
 ;; is, so it isn't read as one: folded, how many monitors are on, off
 ;; and paused (and not trusted or refused, standing out); on its right the
-;; last firing and its outcome ("unstick fired 10m ago: linus moved"),
+;; last firing and its outcome ("stuck-on-issue fired 10m ago: linus moved"),
 ;; then what fires next ("next: standup 09:00"), both if they fit, else
 ;; the last firing alone.  RET, TAB or a click opens its pane in place, as
 ;; the pulse's.  It isn't an agent: the keys that act on one say so on it
@@ -221,8 +221,8 @@ and :error nil.  nil if it has none, or its crew isn't open."
 :name, :status and :why, :origin-text, :when-text, :last and :next as
 `agent-workspace-monitors' gives them (not whether it's trusted: its
 status says, and asking costs); :do-text, its message's text whole, not
-cut (\"send to ada: Monitor unstick: an agent has stalled (below)...\" to
-its end); :pending, its firings waiting for their outcome
+cut (\"send to ada: Monitor stuck-on-issue: an agent has stalled
+\(below)...\" to its end); :pending, its firings waiting for their outcome
 \(`agent-workspace--monitors-pending'); :temporary, :ends-text and
 :made-by, how a temporary one ends (\"once, until 18:30\") and the agent
 that made it (nil: the shell)."
@@ -336,8 +336,8 @@ any, the last two standing out: \"2 on · 1 not trusted · 1 refused\"."
 
 (defun agent-workspace--monitors-last-text (figures)
   "FIGURES' last firing in words, or nil if none.
-\"unstick fired 10m ago: linus moved\"; one with no agent to watch, what
-it did: \"nightly fired 2h ago: started review-12\"."
+\"stuck-on-issue fired 10m ago: linus moved\"; one with no agent to
+watch, what it did: \"nightly fired 2h ago: started review-12\"."
   (when-let* ((last (plist-get figures :last)))
     (let ((firing (cdr last)))
       (propertize (concat (car last) " fired "
@@ -427,7 +427,7 @@ labels have it (`agent-workspace--monitors-buttons')."
 Pause and Fire on one on, Resume on one paused, Open on each: one off,
 not trusted or refused has Open alone.  Each a prompt for the pane's
 `agent-workspace--monitors-press', the verb and the monitor's name:
-\(:button \"Pause\" :prompt \"pause unstick\" :help ...).  Its label
+\(:button \"Pause\" :prompt \"pause stuck-on-issue\" :help ...).  Its label
 its monitor's, as its row's cells (`agent-workspace--monitors-cells')."
   (let ((name (plist-get monitor :name)))
     (mapcar (pcase-lambda (`(,label ,verb ,help))
@@ -863,11 +863,12 @@ See `agent-workspace-monitor-pause', `agent-workspace-monitor-resume'."
   "A button of the monitors' pane pressed, PROMPT saying which: its command.
 
 A button of the monitors' pane pressed (a click or RET), PROMPT saying
-which: on a monitor's row, \"pause unstick\", \"resume unstick\", \"fire
-unstick\" or \"open unstick\" (`agent-workspace--monitors-buttons'),
-that monitor paused, resumed, fired or its file opened, as p, x and RET
-do; on its toolbar (`agent-workspace--monitors-toolbar'), \"pause-all\"
-or \"resume-all\", every monitor on paused or every one paused resumed
+which: on a monitor's row, \"pause stuck-on-issue\", \"resume
+stuck-on-issue\", \"fire stuck-on-issue\" or \"open stuck-on-issue\"
+\(`agent-workspace--monitors-buttons'), that monitor paused, resumed,
+fired or its file opened, as p, x and RET do; on its toolbar
+\(`agent-workspace--monitors-toolbar'), \"pause-all\" or \"resume-all\",
+every monitor on paused or every one paused resumed
 \(`agent-workspace-monitors-pause-all'), or \"reload\", as gr.  The pane's
 `agent-ui-action-function', run in it, and its `agent-ui-answer-function'."
   (let* ((project (agent-workspace--monitors-project))

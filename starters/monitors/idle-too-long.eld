@@ -1,4 +1,4 @@
-;;; restart-long-running.eld --- Starter monitor: the lead and the scribe started again, fresh, after 10 minutes at rest -*- mode: lisp-data -*-
+;;; idle-too-long.eld --- Starter monitor: the lead and the scribe started again, fresh, after 10 minutes at rest -*- mode: lisp-data -*-
 ;;
 ;; The roles that never loop through issues, the lead and the scribe, keep
 ;; one conversation for as long as they run, and each of their turns reads

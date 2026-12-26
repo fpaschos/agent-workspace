@@ -36,8 +36,8 @@
     (with-temp-file file (insert text))
     file))
 
-(defconst agent-workspace-test-monitors--unstick
-  ";;; unstick.el --- Monitor: nudge a stalled agent -*- lexical-binding: t; -*-
+(defconst agent-workspace-test-monitors--stuck-on-issue
+  ";;; stuck-on-issue.el --- Monitor: nudge a stalled agent -*- lexical-binding: t; -*-
 (agent-workspace-monitor
  :version 1
  :when (:stalled 20)          ; or (:every 60) (:daily \"09:00\") (:hand 30)
@@ -151,22 +151,22 @@ and :then as written, its tries 1 and cooldown 15 unless said; the form
 evaluated gives the same, its :do a function evaluated."
   (agent-workspace-test-monitors "read"
     (let ((monitor (agent-workspace--monitor-read
-                    (agent-workspace-test-monitors--write project "unstick" agent-workspace-test-monitors--unstick))))
-      (should (equal (plist-get monitor :name) "unstick"))
+                    (agent-workspace-test-monitors--write project "stuck-on-issue" agent-workspace-test-monitors--stuck-on-issue))))
+      (should (equal (plist-get monitor :name) "stuck-on-issue"))
       (should-not (plist-get monitor :problem))
       (should (equal (plist-get monitor :when) '(:stalled 20)))
       (should (equal (plist-get monitor :do) '(:send "You've shown no progress for 20 minutes.")))
       (should (equal (list (plist-get monitor :tries) (plist-get monitor :cooldown) (plist-get monitor :then))
                      '(3 15 (:tell-user))))
       (should (equal (plist-get monitor :hash)
-                     (secure-hash 'sha256 (encode-coding-string agent-workspace-test-monitors--unstick 'utf-8)))))
+                     (secure-hash 'sha256 (encode-coding-string agent-workspace-test-monitors--stuck-on-issue 'utf-8)))))
     (let ((monitor (agent-workspace--monitor-read
                     (agent-workspace-test-monitors--write
                      project "hello" "(agent-workspace-monitor :when (:stuck) :do (lambda (_m _e) (ignore)))"))))
       (should-not (plist-get monitor :problem))
       (should (equal (list (plist-get monitor :tries) (plist-get monitor :cooldown)) '(1 15)))
       (should (equal (plist-get monitor :do) '(lambda (_m _e) (ignore)))))
-    (let ((value (eval (car (read-from-string agent-workspace-test-monitors--unstick)) t)))
+    (let ((value (eval (car (read-from-string agent-workspace-test-monitors--stuck-on-issue)) t)))
       (should (equal value '(:version 1 :when (:stalled 20) :do (:send "You've shown no progress for 20 minutes.")
                              :tries 3 :cooldown 15 :then (:tell-user)))))
     (should (functionp (plist-get (eval '(agent-workspace-monitor :when (:stuck) :do (lambda (_m _e) t)) t) :do)))))
@@ -227,29 +227,29 @@ dropped."
 the room.  Its file let run (as it is), it's on; changed, not trusted
 again; its project trusted, on whatever it becomes."
   (agent-workspace-test-monitors "untrusted"
-    (let ((file (agent-workspace-test-monitors--write project "unstick" agent-workspace-test-monitors--unstick))
+    (let ((file (agent-workspace-test-monitors--write project "stuck-on-issue" agent-workspace-test-monitors--stuck-on-issue))
           (linus (agent-workspace-test-monitors--agent project "linus" 'working "p-1")))
       (agent-workspace-test-monitors--heard linus (- t0 (* 25 60)))
       (agent-workspace-test-monitors--start project)
       (agent-workspace-test-monitors--run project t0)
       (should-not sent)
-      (should (equal (list (plist-get (agent-workspace-test-monitors--status project "unstick") :status)
-                           (plist-get (agent-workspace-test-monitors--status project "unstick") :why))
+      (should (equal (list (plist-get (agent-workspace-test-monitors--status project "stuck-on-issue") :status)
+                           (plist-get (agent-workspace-test-monitors--status project "stuck-on-issue") :why))
                      '(untrusted "not trusted yet: M-x agent-workspace-trust-monitor lets it run")))
       (agent-workspace--monitors-read project)
       (should (equal (agent-workspace-test-monitors--texts said)
                      '("not run: not trusted yet (M-x agent-workspace-trust-monitor)")))
       (agent-ui-dashboard-trust file)
       (agent-workspace--monitors-read project)
-      (should (eq (plist-get (agent-workspace-test-monitors--status project "unstick") :status) 'on))
+      (should (eq (plist-get (agent-workspace-test-monitors--status project "stuck-on-issue") :status) 'on))
       (agent-workspace-test-monitors--run project t0)
       (should (equal (mapcar #'car sent) '("linus")))
-      (agent-workspace-test-monitors--write project "unstick" (concat agent-workspace-test-monitors--unstick ";; changed\n"))
+      (agent-workspace-test-monitors--write project "stuck-on-issue" (concat agent-workspace-test-monitors--stuck-on-issue ";; changed\n"))
       (agent-workspace--monitors-read project)
-      (should (eq (plist-get (agent-workspace-test-monitors--status project "unstick") :status) 'untrusted))
+      (should (eq (plist-get (agent-workspace-test-monitors--status project "stuck-on-issue") :status) 'untrusted))
       (agent-ui-trust-project project)
       (agent-workspace--monitors-read project)
-      (should (eq (plist-get (agent-workspace-test-monitors--status project "unstick") :status) 'on)))))
+      (should (eq (plist-get (agent-workspace-test-monitors--status project "stuck-on-issue") :status) 'on)))))
 
 (ert-deftest agent-workspace-monitors/trusted-meanwhile-or-changed ()
   "Its project trusted meanwhile (M-x agent-ui-trust-project): on at the next
@@ -279,16 +279,16 @@ file changed while trusted: its schedule from then, as it now says."
   "M-x agent-workspace-trust-monitor: y lets the file run as it is; n
 doesn't; the project trusted with p and a yes."
   (agent-workspace-test-monitors "trust-asked"
-    (let ((file (agent-workspace-test-monitors--write project "unstick" agent-workspace-test-monitors--unstick)))
+    (let ((file (agent-workspace-test-monitors--write project "stuck-on-issue" agent-workspace-test-monitors--stuck-on-issue)))
       (agent-workspace-test-monitors--agent project "linus" 'desk)
       (agent-workspace-test-monitors--start project)
       (cl-letf (((symbol-function 'read-multiple-choice) (lambda (&rest _) '(?n "not now"))))
-        (agent-workspace-trust-monitor project "unstick"))
-      (should (eq (plist-get (agent-workspace-test-monitors--status project "unstick") :status) 'untrusted))
+        (agent-workspace-trust-monitor project "stuck-on-issue"))
+      (should (eq (plist-get (agent-workspace-test-monitors--status project "stuck-on-issue") :status) 'untrusted))
       (cl-letf (((symbol-function 'read-multiple-choice) (lambda (&rest _) '(?y "run it"))))
-        (agent-workspace-trust-monitor project "unstick"))
+        (agent-workspace-trust-monitor project "stuck-on-issue"))
       (should (agent-ui-dashboard-trusted-p file))
-      (should (eq (plist-get (agent-workspace-test-monitors--status project "unstick") :status) 'on))
+      (should (eq (plist-get (agent-workspace-test-monitors--status project "stuck-on-issue") :status) 'on))
       (agent-workspace-test-monitors--write project "other" "(agent-workspace-monitor :when (:stuck) :do (:tell-user))")
       (agent-workspace--monitors-read project)
       (cl-letf (((symbol-function 'read-multiple-choice) (lambda (&rest _) '(?p "trust the project")))
@@ -307,7 +307,7 @@ room and in the log with its outcome (still: it didn't move), then you
 told, once.  Not again while it stays stalled; moved, then stalled again,
 tried anew.  An agent at work that keeps moving: nothing."
   (agent-workspace-test-monitors "stalled"
-    (let ((file (agent-workspace-test-monitors--write project "unstick" agent-workspace-test-monitors--unstick))
+    (let ((file (agent-workspace-test-monitors--write project "stuck-on-issue" agent-workspace-test-monitors--stuck-on-issue))
           (linus (agent-workspace-test-monitors--agent project "linus" 'working "p-1"))
           (ada (agent-workspace-test-monitors--agent project "ada" 'working "p-2")))
       (cl-flet ((at (minutes)
@@ -328,13 +328,13 @@ tried anew.  An agent at work that keeps moving: nothing."
         (should-not told)
         (at 45)
         (should (= (length sent) 3))
-        (should (equal told '("Monitor unstick: linus stalled 1h 10m, after 3 tries")))
+        (should (equal told '("Monitor stuck-on-issue: linus stalled 1h 10m, after 3 tries")))
         (at 60)
         (should (= (length sent) 3))
         (should (= (length told) 1))
         (should (equal (agent-workspace-test-monitors--logged project)
-                       '(("unstick" "linus" 1 still) ("unstick" "linus" 2 still) ("unstick" "linus" 3 still)
-                         ("unstick" "linus" nil told))))
+                       '(("stuck-on-issue" "linus" 1 still) ("stuck-on-issue" "linus" 2 still) ("stuck-on-issue" "linus" 3 still)
+                         ("stuck-on-issue" "linus" nil told))))
         (should (equal (agent-workspace-test-monitors--texts said)
                        '("linus stalled 25m: sent linus: You've shown no progress for 20 minutes. (try 1 of 3)"
                          "linus didn't move in 15m"
@@ -359,7 +359,7 @@ tried anew.  An agent at work that keeps moving: nothing."
 call, its state, a commit): its outcome moved, in the room and the log;
 no second try."
   (agent-workspace-test-monitors "moved"
-    (let ((file (agent-workspace-test-monitors--write project "unstick" agent-workspace-test-monitors--unstick))
+    (let ((file (agent-workspace-test-monitors--write project "stuck-on-issue" agent-workspace-test-monitors--stuck-on-issue))
           (linus (agent-workspace-test-monitors--agent project "linus" 'waiting "p-1")))
       (agent-ui-dashboard-trust file)
       (agent-workspace-test-monitors--heard linus (- t0 (* 21 60)))
@@ -370,9 +370,9 @@ no second try."
       (agent-workspace-test-monitors--run project (+ t0 (* 6 60)))
       (agent-workspace-test-monitors--run project (+ t0 (* 16 60)))
       (should (= (length sent) 1))
-      (should (equal (agent-workspace-test-monitors--logged project) '(("unstick" "linus" 1 moved))))
+      (should (equal (agent-workspace-test-monitors--logged project) '(("stuck-on-issue" "linus" 1 moved))))
       (should (equal (car (last (agent-workspace-test-monitors--texts said))) "linus moved, 6m after"))
-      (should (equal (plist-get (plist-get (agent-workspace-test-monitors--status project "unstick") :last) :outcome)
+      (should (equal (plist-get (plist-get (agent-workspace-test-monitors--status project "stuck-on-issue") :last) :outcome)
                      'moved)))))
 
 (ert-deftest agent-workspace-monitors/hand ()
@@ -974,9 +974,9 @@ not one at work on its last ask (held); none, it says so."
                              (plist-get event :held))
                        (list 'leftover t0 "2 commands" nil)))
         (should (equal (agent-workspace--monitor-event-text event) "grace waiting 6m on 2 commands"))
-        (should (equal (agent-workspace--monitor-about (list :name "leftover-background" :tries 3)
+        (should (equal (agent-workspace--monitor-about (list :name "stuck-on-leftover" :tries 3)
                                                        (append event (list :try 1)))
-                       (concat "Monitor leftover-background, about grace (builder):\n- It holds no issue\n"
+                       (concat "Monitor stuck-on-leftover, about grace (builder):\n- It holds no issue\n"
                                "- Waiting 6m on what it left running: 2 commands\n- Try 1 of 3")))
         (should (equal (agent-workspace--monitor-why event) "waiting 6m on leftover work")))
       ;; At work on the ask: held once begun, else none.
@@ -1099,28 +1099,28 @@ them; refused, said, its outcome failed."
 again.  Kept in crew.json's place for it: read back as the crew opens
 again (this Emacs's own forgotten)."
   (agent-workspace-test-monitors "paused"
-    (let ((file (agent-workspace-test-monitors--write project "unstick" agent-workspace-test-monitors--unstick))
+    (let ((file (agent-workspace-test-monitors--write project "stuck-on-issue" agent-workspace-test-monitors--stuck-on-issue))
           (linus (agent-workspace-test-monitors--agent project "linus" 'working "p-1")))
       (agent-ui-dashboard-trust file)
       (agent-workspace-test-monitors--heard linus (- t0 (* 25 60)))
       (agent-workspace-test-monitors--start project)
-      (agent-workspace-monitor-pause project "unstick")
+      (agent-workspace-monitor-pause project "stuck-on-issue")
       (agent-workspace-test-monitors--quiet project)
       (agent-workspace-test-monitors--run project t0)
       (should-not sent)
-      (should (equal (list (plist-get (agent-workspace-test-monitors--status project "unstick") :status)
-                           (plist-get (agent-workspace-test-monitors--status project "unstick") :paused))
+      (should (equal (list (plist-get (agent-workspace-test-monitors--status project "stuck-on-issue") :status)
+                           (plist-get (agent-workspace-test-monitors--status project "stuck-on-issue") :paused))
                      '(paused t)))
       (should (equal (agent-workspace-test-monitors--texts said) '("paused")))
       (should-error (agent-workspace-monitor-pause project "none") :type 'user-error)
       ;; crew.json says so: read back with the crew.
-      (should (string-search "\"paused\": [\n      \"unstick\"\n    ]" (agent-workspace-crew-text project)))
+      (should (string-search "\"paused\": [\n      \"stuck-on-issue\"\n    ]" (agent-workspace-crew-text project)))
       (agent-workspace-test-monitors--crew-json project)
       (agent-workspace--monitors-stop project)
       (clrhash agent-workspace--monitors-paused)
       (agent-workspace-test-monitors--start project)
-      (should (eq (plist-get (agent-workspace-test-monitors--status project "unstick") :status) 'paused))
-      (agent-workspace-monitor-resume project "unstick")
+      (should (eq (plist-get (agent-workspace-test-monitors--status project "stuck-on-issue") :status) 'paused))
+      (agent-workspace-monitor-resume project "stuck-on-issue")
       (agent-workspace-test-monitors--quiet project)
       (should-not (string-search "monitors" (agent-workspace-crew-text project)))
       (agent-workspace-test-monitors--run project t0)
@@ -1135,9 +1135,9 @@ it changed; run with M-x, it says them."
   (agent-workspace-test-monitors "paused-all"
     (let ((saves 0)
           (messages nil))
-      (dolist (name '("nudge" "standup" "unstick"))
+      (dolist (name '("nudge" "standup" "stuck-on-issue"))
         (agent-ui-dashboard-trust (agent-workspace-test-monitors--write project name
-                                                                        agent-workspace-test-monitors--unstick)))
+                                                                        agent-workspace-test-monitors--stuck-on-issue)))
       (agent-workspace-test-monitors--write project "later" "(agent-workspace-monitor :when (:stalled 30) :do (:tell-user))")
       (agent-workspace-test-monitors--write project "wrong" "(agent-workspace-monitor :when (:soon))")
       (agent-workspace-test-monitors--start project)
@@ -1146,19 +1146,19 @@ it changed; run with M-x, it says them."
       (setq said nil changes nil)
       (cl-flet ((statuses ()
                   (mapcar (lambda (name) (plist-get (agent-workspace-test-monitors--status project name) :status))
-                          '("nudge" "standup" "unstick" "later" "wrong")))
+                          '("nudge" "standup" "stuck-on-issue" "later" "wrong")))
                 (names (monitors) (sort (mapcar (lambda (m) (plist-get m :name)) monitors) #'string<)))
         (cl-letf* ((save (symbol-function 'agent-workspace--crew-save-soon))
                    ((symbol-function 'agent-workspace--crew-save-soon)
                     (lambda (root) (cl-incf saves) (funcall save root)))
                    ((symbol-function 'message)
                     (lambda (format &rest args) (push (apply #'format-message format args) messages))))
-          (should (equal (agent-workspace-monitors-pause-all project) '("nudge" "unstick")))
+          (should (equal (agent-workspace-monitors-pause-all project) '("nudge" "stuck-on-issue")))
           (agent-workspace-test-monitors--quiet project)
           (should (= saves 1))
           (should (equal (statuses) '(paused paused paused untrusted refused)))
           (should (equal (agent-workspace-test-monitors--texts said) '("paused" "paused")))
-          (should (equal (names changes) '("nudge" "unstick")))
+          (should (equal (names changes) '("nudge" "stuck-on-issue")))
           ;; None on any more: nothing done, nothing written.
           (setq said nil)
           (should-not (agent-workspace-monitors-pause-all project))
@@ -1179,12 +1179,12 @@ it changed; run with M-x, it says them."
           (setq said nil changes nil saves 0)
           (call-interactively #'agent-workspace-monitors-resume-all)
           (agent-workspace-test-monitors--quiet project)
-          (should (equal (car messages) "Resumed 2 monitors: standup, unstick"))
+          (should (equal (car messages) "Resumed 2 monitors: standup, stuck-on-issue"))
           (should (= saves 1))
           (should (equal (statuses) '(refused on on untrusted refused)))
           (should (equal (agent-workspace--monitors-paused project) '("nudge")))
           (should (equal (agent-workspace-test-monitors--texts said) '("resumed" "resumed")))
-          (should (equal (names changes) '("standup" "unstick")))
+          (should (equal (names changes) '("standup" "stuck-on-issue")))
           (should-not (agent-workspace-monitors-resume-all project)))))))
 
 (ert-deftest agent-workspace-monitors/fired-by-you ()
@@ -1196,7 +1196,7 @@ crew not open: a user error saying so."
   (agent-workspace-test-monitors "by-you"
     (let ((queue (agent-workspace-test-monitors--write
                   project "queue" "(agent-workspace-monitor :when (:every 60) :do (:send \"Check the queue.\" :to \"ada\"))"))
-          (unstick (agent-workspace-test-monitors--write project "unstick" agent-workspace-test-monitors--unstick))
+          (stuck (agent-workspace-test-monitors--write project "stuck-on-issue" agent-workspace-test-monitors--stuck-on-issue))
           (ada (agent-workspace-test-monitors--agent project "ada" 'desk))
           (linus (agent-workspace-test-monitors--agent project "linus" 'working "p-1")))
       (should-error (agent-workspace-monitor-fire project "queue") :type 'user-error)
@@ -1204,7 +1204,7 @@ crew not open: a user error saying so."
       (should (string-match-p "doesn.t run: not trusted"
                               (cadr (should-error (agent-workspace-monitor-fire project "queue") :type 'user-error))))
       (agent-ui-dashboard-trust queue)
-      (agent-ui-dashboard-trust unstick)
+      (agent-ui-dashboard-trust stuck)
       (agent-workspace--monitors-read project t0)
       (agent-workspace-test-monitors--quiet project)
       ;; A schedule: once, its next firing kept.
@@ -1220,10 +1220,10 @@ crew not open: a user error saying so."
       ;; first try a cooldown later, not at once.
       (agent-workspace-test-monitors--heard linus (- t0 (* 10 60)))
       (should (string-match-p "no agent has stalled for 20m"
-                              (cadr (should-error (agent-workspace-monitor-fire project "unstick") :type 'user-error))))
+                              (cadr (should-error (agent-workspace-monitor-fire project "stuck-on-issue") :type 'user-error))))
       (agent-workspace-test-monitors--heard linus (- t0 (* 25 60)))
       (setq sent nil)
-      (should (= (agent-workspace--monitor-fire-now project (agent-workspace--monitor-get project "unstick") t0) 1))
+      (should (= (agent-workspace--monitor-fire-now project (agent-workspace--monitor-get project "stuck-on-issue") t0) 1))
       (agent-workspace-test-monitors--quiet project)
       (should (equal sent '(("linus" . "You've shown no progress for 20 minutes."))))
       (should (equal (car (last (agent-workspace-test-monitors--texts said)))
@@ -1243,7 +1243,7 @@ crew not open: a user error saying so."
                                                     (list (plist-get entry :monitor) (plist-get entry :by-you)
                                                           (plist-get entry :outcome))))
                                (reverse (agent-workspace-log-entries project)))
-                     '(("unstick" t still) ("queue" t still))))
+                     '(("stuck-on-issue" t still) ("queue" t still))))
       (should (plist-get (plist-get (agent-workspace-test-monitors--status project "queue") :last) :by-you))
       ;; Paused: said.
       (agent-workspace-monitor-pause project "queue")
@@ -1568,9 +1568,9 @@ Its path, made anew."
 
 (ert-deftest agent-workspace-monitors/the-starters ()
   "The starters as they ship, every crew's with no file of their names:
-unstick, reporting a stalled agent to the lead, 3 tries, then you told;
-restart-long-running, the lead and the scribe started again, fresh,
-after 10 minutes at rest; leftover-background, a looping agent waiting 5
+stuck-on-issue, reporting a stalled agent to the lead, 3 tries, then you
+told; idle-too-long, the lead and the scribe started again, fresh, after
+10 minutes at rest; stuck-on-leftover, a looping agent waiting 5
 minutes on its leftover work asked to stop it, 3 tries 10 minutes apart,
 then you told.  Data, no function.  On without your trust (the package's
 own), from the starter; its crew not open, the same.  Each file says why
@@ -1578,29 +1578,29 @@ it's there, and how a project turns it off."
   (agent-workspace-test-monitors "starters"
     (let ((agent-workspace-starter-monitors-directory agent-workspace-test-starter-monitors))
       (should (equal (mapcar #'file-name-base (directory-files agent-workspace-starter-monitors-directory nil "\\.eld\\'"))
-                     '("leftover-background" "restart-long-running" "unstick")))
+                     '("idle-too-long" "stuck-on-issue" "stuck-on-leftover")))
       (should (equal (mapcar (lambda (monitor) (list (plist-get monitor :name) (plist-get monitor :status)))
                              (agent-workspace-monitors project))
-                     '(("leftover-background" on) ("restart-long-running" on) ("unstick" on))))
+                     '(("idle-too-long" on) ("stuck-on-issue" on) ("stuck-on-leftover" on))))
       (agent-workspace-test-monitors--start project)
-      (let ((unstick (agent-workspace-test-monitors--status project "unstick"))
-            (restart (agent-workspace-test-monitors--status project "restart-long-running"))
-            (leftover (agent-workspace-test-monitors--status project "leftover-background")))
-        (dolist (status (list unstick restart leftover))
+      (let ((stuck (agent-workspace-test-monitors--status project "stuck-on-issue"))
+            (restart (agent-workspace-test-monitors--status project "idle-too-long"))
+            (leftover (agent-workspace-test-monitors--status project "stuck-on-leftover")))
+        (dolist (status (list stuck restart leftover))
           (should (equal (list (plist-get status :status) (plist-get status :trusted) (plist-get status :origin)
                                (plist-get status :origin-text) (plist-get status :warnings))
                          '(on t starter "starter" nil)))
           (should (keywordp (car (plist-get status :do)))))
-        (should (equal (list (plist-get unstick :when) (plist-get unstick :tries) (plist-get unstick :cooldown)
-                             (plist-get unstick :then) (plist-get (cddr (plist-get unstick :do)) :to))
+        (should (equal (list (plist-get stuck :when) (plist-get stuck :tries) (plist-get stuck :cooldown)
+                             (plist-get stuck :then) (plist-get (cddr (plist-get stuck :do)) :to))
                        '((:stalled 20) 3 15 (:tell-user) "#lead")))
-        (should (string-prefix-p "Monitor unstick: an agent has stalled (below)." (cadr (plist-get unstick :do))))
+        (should (string-prefix-p "Monitor stuck-on-issue: an agent has stalled (below)." (cadr (plist-get stuck :do))))
         (should (equal (list (plist-get restart :when) (plist-get restart :do))
                        '((:idle 10 :agents ("#lead" "#scribe")) (:restart))))
         (should (equal (list (plist-get leftover :when) (car (plist-get leftover :do)) (cddr (plist-get leftover :do))
                              (plist-get leftover :tries) (plist-get leftover :cooldown) (plist-get leftover :then))
                        '((:leftover 5) :send nil 3 10 (:tell-user))))
-        (should (string-prefix-p "Monitor leftover-background: your turn is over, but you left something running"
+        (should (string-prefix-p "Monitor stuck-on-leftover: your turn is over, but you left something running"
                                  (cadr (plist-get leftover :do)))))
       (should-not (agent-workspace-test-monitors--texts said))
       (dolist (file (directory-files agent-workspace-starter-monitors-directory t "\\.eld\\'"))
@@ -1609,8 +1609,8 @@ it's there, and how a project turns it off."
           (should (> (how-many "^;; [A-Za-z(]" (point-min) (point-max)) 8))
           (should (search-forward "(agent-workspace-monitor :version 1 :off t)" nil t)))))))
 
-(ert-deftest agent-workspace-monitors/the-leftover-background-starter ()
-  "The leftover-background starter as it ships: a looping agent holding no
+(ert-deftest agent-workspace-monitors/the-stuck-on-leftover-starter ()
+  "The stuck-on-leftover starter as it ships: a looping agent holding no
 issue, its turn over, waiting 5 minutes on a command it left running,
 asked to stop it unless it's still needed; not one holding an issue.
 Its own message, no one else's: what it's about isn't added under it."
@@ -1627,8 +1627,8 @@ Its own message, no one else's: what it's about isn't added under it."
       (should-not sent)
       (agent-workspace-test-monitors--run project (+ t0 300))
       (should (equal sent
-                     '(("grace" . "Monitor leftover-background: your turn is over, but you left something running in the background, and it keeps your loop from taking your next issue. Stop it unless it's still needed, and say which."))))
-      (should (string-prefix-p "grace waiting 5m on 1 command: sent grace: Monitor leftover-background: "
+                     '(("grace" . "Monitor stuck-on-leftover: your turn is over, but you left something running in the background, and it keeps your loop from taking your next issue. Stop it unless it's still needed, and say which."))))
+      (should (string-prefix-p "grace waiting 5m on 1 command: sent grace: Monitor stuck-on-leftover: "
                                (car (last (agent-workspace-test-monitors--texts said))))))))
 
 (ert-deftest agent-workspace-monitors/a-starter-replaced ()
@@ -1764,9 +1764,9 @@ else, or with nothing before it: refused."
                        "its :off t turns off nothing: there's no monitor m before it"))))))
 
 (ert-deftest agent-workspace-monitors/to-a-role-the-crew-lacks ()
-  "unstick, as it ships, reports a stalled agent to the crew's lead; with no
-lead in the crew, you're told instead, once while it lasts: no more
-tries, nor its :then.  A lead in the crew, the report goes to it."
+  "stuck-on-issue, as it ships, reports a stalled agent to the crew's lead;
+with no lead in the crew, you're told instead, once while it lasts: no
+more tries, nor its :then.  A lead in the crew, the report goes to it."
   (agent-workspace-test-monitors "no-lead"
     (let ((agent-workspace-starter-monitors-directory agent-workspace-test-starter-monitors)
           (linus (agent-workspace-test-monitors--agent project "linus" 'working "p-1")))
@@ -1775,8 +1775,8 @@ tries, nor its :then.  A lead in the crew, the report goes to it."
       (dolist (minutes '(0 15 30 45 60))
         (agent-workspace-test-monitors--run project (+ t0 (* 60 minutes))))
       (should-not sent)
-      (should (equal told '("Monitor unstick: linus stalled 25m (no lead in the crew to send it to)")))
-      (should (equal (agent-workspace-test-monitors--logged project) '(("unstick" "linus" 1 told))))
+      (should (equal told '("Monitor stuck-on-issue: linus stalled 25m (no lead in the crew to send it to)")))
+      (should (equal (agent-workspace-test-monitors--logged project) '(("stuck-on-issue" "linus" 1 told))))
       (should (equal (agent-workspace-test-monitors--texts said)
                      '("linus stalled 25m: no lead in the crew: told you (try 1 of 3)")))
       (agent-workspace-test-monitors--agent project "ada" 'desk nil "lead")
@@ -1784,8 +1784,8 @@ tries, nor its :then.  A lead in the crew, the report goes to it."
       (agent-workspace-test-monitors--run project (+ t0 (* 62 60)))
       (agent-workspace-test-monitors--run project (+ t0 (* 82 60)))
       (should (equal (mapcar #'car sent) '("ada")))
-      (should (string-prefix-p "Monitor unstick: an agent has stalled (below)." (cdar sent)))
-      (should (string-match-p "\n\nMonitor unstick, about linus (builder):\n- Its issue: p-1" (cdar sent))))))
+      (should (string-prefix-p "Monitor stuck-on-issue: an agent has stalled (below)." (cdar sent)))
+      (should (string-match-p "\n\nMonitor stuck-on-issue, about linus (builder):\n- Its issue: p-1" (cdar sent))))))
 
 (ert-deftest agent-workspace-monitors/a-starter-s-name-taken ()
   "A temporary monitor can't take a starter's name.  A starter, or your
@@ -1811,10 +1811,10 @@ own local monitor, isn't removed as a temporary one is: each says how."
 crew open, as their files are now.  `agent-workspace-monitor-functions':
 called as one is read, changes, fires, its outcome known, removed."
   (agent-workspace-test-monitors "statuses"
-    (let ((file (agent-workspace-test-monitors--write project "unstick" agent-workspace-test-monitors--unstick)))
+    (let ((file (agent-workspace-test-monitors--write project "stuck-on-issue" agent-workspace-test-monitors--stuck-on-issue)))
       (agent-workspace-test-monitors--write project "wrong" "(agent-workspace-monitor :when (:soon))")
       (agent-ui-dashboard-trust file)
-      (let ((status (agent-workspace-test-monitors--status project "unstick")))
+      (let ((status (agent-workspace-test-monitors--status project "stuck-on-issue")))
         (should (equal (list (plist-get status :status) (plist-get status :when-text) (plist-get status :do-text)
                              (plist-get status :trusted) (plist-get status :paused) (plist-get status :last))
                        '(on "stalled 20m" "send: You've shown no progress for 20 minutes." t nil nil))))
@@ -1825,10 +1825,10 @@ called as one is read, changes, fires, its outcome known, removed."
         (agent-workspace-test-monitors--start project)
         (should (equal (sort (mapcar (lambda (m) (format "%s %s" (plist-get m :name) (plist-get m :status))) changes)
                              #'string<)
-                       '("unstick on" "wrong refused")))
+                       '("stuck-on-issue on" "wrong refused")))
         (setq changes nil)
         (agent-workspace-test-monitors--run project t0)
-        (should (equal (mapcar (lambda (m) (plist-get m :name)) changes) '("unstick")))
+        (should (equal (mapcar (lambda (m) (plist-get m :name)) changes) '("stuck-on-issue")))
         (setq changes nil)
         (agent-workspace-test-monitors--run project (+ t0 (* 15 60)))
         (should (eq (plist-get (plist-get (car (last changes)) :last) :outcome) 'still))
@@ -1837,7 +1837,7 @@ called as one is read, changes, fires, its outcome known, removed."
         (agent-workspace--monitors-changed project)
         (agent-workspace-test-wait-for (lambda () changes) 3)
         (should (equal (mapcar (lambda (m) (list (plist-get m :name) (plist-get m :status))) changes)
-                       '(("unstick" removed))))))))
+                       '(("stuck-on-issue" removed))))))))
 
 (ert-deftest agent-workspace-monitors/last-firing-once-the-log-is-read ()
   "Its crew opening again, its log longer than a slice: its monitors read
@@ -1853,35 +1853,35 @@ Once it's read, each one's newest firing there, said to
           (last (lambda (name)
                   (let ((last (plist-get (agent-workspace-test-monitors--status project name) :last)))
                     (list (plist-get last :time) (plist-get last :outcome))))))
-      (dolist (name '("unstick" "nudge"))
+      (dolist (name '("stuck-on-issue" "nudge"))
         (agent-ui-dashboard-trust
-         (agent-workspace-test-monitors--write project name agent-workspace-test-monitors--unstick)))
+         (agent-workspace-test-monitors--write project name agent-workspace-test-monitors--stuck-on-issue)))
       (let ((file (agent-workspace--log-file project)))
         (make-directory (file-name-directory file) t)
         (with-temp-file file
           (dolist (entry (list (list :time (round (- t0 7200)) :kind 'open)
-                               (funcall firing "unstick" 7000 'still)
+                               (funcall firing "stuck-on-issue" 7000 'still)
                                (list :time (round (- t0 6000)) :kind 'close)
                                (list :time (round (- t0 3600)) :kind 'open)
-                               (funcall firing "unstick" 3000 'moved)
+                               (funcall firing "stuck-on-issue" 3000 'moved)
                                (funcall firing "nudge" 2000 'moved)))
             (insert (agent-workspace--log-line entry) "\n"))))
       (agent-workspace-test-monitors--start project)
       (should (agent-workspace--log-reading-p project))
-      (should (equal (funcall last "unstick") (list (round (- t0 7060)) 'still)))
+      (should (equal (funcall last "stuck-on-issue") (list (round (- t0 7060)) 'still)))
       (should (equal (funcall last "nudge") '(nil nil)))
       (setq changes nil)
       (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace--log-reading-p project)))))
-      (should (equal (funcall last "unstick") (list (round (- t0 3060)) 'moved)))
+      (should (equal (funcall last "stuck-on-issue") (list (round (- t0 3060)) 'moved)))
       (should (equal (funcall last "nudge") (list (round (- t0 2060)) 'moved)))
       (should (equal (sort (mapcar (lambda (monitor) (plist-get monitor :name)) changes) #'string<)
-                     '("nudge" "unstick"))))))
+                     '("nudge" "stuck-on-issue"))))))
 
 (ert-deftest agent-workspace-monitors/stopped-with-its-crew ()
   "The crew closing: its monitors stopped, an outcome not known yet written
 as unknown."
   (agent-workspace-test-monitors "stopped"
-    (let ((file (agent-workspace-test-monitors--write project "unstick" agent-workspace-test-monitors--unstick))
+    (let ((file (agent-workspace-test-monitors--write project "stuck-on-issue" agent-workspace-test-monitors--stuck-on-issue))
           (linus (agent-workspace-test-monitors--agent project "linus" 'working "p-1")))
       (agent-ui-dashboard-trust file)
       (agent-workspace-test-monitors--heard linus (- t0 (* 25 60)))
@@ -1889,7 +1889,7 @@ as unknown."
       (agent-workspace-test-monitors--run project t0)
       (agent-workspace--monitors-closing-h project)
       (should-not (agent-workspace--monitors-state project))
-      (should (equal (agent-workspace-test-monitors--logged project) '(("unstick" "linus" 1 unknown)))))))
+      (should (equal (agent-workspace-test-monitors--logged project) '(("stuck-on-issue" "linus" 1 unknown)))))))
 
 ;; ====== ITS FILES WATCHED ======
 
@@ -1900,8 +1900,8 @@ other's old descriptor, the other still watches its own file."
     (agent-workspace-test-with-watches
       (let* ((other (agent-workspace-test-monitors--project "reused-2"))
              (files (mapcar (lambda (crew)
-                              (agent-workspace-test-monitors--write crew "unstick"
-                                                                    agent-workspace-test-monitors--unstick))
+                              (agent-workspace-test-monitors--write crew "stuck-on-issue"
+                                                                    agent-workspace-test-monitors--stuck-on-issue))
                             (list project other))))
         (unwind-protect
             (progn
@@ -1927,7 +1927,7 @@ other's kept."
   (agent-workspace-test-monitors "starters-watched"
     (agent-workspace-test-with-watches
       (let* ((starters (file-truename (agent-workspace-test-monitors--starters
-                                       "watched" (cons "unstick" agent-workspace-test-monitors--nudge))))
+                                       "watched" (cons "stuck-on-issue" agent-workspace-test-monitors--nudge))))
              (folder (directory-file-name starters))
              (agent-workspace-starter-monitors-directory starters)
              (added (expand-file-name "nudge.eld" starters))
@@ -1978,24 +1978,24 @@ seen; its target gone, the starter gone, nothing failing."
   (agent-workspace-test-monitors "starters-links"
     (agent-workspace-test-with-watches
       (let* ((real (file-truename (agent-workspace-test-monitors--starters
-                                   "links-real" (cons "unstick" agent-workspace-test-monitors--nudge))))
-             (target (expand-file-name "unstick.eld" real))
+                                   "links-real" (cons "stuck-on-issue" agent-workspace-test-monitors--nudge))))
+             (target (expand-file-name "stuck-on-issue.eld" real))
              (agent-workspace-starter-monitors-directory (agent-workspace-test-monitors--starters "links")))
-        (make-symbolic-link target (expand-file-name "unstick.eld" agent-workspace-starter-monitors-directory))
+        (make-symbolic-link target (expand-file-name "stuck-on-issue.eld" agent-workspace-starter-monitors-directory))
         (agent-workspace-test-monitors--start project)
-        (should (agent-workspace-test-monitors--status project "unstick"))
+        (should (agent-workspace-test-monitors--status project "stuck-on-issue"))
         (delete-file target)
         (should (= (agent-workspace-test-watches-tell
                     (agent-workspace-test-watches live target) 'changed)
                    1))
         (should (agent-workspace-test-wait-for
-                 (lambda () (not (agent-workspace-test-monitors--status project "unstick"))) 3))
+                 (lambda () (not (agent-workspace-test-monitors--status project "stuck-on-issue"))) 3))
         (should-not (agent-workspace-test-watches live target))))))
 
 (ert-deftest agent-workspace-monitors/no-starters-watched ()
   "No starters' folder set, or not there: the project's still watched."
   (agent-workspace-test-monitors "no-starters-watched"
-    (let ((file (agent-workspace-test-monitors--write project "unstick" agent-workspace-test-monitors--unstick)))
+    (let ((file (agent-workspace-test-monitors--write project "stuck-on-issue" agent-workspace-test-monitors--stuck-on-issue)))
       (dolist (starters (list nil (agent-workspace-test-tmp-file "awm-starters/not-there")))
         (agent-workspace-test-with-watches
           (let ((agent-workspace-starter-monitors-directory starters))

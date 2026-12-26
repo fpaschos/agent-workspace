@@ -49,7 +49,7 @@
 ;;     ],
 ;;     "monitors": {
 ;;       "paused": [
-;;         "unstick"
+;;         "stuck-on-issue"
 ;;       ]
 ;;     },
 ;;     "layout": {

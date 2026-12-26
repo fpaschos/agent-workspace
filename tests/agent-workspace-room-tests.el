@@ -548,11 +548,11 @@ cut as a reply's, never a line at column 0; kept whole (doom-pbk.52)."
 its text under the room's text column, in the face its level says (as
 the room's file keeps it too): error, warning, else the text's own."
   (dolist (case '((error . error) ("warning" . warning) (nil . nil)))
-    (let* ((entry (list :time "10:00" :kind 'monitor :monitor "unstick" :to "linus"
+    (let* ((entry (list :time "10:00" :kind 'monitor :monitor "stuck-on-issue" :to "linus"
                         :text "linus stalled 25m: sent linus" :level (car case)))
            (line (car (agent-workspace--room-entry-lines "/nowhere/" entry 80)))
            (at (string-search "linus stalled" line)))
-      (should (string-match-p "\\` 10:00 .  unstick              linus stalled 25m: sent linus\\'" line))
+      (should (string-match-p "\\` 10:00 .  stuck-on-issue       linus stalled 25m: sent linus\\'" line))
       (should (= (string-width (substring line 0 at)) agent-workspace--room-indent))
       (should (eq (get-text-property at 'face line) (cdr case))))))
 
@@ -572,7 +572,7 @@ agent left, what's posted of it then too, and once the app opens again."
       (should-not (plist-member (agent-workspace-room-post project :kind 'event :agent "ci" :to "ada" :text "broke")
                                 :role))
       (should-not (plist-member (agent-workspace-room-post project :kind 'you :to "ada" :text "fix it") :role))
-      (should-not (plist-member (agent-workspace-room-post project :kind 'monitor :monitor "unstick" :text "fired")
+      (should-not (plist-member (agent-workspace-room-post project :kind 'monitor :monitor "stuck-on-issue" :text "fired")
                                 :role))
       (agent-workspace-forget ada 'keep)
       (should (equal (plist-get (agent-workspace-room-post project :kind 'note :agent "ada" :text "removed") :role)
@@ -582,7 +582,7 @@ agent left, what's posted of it then too, and once the app opens again."
         (dolist (line '("▌A ada (builder)        joined · " "▌A ada (builder)        ◆ claimed p-1\n"
                         "▌A ada (builder)        left the crew\n" "▌A ada (builder)        removed\n"
                         "▌C ci                   ✉ → ada broke\n" "   you                  → ada fix it\n"
-                        "   unstick              fired\n"))
+                        "   stuck-on-issue       fired\n"))
           (should (string-search (string-trim-left line) feed))))
       ;; Read back from its file.
       (with-current-buffer (agent-workspace--issues-buffer project) (agent-workspace-quit))
@@ -717,15 +717,15 @@ true (doom-pbk.172)."
 (defun agent-workspace-test-room--crew-said (project)
   "PROJECT's room with a line of each group (ada and ken in its crew):
 ken joining (crew), ada's hand (hand), yours to ken and his answer
-(talk), ada claiming p-1 (issue), unstick sending ada a nudge (monitor),
-ci's event to ken (message)."
+(talk), ada claiming p-1 (issue), stuck-on-issue sending ada a nudge
+\(monitor), ci's event to ken (message)."
   (let ((ada (agent-workspace-create :role "builder" :name "ada")))
     (agent-workspace-create :role "builder" :name "ken")
     (agent-workspace--raise-hand ada '(:kind question :title "restore or rebuild?"))
     (agent-workspace-room-post project :kind 'you :to "ken" :text "look at the lexer")
     (agent-workspace-room-post project :kind 'reply :agent "ken" :text "Fixed the lexer")
     (agent-workspace-room-post project :kind 'issue :agent "ada" :text "claimed p-1" :issue-id "p-1")
-    (agent-workspace-room-post project :kind 'monitor :monitor "unstick" :to "ada" :text "sent ada: Say why.")
+    (agent-workspace-room-post project :kind 'monitor :monitor "stuck-on-issue" :to "ada" :text "sent ada: Say why.")
     (agent-workspace-room-post project :kind 'event :agent "ci" :to "ken" :text "build 42 broke")))
 
 (ert-deftest agent-workspace-room/its-groups ()

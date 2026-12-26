@@ -1,4 +1,4 @@
-;;; unstick.eld --- Starter monitor: report a stalled agent to the lead -*- mode: lisp-data -*-
+;;; stuck-on-issue.eld --- Starter monitor: report a stalled agent to the lead -*- mode: lisp-data -*-
 ;;
 ;; An agent holding an issue with no progress for 20 minutes (no tool call,
 ;; no change of state, no commit), or a command run far past its usual time,
@@ -18,7 +18,7 @@
 (agent-workspace-monitor
  :version 1
  :when (:stalled 20)
- :do (:send "Monitor unstick: an agent has stalled (below). Check it, then nudge it or stop its hung command, as your role allows, and tell the user what you found and what you did."
+ :do (:send "Monitor stuck-on-issue: an agent has stalled (below). Check it, then nudge it or stop its hung command, as your role allows, and tell the user what you found and what you did."
             :to "#lead")
  :tries 3 :cooldown 15
  :then (:tell-user))

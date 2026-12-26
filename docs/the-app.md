@@ -552,7 +552,7 @@ lately.
 
 ```text
 ▸ ▌∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3
-▸ ◎  monitors · 3 on · 1 paused                  unstick fired 10m ago: linus moved · next: standup 09:00
+▸ ◎  monitors · 3 on · 1 paused           stuck-on-issue fired 10m ago: linus moved · next: standup 09:00
 ```
 
 - Folded, it shows how many monitors are on, then those off and paused, and those not trusted (in the warning colour)

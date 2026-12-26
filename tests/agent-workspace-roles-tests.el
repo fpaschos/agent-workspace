@@ -450,8 +450,8 @@ or two folders of the same name: errors, the role left out."
     ;; Runs the crew from its shell, on your word, and agent-workflow's
     ;; runs (its command's path filled in); a change you give it goes to an
     ;; agent of the crew.
-    ;; It checks a stalled agent the unstick monitor reports, and stops its
-    ;; hung command (ps, pgrep, lsof, kill).
+    ;; It checks a stalled agent the stuck-on-issue monitor reports, and
+    ;; stops its hung command (ps, pgrep, lsof, kill).
     ("lead" ("Edit" "Write" "NotebookEdit") ("Bash({command}:*)" "Bash({agent-workflow}:*)" "Bash(git log:*)"
                                              "Bash(ps:*)" "Bash(pgrep:*)" "Bash(lsof:*)" "Bash(kill:*)")
      ("Edit" "Write" "NotebookEdit" "Bash(git push:*)" "Bash(git commit:*)")))
@@ -469,7 +469,7 @@ haiku, the others on your default; the reviewer handing nothing on (it
 merges), its changes back to the builders. None limits how many of it a
 crew has. Only the lead leads: no labels (no issue its, no loop), handing
 nothing on, adding no agent by itself: none of a role free for a change you gave it, it asks.
-On the unstick monitor's reports alone, it acts by itself: checks the
+On the stuck-on-issue monitor's reports alone, it acts by itself: checks the
 agent, nudges it, stops its hung command, tells you."
   (let ((dir agent-workspace-starter-roles-directory))
     (should (equal (mapcar #'file-name-base (directory-files dir nil "\\.md\\'"))
@@ -513,12 +513,12 @@ agent, nudges it, stops its hung command, tells you."
       ;; Its crew scales by itself: it offered to add what scaling adds.
       (should (string-match-p "read scaling in {command} status" (plist-get lead :instructions)))
       (should (string-match-p "Don't offer to add one, and don't add one" (plist-get lead :instructions)))
-      ;; The unstick monitor's reports: the one thing it acts on by itself,
-      ;; that monitor's alone, and never more than checking, nudging,
+      ;; The stuck-on-issue monitor's reports: the one thing it acts on by
+      ;; itself, that monitor's alone, and never more than checking, nudging,
       ;; stopping a hung command and telling you.
-      (should (string-match-p "The unstick monitor's reports: the one thing you act on without the user's word"
+      (should (string-match-p "The stuck-on-issue monitor's reports: the one thing you act on without the user's word"
                               (plist-get lead :instructions)))
-      (should (string-match-p "a message from the monitor unstick (it names itself)" (plist-get lead :instructions)))
+      (should (string-match-p "a message from the monitor stuck-on-issue (it names itself)" (plist-get lead :instructions)))
       (should (string-match-p "Never by yourself, even then" (plist-get lead :instructions))))))
 
 (ert-deftest agent-workspace-roles/a-project-with-none-of-its-own ()

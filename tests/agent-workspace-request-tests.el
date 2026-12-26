@@ -384,18 +384,18 @@ none, an empty list.  Its crew not open: as their files are."
       (should (equal (agent-workspace-test-request--request "monitors")
                      (list :ok t :project (directory-file-name project) :monitors nil)))
       (make-directory folder t)
-      (with-temp-file (expand-file-name "unstick.el" folder)
+      (with-temp-file (expand-file-name "stuck-on-issue.el" folder)
         (insert "(agent-workspace-monitor :when (:stalled 20) :do (:send \"Say why.\") :tries 3 :then (:tell-user))\n"))
       (with-temp-file (expand-file-name "wrong.el" folder)
         (insert "(agent-workspace-monitor :when (:soon) :do (:tell-user))\n"))
-      (agent-ui-dashboard-trust (expand-file-name "unstick.el" folder))
-      (agent-workspace--log-write project '(:kind monitor :monitor "unstick" :fired 1797600000 :agent "linus"
+      (agent-ui-dashboard-trust (expand-file-name "stuck-on-issue.el" folder))
+      (agent-workspace--log-write project '(:kind monitor :monitor "stuck-on-issue" :fired 1797600000 :agent "linus"
                                                   :issue "p-1" :event stalled :try 1 :did "sent linus: Say why."
                                                   :outcome still))
       (should (equal (plist-get (agent-workspace-test-request--request "monitors") :monitors)
-                     (list (list :name "unstick" :file (expand-file-name "unstick.el" folder) :origin "project"
+                     (list (list :name "stuck-on-issue" :file (expand-file-name "stuck-on-issue.el" folder) :origin "project"
                                  :from "project"
-                                 :layers (list (list :origin "project" :file (expand-file-name "unstick.el" folder)
+                                 :layers (list (list :origin "project" :file (expand-file-name "stuck-on-issue.el" folder)
                                                      :how :null :keys nil))
                                  :off :null :status "on" :why :null
                                  :trusted t :paused :false :when "stalled 20m" :do "send: Say why." :then "tell you"

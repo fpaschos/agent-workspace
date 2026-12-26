@@ -315,9 +315,9 @@ one crew: nothing reset between them but what `media--stop' closes."
 (defconst media--stand-in (expand-file-name "tests/stand-in.el" media-root)
   "The stand-in agent.")
 
-(defconst media--unstick
+(defconst media--stuck-on-issue
   "You've shown no progress for half an hour. If a command of yours hangs, stop it and say why in the issue's notes; if you wait on something, say what, then go on with the rest of the issue."
-  "What the monitor unstick sends: long enough to wrap in the monitors' pane.")
+  "What the monitor stuck-on-issue sends: long enough to wrap in the monitors' pane.")
 
 (defconst media--standup
   "Morning: say in a line what you hold, and what's in your way."
@@ -328,15 +328,15 @@ one crew: nothing reset between them but what `media--stop' closes."
   `(("README.md" . "# A small compiler\n\nThe crew's project.\n")
     ("src/lexer.el" . ";;; lexer.el --- the lexer -*- lexical-binding: t; -*-\n")
     ("src/parser.el" . ";;; parser.el --- the parser -*- lexical-binding: t; -*-\n")
-    (".agent-workspace/monitors/unstick.el"
-     . ,(format ";;; unstick.el --- Monitor: nudge a stalled agent -*- lexical-binding: t; -*-
+    (".agent-workspace/monitors/stuck-on-issue.el"
+     . ,(format ";;; stuck-on-issue.el --- Monitor: nudge a stalled agent -*- lexical-binding: t; -*-
 \(agent-workspace-monitor
  :version 1
  :when (:stalled 30)
  :do (:send %S)
  :tries 3 :cooldown 15
  :then (:tell-user))
-" media--unstick))
+" media--stuck-on-issue))
     (".agent-workspace/monitors/standup.el"
      . ,(format ";;; standup.el --- Monitor: the crew says where it is, each morning -*- lexical-binding: t; -*-
 \(agent-workspace-monitor
@@ -542,16 +542,16 @@ For AGENT on ISSUE, on EVENT, its TRY; SENT, what it did (a plist,
     (when (> standup (- media--now 600))
       (setq standup (- standup 86400)))
     (list
-     (media--firing "unstick" (media--ago (+ 1440 200)) (media--ago (+ 1440 185)) "sam" nil "stalled" 1
-                    (agent-workspace--monitor-sent "sent sam" media--unstick) "still")
-     (media--firing "unstick" (media--ago (+ 1440 185)) (media--ago (+ 1440 179)) "sam" nil "stalled" 2
-                    (agent-workspace--monitor-sent "sent sam" media--unstick) "moved")
+     (media--firing "stuck-on-issue" (media--ago (+ 1440 200)) (media--ago (+ 1440 185)) "sam" nil "stalled" 1
+                    (agent-workspace--monitor-sent "sent sam" media--stuck-on-issue) "still")
+     (media--firing "stuck-on-issue" (media--ago (+ 1440 185)) (media--ago (+ 1440 179)) "sam" nil "stalled" 2
+                    (agent-workspace--monitor-sent "sent sam" media--stuck-on-issue) "moved")
      (media--firing "hands" (media--ago (+ 1440 90)) (media--ago (+ 1440 90)) "ken" nil "hand" 1
                     (list :did "told you") "told")
      (media--firing "standup" standup (+ standup 5) nil nil "daily" nil
                     (agent-workspace--monitor-sent "sent ada, sam, ken" media--standup) "done")
-     (media--firing "unstick" (media--ago 64) (media--ago 60) "ken" "demo-6" "stalled" 1
-                    (agent-workspace--monitor-sent "sent ken" media--unstick) "moved"))))
+     (media--firing "stuck-on-issue" (media--ago 64) (media--ago 60) "ken" "demo-6" "stalled" 1
+                    (agent-workspace--monitor-sent "sent ken" media--stuck-on-issue) "moved"))))
 
 (defun media--log (issues)
   "The crew's log over `agent-workspace-log-days', its ISSUES' turns in it:
@@ -594,10 +594,10 @@ ends, the monitors' firings."
      (list :time (at 95) :kind "you" :to "ada" :text "Strings with escapes next, once ken's number tokens are in")
      (list :time (at 94) :kind "reply" :agent "ada" :text "On it after demo-6: I'll start from the token table ken leaves.")
      (list :time (at 90) :kind "issue" :agent "ken" :issue-id "demo-6" :text "claimed demo-6")
-     (list :time (at 64) :kind "monitor" :monitor "unstick" :agent "ken" :to "ken"
+     (list :time (at 64) :kind "monitor" :monitor "stuck-on-issue" :agent "ken" :to "ken"
            :text (format "ken stalled 31m: %s (try 1 of 3)"
-                         (plist-get (agent-workspace--monitor-sent "sent ken" media--unstick) :did)))
-     (list :time (at 60) :kind "monitor" :monitor "unstick" :agent "ken" :text "ken moved, 4m after")
+                         (plist-get (agent-workspace--monitor-sent "sent ken" media--stuck-on-issue) :did)))
+     (list :time (at 60) :kind "monitor" :monitor "stuck-on-issue" :agent "ken" :text "ken moved, 4m after")
      (list :time (at 41) :kind "event" :agent "ken" :to "ada" :issue "demo-6"
            :text "Number tokens are in: next-token returns them. The token table is yours.")
      (list :time (at 41) :kind "event-done" :agent "ken" :to "ada" :text "delivered to ada")

@@ -93,12 +93,12 @@
 ;;
 ;; Starters: starters/monitors/NAME.eld, shipped with the package
 ;; (`agent-workspace-starter-monitors-directory'), every crew's, run
-;; without asking for trust: unstick (a stalled agent reported to the
-;; lead), restart-long-running (the lead and the scribe started again,
-;; fresh, after 10 minutes at rest) and leftover-background (a looping
-;; agent asked to stop what it left running, which keeps its loop from
-;; its next issue).  Monitors are read from the starters,
-;; then the project's folder, then your local one
+;; without asking for trust: stuck-on-issue (a stalled agent reported to the
+;; lead), idle-too-long (the lead and the scribe started again, fresh,
+;; after 10 minutes at rest) and stuck-on-leftover (a looping agent asked
+;; to stop what it left running, which keeps its loop from its next
+;; issue).  Monitors are read from the starters, then the project's
+;; folder, then your local one
 ;; (PROJECT/.agent-shell/agent-workspace/monitors/, out of git), a file
 ;; acting on the one of its name before it, the last deciding: a whole
 ;; monitor replaces it; (:extends t ...) changes only the keys it gives;
@@ -228,7 +228,7 @@ firing's outcome known, you told.")
 (defvar agent-workspace-monitor-tell-functions nil
   "Called with a project, a text and a monitor's status, to tell you.
 
-Called with a project (its root), a text (\"Monitor unstick: linus is
+Called with a project (its root), a text (\"Monitor stuck-on-issue: linus is
 still stalled after 3 tries\") and the monitor's status (a plist), until
 one returns non-nil: told.  None does: said in the echo area.  A
 monitor's (:tell-user), and its :then (:tell-user) after its last try.")
@@ -314,8 +314,8 @@ Yours, or a temporary one's."
 
 (defun agent-workspace--monitor-place (origin name)
   "Where the file of the monitor NAME from ORIGIN is, in words.
-\"the starter\", \".agent-workspace/monitors/unstick.el\",
-\".agent-shell/agent-workspace/monitors/unstick.el\"."
+\"the starter\", \".agent-workspace/monitors/stuck-on-issue.el\",
+\".agent-shell/agent-workspace/monitors/stuck-on-issue.el\"."
   (pcase origin
     ('starter "the starter")
     ('local (concat agent-workspace--monitors-local-directory name ".el"))
@@ -655,8 +655,8 @@ FILE, a monitor's, read, never evaluated: a plist, one of its layers.
 its form's keys, checked as a file's (`agent-workspace--monitor-props');
 :temporary, a local one with a temporary monitor's keys (:once, :until,
 :made-by, :made); :problem, what's wrong with it, nil if nothing.
-\(:origin project :file \"/p/.agent-workspace/monitors/unstick.el\" :hash
-\"9f2c...\" :props (:version 1 :extends t :when (:stalled 30)) ...)."
+\(:origin project :file \"/p/.agent-workspace/monitors/stuck-on-issue.el\"
+:hash \"9f2c...\" :props (:version 1 :extends t :when (:stalled 30)) ...)."
   (let* ((origin (or origin (agent-workspace--monitor-origin file)))
          (bytes (with-temp-buffer
                   (set-buffer-multibyte nil)
@@ -713,8 +713,9 @@ it (refused), nil if nothing, a file's before the last said with where
 it is.  Then what it does, nil yet: :status, :why, :due, :episodes,
 :pending, :last, :function, :check (its command's run: :process, :due,
 :passed), :ended (why it ends, once it does).
-\(:name \"unstick\" :file \"/p/.agent-workspace/monitors/unstick.el\"
-:origin project :when (:stalled 30) :do (:send \"...\" :to \"#lead\")
+\(:name \"stuck-on-issue\"
+:file \"/p/.agent-workspace/monitors/stuck-on-issue.el\" :origin project
+:when (:stalled 30) :do (:send \"...\" :to \"#lead\")
 :tries 3 :cooldown 15 :then (:tell-user) ...)."
   (let* ((last (car (last layers)))
          (monitor (list :name name :file (plist-get last :file) :origin (plist-get last :origin)
@@ -883,7 +884,7 @@ project\"."
 (defun agent-workspace--monitor-do-text (do &optional whole)
   "DO, a monitor's :do, in words: \"send: You've shown...\", \"workflow review\".
 A message's text cut to its first line's 50 characters; WHOLE, all of
-it, every line (\"send to ada: Monitor unstick: an agent has stalled
+it, every line (\"send to ada: Monitor stuck-on-issue: an agent has stalled
 \(below). Check it...\" to its end, the monitors' pane's)."
   (pcase do
     (`(:send ,text . ,keys)
@@ -937,7 +938,7 @@ Not known: \"its background work\"."
 The lines under the text it's sent: who it's about (its name and role),
 its issue, what happened to it, the try.  For linus stalled:
 
-  Monitor unstick, about linus (builder):
+  Monitor stuck-on-issue, about linus (builder):
   - Its issue: p-1 (Fix the lexer)
   - Stalled 25m: no tool call, no change of state, no commit (on: make test)
   - Try 1 of 3
@@ -1013,7 +1014,7 @@ Its project trusted, or each of its files as read."
 (defun agent-workspace--monitor-status-now (project monitor)
   "MONITOR's status in PROJECT, and why: (STATUS . WHY).
 `refused' (wrong, or it calls what waits), `off' (a file of its name
-turned it off: \"turned off by .agent-workspace/monitors/unstick.el\"),
+turned it off: \"turned off by .agent-workspace/monitors/stuck-on-issue.el\"),
 `paused', `untrusted' or `on'."
   (cond ((plist-get monitor :problem) (cons 'refused (plist-get monitor :problem)))
         ((when-let* ((off (plist-get monitor :off)))
@@ -1224,10 +1225,10 @@ an issue's (no agent's) by t, while its last run passed."
 (defun agent-workspace--monitor-sent (words text)
   "What a firing that sent TEXT did, WORDS saying to whom: a plist.
 :did, WORDS then TEXT's first line cut to 50 characters, as the room
-says it (\"sent ada: Monitor unstick: an agent has stalled (below).
+says it (\"sent ada: Monitor stuck-on-issue: an agent has stalled (below).
 Ch…\"); :did-whole, WORDS then TEXT whole, every line, as the monitors'
-pane shows it (\"sent ada: Monitor unstick: ...\" to its end), nil when
-it's :did."
+pane shows it (\"sent ada: Monitor stuck-on-issue: ...\" to its end),
+nil when it's :did."
   (let ((did (concat words ": " (agent-workspace--monitor-text-start text)))
         (whole (concat words ": " (string-trim text))))
     (list :did did :did-whole (unless (equal whole did) whole))))
@@ -1255,7 +1256,7 @@ schedule (no agent's event), TEXT alone.  What it did, a plist: :did, in
 words (\"sent linus: You've shown...\"), and :did-whole
 \(`agent-workspace--monitor-sent'); :agents, those it reached.  A user
 error if it reached none.  TO a #ROLE the crew has no agent of: you're
-told instead (\"Monitor unstick: linus stalled 25m (no lead in the crew
+told instead (\"Monitor stuck-on-issue: linus stalled 25m (no lead in the crew
 to send it to)\"), :did \"no lead in the crew: told you\", :told."
   (if-let* ((role (agent-workspace--monitor-no-role project to)))
       (progn
@@ -2098,7 +2099,7 @@ once: those already so left as they are; the others kept in its
 crew.json, written once, each said in its room (\"paused\",
 \"resumed\"), their statuses worked out again once, after all of them
 \(each change told once, its pane drawn again once).  Those it changed,
-their names: (\"unstick\" \"standup\"); nil if none."
+their names: (\"stuck-on-issue\" \"standup\"); nil if none."
   (let* ((root (agent-workspace--root project))
          (was (agent-workspace--monitors-paused root))
          (changed (seq-remove (lambda (name) (eq (and (member name was) t) (and paused t)))
@@ -2143,7 +2144,7 @@ Interactively, the current project's paused ones to pick from."
 
 (defun agent-workspace--monitors-all-said (names paused)
   "NAMES, the monitors just PAUSED (non-nil) or resumed, said in the echo area.
-\"Paused 2 monitors: unstick, standup\"; none, \"No monitor is on: none
+\"Paused 2 monitors: stuck-on-issue, standup\"; none, \"No monitor is on: none
 paused\" (\"No monitor is paused: none resumed\")."
   (message "%s" (cond (names (format "%s %d %s: %s" (if paused "Paused" "Resumed") (length names)
                                      (if (cdr names) "monitors" "monitor") (string-join names ", ")))
@@ -2158,7 +2159,7 @@ project's), as `agent-workspace-monitor-pause' pauses one: each fires
 nothing until resumed, and stays paused after Emacs restarts (crew.json
 keeps them, written once for all).  Those off, already paused, not
 trusted or refused are left as they are.  The names of those it paused:
-\(\"unstick\" \"standup\"); nil if none was on."
+\(\"stuck-on-issue\" \"standup\"); nil if none was on."
   (interactive)
   (let* ((project (or project (agent-workspace-project) (user-error "Not in a project")))
          (names (agent-workspace--monitors-set-paused
@@ -2174,7 +2175,7 @@ Resume every paused monitor of PROJECT (default: the current project's),
 as `agent-workspace-monitor-resume' resumes one: each fires again
 \(crew.json written once for all).  One paused that's since been turned
 off or refused stays paused, as it is.  The names of those it resumed:
-\(\"unstick\" \"standup\"); nil if none was paused."
+\(\"stuck-on-issue\" \"standup\"); nil if none was paused."
   (interactive)
   (let* ((project (or project (agent-workspace-project) (user-error "Not in a project")))
          (names (agent-workspace--monitors-set-paused

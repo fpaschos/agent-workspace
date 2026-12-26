@@ -40,7 +40,7 @@
     (agent-ui-dashboard-trust file)
     file))
 
-(defconst agent-workspace-test-monitors-pane--unstick
+(defconst agent-workspace-test-monitors-pane--stuck-on-issue
   "(agent-workspace-monitor :when (:stalled 20) :do (:send \"Say why.\") :tries 3 :cooldown 15 :then (:tell-user))"
   "A monitor nudging a stalled agent.")
 
@@ -51,11 +51,11 @@
 (defmacro agent-workspace-test-monitors-pane (name &rest body)
   "BODY in a new project NAME (`project'), a frame 160x40, the pulse and the
 monitors' bar on, no app, crew or monitors before or after, nothing trusted
-\(Agent UI's trust its own); its monitors unstick and standup written and
-trusted, read as its first agent is made.  Agents' sessions plain buffers
-\(no agent runs), at the desk; what's sent to them recorded (`sent', (NAME
-. TEXT) each, the latest first); the minimap off, the room closed; bd not
-run."
+\(Agent UI's trust its own); its monitors stuck-on-issue and standup
+written and trusted, read as its first agent is made.  Agents' sessions
+plain buffers (no agent runs), at the desk; what's sent to them recorded
+\(`sent', (NAME . TEXT) each, the latest first); the minimap off, the
+room closed; bd not run."
   (declare (indent 1))
   `(agent-workspace-test-with-reset
      (let* ((project (agent-workspace-test-monitors-pane--project ,name))
@@ -77,7 +77,7 @@ run."
             (agent-workspace-minimap nil)
             (sent nil))
        (ignore sent)
-       (agent-workspace-test-monitors-pane--write project "unstick" agent-workspace-test-monitors-pane--unstick)
+       (agent-workspace-test-monitors-pane--write project "stuck-on-issue" agent-workspace-test-monitors-pane--stuck-on-issue)
        (agent-workspace-test-monitors-pane--write project "standup" agent-workspace-test-monitors-pane--standup)
        (agent-workspace-test-frame-size 160 40)
        (cl-letf (((symbol-function 'agent-workspace--start)
@@ -189,18 +189,18 @@ trusted or refused only if any; on its right the last firing and its
 outcome, then the next, both if they fit, else the last firing cut to
 fit.  One with no agent to watch: what it did."
   (let* ((at (agent-workspace-test-monitors-pane--time "2026-12-18 10:00"))
-         (moved (cons "unstick" (list :time (- at 600) :agent "linus" :outcome 'moved)))
+         (moved (cons "stuck-on-issue" (list :time (- at 600) :agent "linus" :outcome 'moved)))
          (next (cons "standup" (agent-workspace-test-monitors-pane--time "2026-12-18 11:30")))
          (line (lambda (figures width &optional open)
                  (substring-no-properties (agent-workspace--monitors-line figures width open (not open))))))
     (should (string-match-p
-             "\\`▸ ◎  monitors · 3 on · 1 paused +unstick fired 10m ago: linus moved · next: standup 11:30 *\\'"
+             "\\`▸ ◎  monitors · 3 on · 1 paused +stuck-on-issue fired 10m ago: linus moved · next: standup 11:30 *\\'"
              (funcall line (agent-workspace-test-monitors-pane--figures :on 3 :paused 1 :last moved :next next) 120)))
     ;; Open: ▾, the pane's header line.
     (should (string-prefix-p "▾ ◎  monitors · 0 on"
                              (funcall line (agent-workspace-test-monitors-pane--figures) 120 t)))
     ;; Narrower: the last firing alone, then cut.
-    (should (string-suffix-p "monitors · 3 on unstick fired 10m ago: linus moved"
+    (should (string-suffix-p "monitors · 3 on stuck-on-issue fired 10m ago: linus moved"
                              (replace-regexp-in-string
                               " +" " " (string-trim-right
                                         (funcall line (agent-workspace-test-monitors-pane--figures
@@ -208,7 +208,7 @@ fit.  One with no agent to watch: what it did."
                                                  70))
                               nil nil nil 0)))
     (let ((cut (string-trim-right (funcall line (agent-workspace-test-monitors-pane--figures :on 3 :last moved) 56))))
-      (should (string-match-p "\\`▸ ◎  monitors · 3 on +unstick fired .*…\\'" cut))
+      (should (string-match-p "\\`▸ ◎  monitors · 3 on +stuck-on-issue fired .*…\\'" cut))
       (should (<= (string-width cut) 56)))
     ;; Not trusted and refused, standing out; no firing yet, the next alone.
     (let ((text (agent-workspace--monitors-line
@@ -352,9 +352,10 @@ M-[ skip it."
         (should (eq (agent-workspace--stage-open app) :monitors))
         ;; Its pane: Agent UI's components.
         (with-current-buffer pane
-          (dolist (part '("╭─ Monitors · 2 · 2 on" "stalled 20m" "daily at 09:00" "send to ada:"
+          (dolist (part '("╭─ Monitors · 2 · 2 on" "stalled 20m" "send to ada:"
                           "╭─ Recent firings" "None yet"))
-            (should (string-search part (buffer-string)))))
+            (should (string-search part (buffer-string))))
+          (should (equal (agent-workspace-test-monitors-pane--cell (buffer-string) "standup" 1 4) "daily at 09:00")))
         ;; TAB there: folded, the cursor on its bar.
         (agent-workspace-test-monitors-pane--on pane "TAB")
         (should (equal (agent-workspace-test-monitors-pane--stage)
@@ -501,15 +502,15 @@ its label its monitor's, for its keys.  Its toolbar: Pause all while one
 is on, Resume all while one is paused, Reload always."
   (cl-flet ((buttons (status)
               (mapcar (lambda (button) (list (plist-get button :button) (plist-get button :prompt)))
-                      (agent-workspace--monitors-buttons (list :name "unstick" :status status))))
+                      (agent-workspace--monitors-buttons (list :name "stuck-on-issue" :status status))))
             (toolbar (&rest counts)
               (mapcar (lambda (action) (plist-get action :label))
                       (plist-get (agent-workspace--monitors-toolbar counts) :actions))))
-    (should (equal (buttons 'on) '(("Pause" "pause unstick") ("Fire" "fire unstick") ("Open" "open unstick"))))
-    (should (equal (buttons 'paused) '(("Resume" "resume unstick") ("Open" "open unstick"))))
+    (should (equal (buttons 'on) '(("Pause" "pause stuck-on-issue") ("Fire" "fire stuck-on-issue") ("Open" "open stuck-on-issue"))))
+    (should (equal (buttons 'paused) '(("Resume" "resume stuck-on-issue") ("Open" "open stuck-on-issue"))))
     (dolist (status '(off untrusted refused))
-      (should (equal (buttons status) '(("Open" "open unstick")))))
-    (should (equal (get-text-property 0 'agent-workspace-monitor (caar (buttons 'on))) "unstick"))
+      (should (equal (buttons status) '(("Open" "open stuck-on-issue")))))
+    (should (equal (get-text-property 0 'agent-workspace-monitor (caar (buttons 'on))) "stuck-on-issue"))
     (should (equal (toolbar :on 2 :paused 1) '("Pause all" "Resume all" "Reload")))
     (should (equal (toolbar :on 2 :paused 0) '("Pause all" "Reload")))
     (should (equal (toolbar :on 0 :paused 1) '("Resume all" "Reload")))
@@ -517,7 +518,7 @@ is on, Resume all while one is paused, Reload always."
   ;; Drawn: each row's beside its status.
   (let* ((figures (agent-workspace-test-monitors-pane--figures
                    :on 1 :paused 1 :off 1 :refused 1
-                   :monitors (list (list :name "unstick" :status 'on :when-text "stalled 20m" :do-text "send: Say why.")
+                   :monitors (list (list :name "stuck-on-issue" :status 'on :when-text "stalled 20m" :do-text "send: Say why.")
                                    (list :name "standup" :status 'paused :when-text "daily at 09:00"
                                          :do-text "send to ada: Standup")
                                    (list :name "restart" :status 'off :when-text "idle 10m"
@@ -525,7 +526,7 @@ is on, Resume all while one is paused, Reload always."
                                    (list :name "wrong" :status 'refused :why "its :when is (:soon)"))))
          (text (substring-no-properties
                 (agent-ui-render (agent-workspace--monitors-table-box figures) (list :width 160 :graphic nil)))))
-    (should (equal (agent-workspace-test-monitors-pane--cell text "unstick" 1 3) "⏵ Pause  ⏵ Fire  ⏵ Open"))
+    (should (equal (agent-workspace-test-monitors-pane--cell text "stuck-on-issue" 1 3) "⏵ Pause  ⏵ Fire  ⏵ Open"))
     (should (equal (agent-workspace-test-monitors-pane--cell text "standup" 1 3) "⏵ Resume  ⏵ Open"))
     (should (equal (agent-workspace-test-monitors-pane--cell text "restart" 1 3) "⏵ Open"))
     (should (equal (agent-workspace-test-monitors-pane--cell text "wrong" 1 3) "⏵ Open"))
@@ -590,8 +591,8 @@ Reload reads their files again.  Hovered, each says what it does."
         (click "Fire" "standup")
         (should (equal sent '(("ada" . "Standup: what are you on?"))))
         (cl-letf (((symbol-function 'pop-to-buffer) (lambda (buffer &rest _) (setq popped buffer))))
-          (press "Open" "unstick"))
-        (should (equal (buffer-file-name popped) (expand-file-name ".agent-workspace/monitors/unstick.el" project)))
+          (press "Open" "stuck-on-issue"))
+        (should (equal (buffer-file-name popped) (expand-file-name ".agent-workspace/monitors/stuck-on-issue.el" project)))
         (kill-buffer popped)
         ;; Pause all, Resume all: drawn again once.
         (cl-letf* ((redraw (symbol-function 'agent-workspace--monitors-redraw))
@@ -601,10 +602,10 @@ Reload reads their files again.  Hovered, each says what it does."
           (should (= redraws 1))
           (should (string-match-p "monitors · 0 on · 2 paused" (line)))
           (should (equal (buttons "standup") "⏵Resume⏵Open"))
-          (should (equal (buttons "unstick") "⏵Resume⏵Open"))
+          (should (equal (buttons "stuck-on-issue") "⏵Resume⏵Open"))
           (should (equal (toolbar) "⏵ Resume all   ⏵ Reload"))
           (should (equal (sort (copy-sequence (agent-workspace--monitors-paused project)) #'string<)
-                         '("standup" "unstick")))
+                         '("standup" "stuck-on-issue")))
           (setq redraws 0)
           (click "Resume all")
           (should (= redraws 1))
@@ -621,7 +622,7 @@ Reload reads their files again.  Hovered, each says what it does."
         (should (string-match-p "monitors · 3 on" (with-current-buffer bar (buffer-string))))
         ;; Not one of its buttons: said so.
         (with-current-buffer pane
-          (should-error (agent-workspace--monitors-press "steer unstick") :type 'user-error))))))
+          (should-error (agent-workspace--monitors-press "steer stuck-on-issue") :type 'user-error))))))
 
 (ert-deftest agent-workspace-monitors-pane/the-agent-keys-say-it-isn-t-one ()
   "On its bar or in its pane, the keys that act on an agent say it isn't
@@ -651,7 +652,7 @@ own, with why.  Each row naming a monitor its monitor's, for its keys."
     (let ((now (float-time)))
       ;; In the log before the crew opens: each monitor's last firing read
       ;; with it.
-      (agent-workspace--log-write project (list :kind 'monitor :monitor "unstick" :fired (round (- now 3600))
+      (agent-workspace--log-write project (list :kind 'monitor :monitor "stuck-on-issue" :fired (round (- now 3600))
                                                 :agent "linus" :event 'stalled :try 1 :did "sent linus: Say why."
                                                 :outcome 'moved))
       (agent-workspace--log-write project (list :kind 'monitor :monitor "standup" :fired (round (- now 600))
@@ -663,7 +664,7 @@ own, with why.  Each row naming a monitor its monitor's, for its keys."
         (with-temp-file file (insert "(agent-workspace-monitor :when (:every 5) :do (:tell-user))")))
       (agent-workspace--monitors-read project)
       (let ((figures (agent-workspace--monitors-figures project now)))
-        (should (equal (mapcar #'car (plist-get figures :firings)) '("standup" "unstick")))
+        (should (equal (mapcar #'car (plist-get figures :firings)) '("standup" "stuck-on-issue")))
         (should (equal (list (plist-get figures :on) (plist-get figures :untrusted) (plist-get figures :refused))
                        '(2 1 1)))
         (agent-workspace-open t)
@@ -674,14 +675,14 @@ own, with why.  Each row naming a monitor its monitor's, for its keys."
           (should (equal (agent-workspace-test-monitors-pane--cell text "standup" 1 4) "daily at 09:00"))
           (should (equal (agent-workspace-test-monitors-pane--cell text "standup" 1 6) "10m ago"))
           (should (equal (agent-workspace-test-monitors-pane--cell text "standup" 1 7) "ada didn't move"))
-          (should (string-match-p "│ unstick +│ +linus +│ sent linus: Say why\\. +│ linus moved" text))
+          (should (string-match-p "│ stuck-on-issue +│ +linus +│ sent linus: Say why\\. +│ linus moved" text))
           (should (string-match-p "╭─ Not running · 2" text))
           (should (string-match-p "│ +later +│ not trusted +│ not trusted yet: M-x agent-workspace-trust-monitor" text))
           (should (string-match-p "│ +wrong +│ refused +│ its :when is" text)))
         (with-current-buffer "*monitors · firings*"
           (goto-char (point-min))
           (search-forward "linus moved")
-          (should (equal (agent-workspace--monitors-at) "unstick"))
+          (should (equal (agent-workspace--monitors-at) "stuck-on-issue"))
           (goto-char (point-min))
           (should-not (agent-workspace--monitors-at)))))))
 
@@ -691,7 +692,7 @@ file of its name changed.  One turned off says off, dimmed, the file
 that did on hover; the counts say how many are off."
   (let* ((figures (agent-workspace-test-monitors-pane--figures
                    :on 1 :off 1
-                   :monitors (list (list :name "unstick" :status 'on :origin-text "starter, :when changed by project"
+                   :monitors (list (list :name "stuck-on-issue" :status 'on :origin-text "starter, :when changed by project"
                                          :when-text "stalled 30m" :do-text "send to #lead: Report.")
                                    (list :name "restart" :status 'off
                                          :why "turned off by .agent-workspace/monitors/restart.el"
@@ -700,7 +701,7 @@ that did on hover; the counts say how many are off."
          (text (substring-no-properties
                 (agent-ui-render (agent-workspace--monitors-table-box figures) (list :width 160 :graphic nil))))
          (off (agent-workspace--monitors-status (cadr (plist-get figures :monitors)))))
-    (should (equal (agent-workspace-test-monitors-pane--cell text "unstick" 1 9) "starter, :when changed by project"))
+    (should (equal (agent-workspace-test-monitors-pane--cell text "stuck-on-issue" 1 9) "starter, :when changed by project"))
     (should (equal (agent-workspace-test-monitors-pane--cell text "restart" 1 9) "starter, turned off by project"))
     (should (equal (agent-workspace-test-monitors-pane--cell text "restart" 1 2) "off"))
     (should (eq (get-text-property 0 'face off) 'shadow))
@@ -714,7 +715,7 @@ made it (its agent, or the shell) in columns of their own, its When its
 event alone, no From.  None temporary: no such box, the others' columns
 as they were.  All temporary: no box of the others.  Those of both not
 running in one box."
-  (let* ((stays (list :name "unstick" :status 'on :origin-text "project"
+  (let* ((stays (list :name "stuck-on-issue" :status 'on :origin-text "project"
                       :when-text "stalled 20m" :do-text "send: Say why."))
          (hers (list :name "wait-barbara" :status 'on :origin-text "temporary" :temporary t
                      :ends-text "once, until 18:30" :made-by "ada"
@@ -745,7 +746,7 @@ running in one box."
                    '("Monitor" "Status" "" "When" "Do" "Last fired" "Outcome" "Next")))
     (should (equal (funcall columns (agent-workspace--monitors-temporary-box figures nil))
                    '("Monitor" "Status" "" "When" "Ends" "Made by" "Do" "Last fired" "Outcome" "Next")))
-    (should-not (string-search "unstick" text))
+    (should-not (string-search "stuck-on-issue" text))
     (should (equal (funcall cell "wait-barbara" 4) "barbara at rest"))
     (should (equal (funcall cell "wait-barbara" 5) "once, until 18:30"))
     (should (equal (funcall cell "wait-barbara" 6) "ada"))
@@ -791,7 +792,7 @@ both."
         (should-not (paused))
         ;; Its toolbar's, on both.
         (on nil "⏵ Pause all" "RET")
-        (should (equal (paused) '("rest" "standup" "unstick")))
+        (should (equal (paused) '("rest" "standup" "stuck-on-issue")))
         (should (string-match-p "monitors · 0 on · 3 paused" (line)))
         (on nil "⏵ Resume all" "RET")
         (should-not (paused))
@@ -869,8 +870,8 @@ break, whatever the time of day makes the columns' widths."
           ;; Its row as tall as its Do; a short one's Do a line, its row
           ;; as tall as its buttons (Pause, Fire, Open).
           (should (> (agent-workspace-test-monitors-pane--row-lines text "nudge") 3))
-          (should (equal (agent-workspace-test-monitors-pane--cell text "unstick" 1 5) "send: Say why."))
-          (should (<= (agent-workspace-test-monitors-pane--row-lines text "unstick") 3)))
+          (should (equal (agent-workspace-test-monitors-pane--cell text "stuck-on-issue" 1 5) "send: Say why."))
+          (should (<= (agent-workspace-test-monitors-pane--row-lines text "stuck-on-issue") 3)))
         ;; The keys on its row's last line, its Do's end, and on its firing's:
         ;; lines not naming it.
         (cl-flet ((named (key) (string-trim (nth key (split-string (buffer-substring (line-beginning-position)
@@ -907,9 +908,9 @@ before the whole was kept: its text as it was, cut."
     (let ((now (float-time))
           (did (concat "by you: sent ada: Monitor nudge: an agent has stalled (below). Check it, then nudge it or "
                        "stop its hung command.⏎Tell the user what you found and what you did."))
-          (old "sent linus: Monitor unstick: an agent has stalled (below). Ch…"))
+          (old "sent linus: Monitor stuck-on-issue: an agent has stalled (below). Ch…"))
       (agent-workspace-test-monitors-pane--write project "nudge" agent-workspace-test-monitors-pane--nudge)
-      (agent-workspace--log-write project (list :kind 'monitor :monitor "unstick" :fired (round (- now 7200))
+      (agent-workspace--log-write project (list :kind 'monitor :monitor "stuck-on-issue" :fired (round (- now 7200))
                                                 :agent "linus" :event 'stalled :did old :outcome 'moved))
       (agent-workspace-test-monitors-pane--crew '("ada" "builder"))
       (agent-workspace-open t)
@@ -918,7 +919,7 @@ before the whole was kept: its text as it was, cut."
       (let ((text (with-current-buffer "*monitors · message*" (substring-no-properties (buffer-string)))))
         (should (equal (agent-workspace-test-monitors-pane--whole-cell text "nudge" 2 4)
                        (agent-workspace-test-monitors-pane--whole did)))
-        (should (equal (agent-workspace-test-monitors-pane--whole-cell text "unstick" 2 4)
+        (should (equal (agent-workspace-test-monitors-pane--whole-cell text "stuck-on-issue" 2 4)
                        (agent-workspace-test-monitors-pane--whole old))))
       ;; Emacs starting again: the crew closed (its firing's outcome unknown,
       ;; written), its log read anew from its file.
@@ -935,7 +936,7 @@ before the whole was kept: its text as it was, cut."
                               "\n"))))
         (should (equal (agent-workspace-test-monitors-pane--whole-cell text "nudge" 2 4)
                        (agent-workspace-test-monitors-pane--whole did)))
-        (should (equal (agent-workspace-test-monitors-pane--whole-cell text "unstick" 2 4)
+        (should (equal (agent-workspace-test-monitors-pane--whole-cell text "stuck-on-issue" 2 4)
                        (agent-workspace-test-monitors-pane--whole old)))))))
 
 (ert-deftest agent-workspace-monitors-pane/the-short-form-elsewhere ()

@@ -18,9 +18,9 @@ the crew's log keeps whether it helped.
 This one sends a message to any agent that has shown no progress for 20 minutes. If the agent still hasn't moved 15
 minutes later, it sends it again, up to 3 times, and then tells you.
 
-Every crew has three monitors to start with, which ship with the package: `unstick`, reporting a stalled agent to the
-crew's lead, `restart-long-running`, starting the lead and the scribe again, fresh, after 10 minutes at rest, and
-`leftover-background`, asking a looping agent to stop what it left running in the background
+Every crew has three monitors to start with, which ship with the package: `stuck-on-issue`, reporting a stalled agent
+to the crew's lead, `idle-too-long`, starting the lead and the scribe again, fresh, after 10 minutes at rest, and
+`stuck-on-leftover`, asking a looping agent to stop what it left running in the background
 ([The starters](#the-starters)). A project changes one, replaces it or turns it off with a file of the same name, and
 so do you, for yourself alone ([A file of the same name](#a-file-of-the-same-name)).
 
@@ -76,7 +76,7 @@ starts passing again.
 | `:do` | It does |
 |---|---|
 | `(:send TEXT)` | Sends TEXT to the event's agent, as the Activity panel sends it: at once, or after its turn if it's busy |
-| `(:send TEXT :to NAME)` | Sends it to the agent NAME, to a role's first free agent (`"#builder"`), or to every agent awake (`"#all"`). An agent other than the event's gets who and what it's about under TEXT ([A message to another agent](#a-message-to-another-agent)). A schedule has no agent of its own, so it needs `:to`. A role the crew has no agent of: you're told instead, once while the event lasts (`Monitor unstick: linus stalled 25m (no lead in the crew to send it to)`), its outcome `told`, with no more tries |
+| `(:send TEXT :to NAME)` | Sends it to the agent NAME, to a role's first free agent (`"#builder"`), or to every agent awake (`"#all"`). An agent other than the event's gets who and what it's about under TEXT ([A message to another agent](#a-message-to-another-agent)). A schedule has no agent of its own, so it needs `:to`. A role the crew has no agent of: you're told instead, once while the event lasts (`Monitor stuck-on-issue: linus stalled 25m (no lead in the crew to send it to)`), its outcome `told`, with no more tries |
 | `(:workflow NAME :issue ID)` | Starts a run of the agent workflow NAME on the issue, and doesn't wait for it. `:issue it` is the event's agent's issue. It needs [agent-workflow](https://github.com/smyrgeorge/agent-workflow) |
 | `(:workflow NAME :input (:KEY VALUE...))` | Starts a run of a workflow that takes no issue, given its inputs |
 | `(:restart)` | Starts the event's agent again, fresh, as `r` does: its worktree, branch and issue stay, its conversation goes ([Starting an agent again](#starting-an-agent-again)). A schedule, an issue closed and a check have no agent of their own: it's refused there |
@@ -191,7 +191,7 @@ agent a schedule sends to.
 
 An agent that never loops through issues, a crew's lead say, keeps one conversation for as long as it runs, and each
 of its turns reads all of it again. `(:restart)` on `(:idle ...)` starts it again, fresh, once it has rested a while.
-The starter `restart-long-running` does it for the lead and the scribe:
+The starter `idle-too-long` does it for the lead and the scribe:
 
 ```elisp
 (agent-workspace-monitor
@@ -217,13 +217,13 @@ On any other agent's event, `(:restart)` starts it again at once, as `r` does, s
 An agent's turn can end with something of its own still running in the background: a command, a watcher, "I'll pick
 up from here when it finishes". It's waiting on it, not at rest, and a looping agent's loop takes its next issue only
 at rest. `(:leftover MINUTES)` is the event for it: a looping agent holding no issue that has waited MINUTES on its own
-background work, counted from when that wait began. The starter `leftover-background` asks the agent to stop it:
+background work, counted from when that wait began. The starter `stuck-on-leftover` asks the agent to stop it:
 
 ```elisp
 (agent-workspace-monitor
  :version 1
  :when (:leftover 5)
- :do (:send "Monitor leftover-background: your turn is over, but you left something running in the background, and it keeps your loop from taking your next issue. Stop it unless it's still needed, and say which.")
+ :do (:send "Monitor stuck-on-leftover: your turn is over, but you left something running in the background, and it keeps your loop from taking your next issue. Stop it unless it's still needed, and say which.")
  :tries 3 :cooldown 10
  :then (:tell-user))
 ```
@@ -244,9 +244,9 @@ read as a monitor's file is), and run without asking your trust: they're the pac
 
 | Monitor | When | It does | Why |
 |---|---|---|---|
-| `unstick` | `(:stalled 20)`: an agent holding an issue with no progress for 20 minutes, or a command run far past its usual time | Sends the crew's lead `Monitor unstick: an agent has stalled (below). Check it, then nudge it or stop its hung command, as your role allows, and tell the user what you found and what you did.` with who stalled and on what under it (`:to "#lead"`). 3 tries, 15 minutes apart, then you're told. With no lead in the crew, you're told at once instead | The starter lead acts on its reports by itself, a standing permission its role gives it and no other: it checks the agent, nudges it, stops its command if it's clearly hung, and tells you ([The lead](working-together.md#the-lead)) |
-| `restart-long-running` | `(:idle 10 :agents ("#lead" "#scribe"))`: the lead or the scribe at the desk or done, 10 minutes since its last turn ended | `(:restart)`: starts it again, fresh ([Starting an agent again](#starting-an-agent-again)) | The roles that never loop keep one conversation, which only grows, and each turn reads all of it again. Agents that loop start each issue in a fresh session already |
-| `leftover-background` | `(:leftover 5)`: a looping agent holding no issue, its turn over, waiting 5 minutes on what it left running in the background | Sends the agent `Monitor leftover-background: your turn is over, but you left something running in the background, and it keeps your loop from taking your next issue. Stop it unless it's still needed, and say which.` 3 tries, each once it has waited 5 minutes again, 10 minutes apart at the soonest, then you're told ([Leftover work](#leftover-work)). It never stops a process itself: the agent decides | A looping agent takes its next issue only at rest: what it left running holds its loop until someone notices |
+| `stuck-on-issue` | `(:stalled 20)`: an agent holding an issue with no progress for 20 minutes, or a command run far past its usual time | Sends the crew's lead `Monitor stuck-on-issue: an agent has stalled (below). Check it, then nudge it or stop its hung command, as your role allows, and tell the user what you found and what you did.` with who stalled and on what under it (`:to "#lead"`). 3 tries, 15 minutes apart, then you're told. With no lead in the crew, you're told at once instead | The starter lead acts on its reports by itself, a standing permission its role gives it and no other: it checks the agent, nudges it, stops its command if it's clearly hung, and tells you ([The lead](working-together.md#the-lead)) |
+| `idle-too-long` | `(:idle 10 :agents ("#lead" "#scribe"))`: the lead or the scribe at the desk or done, 10 minutes since its last turn ended | `(:restart)`: starts it again, fresh ([Starting an agent again](#starting-an-agent-again)) | The roles that never loop keep one conversation, which only grows, and each turn reads all of it again. Agents that loop start each issue in a fresh session already |
+| `stuck-on-leftover` | `(:leftover 5)`: a looping agent holding no issue, its turn over, waiting 5 minutes on what it left running in the background | Sends the agent `Monitor stuck-on-leftover: your turn is over, but you left something running in the background, and it keeps your loop from taking your next issue. Stop it unless it's still needed, and say which.` 3 tries, each once it has waited 5 minutes again, 10 minutes apart at the soonest, then you're told ([Leftover work](#leftover-work)). It never stops a process itself: the agent decides | A looping agent takes its next issue only at rest: what it left running holds its loop until someone notices |
 
 `agent-workspace-starter-monitors-directory` is their folder; nil, none.
 
@@ -266,7 +266,7 @@ A file with the name of a monitor before it acts on that one. The last file deci
 |---|---|
 | A whole monitor, without `:extends` | Replaces it whole |
 | `(agent-workspace-monitor :version 1 :extends t :when (:stalled 30))` | Changes only the keys it gives, at the top level: here its `:when`. The rest stay the one before's, and follow it when it changes (a starter updated with the package) |
-| `(agent-workspace-monitor :version 1 :off t)` | Turns it off: in the project's folder for everyone, in your local folder for you alone. Its status is `off`, with the file that did (`turned off by .agent-workspace/monitors/unstick.el`); it fires nothing, not even by hand |
+| `(agent-workspace-monitor :version 1 :off t)` | Turns it off: in the project's folder for everyone, in your local folder for you alone. Its status is `off`, with the file that did (`turned off by .agent-workspace/monitors/stuck-on-issue.el`); it fires nothing, not even by hand |
 
 - A file that replaces or changes a starter is code from the repository, or yours: it runs once you trust it, as any
   monitor's file ([Trusting a monitor](#trusting-a-monitor)). Only the files a monitor runs code from are asked: the
@@ -275,7 +275,11 @@ A file with the name of a monitor before it acts on that one. The last file deci
   `:off`, say.
 - `:extends t` or `:off t` with no monitor of its name before it is refused, as is `:off t` with any key but
   `:version`. A file before the last that's wrong refuses the monitor, saying where it is
-  (`the starter: ...`, `.agent-workspace/monitors/unstick.el: ...`).
+  (`the starter: ...`, `.agent-workspace/monitors/stuck-on-issue.el: ...`).
+- The starters were renamed: `unstick` is now `stuck-on-issue`, `leftover-background` is `stuck-on-leftover`, and
+  `restart-long-running` is `idle-too-long`. A file of yours or the project's named after an old one no longer acts on
+  the starter: rename it to the new name, or an `:extends` or `:off` one is refused, and a whole one runs beside the
+  starter. A starter you had paused under its old name is on again: pause it once more.
 - Turning one off isn't pausing: a file says it, and git keeps it for the team. Pausing is a switch you flip while the
   crew runs, kept in `crew.json` ([Pausing](#pausing)).
 - Each monitor's status says where it comes from: its `:origin`, where its last file is (`starter`, `project` or
@@ -307,10 +311,10 @@ line, cut to 50 characters; the log keeps it whole too (`"did-whole"`), for the 
 firing that returned `(:quiet t)` is only written in the log ([What your function did](#what-your-function-did)):
 
 ```text
- 10:04 ◎  unstick  linus stalled 25m: sent linus: You've shown no progress for 20 minutes. (try 1 of 3)
- 10:19 ◎  unstick  linus didn't move in 15m
- 10:19 ◎  unstick  linus stalled 40m: sent linus: You've shown no progress for 20 minutes. (try 2 of 3)
- 10:22 ◎  unstick  linus moved, 3m after
+ 10:04 ◎  stuck-on-issue  linus stalled 25m: sent linus: You've shown no progress for 20 minutes. (try 1 of 3)
+ 10:19 ◎  stuck-on-issue  linus didn't move in 15m
+ 10:19 ◎  stuck-on-issue  linus stalled 40m: sent linus: You've shown no progress for 20 minutes. (try 2 of 3)
+ 10:22 ◎  stuck-on-issue  linus moved, 3m after
 ```
 
 | Outcome | It means |

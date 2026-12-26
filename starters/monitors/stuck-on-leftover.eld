@@ -1,4 +1,4 @@
-;;; leftover-background.eld --- Starter monitor: a looping agent asked to stop what it left running -*- mode: lisp-data -*-
+;;; stuck-on-leftover.eld --- Starter monitor: a looping agent asked to stop what it left running -*- mode: lisp-data -*-
 ;;
 ;; A looping agent whose turn is over, holding no issue, but still waiting
 ;; on what it left running in the background (a command, a watcher: "I'll
@@ -22,6 +22,6 @@
 (agent-workspace-monitor
  :version 1
  :when (:leftover 5)
- :do (:send "Monitor leftover-background: your turn is over, but you left something running in the background, and it keeps your loop from taking your next issue. Stop it unless it's still needed, and say which.")
+ :do (:send "Monitor stuck-on-leftover: your turn is over, but you left something running in the background, and it keeps your loop from taking your next issue. Stop it unless it's still needed, and say which.")
  :tries 3 :cooldown 10
  :then (:tell-user))

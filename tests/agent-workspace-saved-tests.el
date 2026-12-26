@@ -1523,32 +1523,32 @@ ignored.  A crew.json without it reads as it did: none paused."
                   (mapcar (lambda (m) (list (plist-get m :name) (plist-get m :status)))
                           (agent-workspace-monitors project))))
         (make-directory folder t)
-        (dolist (name '("other" "unstick"))
+        (dolist (name '("other" "stuck-on-issue"))
           (with-temp-file (expand-file-name (concat name ".el") folder)
             (insert "(agent-workspace-monitor :when (:stuck) :do (:tell-user))\n")))
         (agent-workspace-test-saved--write project "{\"version\": 2,
  \"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}],
- \"monitors\": {\"paused\": [\"unstick\", \"unstick\"]}}
+ \"monitors\": {\"paused\": [\"stuck-on-issue\", \"stuck-on-issue\"]}}
 ")
         (should (equal (agent-workspace-crew-read project)
-                       '((:agents ((:name "ada" :role "builder")) :layout nil :paused-monitors ("unstick")))))
+                       '((:agents ((:name "ada" :role "builder")) :layout nil :paused-monitors ("stuck-on-issue")))))
         (agent-workspace-open t)
-        (should (equal (statuses) '(("other" untrusted) ("unstick" paused))))
+        (should (equal (statuses) '(("other" untrusted) ("stuck-on-issue" paused))))
         (agent-workspace-monitor-pause project "other")
-        (should (equal (paused) '("unstick" "other")))
+        (should (equal (paused) '("stuck-on-issue" "other")))
         (with-current-buffer (agent-workspace--issues-buffer project)
           (agent-workspace-quit))
         (should-not (agent-workspace-agents project))
         (clrhash agent-workspace--monitors-paused)
         (agent-workspace-open t)
-        (should (equal (statuses) '(("other" paused) ("unstick" paused))))
-        (agent-workspace-monitor-resume project "unstick")
+        (should (equal (statuses) '(("other" paused) ("stuck-on-issue" paused))))
+        (agent-workspace-monitor-resume project "stuck-on-issue")
         (agent-workspace-monitor-resume project "other")
         (should-not (paused))
         (should-not (string-search "monitors" (with-temp-buffer
                                                 (insert-file-contents (agent-workspace-test-saved--path project))
                                                 (buffer-string))))
-        (dolist (wrong '("[\"unstick\"]" "{\"paused\": \"unstick\"}" "{\"paused\": [3]}"))
+        (dolist (wrong '("[\"stuck-on-issue\"]" "{\"paused\": \"stuck-on-issue\"}" "{\"paused\": [3]}"))
           (agent-workspace-test-saved--write
            project (format "{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}], \"monitors\": %s}\n" wrong))
           (should (equal (agent-workspace-crew-read project)
@@ -2003,7 +2003,7 @@ file left as it was."
   {\"name\": \"sam\", \"role\": \"investigator\", \"colour\": \"green\", \"model\": \"opus\", \"mode\": \"plan\"}
  ],
  \"favourites\": [\"sam\", \"ada\"],
- \"monitors\": {\"paused\": [\"unstick\"]},
+ \"monitors\": {\"paused\": [\"stuck-on-issue\"]},
  \"removed\": [\"sam\"],
  \"layout\": {\"view\": \"stage\", \"activity\": \"folded\", \"selected\": \"sam\", \"open\": true, \"minimap\": false, \"talk\": \"ask\", \"sources_off\": [[\"ci\", \"#reviewer\"]]},
  \"settings\": {\"telegram\": {\"threads\": \"on-demand\"}}}
@@ -2271,7 +2271,7 @@ crew running: refused."
             (agent-workspace--changed ada 'loop)
             (agent-workspace-sleep ken)
             (puthash ken '("logs") agent-workspace--crew-panels)
-            (puthash project '("unstick") agent-workspace--monitors-paused)
+            (puthash project '("stuck-on-issue") agent-workspace--monitors-paused)
             (agent-workspace--favourite-set ken t)
             (agent-workspace-crew-setting-set project 'telegram 'threads "on-demand")
             (setf (agent-workspace--app-selected app) ken
@@ -2279,7 +2279,7 @@ crew running: refused."
             (agent-workspace-crew-save project)
             (let ((local (agent-workspace-test-saved--as-is project)))
               (should (equal (plist-get local :removed) ["tim"]))
-              (should (equal (plist-get local :monitors) '(:paused ["unstick"])))
+              (should (equal (plist-get local :monitors) '(:paused ["stuck-on-issue"])))
               (should (seq-find (lambda (entry) (plist-get entry :panels)) (plist-get local :agents))))
             (setq messages nil)
             (let* ((saved (agent-workspace-crew-save-project project))
