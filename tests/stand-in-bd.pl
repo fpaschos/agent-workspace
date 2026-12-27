@@ -19,7 +19,8 @@
 #   ready [--assignee A] [--label-any L,..] [--exclude-type T] [--claim]
 #   update ID [--claim] [--status S] [--assignee A] [--add-label L]
 #             [--remove-label L] [--append-notes N] [--if-assignee=A] [--if-status=S]
-#   close ID [--reason R] [--force]
+#             [--if-revision=N]
+#   close ID [--reason R] [--force] [--if-revision=N]
 #   config get issue_prefix
 #   history ID --events
 #   dep list ID... [--direction up] [--type T]
@@ -120,7 +121,7 @@ sub ordered { sort { $a->{priority} <=> $b->{priority} || $a->{seq} <=> $b->{seq
 sub newest_first { sort { $a->{priority} <=> $b->{priority} || $b->{seq} <=> $a->{seq} } @_ }
 
 # An issue as bd prints it: its fields set, nothing of the stand-in's own.
-my %own = map { $_ => 1 } qw(seq links events comments);
+my %own = map { $_ => 1 } qw(seq links events comments revision);
 sub shown {
   my ($issue) = @_;
   my %copy = map { $_ => $issue->{$_} } grep { !$own{$_} && defined $issue->{$_} } keys %$issue;
@@ -129,6 +130,10 @@ sub shown {
   delete $copy{assignee} unless defined $issue->{assignee} && length $issue->{assignee};
   return \%copy;
 }
+
+# As bd's: another number once a field changes, not for its labels alone, and
+# said by show only, as a string (an int64, negative too).
+sub revision { my ($issue) = @_; return '' . (-1000 - ($issue->{revision} // 0)); }
 
 # ====== ITS COMMAND LINE ======
 
@@ -168,8 +173,8 @@ my %known = (
   show   => [qw(json include-comments)],
   list   => [qw(json status assignee closed-after all limit brief)],
   ready  => [qw(json assignee label-any exclude-type claim limit)],
-  update => [qw(json claim status assignee add-label remove-label append-notes if-assignee if-status)],
-  close  => [qw(json reason force)],
+  update => [qw(json claim status assignee add-label remove-label append-notes if-assignee if-status if-revision)],
+  close  => [qw(json reason force if-revision)],
   config => [qw(json)],
   history => [qw(json events limit)],
   dep    => [qw(json direction type)],
@@ -220,6 +225,7 @@ if ($command eq 'show') {
   my @answers = map {
     my $issue = $_;
     my $copy = shown($issue);
+    $copy->{revision} = revision($issue);
     my @deps;
     if (defined $issue->{parent} && (my $parent = find_issue($issue->{parent}))) {
       push @deps, linked($parent, 'parent-child');
@@ -312,6 +318,7 @@ if ($command eq 'ready') {
     my @claimed;
     if ($issue) {
       @$issue{qw(status assignee updated_at)} = ('in_progress', actor(), now());
+      $issue->{revision}++;
       save();
       @claimed = (shown($issue));
     }
@@ -338,6 +345,14 @@ if ($command eq 'update' || $command eq 'close') {
     fail(13, "Error updating $id: status mismatch: $id is $issue->{status}, expected $want")
       if $issue->{status} ne $want;
   }
+  if (defined(my $want = opt('if-revision'))) {
+    fail(13, "Error updating $id: precondition failed: revision mismatch") if revision($issue) ne $want;
+  }
+  if ($command eq 'update' && !grep { defined opt($_) } qw(claim status assignee append-notes)) {
+    fail(1, "Error: --if-assignee/--if-status/--if-revision require at least one field update")
+      if grep { defined opt($_) } qw(if-assignee if-status if-revision);
+  }
+  $issue->{revision}++ if $command eq 'close' || grep { defined opt($_) } qw(claim status assignee append-notes);
   if ($command eq 'close') {
     fail(1, "cannot close $id: assignee is \"$holder\", actor is \"" . actor() . "\"; reclaim or use --force to override")
       if length $holder && $holder ne actor() && !opt('force');

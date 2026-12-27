@@ -453,6 +453,7 @@ asks for it, its name (the last one's goes with what's fetched)."
         :type (alist-get 'issue_type alist)
         :parent (alist-get 'parent alist)
         :closed (alist-get 'closed_at alist)
+        :revision (alist-get 'revision alist)
         :blocks (seq-keep (lambda (dep) (and (equal (alist-get 'type dep) "blocks")
                                              (alist-get 'depends_on_id dep)))
                           (alist-get 'dependencies alist))))

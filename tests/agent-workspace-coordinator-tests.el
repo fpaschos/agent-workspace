@@ -1,0 +1,472 @@
+;;; agent-workspace-coordinator-tests.el --- Tests for Agent workspace: the coordinator  -*- lexical-binding: t; -*-
+
+;;; Commentary:
+
+;; agent-workspace-coordinator.el: where an issue goes by its step's outcome,
+;; worked out with nothing changed, in a flow and in one made in memory from
+;; the roles; and the move made, one guarded bd command run as who reports
+;; it, tried again when the issue changed at the same step, left alone when
+;; someone else moved it.  Issues on the stand-in bd.
+
+;;; Code:
+
+(require 'agent-workspace-test-helper)
+
+;; ====== HELPERS ======
+
+(defvar agent-workspace-test-coordinator--minute 0 "The minutes past 9:00 of the last bd command run.")
+
+(defun agent-workspace-test-coordinator--bd (actor &rest args)
+  "Bd run with ARGS as ACTOR, a minute after the one before."
+  (let ((process-environment
+         (append (list (concat "BEADS_ACTOR=" actor)
+                       (format-time-string "STAND_IN_BD_NOW=%FT%TZ"
+                                           (+ (float-time (date-to-time "2026-12-24T09:00:00Z"))
+                                              (* 60 (cl-incf agent-workspace-test-coordinator--minute)))
+                                           t))
+                 process-environment)))
+    (apply #'agent-workspace-test--call "bd" args)))
+
+(defun agent-workspace-test-coordinator--json (&rest args)
+  "Bd's JSON for ARGS, alists."
+  (json-parse-string (with-output-to-string
+                       (with-current-buffer standard-output
+                         (apply #'call-process "bd" nil t nil (append args '("--json")))))
+                     :object-type 'alist :array-type 'list))
+
+(defun agent-workspace-test-coordinator--shown ()
+  "Issue demo-1 now, bd's alist."
+  (car (agent-workspace-test-coordinator--json "show" "demo-1")))
+
+(defun agent-workspace-test-coordinator--now ()
+  "Issue demo-1 now: its status, its assignee, its labels sorted, its notes."
+  (let ((issue (agent-workspace-test-coordinator--shown)))
+    (list (alist-get 'status issue) (alist-get 'assignee issue)
+          (sort (copy-sequence (alist-get 'labels issue)) #'string<) (alist-get 'notes issue))))
+
+(defun agent-workspace-test-coordinator--out (project outcome &rest more)
+  "The move of demo-1 in PROJECT by OUTCOME, as it's now, with MORE."
+  (apply #'agent-workspace-coordinator-work-out project
+         (agent-workspace--issue (agent-workspace-test-coordinator--shown)) outcome
+         :events (agent-workspace-test-coordinator--json "history" "demo-1" "--events") more))
+
+(defun agent-workspace-test-coordinator--of (move &rest keys)
+  "What MOVE has at KEYS, a list."
+  (mapcar (lambda (key) (plist-get move key)) keys))
+
+(defun agent-workspace-test-coordinator--made (move &optional meanwhile)
+  "What came of MOVE, made in the background, and the bd commands it ran.
+\(RESULT . ((ACTOR COMMAND)...)).  MEANWHILE: called before each update or
+close, with how many came before it."
+  (let ((result nil) (asked nil) (writes 0))
+    (agent-workspace-coordinator-make
+     move (lambda (got) (setq result got))
+     (lambda (project actor args callback)
+       (push (list actor (car args)) asked)
+       (when (and meanwhile (member (car args) '("update" "close")))
+         (funcall meanwhile writes)
+         (cl-incf writes))
+       (agent-workspace--bd-ask project actor args callback)))
+    ;; Emacs isn't held: nothing came yet.
+    (should-not result)
+    (agent-workspace-test-wait-for (lambda () result))
+    (cons result (nreverse asked))))
+
+(defun agent-workspace-test-coordinator--error (&rest args)
+  "The user error `agent-workspace-test-coordinator--out' gives for ARGS.
+Its quotes straight, whatever the terminal."
+  (let ((text-quoting-style 'grave))
+    (cadr (should-error (apply #'agent-workspace-test-coordinator--out args) :type 'user-error))))
+
+(defmacro agent-workspace-test-coordinator (flows roles crew &rest body)
+  "BODY in a project, `project', with FLOWS and ROLES (nil: the tests' own).
+CREW: its agents, (NAME ROLE) each.  Its issues are on the stand-in bd."
+  (declare (indent 3))
+  `(agent-workspace-test-with-stand-in-bd
+     (let* ((project (file-name-as-directory
+                      (file-truename (make-temp-file (agent-workspace-test-tmp-file "coordinator-") t))))
+            (default-directory project)
+            (agent-workspace--crews (make-hash-table :test #'equal))
+            (agent-workspace--logs (make-hash-table :test #'equal))
+            (roles (or ,roles agent-workspace-test-flows--roles)))
+       (puthash project (mapcar (pcase-lambda (`(,name ,role))
+                                  (agent-workspace--make-agent :name name :role role :project project :state 'desk))
+                                ,crew)
+                agent-workspace--crews)
+       (agent-workspace-test--call "git" "init" "-q")
+       (agent-workspace-test-git-user)
+       (agent-workspace-test-stand-in-bd-init)
+       (cl-letf (((symbol-function 'agent-workspace-flows) (lambda (&optional _) ,flows))
+                 ((symbol-function 'agent-workspace-roles) (lambda (&optional _) roles)))
+         ,@body))))
+
+(defconst agent-workspace-test-coordinator--crew '(("ken" "builder") ("bob" "builder") ("ada" "reviewer"))
+  "Two builders and a reviewer.")
+
+(defconst agent-workspace-test-coordinator--chain
+  '(("builder" :labels ("build") :hands-to ("tester" "reviewer"))
+    ("tester" :labels ("test") :hands-to ("reviewer") :returns-to ("builder"))
+    ("reviewer" :labels ("review") :returns-to ("builder"))
+    ("router" :labels ("triage") :hands-to ("any"))
+    ("scribe" :labels ("words"))
+    ("lead"))
+  "Roles that hand on in each way, one that hands nothing on, one without labels.")
+
+(defun agent-workspace-test-coordinator--file (labels &optional holder)
+  "Issue demo-1 filed with LABELS, HOLDER's in progress."
+  (agent-workspace-test-coordinator--bd "sam" "create" "--title" "Lexer" "--labels" labels)
+  (when holder
+    (agent-workspace-test-coordinator--bd holder "update" "demo-1" "--claim")))
+
+(defun agent-workspace-test-coordinator--reviewed ()
+  "Issue demo-1, built by ken in the flow ticket, ada's at review."
+  (agent-workspace-test-coordinator--file "flow:ticket,build" "ken")
+  (agent-workspace-test-coordinator--bd "ken" "update" "demo-1" "--remove-label" "build" "--add-label"
+                                        "review,step:review" "--status" "open" "--assignee" "")
+  (agent-workspace-test-coordinator--bd "ada" "update" "demo-1" "--claim"))
+
+;; ====== WORKED OUT, IN A FLOW ======
+
+(ert-deftest agent-workspace-coordinator/on ()
+  "On to the next step: its labels, open, nobody's, the note, and why;
+nothing changed by working it out."
+  (agent-workspace-test-coordinator agent-workspace-test-flows--data nil agent-workspace-test-coordinator--crew
+    (agent-workspace-test-coordinator--file "flow:ticket,build,docs" "ken")
+    (let* ((before (list (agent-workspace-test-coordinator--shown)
+                         (agent-workspace-test-coordinator--json "history" "demo-1" "--events")))
+           (move (agent-workspace-test-coordinator--out project "done" :by "ken" :notes " Built. ")))
+      (should (equal (agent-workspace-test-coordinator--of move :does :flow :from :to :role :add :remove :status :assignee :note :reason)
+                     '(on "ticket" "build" "review" "reviewer" ("review" "step:review") ("build") "open" "" "Built." nil)))
+      (should (equal (plist-get move :why)
+                     "done at build, of the flow ticket, leads on to review, for the reviewers"))
+      (should (equal before (list (agent-workspace-test-coordinator--shown)
+                                  (agent-workspace-test-coordinator--json "history" "demo-1" "--events")))))))
+
+(ert-deftest agent-workspace-coordinator/back ()
+  "Sent back: to the agent that did the step, not to its role; to its role
+once that agent is gone."
+  (dolist (case '(((("ken" "builder") ("bob" "builder") ("ada" "reviewer")) "ken" ", for ken, who did it")
+                  ((("bob" "builder") ("ada" "reviewer")) "" ", for the builders; the one who did it isn't in the crew")))
+    (agent-workspace-test-coordinator agent-workspace-test-flows--data nil (car case)
+      (agent-workspace-test-coordinator--reviewed)
+      (agent-workspace-test-coordinator--bd "ada" "update" "demo-1" "--add-label" "step:publish"
+                                            "--remove-label" "step:review")
+      (let ((move (agent-workspace-test-coordinator--out project "red" :by "ada" :notes "A test fails.")))
+        (should (equal (agent-workspace-test-coordinator--of move :does :to :add :remove :status :assignee :note)
+                       `(back "build" ("build") ("review" "step:publish") "open" ,(nth 1 case) "A test fails.")))
+        (should (string-suffix-p (nth 2 case) (plist-get move :why)))))))
+
+(ert-deftest agent-workspace-coordinator/a-step-of-yours ()
+  "On to a step of the user's: blocked, nobody's, its role's label kept."
+  (agent-workspace-test-coordinator agent-workspace-test-flows--data nil agent-workspace-test-coordinator--crew
+    (agent-workspace-test-coordinator--reviewed)
+    (let ((move (agent-workspace-test-coordinator--out project "done" :by "ada")))
+      (should (equal (agent-workspace-test-coordinator--of move :does :to :role :add :remove :status :assignee :note)
+                     '(on "approve" "user" ("step:approve") ("step:review") "blocked" "" nil)))
+      (should (string-suffix-p "on to approve, a step of yours" (plist-get move :why))))))
+
+(ert-deftest agent-workspace-coordinator/kept ()
+  "The next step is of the role that has it, or the same again: the agent
+that reports it keeps the issue; another who reports it doesn't."
+  (agent-workspace-test-coordinator
+      '(("two" :name "two"
+         :jobs (("look" :name "look" :role "reviewer" :outcomes (("ok" . continue) ("more" rerun "look")))
+                ("merge" :name "merge" :needs ("look") :role "reviewer" :outcomes (("done" . end))))))
+      nil agent-workspace-test-coordinator--crew
+    (agent-workspace-test-coordinator--file "flow:two,review,step:look" "ada")
+    (should (equal (agent-workspace-test-coordinator--of (agent-workspace-test-coordinator--out project "ok" :by "ada")
+                                                         :to :add :remove :status :assignee)
+                   '("merge" ("step:merge") ("step:look") "in_progress" "ada")))
+    (should (equal (agent-workspace-test-coordinator--of (agent-workspace-test-coordinator--out project "ok")
+                                                         :to :status :assignee)
+                   '("merge" "open" "")))
+    (should (equal (agent-workspace-test-coordinator--of
+                    (agent-workspace-test-coordinator--out project "more" :by "ada" :notes "Slow.")
+                    :to :add :remove :status :assignee :note)
+                   '("look" nil nil "in_progress" "ada" "Again at look: Slow.")))))
+
+(ert-deftest agent-workspace-coordinator/the-end ()
+  "The end: closed, with the notes as the reason, else the outcome."
+  (agent-workspace-test-coordinator '(("alone" :name "alone" :jobs (("build" :name "build" :role "builder" :outcomes (("done" . end))))))
+      nil agent-workspace-test-coordinator--crew
+    (agent-workspace-test-coordinator--file "flow:alone,build" "ken")
+    (should (equal (agent-workspace-test-coordinator--of (agent-workspace-test-coordinator--out project "done" :notes "Merged.")
+                                                         :does :to :add :remove :status :reason :note :why)
+                   '(end nil nil nil "closed" "Merged." nil "done at build ends the flow alone")))
+    (should (equal (plist-get (agent-workspace-test-coordinator--out project "done") :reason) "done"))))
+
+(ert-deftest agent-workspace-coordinator/another-flow ()
+  "On to other flows: the labels, the status and the link of each issue
+filed, this one closed; worked out only: making it is refused."
+  (agent-workspace-test-coordinator agent-workspace-test-flows--data nil agent-workspace-test-coordinator--crew
+    (agent-workspace-test-coordinator--file "flow:alert,investigation")
+    (let ((move (agent-workspace-test-coordinator--out project "both")))
+      (should (equal (agent-workspace-test-coordinator--of move :does :to :status) '(flow nil "closed")))
+      (should (equal (plist-get move :others)
+                     '((:flow "ticket" :job "open" :role "user" :labels ("flow:ticket" "step:open") :status "blocked"
+                              :link "related")
+                       (:flow "verify" :job "reproduce" :role "tester" :labels ("flow:verify" "test") :status "open"
+                              :link "related"))))
+      (should-error (agent-workspace-coordinator-make move #'ignore (lambda (&rest _) (ert-fail "bd asked")))
+                    :type 'user-error))))
+
+(ert-deftest agent-workspace-coordinator/refused ()
+  "No such outcome: those it has named; a flow that can't be followed, one
+closed, none of its labels a role's: why."
+  (pcase-dolist (`(,labels ,status ,why)
+                 '(("flow:ticket,review,step:approve" "open" "demo-1 has no outcome nope at approve: it has approved, changes")
+                   ("flow:ticket,step:paint" "open" "demo-1's flow can't be followed: step:paint")
+                   ("flow:ticket,docs" "open" "demo-1 is at none of its flow's steps")
+                   ("flow:ticket,build" "closed" "demo-1 is closed")
+                   ("docs" "open" "demo-1 is in no flow, and none of its labels is a role's")))
+    (agent-workspace-test-coordinator agent-workspace-test-flows--data nil agent-workspace-test-coordinator--crew
+      (agent-workspace-test-coordinator--file labels)
+      (agent-workspace-test-coordinator--bd "sam" "update" "demo-1" "--status" status)
+      (should (string-prefix-p why (agent-workspace-test-coordinator--error project "nope"))))))
+
+(ert-deftest agent-workspace-coordinator/several-steps ()
+  "An outcome that leads to several steps: which must be said."
+  (agent-workspace-test-coordinator
+      '(("fan" :name "fan"
+         :jobs (("build" :name "build" :role "builder" :outcomes (("done" . continue)))
+                ("review" :name "review" :needs ("build") :role "reviewer" :outcomes (("ok" . end)))
+                ("test" :name "test" :needs ("build") :role "tester" :outcomes (("ok" . end))))))
+      nil agent-workspace-test-coordinator--crew
+    (agent-workspace-test-coordinator--file "flow:fan,build")
+    (should (equal (agent-workspace-test-coordinator--error project "done")
+                   "done at build of demo-1 leads to review, test: say which"))
+    (should (string-suffix-p "not to nope" (agent-workspace-test-coordinator--error project "done" :to "nope")))
+    (should (equal (plist-get (agent-workspace-test-coordinator--out project "done" :to "test") :add) '("test")))))
+
+(ert-deftest agent-workspace-coordinator/a-label-to-pick ()
+  "The next role has several labels: the first, those to pick from said; the
+one given; the issue's own, with nothing to pick."
+  (dolist (case '(("flow:ticket,step:open" nil ("build") ("build" "app"))
+                  ("flow:ticket,step:open" "app" ("app") ("build" "app"))
+                  ("flow:ticket,step:open,app" nil nil nil)))
+    (agent-workspace-test-coordinator agent-workspace-test-flows--data '(("builder" :labels ("build" "app")))
+        agent-workspace-test-coordinator--crew
+      (agent-workspace-test-coordinator--file (car case))
+      (should (equal (agent-workspace-test-coordinator--of
+                      (agent-workspace-test-coordinator--out project "done" :label (nth 1 case)) :add :pick)
+                     (nthcdr 2 case)))
+      (should (string-search "nope is no label of the builders"
+                             (agent-workspace-test-coordinator--error project "done" :label "nope"))))))
+
+;; ====== THE FLOW IN MEMORY ======
+
+(defmacro agent-workspace-test-coordinator-in-memory (crew &rest body)
+  "BODY in a project without flow files, of the chain's roles and CREW.
+Agent workflow isn't there, and no file is written there but bd's."
+  (declare (indent 1))
+  `(agent-workspace-test-coordinator nil agent-workspace-test-coordinator--chain ,crew
+     (cl-letf (((symbol-function 'agent-workspace--flows-reader-p) (lambda () (ert-fail "Agent workflow asked for"))))
+       ,@body
+       (should (equal (directory-files project nil directory-files-no-dot-files-regexp) '(".beads" ".git"))))))
+
+(ert-deftest agent-workspace-coordinator/in-memory-done ()
+  "Done: to the first role of its hands-to the crew has, as it is then."
+  (pcase-dolist (`(,crew ,to ,label) '(((("ken" "builder") ("ada" "reviewer")) "reviewer" "review")
+                                       ((("ken" "builder") ("ada" "reviewer") ("tim" "tester")) "tester" "test")))
+    (agent-workspace-test-coordinator-in-memory crew
+      (agent-workspace-test-coordinator--file "build,docs" "ken")
+      (let ((move (agent-workspace-test-coordinator--out project "done" :by "ken" :notes "Built.")))
+        (should (equal (agent-workspace-test-coordinator--of move :does :flow :from :to :add :remove :status :assignee :note)
+                       `(on nil "builder" ,to (,label) ("build") "open" "" "Built.")))
+        (should (equal (plist-get move :why)
+                       (format "done at builder leads on to %s, for the %ss (the hands-to of the role builder)" to to)))))))
+
+(ert-deftest agent-workspace-coordinator/in-memory-the-end ()
+  "A role with no hands-to: done closes the issue."
+  (dolist (labels '("review" "words"))
+    (agent-workspace-test-coordinator-in-memory '(("ada" "reviewer"))
+      (agent-workspace-test-coordinator--file labels)
+      (should (equal (agent-workspace-test-coordinator--of (agent-workspace-test-coordinator--out project "done")
+                                                           :does :to :status)
+                     '(end nil "closed"))))))
+
+(ert-deftest agent-workspace-coordinator/in-memory-changes ()
+  "Changes: only a role with a returns-to has it; to the one who made it."
+  (agent-workspace-test-coordinator-in-memory agent-workspace-test-coordinator--crew
+    (agent-workspace-test-coordinator--file "build" "bob")
+    (should (equal (agent-workspace-test-coordinator--error project "changes")
+                   "demo-1 has no outcome changes at builder: it has done"))
+    (agent-workspace-test-coordinator--bd "bob" "update" "demo-1" "--remove-label" "build" "--add-label" "review"
+                                          "--status" "open" "--assignee" "")
+    (agent-workspace-test-coordinator--bd "ada" "update" "demo-1" "--claim")
+    (let ((move (agent-workspace-test-coordinator--out project "changes" :by "ada" :notes "Slow.")))
+      (should (equal (agent-workspace-test-coordinator--of move :does :to :add :remove :status :assignee :note)
+                     '(back "builder" ("build") ("review") "open" "bob" "Slow.")))
+      ;; And made.
+      (should (eq (plist-get (car (agent-workspace-test-coordinator--made move)) :state) 'moved))
+      (should (equal (agent-workspace-test-coordinator--now) '("open" "bob" ("build") "Slow."))))))
+
+(ert-deftest agent-workspace-coordinator/in-memory-any ()
+  "Hands-to any: an outcome for each other role with labels, by its name."
+  (agent-workspace-test-coordinator-in-memory agent-workspace-test-coordinator--crew
+    (agent-workspace-test-coordinator--file "triage")
+    (let ((names (agent-workspace-test-coordinator--error project "done")))
+      (should (equal (sort (split-string (string-remove-prefix "demo-1 has no outcome done at router: it has " names) ", ")
+                           #'string<)
+                     '("builder" "reviewer" "scribe" "tester"))))
+    (should (equal (agent-workspace-test-coordinator--of (agent-workspace-test-coordinator--out project "builder")
+                                                         :does :to :add :remove)
+                   '(on "builder" ("build") ("triage"))))
+    ;; One the crew hasn't.
+    (should (equal (agent-workspace-test-coordinator--error project "tester")
+                   "demo-1 stays with the routers: tester leads to a role the crew has no agent of (tester)"))))
+
+(ert-deftest agent-workspace-coordinator/in-memory-none-in-the-crew ()
+  "None of the roles it names in the crew: said, the issue not closed."
+  (agent-workspace-test-coordinator-in-memory '(("ken" "builder"))
+    (agent-workspace-test-coordinator--file "build")
+    (should (equal (agent-workspace-test-coordinator--error project "done")
+                   "demo-1 stays with the builders: done leads to a role the crew has no agent of (tester, reviewer)")))
+  (agent-workspace-test-coordinator-in-memory '(("ada" "reviewer"))
+    (agent-workspace-test-coordinator--file "review")
+    (should (string-suffix-p "(builder)" (agent-workspace-test-coordinator--error project "changes")))))
+
+(ert-deftest agent-workspace-coordinator/in-no-flow-beside-flows ()
+  "In no flow in a project with flows: its role's keys, and with none, no
+outcome; its flow files there and Agent workflow not: the same."
+  (dolist (flows (list agent-workspace-test-flows--data nil))
+    (agent-workspace-test-coordinator flows agent-workspace-test-coordinator--chain agent-workspace-test-coordinator--crew
+      (unless flows
+        (make-directory ".agent-workspace/flows/" t)
+        (write-region "" nil ".agent-workspace/flows/ticket.yml" nil 'silent))
+      (agent-workspace-test-coordinator--file "words")
+      (should (equal (agent-workspace-test-coordinator--error project "done")
+                     "demo-1 has no outcome at scribe: it stays there, in no flow, and its role hands nothing on"))
+      (agent-workspace-test-coordinator--bd "sam" "update" "demo-1" "--add-label" "build" "--remove-label" "words")
+      (should (equal (plist-get (agent-workspace-test-coordinator--out project "done") :to) "reviewer")))))
+
+;; ====== MADE ======
+
+(ert-deftest agent-workspace-coordinator/made ()
+  "One bd command, as the one who reports it, after a look; Emacs not held."
+  (agent-workspace-test-coordinator agent-workspace-test-flows--data nil agent-workspace-test-coordinator--crew
+    (agent-workspace-test-coordinator--file "flow:ticket,build" "ken")
+    (let* ((made (agent-workspace-test-coordinator--made
+                  (agent-workspace-test-coordinator--out project "done" :by "ken" :notes "Built."))))
+      (should (equal (cdr made) '(("ken" "show") ("ken" "update"))))
+      (should (equal (agent-workspace-test-coordinator--of (car made) :state :why) '(moved nil)))
+      (should (equal (plist-get (plist-get (car made) :move) :to) "review"))
+      (should (equal (agent-workspace-test-coordinator--now)
+                     '("open" nil ("flow:ticket" "review" "step:review") "Built.")))
+      ;; Its history says who.
+      (should (equal (alist-get 'actor (car (agent-workspace-test-coordinator--json "history" "demo-1" "--events")))
+                     "ken")))))
+
+(ert-deftest agent-workspace-coordinator/closed ()
+  "An end: one bd close, guarded by the revision."
+  (agent-workspace-test-coordinator-in-memory agent-workspace-test-coordinator--crew
+    (agent-workspace-test-coordinator--file "review" "ada")
+    (let ((move (agent-workspace-test-coordinator--out project "done" :by "ada" :notes "Merged.")))
+      (should (equal (agent-workspace--coordinator-args move)
+                     (list "close" "demo-1" (concat "--if-revision=" (alist-get 'revision (agent-workspace-test-coordinator--shown)))
+                           "--reason=Merged.")))
+      (should (equal (cdr (agent-workspace-test-coordinator--made move)) '(("ada" "show") ("ada" "close"))))
+      (should (equal (alist-get 'close_reason (agent-workspace-test-coordinator--shown)) "Merged.")))))
+
+(ert-deftest agent-workspace-coordinator/changed-at-the-same-step ()
+  "A note added as it's moved: read again and tried once more; changing
+again: left alone."
+  (dolist (times '(1 2))
+    (agent-workspace-test-coordinator agent-workspace-test-flows--data nil agent-workspace-test-coordinator--crew
+      (agent-workspace-test-coordinator--file "flow:ticket,build" "ken")
+      (let ((made (agent-workspace-test-coordinator--made
+                   (agent-workspace-test-coordinator--out project "done" :by "ken" :notes "Built.")
+                   (lambda (n)
+                     (when (< n times)
+                       (agent-workspace-test-coordinator--bd "sam" "update" "demo-1" "--append-notes" "Look."))))))
+        (should (= (seq-count (lambda (asked) (equal (cadr asked) "update")) (cdr made)) 2))
+        (if (= times 1)
+            (progn
+              (should (eq (plist-get (car made) :state) 'moved))
+              (should (equal (agent-workspace-test-coordinator--now)
+                             '("open" nil ("flow:ticket" "review" "step:review") "Look.\nBuilt."))))
+          (should (equal (agent-workspace-test-coordinator--of (car made) :state :why)
+                         '(changed "demo-1 changed again as it was moved")))
+          (should (equal (agent-workspace-test-coordinator--now)
+                         '("in_progress" "ken" ("build" "flow:ticket") "Look.\nLook."))))))))
+
+(ert-deftest agent-workspace-coordinator/moved-by-someone-else ()
+  "Another's, moved or closed by then, or as it's moved: left alone, and
+said; its labels alone changed before it's looked at, too."
+  (pcase-dolist (`(,why . ,args) '(("demo-1 is bob's now" "update" "demo-1" "--assignee" "bob")
+                                   ("demo-1 is at check now" "update" "demo-1" "--add-label" "step:check" "--status" "blocked")
+                                   ("demo-1 is closed" "close" "demo-1" "--force")))
+    (dolist (as-moved '(nil t))
+      (agent-workspace-test-coordinator agent-workspace-test-flows--data nil agent-workspace-test-coordinator--crew
+        (agent-workspace-test-coordinator--file "flow:ticket,build" "ken")
+        (let* ((move (agent-workspace-test-coordinator--out project "done" :by "ken" :notes "Built."))
+               (theirs nil)
+               (change (lambda (&rest _)
+                         (apply #'agent-workspace-test-coordinator--bd "sam" args)
+                         (setq theirs (agent-workspace-test-coordinator--now))))
+               (made (progn (unless as-moved (funcall change))
+                            (agent-workspace-test-coordinator--made move (and as-moved change)))))
+          (should (equal (agent-workspace-test-coordinator--of (car made) :state :why) (list 'changed why)))
+          (should (equal (agent-workspace-test-coordinator--now) theirs))))))
+  (agent-workspace-test-coordinator agent-workspace-test-flows--data nil agent-workspace-test-coordinator--crew
+    (agent-workspace-test-coordinator--file "flow:ticket,build" "ken")
+    (let ((move (agent-workspace-test-coordinator--out project "done" :by "ken")))
+      (agent-workspace-test-coordinator--bd "sam" "update" "demo-1" "--add-label" "step:check")
+      (should (eq (plist-get (car (agent-workspace-test-coordinator--made move)) :state) 'changed)))))
+
+(ert-deftest agent-workspace-coordinator/bd-failing ()
+  "bd refusing, not answering, or not there: said, by what's known of it."
+  (agent-workspace-test-coordinator agent-workspace-test-flows--data nil agent-workspace-test-coordinator--crew
+    (agent-workspace-test-coordinator--file "flow:ticket,build" "ken")
+    (let* ((move (agent-workspace-test-coordinator--out project "done" :by "ken"))
+           (before (agent-workspace-test-coordinator--now))
+           (came (lambda (command answer)
+                   (let (result)
+                     (agent-workspace-coordinator-make
+                      move (lambda (got) (setq result got))
+                      (lambda (project actor args callback)
+                        (funcall callback (if (equal (car args) command) answer
+                                            (agent-workspace--bd-now project actor args)))))
+                     (agent-workspace-test-coordinator--of result :state :why)))))
+      (should (equal (funcall came "update" '(1 . "Error updating demo-1: disk I/O error")) '(failed "disk I/O error")))
+      (should (equal (funcall came "update" '(timeout . "")) '(unknown "bd didn't answer in time")))
+      (should (equal (funcall came "show" '(timeout . "")) '(failed "bd didn't answer in time")))
+      (should (equal (funcall came "show" nil) '(failed "no bd, or no Beads in this project")))
+      (should (equal (agent-workspace-test-coordinator--now) before)))))
+
+(ert-deftest agent-workspace-coordinator/the-real-bd ()
+  "End to end on the real bd: a move made, one refused by its revision, a
+close."
+  (skip-unless (executable-find "bd"))
+  (let* ((project (file-name-as-directory
+                   (file-truename (make-temp-file (agent-workspace-test-tmp-file "coordinator-bd-") t))))
+         (default-directory project)
+         (agent-workspace--crews (make-hash-table :test #'equal))
+         (agent-workspace--logs (make-hash-table :test #'equal)))
+    (agent-workspace-test--call "git" "init" "-q")
+    (agent-workspace-test-git-user)
+    (agent-workspace-test-bd-init)
+    (puthash project (list (agent-workspace--make-agent :name "ada" :role "reviewer" :project project :state 'desk))
+             agent-workspace--crews)
+    (cl-letf (((symbol-function 'agent-workspace-flows) #'ignore)
+              ((symbol-function 'agent-workspace-roles) (lambda (&optional _) agent-workspace-test-flows--roles)))
+      (let* ((id (alist-get 'id (agent-workspace-test-coordinator--json "create" "--title" "Lexer" "--labels" "build")))
+             (shown (lambda () (car (agent-workspace-test-coordinator--json "show" id))))
+             (out (lambda (&rest more)
+                    (apply #'agent-workspace-coordinator-work-out project (agent-workspace--issue (funcall shown)) "done" more)))
+             (made (agent-workspace-test-coordinator--made
+                    (funcall out :by "ken" :notes "Built.")
+                    (lambda (n)
+                      (when (= n 0)
+                        (agent-workspace-test--call "bd" "update" id "--append-notes" "Look."))))))
+        (should (eq (plist-get (car made) :state) 'moved))
+        (should (equal (mapcar #'cadr (cdr made)) '("show" "update" "show" "update")))
+        (should (equal (alist-get 'labels (funcall shown)) '("review")))
+        (should (equal (alist-get 'notes (funcall shown)) "Look.\nBuilt."))
+        (should (eq (plist-get (car (agent-workspace-test-coordinator--made (funcall out :by "ada" :notes "Merged."))) :state)
+                    'moved))
+        (should (equal (alist-get 'status (funcall shown)) "closed"))))))
+
+(provide 'agent-workspace-coordinator-tests)
+
+;;; agent-workspace-coordinator-tests.el ends here

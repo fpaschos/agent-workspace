@@ -274,6 +274,30 @@ Where an issue is, a plist:
               (plist-get at :state)))))
 ```
 
+### An issue's next move
+
+The coordinator works out where an issue goes by the outcome of its step, and makes that move in `bd`. It's plain code,
+and keeps nothing between two moves: Beads says where each issue is. `x` goes through it. In a project without flow
+files, or for an issue in no flow, it follows the roles' `hands-to` and `returns-to`: the outcomes are `done` and
+`changes`, or, with `hands-to: any`, each other role's name.
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-coordinator-work-out PROJECT ISSUE OUTCOME &key notes by to label events)` | The move ISSUE, an issue plist, makes when its step has OUTCOME, as below. Changes nothing. NOTES, what the next one needs, or why it's closed; BY, who reports it: an agent's name, nil for you; TO, which step, of an outcome that leads to several; LABEL, which of the next role's labels; EVENTS, `bd history ID --events`' JSON: without it, one sent back is nobody's. A user error naming the step's outcomes, if OUTCOME isn't one, or saying which roles the crew lacks. |
+| `(agent-workspace-coordinator-make MOVE CALLBACK &optional ASK)` | Makes MOVE in one `bd` command, as who reports it, in the background: only if the issue is still at that step, with the same assignee. Calls CALLBACK with a plist: `:state` (`moved`; `changed`, someone else moved it; `failed`; `unknown`, `bd` took too long), `:move`, the one made, and `:why` it isn't. A user error for one that leads to another flow. ASK runs `bd` in place of the default: `(PROJECT ACTOR ARGS CALLBACK)`. |
+
+A move, a plist:
+
+- `:outcome`, and `:does`, what it does: `on`, `back`, `end` or `flow`; `:why`, a sentence.
+- `:flow`, its flow's name, nil when it follows the roles; `:from` and `:to`, its steps (roles then); `:role`, the next
+  one's.
+- `:add` and `:remove`, labels; `:pick`, those to choose LABEL from, when nothing says which it gets.
+- `:status` and `:assignee`, `""` for nobody. A step of yours: `blocked`, nobody's. Sent back: the agent's that did
+  that step. An agent whose own role has the next step keeps the issue.
+- `:note`, added to its notes, or `:reason`, why it's closed.
+- `:others`, for an outcome that leads to another flow: the issues to file, each `:flow`, `:job`, `:role`, `:labels`,
+  `:status` and `:link`.
+
 ## The Activity panel
 
 The [Activity panel](the-app.md#the-activity-panel)'s feed is the crew's room: each entry a plist, its `:kind` talk
