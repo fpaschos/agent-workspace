@@ -279,6 +279,41 @@ soon again, all three by one ps.  None left followed: no look to come."
                 (should (= agent-workspace--background-step 0)))
             (mapc #'agent-workspace--background-forget agents)))))))
 
+(ert-deftest agent-workspace-background/a-listing-slower-than-the-next-look ()
+  "The next look's time come while ps still runs (a busy machine): no look
+of its own for those ps wasn't asked for, all looked at together after."
+  (agent-workspace-test-with-reset
+    (let ((agents (mapcar (lambda (name)
+                            (agent-workspace-test-background--agent
+                             :name name :buffer (get-buffer-create (concat name " · builder"))))
+                          '("ada" "ken")))
+          (agent-workspace--background-every '(60))
+          (children (make-hash-table))
+          (listings 0))
+      (cl-letf (((symbol-function 'agent-workspace--background-list) (lambda (_callback) (cl-incf listings)))
+                ((symbol-function 'agent-workspace--background-pid) (lambda (_agent) 1))
+                ((symbol-function 'agent-workspace--background-own-pending-p) #'ignore)
+                ((symbol-function 'agent-workspace--background-count) (lambda (&rest _) 1)))
+        (cl-flet ((ends () (agent-workspace--background-listed agent-workspace--background-listing children))
+                  (looks () (mapcar (lambda (agent) (plist-get (gethash agent agent-workspace--background) :look)) agents))
+                  (its-time ()
+                    (cancel-timer agent-workspace--background-timer)
+                    (agent-workspace--background-tick t)))
+          (unwind-protect
+              (progn
+                (dolist (agent agents)
+                  (agent-workspace-test-background--emit agent 'turn-complete '((:stop-reason . "end_turn"))))
+                ;; ada's ended: ken's runs, ada's next look to come.
+                (ends)
+                (should (equal (looks) '(nil 2)))
+                (its-time)
+                (ends)
+                (should (equal (looks) '(nil nil)))
+                (its-time)
+                (should (equal (looks) '(3 3))))
+            (setq agent-workspace--background-listing nil)
+            (mapc #'agent-workspace--background-forget agents)))))))
+
 (defun agent-workspace-test-background--adapter ()
   "Another kind's stand-in adapter (its ACP client's process), started.
 

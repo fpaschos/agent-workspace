@@ -480,9 +480,11 @@ looked at."
 (defun agent-workspace--background-tick (everyone)
   "The followed agents' next look's time: those asking looked at.
 EVERYONE non-nil: every followed agent asks
-\(`agent-workspace--background-run')."
+\(`agent-workspace--background-run'), unless a listing still runs."
   (setq agent-workspace--background-timer nil)
-  (when everyone
+  ;; Those it isn't for, asking now, would be listed apart from the others
+  ;; from then on: the next look, set as it ends, is everyone's.
+  (when (and everyone (not agent-workspace--background-listing))
     (dolist (entry (hash-table-values agent-workspace--background))
       (unless (plist-get entry :look)
         (plist-put entry :look 'next))))
