@@ -122,7 +122,7 @@ hover (doom-pbk.232)."
 		    (_ken (agent-workspace-create :role "builder" :name "ken"))
 		    (minute (agent-workspace--minute)))
 	       (cl-letf (((symbol-function 'agent-workspace--minute)
-			  (lambda (&optional time) (if time (floor time 60) minute))))
+			  (lambda (&optional _time) minute)))
 		 (setf (agent-workspace-agent-state ada) 'working)
 		 (agent-workspace-test-sidebar--tool ada "edit")
 		 (agent-workspace-open t)
