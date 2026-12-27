@@ -145,7 +145,10 @@
 ;; ====== ONE WINDOW ======
 
 (defun agent-workspace-test-reset ()
-  "One plain window, on *scratch*; the buffers tests made killed."
+  "One plain window, on *scratch*; the buffers tests made killed.
+A worktree a test left being removed is waited for: not in the next test."
+  (when (fboundp 'agent-workspace--removing-wait)
+    (agent-workspace--removing-wait 10))
   ;; Side panels first: `delete-other-windows' can't make one the only window.
   (dolist (window (window-list nil 'nomini))
     (when (window-parameter window 'window-side)
@@ -212,10 +215,11 @@ Timers, redisplay and processes run meanwhile.  Its value, or nil."
     value))
 
 (defun agent-workspace-test-settled ()
-  "Wait until nothing is made or opened in the background for any agent."
+  "Wait until nothing is made, opened or removed in the background."
   (should (agent-workspace-test-wait-for
            (lambda () (and (hash-table-empty-p agent-workspace--making)
                            (hash-table-empty-p agent-workspace--opening)
+                           (hash-table-empty-p agent-workspace--removing)
                            (hash-table-empty-p agent-workspace--giving)))
            20)))
 
@@ -328,16 +332,20 @@ An error with its output if it fails."
 
 (defmacro agent-workspace-test-with-slow-git (seconds &rest body)
   "BODY with a git whose `worktree add' waits SECONDS first.
-\(waited REGEXP), (asked REGEXP): how many of the git commands Emacs waited
-for, and of all it ran, start with REGEXP (\"worktree add\")."
+SECONDS: a number, or (NUMBER COMMAND), COMMAND waiting in its place
+\(\"worktree remove\").  (waited REGEXP), (asked REGEXP): how many of the git
+commands Emacs waited for, and of all it ran, start with REGEXP (\"worktree
+add\").  (failing ON): COMMAND fails from now on, or no longer."
   (declare (indent 1) (debug t))
   `(let* ((git (executable-find "git"))
+          (slow ',(if (consp seconds) seconds (list seconds "worktree add")))
           (bin (make-temp-file (agent-workspace-test-tmp-file "slow-git-") t))
           (log (expand-file-name "log" bin))
           (waiting nil)
           (run (symbol-function 'process-file)))
-     (write-region (format "#!/bin/sh\necho \"$*\" >>'%s'\ncase \"$1 $2\" in 'worktree add') sleep %s;; esac\nexec '%s' \"$@\"\n"
-                           log ,seconds git)
+     (write-region (format "#!/bin/sh\necho \"$*\" >>'%s'\ncase \"$1 $2\" in '%s') sleep %s
+[ -e '%s/fails' ] && { echo 'fatal: disk on fire' >&2; exit 1; };; esac\nexec '%s' \"$@\"\n"
+                           log (cadr slow) (car slow) bin git)
                    nil (expand-file-name "git" bin) nil 'silent)
      (write-region "" nil log nil 'silent)
      (set-file-modes (expand-file-name "git" bin) #o755)
@@ -350,8 +358,11 @@ for, and of all it ran, start with REGEXP (\"worktree add\")."
                    (asked (regexp)
                      (with-temp-buffer
                        (insert-file-contents log)
-                       (how-many (concat "^" regexp) (point-min)))))
-           (ignore #'waited #'asked)
+                       (how-many (concat "^" regexp) (point-min))))
+                   (failing (on)
+                     (let ((file (expand-file-name "fails" bin)))
+                       (if on (write-region "" nil file nil 'silent) (delete-file file)))))
+           (ignore #'waited #'asked #'failing)
            ,@body)))))
 
 (defun agent-workspace-test-git-user ()

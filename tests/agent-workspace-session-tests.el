@@ -126,7 +126,7 @@ builder, the stand-in)."
 (defun agent-workspace-test-session--making (name &rest args)
   "An agent NAME whose worktree is being made in the background.
 ARGS: `agent-workspace-create''s.  (AGENT . SAID), SAID a function: what
-its THEN was called with, once it's no longer being made and THEN was called."
+its THEN was called with, once it's no longer being made, nor removed."
   (let* ((said nil)
          (agent (apply #'agent-workspace-create
                        (append args (list :role "builder" :name name :kind 'mock
@@ -138,6 +138,8 @@ its THEN was called with, once it's no longer being made and THEN was called."
     (cons agent (lambda ()
                   (should (agent-workspace-test-session--wait
                            (lambda () (and said (not (agent-workspace--making-p agent))))))
+                  ;; Not needed after all: gone too.
+                  (agent-workspace-test-settled)
                   said))))
 
 (defun agent-workspace-test-session--worktrees (project)
@@ -1434,6 +1436,104 @@ you say so, else removed when it holds nothing of its own."
       (agent-workspace-forget grace)
       (should-not (agent-workspace-crews))
       (should-not (file-exists-p (expand-file-name ".agent-shell/worktrees/builder-grace/" project))))))
+
+(ert-deftest agent-workspace-session/forgotten-in-the-background ()
+  "Forgotten with THEN: out of the crew at once, Emacs waiting for no removal.
+Its name is refused until its worktree is gone, or waited for by what needs
+its folder at once."
+  (agent-workspace-test-session--with-crew "forget-background"
+    (agent-workspace-test-session--create "lea")
+    (let* ((ada (agent-workspace-test-session--create "ada"))
+           (dir (agent-workspace-agent-worktree ada))
+           (said nil))
+      (agent-workspace-test-with-slow-git (0.5 "worktree remove")
+        (agent-workspace-forget ada nil (lambda (&rest args) (push args said)))
+        (should-not (agent-workspace-agent "ada" project))
+        (should (file-exists-p dir))
+        (should-not said)
+        (should (agent-workspace--name-left-p project "ada"))
+        (should (string-match-p "still being removed"
+                                (cadr (should-error (agent-workspace-create :role "tester" :name "ada" :then #'ignore)
+                                                    :type 'user-error))))
+        (let ((again (agent-workspace-test-session--create "ada")))
+          (should (equal said (list (list ada nil nil))))
+          (should (= (waited "worktree remove") 0))
+          (should (= (waited "worktree add") 1))
+          (should (file-exists-p (expand-file-name "README" (agent-workspace-agent-worktree again))))
+          ;; Emacs quitting: waited for, half of none left.
+          (agent-workspace-forget again 'tidy #'ignore)
+          (agent-workspace--removing-wait 20)
+          (should-not (file-exists-p dir))
+          (should-not (agent-workspace--name-left-p project "ada")))))))
+
+(ert-deftest agent-workspace-session/forgotten-in-the-background-its-work-kept ()
+  "Forgotten with THEN, its worktree holding what you weren't shown: kept
+with its branches, said once, whatever it was to become.  What you were shown
+and chose to remove: gone."
+  (agent-workspace-test-session--with-crew "forget-background-work"
+    (agent-workspace-test-session--create "lea")
+    (let ((notes nil)
+          (choice 'remove)
+          (asked 0))
+      (cl-letf (((symbol-function 'agent-workspace-room-post)
+                 (lambda (_project &rest entry)
+                   (when (string-match-p "worktree is \\(kept\\|still\\)" (or (plist-get entry :text) ""))
+                     (push (plist-get entry :text) notes))))
+                ((symbol-function 'agent-workspace--ask-about-work)
+                 (lambda (&rest _) (setq asked (1+ asked)) choice)))
+        (cl-flet ((forgotten (name work how)
+                    ;; Its worktree with WORK, forgotten as HOW says: its folder.
+                    (let* ((agent (agent-workspace-test-session--create name))
+                           (dir (agent-workspace-agent-worktree agent))
+                           (default-directory dir))
+                      (write-region "mine\n" nil (expand-file-name "work" dir) nil 'silent)
+                      (unless (eq work 'changed)
+                        (when (eq work 'lone)
+                          (agent-workspace-test-session--git "checkout" "-q" "--detach"))
+                        (agent-workspace-test-session--git "add" ".")
+                        (agent-workspace-test-session--git "-c" "user.name=T" "-c" "user.email=t@t"
+                                                           "commit" "-q" "-m" "work"))
+                      (setq notes nil)
+                      (agent-workspace-forget agent how #'ignore)
+                      (should-not (agent-workspace-agent name project))
+                      (agent-workspace-test-settled)
+                      dir)))
+          (pcase-dolist (`(,name ,work ,how ,note)
+                         '(("ada" changed remove "kept, .*: 1 file not committed")
+                           ("ken" committed remove "kept, .*: agent/ken holds 1 commit")
+                           ("bob" changed tidy "still there: .*untracked")
+                           ("eve" lone tidy "still there: .*commit no branch holds")))
+            (let ((dir (forgotten name work how)))
+              (should (file-exists-p (expand-file-name "work" dir)))
+              (should (= (length notes) 1))
+              (should (string-match-p note (car notes)))))
+          (should (= asked 0))
+          ;; You're asked: removed, or kept.
+          (should-not (file-exists-p (forgotten "sam" 'changed nil)))
+          (should-not (file-exists-p (forgotten "tim" 'committed nil)))
+          (should-not (agent-workspace--name-left-p project "tim"))
+          (setq choice 'keep)
+          (should (file-exists-p (expand-file-name "work" (forgotten "joe" 'changed nil))))
+          (should (= asked 3))
+          (should-not notes))))))
+
+(ert-deftest agent-workspace-session/forgotten-in-the-background-a-branch-left ()
+  "Its worktree gone, a branch git doesn't delete: that's what is said."
+  (agent-workspace-test-session--with-crew "forget-background-branch"
+    (agent-workspace-test-session--create "lea")
+    (let* ((ada (agent-workspace-test-session--create "ada"))
+           (dir (agent-workspace-agent-worktree ada))
+           (notes nil)
+           (failed nil))
+      (cl-letf (((symbol-function 'agent-workspace-room-post)
+                 (lambda (_project &rest entry) (push (or (plist-get entry :text) "") notes))))
+        (agent-workspace-test-with-slow-git (0 "branch -D")
+          (failing t)
+          (agent-workspace-forget ada nil (lambda (_agent why _stay) (setq failed why)))
+          (agent-workspace-test-settled)))
+      (should-not (file-exists-p dir))
+      (should (equal failed "Git branch: fatal: disk on fire"))
+      (should (member "left, but its branches are still there: Git branch: fatal: disk on fire" notes)))))
 
 ;; ====== CLOSING THE CREW ======
 

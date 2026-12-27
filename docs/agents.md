@@ -361,6 +361,10 @@ it. Forgetting it takes it out of the crew.
 - Forgetting it ends its session, gives back the issue you gave it as killing does, and selects the next agent. Its
   worktree and branches go too when they hold nothing your checkout hasn't. Otherwise, you're shown what they hold
   (uncommitted changes, and each of its branches with commits not on yours) and asked whether to keep them.
+  - It leaves the crew at once, and its worktree is removed in the background: Emacs goes on meanwhile. Until that's
+    done, an agent of the same name can't be made, and Emacs quitting waits for it, up to 5 seconds.
+  - Work found there that you weren't shown keeps the worktree, and the Activity panel says what it holds. If git can't
+    remove it, it stays, and the panel says why: `ada left, but its worktree is still there: …`.
 
 ## Its panels
 
@@ -617,8 +621,8 @@ An agent stays while anything of its is unfinished:
 The next one of its role goes instead, once its own time is over. Right before one goes, the issues are read again and
 all of it is checked again: an agent given an issue meanwhile stays.
 
-Its worktrees and its own `agent/ada` go. Its branches with work that isn't merged stay, and the Activity panel names
-them:
+Its worktrees and its own `agent/ada` go, in the background: it leaves the crew at once, and is said as removed once
+that's done. Its branches with work that isn't merged stay, and the Activity panel names them:
 
 ```
 ken  removed by scaling: ken has been idle for 1h, and it goes after down_to_zero_after_minutes (60); not merged

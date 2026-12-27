@@ -52,7 +52,9 @@
 ;; keeps it.
 ;;
 ;; WHAT BECOMES OF ITS WORK
-;; Its worktrees go; its branches with commits the main branch hasn't stay.
+;; Its worktrees go, in the background: it's out of the crew at once, and said
+;; to be once git is done.  Its branches with commits the main branch hasn't
+;; stay.
 ;; Work sent back to an agent no longer in the crew (its issue open, ready,
 ;; assigned to it) is unassigned: any agent of its role takes it.
 ;;
@@ -211,13 +213,9 @@ apart (`agent-workspace--scaling-work')."
      ((agent-workspace--scaling-talking agent now)))))
 
 (defun agent-workspace--scaling-lone-commit-p (dir &optional branch)
-  "Non-nil if the worktree DIR's HEAD holds a commit on no branch.
-BRANCH, one that goes with its agent, isn't counted; nor may it hold one."
-  (let ((default-directory dir))
-    (not (string-empty-p
-          (apply #'agent-workspace--git
-                 `("rev-list" "--max-count=1" "HEAD" ,@(and branch (list (concat "refs/heads/" branch)))
-                   "--not" ,@(and branch (list (concat "--exclude=" branch))) "--branches"))))))
+  "Non-nil if the worktree DIR's HEAD holds a commit on no branch but BRANCH.
+See `agent-workspace--lone-commit-steps'."
+  (agent-workspace--git-run (agent-workspace--lone-commit-steps dir branch) dir))
 
 (defun agent-workspace--scaling-command (agent)
   "A command running in AGENT's worktrees, in words, or nil.
@@ -266,37 +264,22 @@ known."
 
 ;; ====== ONE FEWER ======
 
-(defun agent-workspace--scaling-repositories-remove (agent)
-  "AGENT's worktrees of other repositories removed, its branches with work kept.
-Those that stay, in words: (\"feat/x (agent-ui)\").  Nothing uncommitted is
-there (`agent-workspace--scaling-work'); one git doesn't remove is said by
-`agent-workspace--repositories-tidy', as it leaves."
-  (delq nil
-        (mapcar (lambda (worktree)
-                  (let ((repository (plist-get worktree :repository))
-                        (branch (plist-get worktree :branch)))
-                    (condition-case nil
-                        (progn
-                          (agent-workspace--repository-remove repository (plist-get worktree :worktree))
-                          (and branch
-                               (not (agent-workspace--branch-drop repository branch))
-                               (format "%s (%s)" branch (plist-get worktree :name))))
-                      (error nil))))
-                (agent-workspace-agent-repositories agent))))
-
 (defun agent-workspace--scaling-remove (project agent decision)
-  "AGENT out of PROJECT's crew, DECISION, its role's, saying why; said."
-  (let* ((name (agent-workspace-agent-name agent))
-         (root (agent-workspace--root project))
-         (stay (append (mapcar #'car (plist-get (agent-workspace-worktree-work agent) :commits))
-                       (agent-workspace--scaling-repositories-remove agent))))
-    (agent-workspace--scaling-did project 'removed (agent-workspace-agent-role agent) name
-                                  (concat (agent-workspace--scaling-why decision name)
-                                          (and stay (format "; not merged yet, kept: %s" (string-join stay ", ")))))
-    (push name (gethash root agent-workspace--scaling-left))
+  "AGENT out of PROJECT's crew at once, DECISION, its role's, saying why.
+Its worktrees go in the background (`agent-workspace-forget'); then it's
+said, with its branches that stay.  One git doesn't remove is said there."
+  (let ((name (agent-workspace-agent-name agent))
+        (role (agent-workspace-agent-role agent))
+        (why (agent-workspace--scaling-why decision (agent-workspace-agent-name agent))))
+    (push name (gethash (agent-workspace--root project) agent-workspace--scaling-left))
     (condition-case err
-        (agent-workspace-forget agent 'tidy)
-      (error (agent-workspace--scaling-say project name "its worktree is still there: %s" (error-message-string err))))
+        (agent-workspace-forget
+         agent 'tidy
+         (lambda (_agent _failed stay)
+           (agent-workspace--scaling-did
+            project 'removed role name
+            (concat why (and stay (format "; not merged yet, kept: %s" (string-join stay ", ")))))))
+      (error (agent-workspace--scaling-say project name "couldn't be removed: %s" (error-message-string err))))
     ;; Emacs stopped right after: it isn't started again.
     (agent-workspace-crew-save project)))
 

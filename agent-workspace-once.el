@@ -425,14 +425,8 @@ Git failing: that, in words (they're kept: no work is lost)."
 (defun agent-workspace--once-leave (agent)
   "AGENT, its job done, leaves its crew as forgetting it does, nothing asked.
 Its worktree and branches removed if they hold nothing the main checkout
-hasn't, else kept, and said."
-  (let ((holds (agent-workspace--once-holds agent)))
-    (condition-case err
-        (agent-workspace-forget agent (if holds 'keep 'remove))
-      ;; Out of the crew all the same.
-      (error (unless holds (setq holds (concat "not removed: " (error-message-string err))))))
-    (when holds
-      (agent-workspace--once-kept agent holds))))
+hasn't, else kept, and said: in the background."
+  (agent-workspace-forget agent 'remove #'ignore))
 
 ;; ====== AT REST ======
 

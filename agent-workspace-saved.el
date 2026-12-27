@@ -1195,7 +1195,9 @@ lead); stuck, saying why, if it can't start."
      ((not (assoc role (agent-workspace-roles project)))
       (setf (agent-workspace-agent-state agent) 'stuck
             (agent-workspace-agent-error agent) (format "its role %s is gone" role)))
-     ((and (file-exists-p (expand-file-name ".git" dir)) (not (agent-workspace--making-in dir)))
+     ((and (file-exists-p (expand-file-name ".git" dir))
+           (not (agent-workspace--making-in dir))
+           (not (agent-workspace--removing-p project name dir)))
       (condition-case err
           (agent-workspace-worktree-ensure agent)
         (error (agent-workspace--restore-stuck agent (error-message-string err)))))
@@ -1230,8 +1232,10 @@ Asleep or stuck: opened once it starts."
 
 (defun agent-workspace--restore-make (agent dir)
   "AGENT, started again from crew.json, its worktree made in DIR, then started.
-In the background, once the one its crew left there as it closed is made."
-  (if (agent-workspace--making-in dir agent)
+In the background, once the one its crew left there as it closed is made, or
+one of its name, forgotten, is gone."
+  (if (or (agent-workspace--making-in dir agent)
+          (agent-workspace--removing-p (agent-workspace-agent-project agent) (agent-workspace-agent-name agent) dir))
       (run-at-time 0.05 nil #'agent-workspace--restore-make agent dir)
     (agent-workspace--worktree-make agent (lambda (why known) (agent-workspace--restore-made agent why known)))))
 

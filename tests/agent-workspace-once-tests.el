@@ -313,6 +313,7 @@ meanwhile: by its new name."
         (should (memq bob (agent-workspace-agents project)))
         (agent-workspace-test-once--until (not (memq bob (agent-workspace-agents project))))
         (should-not (buffer-live-p buffer))
+        (agent-workspace-test-settled)
         (should-not (file-exists-p worktree))
         (should-not (agent-workspace-test-once--branch-p branch))
         (should-not (agent-workspace-test-once--branch-p "agent/bob")))
@@ -383,7 +384,8 @@ said in the Activity panel."
         (write-region "two\n" nil "two"))
       (cl-letf (((symbol-function 'agent-workspace--ask-about-work) (lambda (&rest _) (ert-fail "asked"))))
         (should (plist-get (agent-workspace-test-once--request bob "done" :result "done") :ok))
-        (agent-workspace-test-once--until (not (memq bob (agent-workspace-agents project)))))
+        (agent-workspace-test-once--until (not (memq bob (agent-workspace-agents project))))
+        (agent-workspace-test-settled))
       (should (file-exists-p (expand-file-name "two" worktree)))
       (should (agent-workspace-test-once--branch-p branch))
       (should (member (format "its worktree is kept, .agent-shell/worktrees/builder-bob: 1 file not committed; %s holds 1 commit main hasn't"

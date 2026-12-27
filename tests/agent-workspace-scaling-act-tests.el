@@ -695,6 +695,8 @@ Their names, the lead's too."
   (dotimes (_ 2)
     (agent-workspace-test-act--look project)
     (agent-workspace-test-act--fetched project))
+  ;; One that went, its worktree too: then it's said.
+  (agent-workspace-test-act--wait (lambda () (hash-table-empty-p agent-workspace--removing)))
   (agent-workspace-test-act--names project))
 
 (defun agent-workspace-test-act--names (project)
@@ -775,6 +777,7 @@ fetched again first: not at the first look.  The lead, idle as long, never."
       (agent-workspace-test-act--fetched project)
       (agent-workspace-test-act--look project)
       (should (equal (agent-workspace-test-act--names project) '("lea")))
+      (agent-workspace-test-settled)
       (should-not (file-exists-p dir))
       (should (equal (agent-workspace-test-act--branches project) '("agent/lea" "main")))
       (should-not (seq-find (lambda (entry) (equal (plist-get entry :name) "ken"))
@@ -1095,6 +1098,74 @@ cursor in its session: it stays."
       (should (string-search "for one job" (agent-workspace-test-act--why project ken))))
     (puthash (agent-workspace-test-act--settled (agent-workspace-create :role "tester" :name "ivy"))
              (list :maker ken) agent-workspace--once)))
+
+;; ====== EMACS NEVER WAITS FOR ITS REMOVAL ======
+
+(ert-deftest agent-workspace-scaling-act/emacs-never-waits-for-a-removal ()
+  "Worktrees that take a second to remove, its project's and a library's: a
+look removing an agent waits for neither.  It's out of the crew, and of
+crew.json, at once; its name isn't free until they're gone; then it's said,
+once.  The pane you're in, its cursor and what you typed stay as they are."
+  (agent-workspace-test-act "never-waits-removed"
+    (let* ((ken (agent-workspace-test-act--idle project "ken"))
+           (dir (agent-workspace-agent-worktree ken))
+           (library (agent-workspace-test-act--library ken "feat/ui"))
+           (buffer (agent-workspace-agent-buffer (agent-workspace-agent "lea" project))))
+      (agent-workspace-test-act--commit (cdr library) "new.txt")
+      (agent-workspace-test-act--fetch project)
+      (agent-workspace-select (agent-workspace-agent "lea" project) t)
+      (select-window (get-buffer-window buffer))
+      (set-buffer buffer)
+      (goto-char (point-max))
+      (insert "half a thought")
+      (backward-char 4)
+      (agent-workspace-test-with-slow-git (1 "worktree remove")
+        (let ((at (point)))
+          (cl-flet ((undisturbed ()
+                      (should (eq (window-buffer (selected-window)) buffer))
+                      (should (= (window-point (selected-window)) at))
+                      (should (string-suffix-p "half a thought" (with-current-buffer buffer (buffer-string))))))
+            (agent-workspace-test-act--look project)
+            (agent-workspace-test-act--fetched project)
+            (agent-workspace-test-act--look project)
+            (should (equal (agent-workspace-test-act--names project) '("lea")))
+            (should (file-exists-p dir))
+            (should-not (seq-find (lambda (entry) (equal (plist-get entry :name) "ken"))
+                                  (plist-get (car (agent-workspace-crew-read project t)) :agents)))
+            (should (string-match-p "\\`ken.s worktree is still being removed"
+                                    (cadr (should-error (agent-workspace-create :role "builder" :name "ken" :then #'ignore)
+                                                        :type 'user-error))))
+            (undisturbed)
+            (agent-workspace-test-settled)
+            (should (= (waited "worktree remove") 0))
+            (should (= (waited "branch -D") 0))
+            (should (= (asked "worktree remove") 2))
+            (undisturbed)
+            (should-not (file-exists-p dir))
+            (should-not (file-exists-p (cdr library)))
+            (should (equal (agent-workspace-test-act--branches project) '("agent/lea" "main")))
+            (should (equal (agent-workspace-test-act--branches (car library)) '("feat/ui" "main")))
+            (let ((said (agent-workspace-test-act--said project "removed by scaling")))
+              (should (= (length said) 1))
+              (should (string-suffix-p "; not merged yet, kept: feat/ui (ui)" (car said))))))))))
+
+(ert-deftest agent-workspace-scaling-act/a-removal-that-fails ()
+  "Its worktree git doesn't remove: it left all the same, said with git's
+words; its worktree and its branch are there, locked as they were."
+  (agent-workspace-test-act "removal-fails"
+    (let* ((ken (agent-workspace-test-act--idle project "ken"))
+           (dir (agent-workspace-agent-worktree ken)))
+      (agent-workspace-test-act--fetch project)
+      (agent-workspace-test-with-slow-git (0 "worktree remove")
+        (failing t)
+        (should (equal (agent-workspace-test-act--fewer project) '("lea")))
+        (agent-workspace-test-settled))
+      (should (file-exists-p (expand-file-name ".git" dir)))
+      (should (string-prefix-p "agent ken (" (plist-get (agent-workspace--worktree-entry project dir) :locked)))
+      (should (equal (agent-workspace-test-act--branches project) '("agent/ken" "agent/lea" "main")))
+      (should (= (length (agent-workspace-test-act--said project "removed by scaling")) 1))
+      (should (equal (agent-workspace-test-act--said project "its worktree is still there")
+                     '("left, but its worktree is still there: Git worktree: fatal: disk on fire"))))))
 
 ;; ====== ITS WORK ======
 

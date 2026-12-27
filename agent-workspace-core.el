@@ -41,6 +41,10 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--worktree-tidy "agent-workspace-worktree")
+(declare-function agent-workspace--branch-say "agent-workspace-worktree")
+(declare-function agent-workspace--git-go "agent-workspace-worktree")
+(declare-function agent-workspace--worktree-leave-steps "agent-workspace-worktree")
+(declare-function agent-workspace--worktree-live "agent-workspace-worktree")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 
 ;; worktree.el and session.el, loaded after.
@@ -798,10 +802,11 @@ SLOW), as in `agent-workspace--giving'.")
 
 (defvar agent-workspace--making (make-hash-table :test #'eq)
   "An agent to its worktree being made in the background, a plist.
-:dir, its folder; :timer, its line says so once `agent-workspace--giving-slow'
-seconds passed; :slow, they have; :forget, what becomes of it once made
-\(`remove', `tidy' or `keep'), its agent forgotten meanwhile; :shown, the
-work it was known to hold then (`agent-workspace-worktree-work').")
+:dir, its folder; :timer, its line says so once
+`agent-workspace--giving-slow' seconds passed; :slow, they have; :forget,
+what becomes of it once made (`remove', `tidy' or `keep'), its agent
+forgotten meanwhile; :shown, the work it was known to hold then
+\(`agent-workspace-worktree-work'); :then, called once it's gone.")
 
 (defun agent-workspace--making-p (agent)
   "Non-nil if AGENT's worktree is being made in the background."
@@ -819,7 +824,7 @@ BUT: another than this one."
     (cancel-timer (plist-get was :timer)))
   (if (not dir)
       (remhash agent agent-workspace--making)
-    (let ((making (list :dir dir :timer nil :slow nil :forget nil :shown nil)))
+    (let ((making (list :dir dir :timer nil :slow nil :forget nil :shown nil :then nil)))
       (puthash agent making agent-workspace--making)
       (plist-put making :timer
                  (run-at-time agent-workspace--giving-slow nil
@@ -827,6 +832,35 @@ BUT: another than this one."
                                 (when (eq making (gethash agent agent-workspace--making))
                                   (plist-put making :slow t)
                                   (agent-workspace--changed agent 'making))))))))
+
+;; WHILE ITS WORKTREE IS REMOVED
+;; An agent forgotten with THEN (`agent-workspace-forget': X, scaling, one made
+;; for a job done) is out of the crew at once, git removing its worktrees and
+;; branches in the background.  Meanwhile its name isn't free: an agent made
+;; with it is refused, saying why; crew.json's waits.  What it holds is looked
+;; at again right before: work nobody was shown is kept, and said.  Emacs
+;; quitting waits for it, for a while: git stopped midway would leave half of
+;; a worktree.
+
+(defvar agent-workspace--removing (make-hash-table :test #'eq)
+  "An agent, out of its crew, to its worktree's folder being removed.
+In the background; t if it has none.")
+
+(defun agent-workspace--removing-p (project name &optional dir)
+  "Non-nil if a worktree of an agent NAME, forgotten, is being removed.
+Of PROJECT's crew; or one in DIR."
+  (cl-loop with root = (agent-workspace--root project)
+           for agent being the hash-keys of agent-workspace--removing using (hash-values folder)
+           thereis (or (and dir (equal folder dir))
+                       (and (equal (agent-workspace-agent-name agent) name)
+                            (equal (agent-workspace-agent-project agent) root)))))
+
+(defun agent-workspace--removing-wait (seconds)
+  "Wait until no worktree is being removed, for SECONDS at most."
+  (let ((deadline (+ (float-time) seconds)))
+    (while (and (not (hash-table-empty-p agent-workspace--removing))
+                (< (float-time) deadline))
+      (accept-process-output nil 0.05))))
 
 (defvar agent-workspace--git-known nil
   "What git said of a project while an agent of it is made or started.
@@ -1455,6 +1489,10 @@ session not started, it's stuck saying why, in the crew."
     (when (and then (agent-workspace--making-in
                      (agent-workspace-worktree-directory (agent-workspace--root project) name role)))
       (user-error "%s's worktree is being made for one that left: try again in a moment" name))
+    (when (and then (agent-workspace--removing-p
+                     project name
+                     (agent-workspace-worktree-directory (agent-workspace--root project) name role)))
+      (user-error "%s's worktree is still being removed, for one that left: try again in a moment" name))
     (when-let* (((and then issue))
                 (other (seq-find (lambda (other) (equal (agent-workspace--giving-id other) issue))
                                  (agent-workspace-agents project))))
@@ -1595,13 +1633,14 @@ AGENT killed, asleep or out of its crew meanwhile."
 (defun agent-workspace--made-p (agent)
   "AGENT's worktree no longer being made: non-nil if AGENT is in its crew still.
 Forgotten meanwhile: what its worktree becomes, done now
-\(`agent-workspace--create-tidy').  Its crew closed: its worktree kept, for
+\(`agent-workspace--worktree-drop-go').  Its crew closed: its worktree kept, for
 when it opens again."
   (let ((making (gethash agent agent-workspace--making)))
     (agent-workspace--making-put agent nil)
     (or (and (memq agent (agent-workspace-agents (agent-workspace-agent-project agent))) t)
         (when (plist-get making :forget)
-          (agent-workspace--create-tidy agent (plist-get making :forget) (plist-get making :shown))
+          (agent-workspace--worktree-drop-go agent (plist-get making :forget) (plist-get making :shown)
+                                             (plist-get making :then))
           nil))))
 
 (defun agent-workspace--create-end (agent why known then prompt issue title)
@@ -1617,7 +1656,7 @@ given back, nor PROMPT, which was for it.  Forgotten: its worktree gone too
      ((not in-crew) (funcall then agent 'left))
      (why
       (when (agent-workspace-agent-worktree agent)
-        (agent-workspace--create-tidy agent 'tidy))
+        (agent-workspace--worktree-drop-go agent 'tidy))
       (agent-workspace--create-undo agent)
       (funcall then agent why))
      (t
@@ -1637,23 +1676,30 @@ given back, nor PROMPT, which was for it.  Forgotten: its worktree gone too
   (setf (agent-workspace-agent-state agent) 'home)
   (agent-workspace--changed agent 'forgotten))
 
-(defun agent-workspace--create-tidy (agent how &optional shown)
-  "AGENT's worktree, made in the background and not needed, gone as HOW says.
-HOW: as `agent-workspace-forget' has it.  `remove' was said before the
-worktree was there: holding more than SHOWN, what it was known to hold
-then, it's kept, and said (`agent-workspace--once-kept').  Failing, said,
-never signalled: nobody waits for it."
-  (condition-case err
-      (if-let* (((eq how 'remove))
-                (work (let ((agent-workspace--git-known nil))
-                        (agent-workspace-worktree-work agent)))
-                ((or (plist-get work :changes)
-                     (seq-difference (seq-mapcat #'cdr (plist-get work :commits))
-                                     (seq-mapcat #'cdr (plist-get shown :commits))))))
-          (agent-workspace--once-kept
-           agent (agent-workspace--once-work-text (agent-workspace-agent-project agent) work))
-        (agent-workspace--worktree-drop agent how))
-    (error (message "%s's worktree stays: %s" (agent-workspace-agent-name agent) (error-message-string err)))))
+(defun agent-workspace--worktree-drop-go (agent how &optional shown then)
+  "AGENT, out of its crew, its worktrees gone as HOW says, in the background.
+HOW: as `agent-workspace-forget' has it.  `remove' was said before: holding
+more than SHOWN, what its worktree was known to hold then, it's kept, and
+said (`agent-workspace--once-kept').  Failing, said, never signalled: nobody
+waits for it.  THEN: as `agent-workspace-forget' calls it."
+  (let* ((project (agent-workspace-agent-project agent))
+         (known (list :project (file-name-as-directory project))))
+    (puthash agent (or (agent-workspace-agent-worktree agent) t) agent-workspace--removing)
+    (agent-workspace--git-go
+     (agent-workspace--worktree-leave-steps agent how shown) project
+     (lambda (why result)
+       (remhash agent agent-workspace--removing)
+       (let ((why (or why (plist-get result :why)))
+             (holds (plist-get result :holds)))
+         (cond (why (agent-workspace--branch-say
+                     agent (format "left, but its %s still there: %s"
+                                   (if (agent-workspace--worktree-live agent) "worktree is" "branches are") why)))
+               (holds
+                (let ((agent-workspace--git-known known))
+                  (agent-workspace--once-kept agent (agent-workspace--once-work-text project holds)))))
+         (when then
+           (funcall then agent why (plist-get result :stay)))))
+     known)))
 
 (defvar agent-workspace--issue-prompt-follows nil
   "Non-nil while a session starts that's sent its issue's prompt next.
@@ -1766,7 +1812,7 @@ THEN, and what's returned: as `agent-workspace-restart' has them."
     (user-error "%s is awake" (agent-workspace-agent-name agent)))
   (agent-workspace-restart agent nil then))
 
-(defun agent-workspace-forget (agent &optional worktree)
+(defun agent-workspace-forget (agent &optional worktree then)
   "Take AGENT out of its crew, its session stopped first.
 Its worktree and branches: WORKTREE (`keep', `remove', or `tidy': the
 worktree removed, the branches with work the main one hasn't kept), or if
@@ -1775,25 +1821,43 @@ shown what they hold and asked: no work is lost without asking.  Its
 worktree still being made: gone once it's there, but kept, and said, if
 it then holds work that wasn't known (one it had before, moved).
 
+THEN, a function: git removes them in the background, Emacs not waiting
+for it, AGENT out of the crew at once (see WHILE ITS WORKTREE IS REMOVED).
+Work found then that you weren't shown is kept with its worktree, and
+said, whatever WORKTREE says; so is a failure.  THEN is called once that's
+over, with AGENT, WHY (what failed, or nil) and
+the branches that `tidy' kept, in words.
+
 The issue you gave it goes back, as when it's killed
 \(`agent-workspace--give-back')."
   (let* ((making (gethash agent agent-workspace--making))
          (_ (unless making (agent-workspace--opening-wait agent)))
-         (shown (and making (not worktree) (agent-workspace-worktree-work agent)))
-         (how (agent-workspace-worktree-fate agent worktree shown)))
-    (agent-workspace--stop agent 'home)
-    (agent-workspace--give-back agent)
-    (agent-workspace--leave-crew agent)
+         (shown (and (or making then) (not worktree) (agent-workspace-worktree-work agent)))
+         (how (agent-workspace-worktree-fate agent worktree shown))
+         ;; Made while you were asked: no longer being made.
+         (made (not (agent-workspace--making-p agent)))
+         (go (and made (or making then)))
+         (left nil))
+    ;; Before its issue goes back: its worktrees of other repositories are
+    ;; removed with it.
+    (when go
+      (puthash agent t agent-workspace--removing))
+    (unwind-protect
+        (progn
+          (agent-workspace--stop agent 'home)
+          (agent-workspace--give-back agent)
+          (agent-workspace--leave-crew agent)
+          (setq left t))
+      (unless left
+        (remhash agent agent-workspace--removing)))
     ;; Out of the crew, said so whatever its worktree's removal does (its
     ;; bar, crew.json): that failing is said after.
     (unwind-protect
-        ;; Made while you were asked: no longer being made.
-        (if (not (agent-workspace--making-p agent))
-            (if making
-                (agent-workspace--create-tidy agent how shown)
-              (agent-workspace--worktree-drop agent how))
-          (plist-put making :forget how)
-          (plist-put making :shown shown))
+        (cond (go (agent-workspace--worktree-drop-go agent how shown then))
+              (made (agent-workspace--worktree-drop agent how))
+              (t (plist-put making :forget how)
+                 (plist-put making :shown shown)
+                 (plist-put making :then then)))
       (agent-workspace--changed agent 'forgotten))))
 
 (defun agent-workspace--leave-crew (agent)

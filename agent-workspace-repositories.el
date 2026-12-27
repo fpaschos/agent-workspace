@@ -382,19 +382,13 @@ See `agent-workspace--repositories-blocker'."
   (agent-workspace--git-run (agent-workspace--repository-lock-steps repository dir reason) repository))
 
 (iter-defun agent-workspace--repository-remove-steps (repository dir &optional branch)
-  "The steps of `agent-workspace--repository-remove'.
-REPOSITORY, DIR and BRANCH: as it takes them."
-  (iter-yield-from (agent-workspace--worktree-unlock-steps repository dir))
-  (iter-yield-from (agent-workspace--git-step :in repository "worktree" "remove" (directory-file-name dir)))
+  "The steps removing REPOSITORY's worktree DIR, nothing uncommitted there.
+Then BRANCH deleted, unless another worktree has it."
+  (iter-yield-from (agent-workspace--worktree-remove-steps repository dir))
   (when (and branch
              (iter-yield-from (agent-workspace--branch-p-steps repository branch))
              (not (iter-yield-from (agent-workspace--branch-holder-steps repository branch))))
     (iter-yield-from (agent-workspace--git-step :in repository "branch" "-D" branch))))
-
-(defun agent-workspace--repository-remove (repository dir &optional branch)
-  "REPOSITORY's worktree DIR removed (nothing uncommitted there), BRANCH deleted.
-BRANCH: unless another worktree has it."
-  (agent-workspace--git-run (agent-workspace--repository-remove-steps repository dir branch) repository))
 
 (defun agent-workspace--repositories-dir-drop (dir)
   "DIR, a folder of an agent's worktrees of other repositories, gone if empty."
@@ -567,12 +561,37 @@ after it.  In `agent-workspace-issues-fetched-functions', after
 
 ;; ====== NO LONGER NEEDED ======
 
+(iter-defun agent-workspace--repositories-gone-steps (agent)
+  "The steps removing AGENT's worktrees of other repositories, AGENT gone.
+Its branches with work are kept, their worktrees not: they return them, in
+words: (\"feat/x (agent-ui)\").  A worktree with changes not committed, or a
+commit on no branch, or that git doesn't remove, stays, for
+`agent-workspace--repositories-tidy' to say."
+  (let ((stay nil))
+    (dolist (worktree (agent-workspace-agent-repositories agent))
+      (let ((repository (plist-get worktree :repository))
+            (dir (plist-get worktree :worktree))
+            (branch (plist-get worktree :branch)))
+        (condition-case nil
+            (unless (and (not branch) (iter-yield-from (agent-workspace--lone-commit-steps dir)))
+              (iter-yield-from (agent-workspace--repository-remove-steps repository dir))
+              (when (and branch
+                         (not (iter-yield-from (agent-workspace--branch-drop-steps repository branch))))
+                (push (format "%s (%s)" branch (plist-get worktree :name)) stay)))
+          (error nil))))
+    (nreverse stay)))
+
 (defun agent-workspace--repositories-tidy (agent &optional all)
   "AGENT's worktrees of other repositories it no longer needs, removed.
 Each not on its issue's branch (ALL: every one, AGENT forgotten) that
 holds nothing its repository's main branch hasn't and nothing
 uncommitted: removed, its branch deleted, said.  Another is kept, said
 once.  A failure is said, never signalled."
+  (agent-workspace--git-run (agent-workspace--repositories-tidy-steps agent all)
+                            (agent-workspace-agent-project agent)))
+
+(iter-defun agent-workspace--repositories-tidy-steps (agent &optional all)
+  "The steps of `agent-workspace--repositories-tidy' for AGENT and ALL."
   (let ((issue (and (not all) (agent-workspace-agent-issue agent)))
         (said (gethash agent agent-workspace--repositories-said)))
     (dolist (worktree (agent-workspace-agent-repositories agent))
@@ -582,14 +601,15 @@ once.  A failure is said, never signalled."
         (unless (and issue branch (agent-workspace--issue-branch-p branch issue))
           (condition-case err
               (let* ((repository (plist-get worktree :repository))
-                     (main (agent-workspace-main-branch repository))
-                     (why (cond ((agent-workspace--changes dir) "it has changes not committed")
+                     (main (iter-yield-from (agent-workspace--main-branch-steps repository)))
+                     (why (cond ((iter-yield-from (agent-workspace--changes-steps dir))
+                                 "it has changes not committed")
                                 ((not branch) "it's on no branch")
-                                ((agent-workspace--ahead-p repository branch main)
+                                ((iter-yield-from (agent-workspace--ahead-p-steps repository branch main))
                                  (format "%s holds commits %s hasn't" branch main)))))
                 (cond
                  ((not why)
-                  (agent-workspace--repository-remove repository dir branch)
+                  (iter-yield-from (agent-workspace--repository-remove-steps repository dir branch))
                   (setq said (assoc-delete-all dir said))
                   (agent-workspace--branch-say
                    agent (format "removed its worktree of %s: %s holds nothing %s hasn't" name branch main)))
@@ -609,8 +629,9 @@ once.  A failure is said, never signalled."
 Its issue: its worktrees of other repositories tidied, as its turn ends
 if it's in one; forgotten: all of them
 \(`agent-workspace--repositories-tidy').  In
-`agent-workspace-change-functions'."
-  (pcase what
+`agent-workspace-change-functions'.  Not one whose worktrees are being
+removed: that sees to them (`agent-workspace--worktree-leave-steps')."
+  (pcase (and (not (gethash agent agent-workspace--removing)) what)
     ('issue
      (if (or (agent-workspace--in-turn-p agent) (agent-workspace--opening-p agent))
          (puthash agent t agent-workspace--repositories-later)

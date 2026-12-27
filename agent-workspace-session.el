@@ -1304,13 +1304,15 @@ are stopped at once.  Return its processes, (PID . START) each, killed
 (defun agent-workspace--quit-h ()
   "Emacs quits:
 every crew closed, their processes given a second to exit, then killed.
+Worktrees being removed are waited for, 5 seconds at most.
 In `kill-emacs-hook'."
   (let ((processes (agent-workspace-close-all))
         (deadline (+ (float-time) 1.0)))
     (while (and (seq-some #'agent-workspace--alive-p processes)
                 (< (float-time) deadline))
       (sleep-for 0.05))
-    (agent-workspace--reap processes)))
+    (agent-workspace--reap processes)
+    (agent-workspace--removing-wait 5)))
 
 
 (defun agent-workspace--no-question-a (fn &rest args)

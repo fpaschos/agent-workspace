@@ -1831,7 +1831,7 @@ hold and asked (`agent-workspace-forget').  The next agent selected."
                       ('working (format "%s is working: forget it anyway (out of the crew)? " name))
                       ('hand (format "%s has its hand raised: forget it anyway (out of the crew)? " name))
                       (_ (format "Forget %s (out of the crew)? " name))))
-      (agent-workspace-forget agent)
+      (agent-workspace-forget agent nil #'ignore)
       (when next
         (agent-workspace-select next go))
       (message "%s left the crew" name))))
