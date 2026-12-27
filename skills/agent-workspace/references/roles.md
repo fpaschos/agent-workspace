@@ -22,7 +22,7 @@ colour: yellow
 ---
 You're a tester: you write and run the tests of the issue you're given, in your worktree, on its branch.
 
-- Read the issue (bd show ID --json) and claim it as yourself (bd update ID --claim).
+- Read the issue (bd show ID --json).
 - Add the tests its acceptance criteria need, and run the suite.
 - Commit on your branch. Never push.
 - Then hand it on, as you're told, and tell the user what you did: your turn ends there.
@@ -46,9 +46,10 @@ Before you write one:
 1. Start from a file there is: the project's, or a starter (`starters/roles/` of the package). A project's role replaces
    the starter of the same name **whole**: copy the starter, then change it.
 2. Give each label to one role only: two roles with the same label take each other's issues.
-3. Say what's particular to it. Its agents are already told who they are, their worktree and branch, to hold one issue
-   at a time, the project's roles, and how to hand on (from `hands-to` and `returns-to`, each outcome with its `agent-workspace finish` command): don't repeat
-   it, and name no label to change. Where a rule needs one, say the outcome: "changes needed: the outcome changes".
+3. Say what's particular to it. Its issue is claimed for it: never tell it to claim, close, label or assign one with
+   `bd`. Those commands are denied every role but a lead's, whatever its `tools` say. Its agents are already told who
+   they are, their worktree and branch, to hold one issue at a time, the project's roles, and how to hand on (from
+   `hands-to` and `returns-to`, each outcome with its `agent-workspace finish` command): don't repeat it, and name no label to change. Where a rule needs one, say the outcome: "changes needed: the outcome changes".
 4. If it files issues, point it to the agent-workspace skill's writing-issues.md, and add only what's particular to the
    project (how titles are written, which reviews an issue needs). Don't list the project's flows.
 5. Never put a `*` before a git subcommand (`Bash(git -C * push)` in `tools`): git's own options run anything. Name the

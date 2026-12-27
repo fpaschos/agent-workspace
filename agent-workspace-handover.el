@@ -210,10 +210,7 @@ command that moves the issue, for the user."
      (t
       (concat
        "Work moves between roles through the project's issues, by the command that says how your part of one \
-ended. It moves the issue you hold (its labels, its status, its assignee"
-       ;; One that routes issues may have to put one in a flow, by its labels.
-       (if to-any "" ": never change them with bd")
-       "), your notes what the next one needs (long ones: --notes-file FILE instead)."
+ended. It moves the issue you hold (its labels, its status, its assignee: never change them with bd), your notes what the next one needs (long ones: --notes-file FILE instead)."
        (cond
         ((null next)
          (if (plist-get role :hands-to)

@@ -265,8 +265,8 @@ Every reply is JSON: `{"ok":true,...}`, or `{"ok":false,"error":"..."}` saying w
 
 Emacs runs each agent as an agent-shell session in its own worktree, `.agent-shell/worktrees/ROLE-NAME`, and follows
 its session's events: its state is never polled. The issues come from `bd`, in the background, again after each
-agent's `bd` command and at the end of each turn. An agent works on the branch made for its issue, one issue at a time, claims and
-hands on issues with `bd` as itself, and sees its crew and messages another with `bin/agent-workspace`. Emacs tells which agent
+agent's `bd` command and at the end of each turn. An agent works on the branch made for its issue, one issue at a time, moves
+issues with `bin/agent-workspace` alone (`bd`'s own commands for it are denied it), and sees its crew and messages another with `bin/agent-workspace`. Emacs tells which agent
 ran a command by its processes, not by what its shell says. The crew is saved per project in
 `.agent-shell/agent-workspace/crew.json`, beside its Activity panel's feed and its inbox, never committed; the project's
 own crew, committed in `.agent-workspace/crew.json`, is read under it.

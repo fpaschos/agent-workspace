@@ -125,8 +125,9 @@ Each agent has its own session, permission mode, worktree, colour and name.
   `AGENT_WORKSPACE_AGENT`), the project (`AGENT_WORKSPACE_PROJECT`) and its issues (`BEADS_DIR`).
 - **Its permission mode** is Claude Code's auto mode: Claude decides what needs your OK. A role's `mode` changes it for
   the role's agents, and `e` (or `C-u c`) for one agent. `agent-workspace-permission-mode` sets it for every Claude Code
-  agent (nil: Claude Code's own default). Another kind of agent starts in its own default mode, or, if its role has
-  `deny` its kind doesn't hold itself, in its mode that asks ([What holds](roles.md#what-holds-kind-by-kind)). The
+  agent (nil: Claude Code's own default). Another kind of agent starts in its own default mode, or, if its role is
+  denied something its kind doesn't hold itself (every role but a lead's is), in its mode that asks
+  ([What holds](roles.md#what-holds-kind-by-kind)). The
   agent's line shows its mode.
 - **Its worktree** is `.agent-shell/worktrees/builder-ada`: its role, then its name. It's made with the agent on the
   branch `agent/ada`, from your checkout's HEAD. Each piece of its work gets a [branch](#its-branches) there. The

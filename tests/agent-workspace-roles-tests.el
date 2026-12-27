@@ -167,9 +167,12 @@ weaker there."
                  (agent-workspace-test-roles--read "---\ndescription: builds\nkind: asks\nmode: auto\ndeny: Bash(git push:*)\n---\nBuild.\n")))
       (should (equal (agent-workspace-test-roles--messages problems)
                      '((warning "tester.md:4: mode auto: asks holds deny only in ask, where it asks before each tool")))))
-    ;; The mode its agents start in: the asking one for a role with deny.
+    ;; The mode its agents start in: the asking one for a role with deny,
+    ;; and for any but a lead's, denied bd's changes of an issue.
     (should (equal (agent-workspace-role-mode '(:deny ("Edit")) 'asks) "ask"))
-    (should-not (agent-workspace-role-mode '(:tools ("Edit")) 'asks))
+    (should (equal (agent-workspace-role-mode '(:tools ("Edit")) 'asks) "ask"))
+    (should-not (agent-workspace-role-mode '(:tools ("Edit") :leads t) 'asks))
+    (should (equal (agent-workspace-role-mode '(:deny ("Edit") :leads t) 'asks) "ask"))
     (should (equal (agent-workspace-role-mode '(:deny ("Edit") :mode "auto") 'asks) "auto"))
     (should-not (agent-workspace-role-mode '(:deny ("Edit")) 'holds))
     (should (equal (agent-workspace-role-mode '(:deny ("Edit")) 'claude-code) "auto"))))
@@ -488,6 +491,12 @@ agent, nudges it, stops its hung command, tells you."
         (should (member "Bash(bd:*)" (plist-get role :tools)))
         (should (string-width (plist-get role :glyph)))
         (should (equal (plist-get role :deny) denied))
+        ;; Its issue is claimed for it, and moved by finish: none but the
+        ;; lead is told to change it with bd.
+        (unless (plist-get role :leads)
+          (should-not (string-match-p
+                       "claim it\\|bd \\(?:close\\|reopen\\|assign\\|label\\)\\|--\\(?:claim\\|add-label\\|remove-label\\|set-labels\\|assignee\\)"
+                       (plist-get role :instructions))))
         ;; Which agents a role may make is the project's to say.
         (should-not (plist-get role :spawns))
         (dolist (tool allowed) (should (member tool (plist-get role :tools))))

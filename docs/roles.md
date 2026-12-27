@@ -63,7 +63,7 @@ Write the tests first, then run them.
 | `tools` | Allowed without asking: Claude Code's `allowedTools`, another kind's own where it takes them ([What holds](#what-holds-kind-by-kind)). A comma-separated line, or a YAML list | Each `Tool` or `Tool(pattern)`, else an error |
 | `deny` | Never offered: Claude Code's `disallowedTools`, another kind's own, or asked ([What holds](#what-holds-kind-by-kind)) | The same; on a kind that doesn't hold it, a warning |
 | `model` | Claude Code's `fable`, `opus`, `sonnet`, `haiku`, or a model's id (`claude-...`); another agent's own. None, or `inherit`: your default model | Claude Code's not one of `agent-workspace-models`, another's not one of its `:models`: a warning |
-| `mode` | Its permission mode: Claude Code's `default`, `acceptEdits` (or `accept-edits`), `plan`, `auto`, `dontAsk`, `bypassPermissions`; another agent's own (Codex's `read-only`...). None: `agent-workspace-permission-mode` (`auto`) for Claude Code; another kind's mode that asks if the role has `deny` it doesn't hold, else its own default | Claude Code's not one: an error; another's not one of its `:modes`: a warning |
+| `mode` | Its permission mode: Claude Code's `default`, `acceptEdits` (or `accept-edits`), `plan`, `auto`, `dontAsk`, `bypassPermissions`; another agent's own (Codex's `read-only`...). None: `agent-workspace-permission-mode` (`auto`) for Claude Code; another kind's mode that asks if the role is denied what it doesn't hold, else its own default | Claude Code's not one: an error; another's not one of its `:modes`: a warning |
 | `labels` | The issues it's for: their Beads labels. Its agents loop on them | |
 | `max` | How many of it may run at once. None: as many as you add | Not a whole number above 0: an error |
 | `talks-to` | The roles it may [message](working-together.md#agents-asking-each-other) without your OK while the crew asks | Naming no role of the project's, or its own: a warning |
@@ -201,6 +201,39 @@ making its agent-shell config, and what its adapter does (its ACP server's own w
 - An agent whose kind takes no system prompt is told what it is in a crew first in its first message
   ([What an agent is told](getting-started.md#what-an-agent-is-told)).
 
+### Issues moved by the crew's commands alone
+
+Every role but a lead's (`leads: true`) is denied the `bd` commands that change an issue's labels, status or assignee,
+whatever its `tools` and `deny` say, a role of your own too. An agent moves its issue with
+[`agent-workspace finish`](command-line.md#finish), and has [`take`](command-line.md#take) and
+[`repository`](command-line.md#repository) for the rest.
+
+| Denied | |
+|---|---|
+| `bd update` with | `--status` (`-s`), `--assignee` (`-a`), `--add-label` (`-l`), `--remove-label`, `--set-labels`, `--claim`, `--defer` |
+| `bd ready` with | `--claim` |
+| `bd duplicates` with | `--auto-merge` |
+| Whole | `bd close` (`done`), `todo done`, `reopen`, `assign`, `unclaim`, `label`, `tag`, `set-state`, `ship`, `defer`, `undefer`, `reclaim`, `delete`, `duplicate`, `supersede`, `epic close-eligible`, `human respond`, `human dismiss`, `batch`, `sql` |
+
+- **Everything else of `bd` is as the role's `tools` say:** `show`, `list`, `create` with its labels and status, and
+  `update` with a title, a description, a design, acceptance criteria, notes, a type or a priority.
+- **A text that names one of those flags** (`bd update ID --notes "... --status ..."`) is denied too: the rule reads the
+  whole command. In a file (`--body-file`, `--design-file`) it isn't.
+- **A lead has none of these denials.** It's told to use them only when you ask.
+- **You aren't affected:** your shell, your keys, and your changes in Beads always count.
+- **It's a guard against mistakes, not a security boundary.** A shell has other ways to run a command.
+- **By kind of agent:**
+  - Claude Code, Qwen Code, OpenCode and Gemini CLI deny each of them.
+  - Copilot can't deny one flag of a command. It denies the whole commands, and asks before any `bd update`, `bd ready` or
+    `bd duplicates`: a role's `Bash(bd:*)` is given to it as the `bd` commands that change none of this. A role allowed
+    every command (`Bash` alone) isn't asked.
+  - Codex, Goose and Cursor take no rules, so an agent of any role but a lead's starts in the mode that asks before each
+    tool, its role with a `deny` of its own or not ([below](#what-holds-kind-by-kind)).
+- **An agent gets them as its session starts:** one that's running keeps the rules it had.
+- **A project whose sessions run `bd prime` as they start** (`bd setup claude` adds it) still tells its agents to claim
+  and close with `bd`. Write what it says for them in the project's `.beads/PRIME.md`, or run something else for a session
+  with `AGENT_WORKSPACE_AGENT` in its environment.
+
 ### What holds, kind by kind
 
 Most of a crew is the same on every kind: the Activity panel, loops, issues handed on, branches and merges, raised hands
@@ -232,9 +265,9 @@ for permissions, the activity, the issue list. These differ:
   agents in `default`, as a kind that asks, and the rest of its `deny` is held in any mode. Gemini CLI ignores
   `--admin-policy` when its system folder of admin policies has one (`/Library/Application Support/GeminiCli/policies`
   on macOS, `/etc/gemini-cli/policies` on Linux): set such a role's `mode: default` there.
-- **`deny` asked** means the kind takes no rules from outside without your own config changed, so a role with `deny`
-  starts its agents in the mode that asks before each tool (its `:asking-mode`; a role's own `mode` wins, with a
-  warning). So does a kind holding only part of it, for the rest (its `:holds`: Gemini CLI's, an edit's path). Each
+- **`deny` asked** means the kind takes no rules from outside without your own config changed, so a role with `deny`,
+  or any but a lead's ([above](#issues-moved-by-the-crews-commands-alone)), starts its agents in the mode that asks
+  before each tool (its `:asking-mode`; a role's own `mode` wins, with a warning if it has `deny`). So does a kind holding only part of it, for the rest (its `:holds`: Gemini CLI's, an edit's path). Each
   permission request is then answered by `agent-workspace-session-rules-function`: one matching `deny` refused, one
   matching `tools` allowed, and with neither, asked of you. With no function, every request is asked of you. Codex's
   `read-only` asks before edits and before what leaves its sandbox (the network: `git push`), not before a command

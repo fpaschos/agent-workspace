@@ -47,6 +47,7 @@
 (declare-function agent-workspace--worktree-leave-steps "agent-workspace-worktree" t t)
 (declare-function agent-workspace--worktree-live "agent-workspace-worktree")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
+(declare-function agent-workspace--role-deny "agent-workspace-session")
 
 ;; worktree.el and session.el, loaded after.
 (declare-function agent-workspace-worktree-ensure "agent-workspace-worktree")
@@ -561,12 +562,14 @@ itself answered by them."
 
 (defun agent-workspace-role-mode (role kind)
   "The mode ROLE's agents of KIND start in, none chosen of their own.
-ROLE's mode:, else KIND's :asking-mode if ROLE has deny KIND doesn't
-hold itself (`agent-workspace-kind-holds'), else KIND's
+ROLE's mode:, else KIND's :asking-mode if ROLE is denied what KIND doesn't
+hold itself (`agent-workspace-kind-holds'), as every role but a lead's is
+\(`agent-workspace--role-deny'), else KIND's
 \(`agent-workspace-kind-mode'); nil: its agent's own default."
   (or (plist-get role :mode)
-      (and (plist-get role :deny) (eq (agent-workspace-kind-holds kind (plist-get role :deny)) 'asked)
-           (agent-workspace--kind-get kind :asking-mode))
+      (when-let* ((deny (agent-workspace--role-deny role))
+                  ((eq (agent-workspace-kind-holds kind deny) 'asked)))
+        (agent-workspace--kind-get kind :asking-mode))
       (agent-workspace-kind-mode kind)))
 
 (defun agent-workspace-role-kind (role)

@@ -111,7 +111,8 @@ How an issue is handed on:
   handed on or sent back. The agent changes none of this itself, and is told where the issue went.
 - An agent that can't go on hands the issue back, `--outcome hand-back`: it's open and unassigned in the same queue, with
   its notes. An agent of that role whose loop is on may take it again, the same one too.
-- It's done with `bd`, as the agent, so Beads' history says who did what. The agent's own `bd update` still works.
+- It's done with `bd`, as the agent, so Beads' history says who did what. The agent itself is
+  [denied](roles.md#issues-moved-by-the-crews-commands-alone) the `bd` commands that would move an issue; a lead isn't.
 - The Activity panel says each hand-over, with why: `◆ handed demo-3 to the builders: done at investigator leads on to
   builder, ...`. [The crew's log](the-app.md#the-crews-log) keeps it.
 - When an issue is ready for a role and one of its agents is free, the Activity panel offers it once:

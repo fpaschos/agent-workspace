@@ -252,7 +252,7 @@ each with what to do, nothing changed. Twice: the second changes nothing."
         (should (string-search "ask them where the issue goes next" why)))
       (should (string-search "can't be read" (refused ken "done" :id "demo-9")))
       (agent-workspace-test-finish--bd "sam" "update" "demo-1" "--status" "open")
-      (should (string-search "claim it first (bd update demo-1 --claim)" (refused ken "done" :id "demo-1")))
+      (should (string-search " take demo-1) and end your turn" (refused ken "done" :id "demo-1")))
       (agent-workspace-test-finish--bd "ken" "update" "demo-1" "--claim")
       (agent-workspace-test-finish--run ken "done" :id "demo-1" :notes "Built")
       (let ((why (refused ken "done" :id "demo-1" :notes "Built")))

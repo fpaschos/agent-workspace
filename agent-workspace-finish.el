@@ -65,6 +65,7 @@
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
+(declare-function agent-workspace--shell-quote "agent-workspace-session")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 
 ;; ====== WHETHER IT'S THE AGENT'S ======
@@ -87,9 +88,10 @@ tell the user, and end your turn"
               id (if (string-empty-p assignee) "nobody's" (concat assignee "'s"))
               (string-replace "_" " " (symbol-name status)) where))
      ((not (eq status 'in_progress))
-      (format "%s is assigned to you, but %s, not in progress%s. Nothing changed. If you've done its work, claim it first \
-\(bd update %s --claim), then finish it"
-              id (string-replace "_" " " (symbol-name status)) where id)))))
+      (format "%s is assigned to you, but %s, not in progress%s. Nothing changed. Take it first \
+\(%s take %s) and end your turn: it comes to you as your next message. If you've done its work already, finish it then"
+              id (string-replace "_" " " (symbol-name status)) where
+              (agent-workspace--shell-quote agent-workspace-command) id)))))
 
 (defun agent-workspace--held-ids (agent callback)
   "The issues in progress and AGENT's, as bd says now.

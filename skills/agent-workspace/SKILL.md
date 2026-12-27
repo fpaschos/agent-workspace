@@ -29,17 +29,17 @@ between them: an agent finishes its part, hands the issue to the next role, and 
 2. **It's ready** once it's open, nobody's, and what it depends on is closed.
 3. **It's taken.** A looping agent of the role, once free, claims the highest priority one ready: in progress, assigned
    to it. The user can give one to an agent too, and so can the lead when they ask. Either way the agent starts on it in
-   a fresh session, on the issue's branch (`feat/demo-a1b-lexer-escapes`), and holds no other meanwhile. Asked by
-   the user to work on one, an agent that holds none runs `agent-workspace take ID`, only then, and ends its turn: it's
-   its next message.
+   a fresh session, on the issue's branch, and holds no other meanwhile. Asked by
+   the user to work on one, an agent that holds none runs `agent-workspace take ID` and ends its turn.
 4. **It's handed on.** Its part done, the agent runs `agent-workspace finish --outcome NAME --notes "..."`. That moves
    the issue to the next role: its role's labels off, the next role's on, status `open`, no assignee, and its notes
-   saying what the next one needs. The agent changes no label itself. The next role is:
+   saying what the next one needs. `bd`'s own commands for this (`bd close`...) are
+   [denied all but a lead](../../docs/roles.md#issues-moved-by-the-crews-commands-alone). The next role is:
    - in a flow (a `flow:` label): the next step of the flow, by the outcome the agent's step had. The message that gave
      it the issue says each outcome, with its command (its system prompt does, if its session started again since). At a
      step of the user's it waits for them, `blocked`, nobody's ([A flow](#a-flow));
    - in no flow: the first role of its `hands-to` that the crew has an agent of (the outcome `done`). None: it's refused,
-     and the agent leaves the issue as it is and tells the user;
+     and the agent tells the user;
    - in no flow, `hands-to: any` (a triager): the outcome is a role, a flow's step (`FLOW/STEP`), or `duplicate`
      (closed, `--filed` the one that stays open).
 5. **It's sent back** the same way when something must change: open and unassigned, by the flow's `rerun`, which gives it
@@ -60,8 +60,7 @@ agent of is skipped. The tester and the reviewer send work back to the builders.
 While the user has turned hand-overs off (`agent-workspace-agents-talk` nil), agents hand nothing on: `finish`
 writes their notes, and each tells the user who is next.
 
-An agent does this with its own issue only. Issues for other roles, and work given to other agents, wait for the user's
-word.
+An agent does this with its own issue only. Issues for other roles, and work given to others, wait for the user's word.
 
 ## A flow
 

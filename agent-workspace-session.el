@@ -523,11 +523,46 @@ of one the user asked it to work on, and the skill, read
                   '("flows" "finish" "take" "repository"))
           (agent-workspace--skill-tools)))
 
+;; Only the coordinator moves issues: an agent says how its part ended
+;; (finish), and never changes an issue's labels, status or assignee with bd.
+;; Denied here for every role but a lead's, a project's own roles too.  A
+;; guard against mistakes, not a security boundary: a shell has other ways to
+;; run bd (its global flags before the command, a script).
+
+(defconst agent-workspace--bd-denied
+  (append
+   (mapcar (lambda (command) (format "Bash(bd %s:*)" command))
+           '("close" "done" "todo done" "reopen" "assign" "unclaim" "label" "tag" "set-state" "ship"
+             "defer" "undefer" "reclaim" "delete" "duplicate" "supersede"
+             "epic close-eligible" "human respond" "human dismiss"
+             ;; Any of these, by a text of theirs.
+             "batch" "sql"))
+   ;; A flag right after the command, or after others.  A long one ends in *:
+   ;; --status open and --status=open.
+   (cl-loop for (command . flags) in '(("update" "--status*" "--assignee*" "--add-label*" "--remove-label*"
+                                        "--set-labels*" "--claim*" "--defer*" "-s *" "-a *" "-l *")
+                                       ("ready" "--claim*")
+                                       ("duplicates" "--auto-merge*"))
+            append (cl-loop for flag in flags
+                            collect (format "Bash(bd %s %s)" command flag)
+                            collect (format "Bash(bd %s * %s)" command flag))))
+  "The bd commands that change an issue's labels, status or assignee, as rules.
+Claude Code's syntax, of bd 1.4's commands (`bd help --all').  Filing an
+issue with its labels and status isn't one.")
+
+(defun agent-workspace--role-deny (role)
+  "What ROLE's sessions are denied: its deny, then bd's changes of an issue.
+Those (`agent-workspace--bd-denied') for every role but one that leads."
+  (append (plist-get role :deny)
+          (unless (plist-get role :leads)
+            agent-workspace--bd-denied)))
+
 (defun agent-workspace--session-rules (role)
   "ROLE's rules, filled in, as its sessions hold them: (:tools T :deny D).
-Its tools, then what every role may run (`agent-workspace--every-role-tools')."
+Its tools, then what every role may run (`agent-workspace--every-role-tools');
+what it's denied (`agent-workspace--role-deny')."
   (list :tools (append (plist-get role :tools) (agent-workspace--every-role-tools))
-        :deny (plist-get role :deny)))
+        :deny (agent-workspace--role-deny role)))
 
 (defun agent-workspace--config (agent)
   "The `agent-shell' config for AGENT's session (see the top of this file)."
@@ -659,16 +694,47 @@ what Copilot's patterns can't say (a command with a * inside it)."
           (format "%s(%s)" (match-string 1 tool) (match-string 2 tool))
         (match-string 1 tool))))))
 
+(defconst agent-workspace--copilot-bd-commands
+  '("show" "list" "search" "query" "children" "count" "history" "state" "stale" "status" "statuses" "types"
+    "blocked" "graph" "diff" "lint" "create" "q" "comment" "comments" "note" "priority" "dep" "link"
+    "remember" "recall" "memories" "prime" "info" "where" "version" "help")
+  "The bd commands a Copilot agent runs unasked, its role allowed all of bd.
+None that can change an issue's labels, status or assignee.")
+
+(defun agent-workspace--copilot-tools (rules)
+  "The tools of RULES, (:tools RULES :deny RULES), for a Copilot agent.
+Copilot can't deny one flag of a command (bd update --status), so with
+such a deny of bd the command isn't allowed either, and Copilot asks:
+Bash(bd:*) is a rule for each of `agent-workspace--copilot-bd-commands',
+and Bash(bd update:*) is left out."
+  (let ((asked (seq-uniq
+                (cl-loop for rule in (plist-get rules :deny)
+                         when (and (not (agent-workspace--copilot-rule rule))
+                                   (string-match "\\`Bash(\\(bd [a-z-]+\\) " rule))
+                         collect (match-string 1 rule)))))
+    (seq-mapcat
+     (lambda (rule)
+       (pcase-let* ((`(,tool . ,pattern) (agent-workspace--rule-parse rule))
+                    (prefix (and asked pattern (equal tool "Bash") (agent-workspace--command-prefix pattern))))
+         (cond ((equal prefix "bd")
+                (mapcar (lambda (command) (format "Bash(bd %s:*)" command)) agent-workspace--copilot-bd-commands))
+               ((and prefix (seq-some (lambda (command) (string-prefix-p (concat command " ") (concat prefix " ")))
+                                      asked))
+                nil)
+               (t (list rule)))))
+     (plist-get rules :tools))))
+
 (defun agent-workspace--copilot-rules (config rules)
   "CONFIG, agent-shell's for a Copilot agent, holding RULES itself.
 RULES, (:tools RULES :deny RULES): each tool --allow-tool, each denied
 one --deny-tool, its flags, in its patterns
-\(`agent-workspace--copilot-rule'); one it can't say left out.  A deny
-holds in any mode, --allow-all too."
+\(`agent-workspace--copilot-rule'); one it can't say left out, a bd
+command with a flag denied then asked (`agent-workspace--copilot-tools').
+A deny holds in any mode, --allow-all too."
   (agent-workspace--client-with
    config :command-params
    (append (mapcan (lambda (rule) (list "--allow-tool" rule))
-                   (delq nil (mapcar #'agent-workspace--copilot-rule (plist-get rules :tools))))
+                   (delq nil (mapcar #'agent-workspace--copilot-rule (agent-workspace--copilot-tools rules))))
            (mapcan (lambda (rule) (list "--deny-tool" rule))
                    (delq nil (mapcar #'agent-workspace--copilot-rule (plist-get rules :deny)))))
    t))
@@ -833,7 +899,8 @@ some already: these too; for all of them (t): as it is."
 
 META, Claude Code's session meta, with ROLE's tools in Claude Code's
 options (allowedTools, disallowedTools): in place of META's own, but
-those of a role that names none, added to them.  Its model goes through
+those of a role that names none, added to them: META's then stay, with
+what every role has.  Its model goes through
 `agent-shell' (:default-model-id), checked by the agent."
   (let* ((claude (alist-get 'claudeCode meta))
          (options (alist-get 'options claude)))
@@ -842,7 +909,9 @@ those of a role that names none, added to them.  Its model goes through
             (vconcat (and (equal tools (agent-workspace--every-role-tools)) (alist-get 'allowedTools options))
                      tools)))
     (when-let* ((deny (plist-get role :deny)))
-      (setf (alist-get 'disallowedTools options) (vconcat deny)))
+      (setf (alist-get 'disallowedTools options)
+            (vconcat (and (equal deny agent-workspace--bd-denied) (alist-get 'disallowedTools options))
+                     deny)))
     (when options
       (setf (alist-get 'options claude) options
             (alist-get 'claudeCode meta) claude))
@@ -872,8 +941,8 @@ a paragraph more it's told (its crew and messages: messages.el), or nil.")
   "What the agent whose session starts is told, after what every session is:
 who it is and how it works (one whose role leads, that it runs the crew
 on the user's word; the others, that they don't hand work to each
-other, and hold one issue at a time, the one the crew gave them), then
-its role's instructions.  nil for any other session."
+other, hold one issue at a time, the one the crew gave them, and never
+move one with bd), then its role's instructions.  nil for any other session."
   (when-let* ((agent agent-workspace--starting))
     (let* ((name (agent-workspace-agent-name agent))
            (project (agent-workspace-agent-project agent))
@@ -889,7 +958,7 @@ branch of its own there, made and named for you as it starts (an issue's after i
 type, id and title: fix/proj-a1b-lexer-escapes). Commit on the branch you're on, and \
 never switch, make or rename branches yourself. The user reviews each branch and \
 merges it (or the crew's reviewer does). Your bd commands run as %s (BEADS_ACTOR), on \
-the project's issues: an issue the user gives you, claim it as yourself.%s Your \
+the project's issues.%s Your \
 notifications carry your name already."
                name (agent-workspace-agent-role agent)
                (file-name-nondirectory (directory-file-name project))
@@ -913,13 +982,21 @@ agents or wait for them.")
                (if (plist-get role :leads)
                    ""
                  (format " You hold one issue at a time: the one the crew gave you (your loop, or the \
-user with t or give). While you hold it, never claim another yourself (bd update \
---claim, bd ready --claim). When another must come first, say so, in your answer or \
-with your hand raised: finish the one you hold or hand it back (%s finish --outcome hand-back \
+user with t or give), claimed for you already. While you hold it, never take another \
+yourself. When another must come first, say so, in your answer or with your hand \
+raised: finish the one you hold or hand it back (%s finish --outcome hand-back \
 --notes \"why\"), and the crew gives you the next, in a fresh session, on a branch \
 of its own. Holding none, asked by the user in your conversation to work on an issue no \
 message gave you: take it (%s take ID), only when they ask, and end your turn; it comes \
-to you as your next message, on its branch."
+to you as your next message, on its branch. Never change an issue's labels, status or \
+assignee with bd, nor close, reopen or delete one: only the crew's commands do (finish \
+moves the issue you hold on, or closes it), and bd's are denied you: bd close, reopen, \
+assign, label and the like, and bd update with --status, --assignee, --add-label, \
+--remove-label, --set-labels, --claim or --defer. The rest of bd is yours: show, list, \
+search, create (a new issue with its labels and status), and update with a title, a \
+description, a design, acceptance criteria, notes, a type or a priority. A text that \
+names one of those flags goes in a file (--body-file, --design-file), or its command is \
+denied too."
                          (agent-workspace--shell-quote agent-workspace-command)
                          (agent-workspace--shell-quote agent-workspace-command))))
        (mapconcat (lambda (more) (concat "\n\n" more))

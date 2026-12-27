@@ -533,7 +533,7 @@ requests asked of you, nothing called."
       (let ((ada (agent-workspace-test-session--create "ada")))
         (should (equal given (list (cons (agent-workspace-agent-buffer ada)
                                          (list :tools (cons "Read" (agent-workspace--every-role-tools))
-                                               :deny '("Bash(npm install:*)")))))))
+                                               :deny (cons "Bash(npm install:*)" agent-workspace--bd-denied)))))))
       (setq given nil)
       (let ((agent-workspace-session-rules-function nil))
         (agent-workspace-test-session--create "ken")
@@ -550,13 +550,14 @@ allowedTools, its mode set before its first prompt; its model too."
           (linus (agent-workspace-test-session--create "linus" :model "haiku" :kind 'mock-claude)))
       (let ((options (plist-get (plist-get (plist-get (agent-workspace-test-session--new-session "sam") :_meta) :claudeCode)
                                 :options)))
-        (should (equal (plist-get options :disallowedTools) '("Edit" "Write" "NotebookEdit")))
+        (should (equal (plist-get options :disallowedTools)
+                       (append '("Edit" "Write" "NotebookEdit") agent-workspace--bd-denied)))
         (should (member "Bash(bd:*)" (plist-get options :allowedTools)))
         (should-not (member "Edit" (plist-get options :allowedTools))))
       (should (equal (agent-workspace-test-session--mode-set "sam") '("auto")))
       (let ((options (plist-get (plist-get (plist-get (agent-workspace-test-session--new-session "ada") :_meta) :claudeCode)
                                 :options)))
-        (should (equal (plist-get options :disallowedTools) '("Bash(git push:*)")))
+        (should (equal (plist-get options :disallowedTools) (cons "Bash(git push:*)" agent-workspace--bd-denied)))
         (should (member "Edit" (plist-get options :allowedTools))))
       (should (equal (agent-workspace-test-session--mode-set "ada") '("auto")))
       (should (cl-loop for entry in (agent-workspace-test-session--log-entries)
@@ -620,7 +621,8 @@ filled in)."
         (agent-workspace-test-session--create name :role role :kind 'mock-claude))
       (let ((options (plist-get (plist-get (plist-get (agent-workspace-test-session--new-session name) :_meta) :claudeCode)
                                 :options)))
-        (should (equal (plist-get options :disallowedTools) denied))
+        (should (equal (plist-get options :disallowedTools)
+                       (append denied (unless (equal role "lead") agent-workspace--bd-denied))))
         (dolist (tool allowed) (should (member tool (plist-get options :allowedTools))))
         (dolist (tool not-allowed) (should-not (member tool (plist-get options :allowedTools))))))
     ;; The merges its instructions say are the ones its rules allow.
@@ -1793,7 +1795,8 @@ takes its updates for a turn of its own."
 (ert-deftest agent-workspace-session/a-kind-s-asking-mode-for-a-role-s-deny ()
   "A role with deny on a kind that doesn't hold it itself, but has a mode
 that asks (its :asking-mode): its agent starts in that mode, so each tool
-asks and its rules answer; a role without deny, in its kind's own."
+asks and its rules answer; a role without deny too, denied bd's moves; a
+lead's without deny, in its kind's own."
   (let ((agent-workspace-kinds (cons '(mock-asks :config agent-shell-mock-agent-make-agent-config
                                                  :modes ("default" "auto") :mode "auto" :asking-mode "default")
                                      agent-workspace-kinds)))
@@ -1802,10 +1805,15 @@ asks and its rules answer; a role without deny, in its kind's own."
              (agent-workspace-role-function
               (lambda (project name)
                 (let ((role (funcall roles project name)))
-                  (if (equal name "investigator") (plist-put (copy-sequence role) :deny nil) role)))))
+                  (pcase name
+                    ("investigator" (plist-put (plist-put (copy-sequence role) :deny nil) :leads t))
+                    ("scribe" (plist-put (copy-sequence role) :deny nil))
+                    (_ role))))))
         (agent-workspace-test-session--create "ada" :kind 'mock-asks)
         (agent-workspace-test-session--create "sam" :role "investigator" :kind 'mock-asks)
+        (agent-workspace-test-session--create "kim" :role "scribe" :kind 'mock-asks)
         (should (equal (agent-workspace-test-session--mode-set "ada") '("default")))
+        (should (equal (agent-workspace-test-session--mode-set "kim") '("default")))
         (should (equal (agent-workspace-test-session--mode-set "sam") '("auto")))))))
 
 (ert-deftest agent-workspace-session/a-role-s-rules-in-a-kind-s-own-syntax ()
@@ -1846,11 +1854,116 @@ left out; OpenCode's permission config, its deny alone."
                    '("OPENCODE_CONFIG_CONTENT={\"permission\":{\"bash\":{\"git push *\":\"deny\"},\"edit\":\"deny\"}}" "A=1")))
     (should (equal (agent-workspace--opencode-rules (funcall config) '(:tools ("Read"))) (funcall config)))))
 
+(defun agent-workspace-test-session--denied-p (command deny)
+  "Non-nil if one of DENY's Bash rules matches COMMAND, as Claude Code does:
+Bash(PREFIX:*) as `agent-workspace-test-session--allowed-p', else each *
+any text."
+  (seq-some (lambda (rule)
+              (when (string-match "\\`Bash(\\(.*\\))\\'" rule)
+                (let ((pattern (match-string 1 rule)))
+                  (if (string-suffix-p ":*" pattern)
+                      (agent-workspace-test-session--allowed-p command (list rule))
+                    (string-match-p (concat "\\`" (mapconcat #'regexp-quote (split-string pattern "\\*") "[^z-a]*") "\\'")
+                                    command)))))
+            deny))
+
+(defconst agent-workspace-test-session--bd-moving
+  '("bd update p-1 --status open" "bd update p-1 --status=closed" "bd update --status open p-1" "bd update p-1 -s open"
+    "bd update -s open p-1" "bd update p-1 --notes \"a\nb\" --status open" "bd update p-1 --assignee ada"
+    "bd update p-1 --assignee \"\"" "bd update p-1 -a ada" "bd update p-1 --add-label build" "bd update p-1 -l build"
+    "bd update p-1 --remove-label build" "bd update p-1 --set-labels a,b" "bd update p-1 --claim"
+    "bd update p-1 --claim --json" "bd update --claim p-1" "bd update p-1 --defer tomorrow"
+    "bd close p-1" "bd close p-1 --reason \"done\"" "bd done p-1" "bd todo done p-1" "bd reopen p-1" "bd assign p-1 ada"
+    "bd unclaim p-1" "bd label add p-1 build" "bd label remove p-1 build" "bd tag p-1 build" "bd set-state p-1 a=b"
+    "bd defer p-1" "bd undefer p-1" "bd reclaim" "bd delete p-1 --force" "bd duplicate p-1 --of p-2"
+    "bd supersede p-1 --with p-2" "bd ready --claim" "bd ready --label build --claim --json"
+    "bd batch" "bd batch -f ops.txt" "bd sql \"UPDATE issues SET status = 'open'\"" "bd duplicates --auto-merge")
+  "Commands of bd that change an issue's labels, status or assignee.")
+
+(defconst agent-workspace-test-session--bd-free
+  '("bd show p-1 --json" "bd list --status open --json" "bd list --label triage --assignee ada" "bd ready"
+    "bd ready --json" "bd search \"escapes\"" "bd create --title \"Close it\" --labels build,flow:ticket --status blocked"
+    "bd create --title x --assignee ada -l build" "bd update p-1 --title \"New\"" "bd update p-1 --body-file -"
+    "bd update p-1 --description \"d\"" "bd update p-1 --design \"d\"" "bd update p-1 --design-file d.md"
+    "bd update p-1 --acceptance \"a\"" "bd update p-1 --notes \"its status is open\""
+    "bd update p-1 --append-notes \"n\"" "bd update p-1 --type bug --priority 1"
+    "bd update p-1 --title x --if-status open --if-assignee ada" "bd dep add p-1 p-2" "bd comment p-1 \"closed?\""
+    "bd duplicates" "bd todo add \"x\"")
+  "Commands of bd that every role may run as before.")
+
+(ert-deftest agent-workspace-session/only-a-lead-moves-issues-with-bd ()
+  "Every role but a lead's is denied the bd commands that change an issue's
+labels, status or assignee, whatever its own tools and deny, each starter
+and a role with neither; nothing else of bd; a lead none of them."
+  (let ((roles (append (list '(:name "bare"))
+                       (mapcar (lambda (file) (car (agent-workspace-role-read file)))
+                               (directory-files agent-workspace-starter-roles-directory t "\\.md\\'")))))
+    (should (seq-find (lambda (role) (plist-get role :leads)) roles))
+    (dolist (role roles)
+      (let ((rules (agent-workspace--session-rules role)))
+        (dolist (command agent-workspace-test-session--bd-moving)
+          (should (eq (and (agent-workspace-test-session--denied-p command (plist-get rules :deny)) t)
+                      (not (plist-get role :leads)))))
+        (dolist (command agent-workspace-test-session--bd-free)
+          (should-not (agent-workspace-test-session--denied-p command (plist-get rules :deny))))
+        ;; Its own deny first, kept.
+        (should (equal (seq-take (plist-get rules :deny) (length (plist-get role :deny))) (plist-get role :deny))))))
+  ;; A role denied these alone: the user's own denied tools stay.
+  (let ((denied (lambda (role)
+                  (append (map-nested-elt
+                           (agent-workspace--claude-code-rules
+                            (list (cons :session-meta (copy-tree '((claudeCode (options (disallowedTools . ["WebSearch"])))))))
+                            (agent-workspace--session-rules role))
+                           '(:session-meta claudeCode options disallowedTools))
+                          nil))))
+    (should (equal (funcall denied '(:name "bare")) (cons "WebSearch" agent-workspace--bd-denied)))
+    (should (equal (funcall denied '(:name "bare" :deny ("Edit"))) (cons "Edit" agent-workspace--bd-denied)))
+    (should (equal (funcall denied '(:name "lead" :leads t)) '("WebSearch")))))
+
+(ert-deftest agent-workspace-session/bd-s-moves-by-kind ()
+  "Those denials as each kind's own rules: Gemini CLI and OpenCode hold each
+of them.  Copilot denies whole commands, and can't deny a flag: bd update
+and bd ready aren't allowed there, so asked, bd's other commands allowed
+one by one; with a lead's rules, all of bd."
+  (should-not (agent-workspace--kind-unheld 'gemini-cli agent-workspace--bd-denied))
+  (should-not (agent-workspace-role-mode '(:tools ("Bash(bd:*)")) 'gemini-cli))
+  (should (equal (agent-workspace-role-mode '(:tools ("Bash(bd:*)")) 'codex) "read-only"))
+  (should-not (agent-workspace-role-mode '(:tools ("Bash(bd:*)") :leads t) 'codex))
+  (let ((commands (alist-get 'bash (agent-workspace--opencode-permission agent-workspace--bd-denied))))
+    (should (= (length commands) (length agent-workspace--bd-denied)))
+    (dolist (command '("bd close *" "bd update --status*" "bd update * --status*" "bd update * -s *"))
+      (should (equal (alist-get (intern command) commands) "deny"))))
+  (let* ((flags (lambda (role)
+                  (alist-get :command-params
+                             (funcall (alist-get :client-maker
+                                                 (agent-workspace--copilot-rules
+                                                  (list (cons :client-maker (lambda (_buffer) (list (cons :command "copilot")))))
+                                                  (agent-workspace--session-rules role)))
+                                      nil))))
+         (given (lambda (flag params) (cl-loop for (name value) on params by #'cddr when (equal name flag) collect value)))
+         (params (funcall flags '(:tools ("Read" "Bash(bd:*)" "Bash(bd update:*)" "Bash(git log:*)"))))
+         (allowed (funcall given "--allow-tool" params))
+         (denied (funcall given "--deny-tool" params)))
+    (dolist (rule '("read" "shell(git log:*)" "shell(bd show:*)" "shell(bd list:*)" "shell(bd create:*)"))
+      (should (member rule allowed)))
+    (dolist (rule '("shell(bd:*)" "shell(bd update:*)" "shell(bd ready:*)"))
+      (should-not (member rule allowed))
+      (should-not (member rule denied)))
+    (dolist (rule '("shell(bd close:*)" "shell(bd label:*)" "shell(bd sql:*)"))
+      (should (member rule denied)))
+    ;; None allowed that's denied, whole or by a flag.
+    (dolist (command agent-workspace--copilot-bd-commands)
+      (should-not (seq-some (lambda (rule) (string-match-p (format "\\`Bash(bd %s[: ]" (regexp-quote command)) rule))
+                            agent-workspace--bd-denied)))
+    (let ((lead (funcall flags '(:tools ("Bash(bd:*)") :leads t))))
+      (should (member "shell(bd:*)" (funcall given "--allow-tool" lead)))
+      (should-not (funcall given "--deny-tool" lead)))))
+
 (ert-deftest agent-workspace-session/a-kind-holds-its-role-s-rules-itself ()
   "A kind holding a role's rules itself (its :rules: Qwen Code's flags, the
 stand-in as it): its agent's command line has them, after agent-shell's
 own; it starts in its kind's own mode, not one that asks; a role with
-neither tools nor deny, what every role may run alone.  Claude Code's still in its options."
+neither tools nor deny, what every role may run and is denied alone.  Claude Code's still in its options."
   (let ((agent-workspace-kinds (cons '(mock-qwen :config agent-shell-mock-agent-make-agent-config
                                                  :modes ("default" "auto") :mode "auto"
                                                  :asking-mode "default"
@@ -1869,7 +1982,9 @@ neither tools nor deny, what every role may run alone.  Claude Code's still in i
           (should (member "--allowed-tools" args))
           (should (member "Bash(bd:*)" args)))
         (should (equal (append (plist-get (car (agent-workspace-test-session--logged :start "sam")) :args) nil)
-                       (mapcan (lambda (rule) (list "--allowed-tools" rule)) (agent-workspace--every-role-tools))))
+                       (append (mapcan (lambda (rule) (list "--allowed-tools" rule)) (agent-workspace--every-role-tools))
+                               (mapcan (lambda (rule) (list "--exclude-tools" rule))
+                                       (copy-sequence agent-workspace--bd-denied)))))
         (should (equal (agent-workspace-test-session--mode-set "ada") '("auto")))
         (should (equal (agent-workspace-test-session--mode-set "sam") '("auto")))))))
 
@@ -1933,7 +2048,7 @@ rule once."
 in its project's .agent-shell/agent-workspace/gemini-cli/NAME.toml, given
 by --admin-policy, and it starts in its own mode, not the one that asks;
 a role with a deny it can't hold in every mode (an edit's path) in the
-one that asks; a role without deny, no policy."
+one that asks; a role denied nothing (a lead's, without deny), no policy."
   (let ((agent-workspace-kinds (cons '(mock-gemini :config agent-shell-mock-agent-make-agent-config
                                                    :modes ("default" "yolo") :mode "yolo"
                                                    :rules agent-workspace--gemini-cli-rules
@@ -1946,7 +2061,7 @@ one that asks; a role without deny, no policy."
               (lambda (project name)
                 (let ((role (funcall roles project name)))
                   (pcase name
-                    ("investigator" (plist-put (copy-sequence role) :deny nil))
+                    ("investigator" (plist-put (plist-put (copy-sequence role) :deny nil) :leads t))
                     ("scribe" (plist-put (copy-sequence role) :deny '("Bash(git push:*)" "Edit(docs/**)")))
                     (_ role))))))
         (agent-workspace-test-session--create "ada" :kind 'mock-gemini)
@@ -1955,8 +2070,10 @@ one that asks; a role without deny, no policy."
         (let ((file (expand-file-name ".agent-shell/agent-workspace/gemini-cli/ada.toml" default-directory))
               (args (append (plist-get (car (agent-workspace-test-session--logged :start "ada")) :args) nil)))
           (should (equal (seq-take (member "--admin-policy" args) 2) (list "--admin-policy" file)))
-          (should (string-search "commandPrefix = \"git push\"\n"
-                                 (with-temp-buffer (insert-file-contents file) (buffer-string)))))
+          (let ((policy (with-temp-buffer (insert-file-contents file) (buffer-string))))
+            (should (string-search "commandPrefix = \"git push\"\n" policy))
+            (should (string-search "commandPrefix = \"bd close\"\n" policy))
+            (should (string-search "commandRegex = \"bd update (" policy))))
         (should-not (member "--admin-policy" (append (plist-get (car (agent-workspace-test-session--logged :start "sam")) :args) nil)))
         (should (member "--admin-policy" (append (plist-get (car (agent-workspace-test-session--logged :start "kim")) :args) nil)))
         (should (equal (agent-workspace-test-session--mode-set "ada") '("yolo")))

@@ -943,13 +943,15 @@ session is told; nothing for a session not an agent's."
                       "an issue's after its type, id and title: fix/proj-a1b-lexer-escapes"
                       "never switch, make or rename branches yourself"
                       "bd commands run as ada"
-                      "claim it as yourself. You hold one issue at a time: the one the crew gave you (your loop, or the user with t or give)."
-                      "While you hold it, never claim another yourself (bd update --claim, bd ready --claim)."
+                      "the project's issues. You hold one issue at a time: the one the crew gave you (your loop, or the user with t or give), claimed for you already."
+                      "While you hold it, never take another yourself."
                       "When another must come first, say so, in your answer or with your hand raised"
                       "finish the one you hold or hand it back"
                       "the crew gives you the next, in a fresh session, on a branch of its own. Holding none,"
-                      " take ID), only when they ask, and end your turn; it comes to you as your next message, on its branch. Your notifications carry your name already"))
+                      " take ID), only when they ask, and end your turn; it comes to you as your next message, on its branch. Never change an issue's labels, status or assignee with bd, nor close, reopen or delete one:"
+                      "or its command is denied too. Your notifications carry your name already"))
         (should (string-search part text)))
+      (should-not (string-search "claim it as yourself" text))
       (should-not (string-search "agent/ada" text))
       (should-not (string-search "You run the crew" text))
       (should (string-suffix-p "\n\nBuild what you're given." text)))))
@@ -998,7 +1000,8 @@ role itself untouched; the main branch asked once."
                                       "Bash(git -C /tmp/merge-my\\ project-ken merge --no-ff *)" "Bash(ls {other}:*)")
                                 (agent-workspace--every-role-tools))))
         (should (equal (alist-get 'disallowedTools options)
-                       ["Bash(git -C * push)" "Bash(git -C /tmp/my\\ project reset:*)"]))
+                       (vconcat '("Bash(git -C * push)" "Bash(git -C /tmp/my\\ project reset:*)")
+                                agent-workspace--bd-denied)))
         (should (string-suffix-p "git -C /tmp/my\\ project merge --no-ff BRANCH, into main (main); {NAME}."
                                  (let ((agent-workspace--starting agent)) (agent-workspace-agent-context))))))))
 
@@ -1064,8 +1067,9 @@ agents and holds one issue at a time (it takes none)."
       (should (string-search part text)))
     (should-not (string-search "Don't hand work to other agents" text))
     (should-not (string-search "one issue at a time" text))
-    (should-not (string-search "never claim another" text))
-    (should (string-search "claim it as yourself. Your notifications carry your name already" text))
+    (should-not (string-search "never take another" text))
+    (should-not (string-search "denied you" text))
+    (should (string-search "on the project's issues. Your notifications carry your name already" text))
     (should-not (string-search "you may do yourself" text))
     (should (string-suffix-p "\n\nRun the crew." text))))
 
@@ -1099,7 +1103,8 @@ it's told as it starts; the maker's own config untouched."
         (should (equal (alist-get :mcp-servers config) '(((name . "agent-ui")) ((name . "role-server")))))
         (should (equal (alist-get 'allowedTools options)
                        (vconcat '("Read" "Bash(git:*)") (agent-workspace--every-role-tools))))
-        (should (equal (alist-get 'disallowedTools options) ["WebFetch"]))
+        (should (equal (alist-get 'disallowedTools options)
+                       (vconcat '("WebFetch") agent-workspace--bd-denied)))
         ;; agent-shell's own options kept.
         (should (alist-get 'thinking options))
         ;; What it's told, worked out as it starts (it bound).

@@ -580,6 +580,9 @@ a [lead](working-together.md#the-lead)'s session as the lead; no other agent may
 - An issue in no flow, waiting for a role with `hands-to: any` (a triager), has [its outcomes](#finish) here too:
   `FLOW/STEP`, and `duplicate`.
 
+An agent has no other way to move an issue: `bd`'s own commands for it are
+[denied every role but a lead's](roles.md#issues-moved-by-the-crews-commands-alone).
+
 ## take
 
 ```sh

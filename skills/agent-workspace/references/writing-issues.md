@@ -93,7 +93,8 @@ Look for one filed already first: `bd search "string escapes"`.
 - **A child takes its parent's labels** without `--no-inherit-labels`: the epic's role would take it too. Give each child
   its own labels, its flow's with them: each is an issue of its own, in a flow of its own.
 - An epic holds its children together: it gets no role's label and no flow, so no agent takes it whole. One you were
-  given to split loses the label that brought it to you once its children are filed.
+  given to split needs the label that brought it to you no more once its children are filed: tell the user, who takes it
+  off, or has the lead do it.
 - File the issues that others need first, then those that need them with `--deps`: filed without it, one can be taken
   before you add the link.
 
@@ -107,7 +108,9 @@ agent-workspace finish --outcome builder --notes "..."                         #
 agent-workspace finish --outcome duplicate --filed demo-b2c --notes "..."      # closed: demo-b2c, the same, stays open
 ```
 
-One you don't hold, or one marked as in no flow, gets the labels it would have had:
+One you don't hold, or one marked as in no flow, is the user's to route, or the lead's when they ask it: `bd update` with
+a label, a status or an assignee is denied every other role. Tell the user where it should go. It gets the labels it
+would have had:
 
 ```sh
 bd update demo-a1b --remove-label triage --add-label build --add-label flow:ticket --status open --assignee ""

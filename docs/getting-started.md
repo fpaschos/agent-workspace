@@ -212,12 +212,14 @@ A crew's agent is told, in its system prompt, after agent-shell's (`agent-shell-
 - that it works for you: its work comes from you, in its session, the Activity panel or an issue you give it;
 - where it works: its own worktree, never your checkout; on the branch made for it, never switching, making or renaming
   one; its `bd` commands run as itself (`BEADS_ACTOR`);
-- that it holds one issue at a time: the one the crew gave it (its loop, or you with `t` or `give`). It never claims
-  another itself (`bd update --claim`, `bd ready --claim`) while it holds one. When another must come first, it says
+- that it holds one issue at a time: the one the crew gave it (its loop, or you with `t` or `give`). It never takes
+  another itself while it holds one. When another must come first, it says
   so, in its answer or with its hand raised: it finishes the one it holds or hands it back
   ([`finish --outcome hand-back`](command-line.md#finish)), and the crew gives it the next, in a fresh session on a
   branch of its own. Holding none, it [takes](command-line.md#take) an issue you ask it, in its conversation, to work
   on, and only then. The Activity panel says it when an agent holds two anyway;
+- that it never changes an issue's labels, status or assignee with `bd`, nor closes, reopens or deletes one: those
+  commands are [denied it](roles.md#issues-moved-by-the-crews-commands-alone);
 - the project's roles and the labels of the issues each is for;
 - where [the agent-workspace skill](#the-skill) is, and to read its part on issues before it files one;
 - how it hands an issue on, if its role does ([Work handed on through issues](working-together.md#work-handed-on-through-issues)),
@@ -233,7 +235,7 @@ A crew's agent is told, in its system prompt, after agent-shell's (`agent-shell-
 - then its role's instructions.
 
 A lead is told instead that it runs the crew on your word, and never starts work by itself
-([The lead](working-together.md#the-lead)), and nothing of holding one issue: it takes none. Its
+([The lead](working-together.md#the-lead)), and nothing of holding one issue: it takes none. All of `bd` is its to use, when you ask. Its
 environment has its name (`BEADS_ACTOR`,
 `AGENT_WORKSPACE_AGENT`), the project (`AGENT_WORKSPACE_PROJECT`) and its issues (`BEADS_DIR`: it works in a worktree).
 
