@@ -62,7 +62,7 @@ named); one handing to nobody, nothing; its starter's own words agree."
     ;; repository, has none.
     (let ((text (cl-letf (((symbol-function 'agent-workspace-main-branch) (lambda (_) "main")))
                   (let ((agent-workspace--starting reviewer)) (agent-workspace-agent-context)))))
-      (should (string-search "give it back to the builder who made it: the outcome changes" text))
+      (should (string-search "give it back to the builders: the outcome changes" text))
       (should (string-search "Work moves between roles" text)))
     (should (equal (agent-workspace-label-role project "build") "builder"))
     (should (equal (agent-workspace-label-role project "incident") "investigator"))
@@ -103,6 +103,7 @@ order, the first the crew has then, else the user
         (should (string-search "If the crew has none of them, it's refused" told))
         (should (string-search "give it back to the builders, if the crew has one" told))
         (should (string-search " finish --outcome changes --notes" told))
+        (should (string-search "The first of them free takes it, on its branch." told))
         (should-not (string-search "-label" told))
         ;; Whatever the crew.
         (agent-workspace-test-handover--crew project (list ann)
@@ -469,8 +470,8 @@ before it got the issue: nothing forgotten (doom-pbk.152)."
           (apply #'fetched (and issue (list issue)))
           (should-not (agent-workspace-agent-issue ken)))))))
 
-(ert-deftest agent-workspace-handover/one-handed-back-offered-to-its-agent ()
-  "A ready issue handed back to ken (open, assigned to him) is offered to
+(ert-deftest agent-workspace-handover/one-assigned-offered-to-its-agent ()
+  "A ready issue you assigned to ken (open) is offered to
 him once he's free, not to another builder; taken, its button goes
 \(doom-pbk.58)."
   (let* ((project (agent-workspace-test-handover--project "back"))
@@ -512,7 +513,7 @@ him once he's free, not to another builder; taken, its button goes
             (should-not (string-search "demo-7" (funcall feed)))
             ;; Free: offered to him.
             (agent-workspace--set-state ken 'done)
-            (should (string-search "demo-7 is back for ken, free now" (funcall feed)))
+            (should (string-search "demo-7 is assigned to ken, free now" (funcall feed)))
             (should (string-search "[Give it to ken]" (funcall feed)))
             (agent-workspace-offer-take project "demo-7" "ken")
             (agent-workspace-test-settled)

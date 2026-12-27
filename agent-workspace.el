@@ -411,7 +411,7 @@ reopening never starts work by itself, waking one does."
 ;; where work goes back. Every agent is told the project's roles and their
 ;; labels. Each agent is told how: the label changed to
 ;; the next role's, the issue open and unassigned, notes for them; given back
-;; for changes, assigned to the builder who made it. The first free agent of
+;; for changes, nobody's. The first free agent of
 ;; that role takes it (t, or its loop). The room says each hand-over. Only
 ;; with `agent-workspace-agents-talk': without it, an agent whose role hands
 ;; on is told to hand nothing on, only to tell you. A ready issue of a role

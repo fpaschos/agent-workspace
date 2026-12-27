@@ -55,7 +55,7 @@
 ;; Its worktrees go, in the background: it's out of the crew at once, and said
 ;; to be once git is done.  Its branches with commits the main branch hasn't
 ;; stay.
-;; Work sent back to an agent no longer in the crew (its issue open, ready,
+;; An issue that waits for an agent no longer in the crew (open, ready,
 ;; assigned to it) is unassigned: any agent of its role takes it.
 ;;
 ;; Each is said in the room: who went and why, its branches that stay, an
@@ -317,7 +317,7 @@ for, and nobody goes at this look."
       (agent-workspace--issues-refresh project)
       nil))))
 
-;; ====== WORK SENT BACK TO ONE THAT LEFT ======
+;; ====== WORK THAT WAITS FOR ONE THAT LEFT ======
 
 (defun agent-workspace--scaling-left-names (project)
   "The names of the agents PROJECT's crew had, by its log and this Emacs."
@@ -327,7 +327,7 @@ for, and nobody goes at this look."
 
 (defun agent-workspace--scaling-returned (project)
   "PROJECT's ready issues of its roles' assigned to an agent that left it.
-Nobody takes one: an issue handed back is its agent's alone.  One of
+Nobody takes one: an issue assigned to an agent is that one's alone.  One of
 somebody who never was in the crew is theirs."
   (let ((members (agent-workspace-crew-members project)))
     (when-let* ((theirs (seq-filter (lambda (issue)
@@ -339,7 +339,7 @@ somebody who never was in the crew is theirs."
       (seq-filter (lambda (issue) (member (plist-get issue :assignee) left)) theirs))))
 
 (defun agent-workspace--scaling-pass-on (project now)
-  "PROJECT's issues sent back to an agent that left unassigned at NOW, by bd.
+  "PROJECT's issues that wait for an agent that left unassigned at NOW, by bd.
 In the background, each said.  bd failing: said, tried again in 10
 minutes.  One given to another, or taken, meanwhile is left as it is."
   (let* ((returned (agent-workspace--scaling-returned project))
@@ -356,8 +356,8 @@ minutes.  One given to another, or taken, meanwhile is left as it is."
              (agent-workspace--scaling-say
               project nil
               (if (eq answer 'error)
-                  "couldn't unassign %s, sent back to %s, who left the crew: if it's still so, tried again in 10m for any %s"
-                "%s was sent back to %s, who left the crew: any %s takes it")
+                  "couldn't unassign %s, assigned to %s, who left the crew: if it's still so, tried again in 10m for any %s"
+                "%s was assigned to %s, who left the crew: any %s takes it")
               id name (plist-get issue :role))
              (agent-workspace--issues-refresh project))))))
     (agent-workspace--scaling-put project :passed tries)))

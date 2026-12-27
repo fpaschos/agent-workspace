@@ -286,7 +286,7 @@ again.
 
 | Function | What it does |
 |---|---|
-| `(agent-workspace-coordinator-work-out PROJECT ISSUE OUTCOME &key notes by to label events filed)` | The move ISSUE, an issue plist, makes when its step has OUTCOME, as below. Changes nothing. NOTES, what the next one needs, or why it's closed; BY, who reports it: an agent's name, nil for you; TO, which step, of an outcome that leads to several; LABEL, which of the next role's labels; EVENTS, `bd history ID --events`' JSON: without it, one sent back is nobody's; FILED, the ids of the issues filed for an outcome that leads to another flow. A user error naming the step's outcomes, if OUTCOME isn't one, or saying which roles the crew lacks. |
+| `(agent-workspace-coordinator-work-out PROJECT ISSUE OUTCOME &key notes by to label events filed)` | The move ISSUE, an issue plist, makes when its step has OUTCOME, as below. Changes nothing. NOTES, what the next one needs, or why it's closed; BY, who reports it: an agent's name, nil for you; TO, which step, of an outcome that leads to several; LABEL, which of the next role's labels; EVENTS, `bd history ID --events`' JSON: without it, the label an issue sent back had there isn't known; FILED, the ids of the issues filed for an outcome that leads to another flow. A user error naming the step's outcomes, if OUTCOME isn't one, or saying which roles the crew lacks. |
 | `(agent-workspace-coordinator-make MOVE CALLBACK &optional ASK)` | Makes MOVE in one `bd` command, as who reports it, in the background: only if the issue is still at that step, with the same assignee. Calls CALLBACK with a plist: `:state` (`moved`; `changed`, someone else moved it; `failed`; `halfway`, some of the issues it goes on as were changed and it isn't closed: make it again; `unknown`, `bd` took too long), `:move`, the one made, and `:why` it isn't. One that leads to another flow puts the issues filed for it there first; a user error without them. ASK runs `bd` in place of the default: `(PROJECT ACTOR ARGS CALLBACK)`. |
 | `(agent-workspace-coordinator-say MOVE)` | Says MOVE, made, in the Activity panel and in the crew's log, with why. |
 | `(agent-workspace-finish AGENT OUTCOME ANSWER &key id notes to filed)` | AGENT's part of its issue is over, with OUTCOME, as [`finish`](command-line.md#finish) does: worked out, made and said. ANSWER is called with the reply, a plist. |
@@ -297,8 +297,8 @@ A move, a plist:
 - `:flow`, its flow's name, nil when it follows the roles; `:from` and `:to`, its steps (roles then); `:role`, the next
   one's.
 - `:add` and `:remove`, labels; `:pick`, those to choose LABEL from, when nothing says which it gets.
-- `:status` and `:assignee`, `""` for nobody. A step of yours: `blocked`, nobody's. Sent back: the agent's that did
-  that step. An agent whose own role has the next step keeps the issue.
+- `:status` and `:assignee`, `""` for nobody. A step of yours: `blocked`, nobody's. Sent back: nobody's
+  too. An agent whose own role has the next step keeps the issue.
 - `:note`, added to its notes, or `:reason`, why it's closed.
 - `:others`, for an outcome that leads to another flow: the issues it goes on as, each `:id` (if filed), `:flow`, `:job`, `:role`, `:labels`,
   `:status` and `:link`.

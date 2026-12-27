@@ -627,10 +627,10 @@ that's done. Its branches with work that isn't merged stay, and the Activity pan
 ```
 ken  removed by scaling: ken has been idle for 1h, and it goes after down_to_zero_after_minutes (60); not merged
      yet, kept: feat/demo-a1b-lexer-string-escapes
-     demo-a1b was sent back to ken, who left the crew: any builder takes it
+     demo-a1b was assigned to ken, who left the crew: any builder takes it
 ```
 
-Work sent back to an agent that left the crew is unassigned, so any agent of its role takes it: an issue open and ready,
+An issue assigned to an agent that left the crew is unassigned, so any agent of its role takes it: an issue open and ready,
 with a role's label, assigned to a name the crew's log has. An issue of somebody who never was in the crew stays theirs.
 
 ### In the crew's log
@@ -765,8 +765,8 @@ agent names those that may go. Which one does is up to [what each has unfinished
 
 - **The waiting times** are the role's own, where [`roles`](#a-roles-own-options) has them. The reason then says so: `it
   goes after its down_to_one_after_minutes in roles (20)`.
-- **Ready issues** are those a new agent could take: one assigned to somebody (handed back to its agent, or yours)
-  isn't counted.
+- **Ready issues** are those a new agent could take: one sent back is, one assigned to somebody (an agent, or
+  you) isn't.
 - **A free agent** would take the next issue by itself: its loop on, at rest (nothing typed at its prompt, queued or in
   the background), and holding no issue. One whose turn ended with its issue still in progress, to ask you something
   say, isn't free: its loop waits for you.

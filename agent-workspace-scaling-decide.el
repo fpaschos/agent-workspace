@@ -116,8 +116,8 @@ The pulse's forecasts are rounded to as much.")
 
 (defun agent-workspace--scaling-holds-p (agent data)
   "Non-nil if AGENT holds an issue: its own, or one of DATA's assigned to it.
-DATA: the issues as fetched, those in progress, and those ready (one
-handed back to it)."
+DATA: the issues as fetched, those in progress, and those ready (one you
+assigned to it)."
   (or (agent-workspace-agent-issue agent)
       (seq-some (lambda (issue) (equal (plist-get issue :assignee) (agent-workspace-agent-name agent)))
                 (append (plist-get data :doing) (plist-get data :ready)))))
@@ -243,7 +243,8 @@ run, :starting, those starting (`agent-workspace--scaling-starting-p'), and
 :free, those whose loop would take an issue now
 \(`agent-workspace--scaling-free-p'); :tried-until, when its next try may
 be, the last one failed (scaling-act.el), or nil;
-:ready, the issues ready for it that nobody has (one handed back to an
+:ready, the issues ready for it that nobody has, those sent back too (one
+assigned to an
 agent is that one's alone, one an agent just took is its, though the
 issues were fetched before); :since, when the oldest of them became ready,
 a `float-time', nil while no history says; :left, those ready and in

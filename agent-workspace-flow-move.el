@@ -31,7 +31,7 @@
 ;; One outcome: it says where the issue goes, and asks.  Several: which, each
 ;; with where it leads.  Then the coordinator (coordinator.el) works out the
 ;; move and makes it in bd, as you: the labels, the status and the assignee
-;; the flow says.  Sent back, it's the agent's that did that step, with a note
+;; the flow says.  Sent back, it's any agent's of that step's role, with a note
 ;; if you write one; your own step again, the note says so, as an agent's
 ;; does; at an end, it's closed, with a reason.  This file asks, and says
 ;; what came of it; the room and the log say the move, with why.
@@ -69,7 +69,6 @@
 (declare-function agent-workspace--short-id "agent-workspace-issues")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
-(declare-function agent-workspace--flow-done "agent-workspace-flows")
 (defvar agent-workspace--flow-pane-of)
 (defvar agent-workspace--issues-project)
 (defvar agent-workspace--reader-id)
@@ -115,33 +114,29 @@ AT: `agent-workspace-issue-flow's.  ID: the issue's, as it's shown."
 
 ;; ====== WHERE ITS OUTCOMES LEAD ======
 
-(defun agent-workspace--flow-move-choices (project flow job steps)
-  "Where an issue of PROJECT, at JOB of FLOW, may go: plists.
-STEPS: its steps so far, for who did one (`agent-workspace-issue-flow').
+(defun agent-workspace--flow-move-choices (flow job)
+  "Where an issue at JOB of FLOW may go: plists.
 One for each step its outcomes lead to: :outcome, :does
-\(`agent-workspace--flow-ways'), :to, the step, and :target, what moves it
-there (`agent-workspace--flow-target'); of a flow's, :to its (FLOW JOB)s."
+\(`agent-workspace--flow-ways') and :to, the step; of a flow's, :to its
+\(FLOW JOB)s."
   (seq-mapcat
    (pcase-lambda (`(,outcome ,does . ,targets))
      (if (memq does '(on back))
-         (mapcar (lambda (to)
-                   (list :outcome outcome :does does :to to
-                         :target (agent-workspace--flow-target project flow job to (eq does 'back) steps)))
-                 targets)
+         (mapcar (lambda (to) (list :outcome outcome :does does :to to)) targets)
        (list (list :outcome outcome :does does :to targets))))
    (agent-workspace--flow-ways flow job)))
 
 (defun agent-workspace--flow-move-whose (flow choice)
   "Whose the step of FLOW is that CHOICE leads to, in words.
-\"for the builders\", \"for ken, who did it\", \"a step of yours\"."
-  (agent-workspace--coordinator-whose flow (plist-get choice :to) (plist-get choice :target)))
+\"for the builders\", \"a step of yours\"."
+  (agent-workspace--coordinator-whose flow (plist-get choice :to)))
 
 (defun agent-workspace--flow-move-others (choice)
   "The steps of other flows CHOICE leads to: \"check of the flow ticket\"."
   (mapconcat (pcase-lambda (`(,name ,job)) (format "%s of the flow %s" job name)) (plist-get choice :to) ", and "))
 
 (defun agent-workspace--flow-move-label (flow choice)
-  "CHOICE, of FLOW, as one of several: \"changes: back to build, for ken...\"."
+  "CHOICE, of FLOW, as one of several: \"changes: back to build, for the...\"."
   (concat (plist-get choice :outcome) ": "
           (pcase (plist-get choice :does)
             ('end "close it")
@@ -226,7 +221,7 @@ issue's, as it's shown."
 In the flow's pane, the issue list and the reader.  Its step has one
 outcome: you confirm it; several: you pick one.  Then its labels, its
 status and its assignee are changed in bd, as you: a fix waiting at open is
-the builders' now.  Sent back, it's the agent's that did that step; at an
+the builders' now.  Sent back, it's any agent's of that step's role; at an
 end, it's closed, with a reason you're asked.  A user error, nothing
 changed: it's at no step of yours, in no flow, an agent has it (answer that
 agent), or the outcome leads to another flow."
@@ -242,12 +237,11 @@ agent), or the outcome leads to another flow."
       (user-error "%s" why))
     (let* ((job (plist-get at :job))
            (flow (cdr (assoc (plist-get at :flow) (agent-workspace-flows project)))))
-      ;; Who did the step it would go back to, its history says.
+      ;; The label it had at the step it would go back to, its history says.
       (when (seq-some (lambda (way) (eq (nth 1 way) 'back)) (agent-workspace--flow-ways flow job))
-        (setq events (agent-workspace--flow-move-asked project "history" full "--events" "--json")
-              at (agent-workspace-issue-flow project issue :events events)))
+        (setq events (agent-workspace--flow-move-asked project "history" full "--events" "--json")))
       (if-let* ((choice (agent-workspace--flow-move-pick
-                         flow job (agent-workspace--flow-move-choices project flow job (agent-workspace--flow-done at)) id)))
+                         flow job (agent-workspace--flow-move-choices flow job) id)))
           (cl-flet ((work-out (&rest more)
                       (apply #'agent-workspace-coordinator-work-out project issue (plist-get choice :outcome)
                              :events events more)))

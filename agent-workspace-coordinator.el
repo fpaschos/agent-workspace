@@ -31,7 +31,7 @@
 ;; still holds (`agent-workspace-coordinator-make', which makes it).
 ;;
 ;; How each thing is done is other files': reading the flows and an issue's
-;; steps so far (flows.el), a step's labels and who did it (flow-prompt.el),
+;; steps so far (flows.el), a step's labels (flow-prompt.el),
 ;; the first role of a hands-to that the crew has (handover.el), running bd
 ;; (issues.el).  What a caller asks the user is the caller's (x:
 ;; flow-move.el), and so is whether agents may hand work on at all
@@ -39,8 +39,10 @@
 ;;
 ;; Beads is the only record: nothing is kept between two moves.  A move is
 ;; one bd command, so an issue is never half moved, run as the one who
-;; reports the outcome: the issue's history says who did each step, which is
-;; who gets it when it's sent back.  It's made only if the issue's revision,
+;; reports the outcome: the issue's history says who did each step.  Handed on
+;; or sent back, it's nobody's: any free agent of the next step's role takes
+;; it, on its branch.  Only one who has it in progress and whose own role the
+;; next step is keeps it.  It's made only if the issue's revision,
 ;; status and assignee are those just read.  Not: read again, and tried once
 ;; more if it's still at the same step with the same assignee (a note was
 ;; added, say); else someone else moved it, and their change counts.  Labels
@@ -250,16 +252,14 @@ its history counts the round by, then NOTES."
           (again (concat again ": " notes))
           (t notes))))
 
-(defun agent-workspace--coordinator-whose (flow to target)
-  "Whose FLOW's step TO is, in words, by TARGET (`agent-workspace--flow-target').
-\"for the builders\", \"for ken, who did it\", \"a step of yours\", \"the
-merge, which no agent does\"."
-  (pcase-let (((map :role :doer) target))
+(defun agent-workspace--coordinator-whose (flow to)
+  "Whose FLOW's step TO is, in words.
+\"for the builders\", \"a step of yours\", \"the merge, which no agent does\"."
+  (let ((role (plist-get (agent-workspace--flow-job flow to) :role)))
     (cond ((not role)
            (pcase-let ((`(,what . ,why) (agent-workspace--flow-own-told (agent-workspace--flow-job flow to))))
              (format "%s, %s" what why)))
           ((equal role "user") "a step of yours")
-          ((stringp doer) (format "for %s, who did it" doer))
           (t (format "for the %ss" role)))))
 
 (defun agent-workspace--coordinator-why (flow from way to whose)
@@ -315,19 +315,16 @@ nothing says which one the issue gets: the first, or LABEL.  TARGET: as
                      new)
             :pick (and (not kept) (cdr its) its)))))
 
-(defun agent-workspace--coordinator-keeps-p (project issue by from to target)
+(defun agent-workspace--coordinator-keeps-p (project issue by from to role)
   "Non-nil if BY, who has ISSUE of PROJECT in progress, keeps it at step TO.
-It's FROM again, or of BY's role too, and not sent back to another agent.
-TARGET: as `agent-workspace--flow-target' gives it."
-  (pcase-let (((map :role :doer) target))
-    (and by
-         (equal by (plist-get issue :assignee))
-         (eq (plist-get issue :status) 'in_progress)
-         (or (equal from to)
-             (when-let* ((role)
-                         (agent (agent-workspace-agent by project)))
-               (and (equal role (agent-workspace-agent-role agent))
-                    (or (not (stringp doer)) (equal doer by))))))))
+It's FROM again, or ROLE, TO's, is BY's too."
+  (and by
+       (equal by (plist-get issue :assignee))
+       (eq (plist-get issue :status) 'in_progress)
+       (or (equal from to)
+           (when-let* ((role)
+                       (agent (agent-workspace-agent by project)))
+             (equal role (agent-workspace-agent-role agent))))))
 
 (defun agent-workspace--coordinator-pairs (id outcome targets filed)
   "TARGETS, a (FLOW JOB) each, with the issues FILED for them: (ID FLOW JOB)s.
@@ -380,7 +377,7 @@ EVENTS: its history.  NOTES: why, or nil."
           :why (if at
                    (format "%s at %s%s: it waits there again, %s" agent-workspace-coordinator-hand-back at
                            (if name (format ", of the flow %s" name) "")
-                           (agent-workspace--coordinator-whose flow at (list :role role)))
+                           (agent-workspace--coordinator-whose flow at))
                  (format "%s: it's at no step that's known, so it waits for you to give it"
                          agent-workspace-coordinator-hand-back)))))
 
@@ -391,7 +388,8 @@ EVENTS: its history.  NOTES: why, or nil."
 
 ISSUE: an issue plist, as `agent-workspace-issue-flow' takes it, with its
 :revision.  EVENTS: its history, bd's JSON (bd history ID --events): without
-it, who did a step it goes back to isn't known, so it's nobody's there.
+it, which of its role's labels it had at a step it goes back to isn't known:
+it gets the first.
 NOTES: what the next one needs, or why it's closed.  BY: who reports
 OUTCOME, an agent's name, or nil for you.  TO: which step, of an OUTCOME
 that leads to several.  LABEL: which label of the next role's, if it has
@@ -448,19 +446,16 @@ TO: as `agent-workspace-coordinator-work-out' takes it."
                                (agent-workspace--coordinator-why flow from way nil nil)))))
       (let* ((to (agent-workspace--coordinator-to id from way to))
              (target (agent-workspace--flow-target project flow from to (eq does 'back) steps))
-             (doer (plist-get target :doer))
-             (keeps (agent-workspace--coordinator-keeps-p project issue by from to target)))
+             (keeps (agent-workspace--coordinator-keeps-p project issue by from to (plist-get target :role))))
         (append move
                 (list :to to :role (plist-get target :role))
                 (agent-workspace--coordinator-relabel project issue flow from to target label)
                 (list :status (if keeps "in_progress" (agent-workspace--flow-step-status flow to))
-                      :assignee (cond (keeps by) ((stringp doer) doer) (t ""))
+                      :assignee (if keeps by "")
                       :note (agent-workspace--coordinator-note from to notes)
                       :why (concat (agent-workspace--coordinator-why
-                                    flow from way to (agent-workspace--coordinator-whose flow to target))
-                                   (cond (keeps (format "; %s keeps it" by))
-                                         ((eq doer 'gone) "; the one who did it isn't in the crew")
-                                         (t "")))))))))
+                                    flow from way to (agent-workspace--coordinator-whose flow to))
+                                   (if keeps (format "; %s keeps it" by) ""))))))))
 
 ;; ====== MADE ======
 
@@ -726,13 +721,13 @@ ASK runs bd, called as `agent-workspace--bd-ask', the default, is."
 ;; ====== SAID ======
 
 (defun agent-workspace--coordinator-said (move)
-  "What MOVE, made, did, in a few words: \"handed demo-1 back to ken\"."
-  (pcase-let* (((map :does :to :role :assignee :status) move)
+  "What MOVE, made, did, in a few words: \"sent demo-1 back to the builders\"."
+  (pcase-let* (((map :does :to :role :status) move)
                (id (plist-get (plist-get move :issue) :id)))
     (cond ((eq does 'hand-back) (format "handed %s back to its queue" id))
           ((not to) (format "closed %s" id))
           ((or (equal status "in_progress") (member role '(nil "user"))) (format "moved %s to %s" id to))
-          ((not (string-empty-p assignee)) (format "handed %s back to %s" id assignee))
+          ((eq does 'back) (format "sent %s back to the %ss" id role))
           (t (format "handed %s to the %ss" id role)))))
 
 (defun agent-workspace-coordinator-say (move)

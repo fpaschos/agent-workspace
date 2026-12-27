@@ -16,8 +16,9 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
 
 - The Activity panel says so as a looping agent joins. Its bar and its [minimap](the-app.md#the-minimap) lane show `↻`
   while it loops.
-- Once free, a looping agent takes the next issue: one you gave it first (`t`), then one handed back to it, else the
-  next ready one its role's `labels` say, the highest priority first.
+- Once free, a looping agent takes the next issue: one you gave it first (`t`), then one assigned to it, else the next ready one its role's `labels` say, the
+  highest priority first. One sent back is among those, for any free agent of the role. One assigned to another agent
+  is that agent's alone.
 - It claims the issue as itself (`bd ready --claim`), so two looping agents never get the same one.
 - Its session starts again for each issue, with a fresh context, on the issue's [branch](agents.md#its-branches). It
   gets the issue as `t` gives it: "Work on demo-a1b: ...".
@@ -84,7 +85,7 @@ crew has none of.
 - The tester checks the builder's tests against the issue and runs the whole suite. The documenter documents what users
   see. Either one, with nothing to do, says so in the issue and hands it on.
 - An investigator's findings, and a designer's, security's or a profiler's, go to the builders.
-- Work going back goes to the builder who made it.
+- Work going back goes to the builders: the first one free takes it, on its branch, with its commits.
 - A reviewer merges what it approves. It tries the merge in a worktree of its own and runs the whole suite there. Then
   it merges into the main branch without asking you, closes the issue, and never pushes. A merge that conflicts, or a
   suite that fails, goes back to the builder, and you're told.
@@ -95,7 +96,7 @@ A role's file says where its work goes ([A role file](roles.md#a-role-file)):
   asleep) takes them, so a crew missing a role skips it. With none of them, the agent tells you it's done.
 - `hands-to: any` is for a role that routes issues, such as a triager or a planner. It picks among the roles with
   labels the crew has.
-- `returns-to:` says where work goes back (changes asked, a test failing): to the one who made it.
+- `returns-to:` says where work goes back (changes asked, a test failing): to any agent of that role.
 - Every agent is told the project's roles and their labels. An agent checks the crew as it hands an issue on
   (`bin/agent-workspace status`), so agents made or forgotten while it works count.
 
@@ -104,8 +105,8 @@ How an issue is handed on:
 - The agent says how its part ended, with one command:
   [`agent-workspace finish --outcome done --notes "..."`](command-line.md#finish). `done` hands it on, `changes` gives
   it back, and with `hands-to: any` the outcome is the role's name. The notes are what the next one needs.
-- The issue's labels are then changed from its role's (all of them) to the next role's. It's open and unassigned, or
-  assigned to the one it goes back to. The agent changes none of this itself, and is told where the issue went.
+- The issue's labels are then changed from its role's (all of them) to the next role's. It's open and unassigned,
+  handed on or sent back. The agent changes none of this itself, and is told where the issue went.
 - An agent that can't go on hands the issue back, `--outcome hand-back`: it's open and unassigned in the same queue, with
   its notes. An agent of that role whose loop is on may take it again, the same one too.
 - It's done with `bd`, as the agent, so Beads' history says who did what. The agent's own `bd update` still works.
@@ -132,8 +133,10 @@ How an issue is handed on:
   - Given while you have text typed at its prompt, not sent, it's refused, saying so: send the text or clear it, then
     give the issue again. Text you type at its prompt while the issue is being given is kept: the issue waits until you
     send it or clear it.
-- An issue handed back to an agent (a reviewer's changes) is offered to that agent once it's free:
-  `demo-3 is back for ken, free now`.
+- An issue sent back (a reviewer's changes) is ready for its role like any other, and
+  [scaling](agents.md#scaling) counts it. Who worked on it before stays in its history and its notes. To have
+  one agent do it, assign it to that agent (`bd update demo-3 --assignee ken`): only that one's loop takes it, and with
+  its loop off you're offered it once the agent is free: `demo-3 is assigned to ken, free now`.
 
 With `agent-workspace-agents-talk` set to nil, nothing is handed on. An agent whose role hands on is told to leave the
 issue as it is and tell you which role is next ("next: the testers"), for you to give it on with `t`. The Activity panel
@@ -194,8 +197,7 @@ Flow section:
   issue comes back to it, or its step is done again. What each cost comes from
   [the crew's log](the-app.md#the-crews-log), and is left out for a step begun before the log's oldest line.
 - They begin when the issue gets its `flow:` label. One put in its flow after it was filed, by a triager say, has no
-  step from before: the triage isn't off its path, and rounds count from there. Work sent back still goes to the agent
-  that did the step before the label, if the history says who.
+  step from before: the triage isn't off its path, and rounds count from there.
 - **Where it is now:** waiting to be taken, being worked on, waiting for you (at a step of yours, whether an agent holds
   the issue or it's blocked), or sent back.
 - **What may come next**, and the issues its flow's outcomes led to, or came from, among those it's linked to.
@@ -209,7 +211,7 @@ flow above, the reviewer's first message goes on, after `Work on demo-a1b: TITLE
 review, your step now:
 - done: on to approve, the user's step: it waits there for them, no longer yours, when this step's work is done:
   agent-workspace finish demo-a1b --outcome done --notes "..."
-- changes: back to build, to ken, who did it, when build must be done again:
+- changes: back to build, to the builders, when build must be done again:
   agent-workspace finish demo-a1b --outcome changes --notes "..."
 
 At any step:
@@ -229,8 +231,8 @@ At any step:
   the issue's labels then: that message went with the session before. It starts no turn by itself.
 - Handed to another role, the issue is open and unassigned, as [without a flow](#work-handed-on-through-issues), and
   the first free agent of that role takes it. If the crew has none, it waits there, and you're told.
-- Work sent back (`rerun`) is assigned to the agent that did that step. If it has left the crew, any agent of the role
-  takes it. It gets back the label it had there: an `incident` comes back to the investigator as one, not as an
+- Work sent back (`rerun`) is open and unassigned too: any free agent of that step's role takes it, on its branch, with
+  its commits. An agent whose own role has that step keeps it. It gets back the label it had there: an `incident` comes back to the investigator as one, not as an
   `investigation`.
 - A step may rerun itself (`again: rerun review`, at `review`). Its agent keeps the issue and does the step again, or
   asks you again if the step is yours. No label changes, so its note begins `Again at review`. Beads' history tells that

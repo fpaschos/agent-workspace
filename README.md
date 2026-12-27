@@ -32,7 +32,7 @@ ready issues by themselves, hand work on to each other through the issues, and w
 - **Loops**: an agent takes the next ready issue of its role by itself, claimed so two never get the same one, and naps
   when nothing is left.
 - **Work handed on through issues**: builder, tester, documenter, reviewer, which merges what it approves; changes go
-  back to the builder who made them.
+  back to the builders, for the first one free.
 - **A lead**: a role that answers your questions about the crew, and runs it on your word.
 - **Saved crews**, per project, started again as the app opens.
 - **Driven from the shell** with one command, `bin/agent-workspace` (JSON replies): for you, your scripts, and the
@@ -45,8 +45,8 @@ ready issues by themselves, hand work on to each other through the issues, and w
 ### Flows
 
 - **A flow is the path one kind of issue takes**, written in a file of the project's: its steps, whose each one is, and
-  where each outcome leads. A change is built, then reviewed, then merged; one the reviewer sends back returns to its
-  builder. A project has [as many flows as it needs](docs/working-together.md#flows).
+  where each outcome leads. A change is built, then reviewed, then merged; one the reviewer sends back is there for
+  any free builder. A project has [as many flows as it needs](docs/working-together.md#flows).
 - **Steps of your own**: put one where you want a say, before the merge for example. The work waits there for your
   approval, and goes on once you give it.
 - **Every issue on its step**: a bar on the stage counts the issues moving, waiting for you and sent back. Its pane has

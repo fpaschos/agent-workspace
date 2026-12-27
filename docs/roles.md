@@ -13,8 +13,8 @@ These ship with the package, in `starters/roles/`:
 | scribe | writes issues with you | read, `bd`; no edits |
 | investigator | investigates what you give it, writes its findings into the issue, hands it to the builders | read, search the web, `bd`; no edits |
 | builder | builds what you give it with its tests, runs them, commits on its branch, hands it on (to the testers, the documenters or the reviewers) | edit, commit; never push |
-| reviewer | reviews a branch; approved, merges it once the whole suite passes in a worktree of its own, without asking you, and closes its issue; changes asked, a conflict or a failure go back to its builder | read, `bd`, merge there, then into the main branch; no edits, never push |
-| tester | tests built work against its issue, runs the suite, reproduces a bug as a failing test; hands it on (to the documenters or the reviewers), or back to its builder | edit its tests (`tests/`), commit; never push |
+| reviewer | reviews a branch; approved, merges it once the whole suite passes in a worktree of its own, without asking you, and closes its issue; changes asked, a conflict or a failure go back to the builders | read, `bd`, merge there, then into the main branch; no edits, never push |
+| tester | tests built work against its issue, runs the suite, reproduces a bug as a failing test; hands it on (to the documenters or the reviewers), or back to the builders | edit its tests (`tests/`), commit; never push |
 | documenter | documents finished features: how to use them, their keys and settings | edit the docs (`docs/`, Markdown), commit; never push |
 | triager | triages new issues (labelled `triage`): type, priority, duplicates, splits, then the role that takes each | read, `bd`; no edits; on haiku |
 | planner | breaks an epic into issues with acceptance criteria and their order, shown to you before filing | read, `bd`; no edits |
@@ -69,7 +69,7 @@ Write the tests first, then run them.
 | `talks-to` | The roles it may [message](working-together.md#agents-asking-each-other) without your OK while the crew asks | Naming no role of the project's, or its own: a warning |
 | `spawns` | The roles it may make agents of, each [for one job](working-together.md#an-agent-for-one-job) (`spawns: investigator, tester`). None: it makes none. A lead needs none. No starter has it: a project adds it in its own copy | The same |
 | `hands-to` | Where its finished issues [go](working-together.md#work-handed-on-through-issues): roles in order, the first the crew has an agent of; `any`: every role with labels, the agent choosing. An issue in a [flow](working-together.md#flows) follows its flow instead | The same |
-| `returns-to` | Where work goes back (changes asked, a test failing), to the one who made it. In a flow, its flow says | The same |
+| `returns-to` | Where work goes back (changes asked, a test failing), to any agent of that role. In a flow, its flow says | The same |
 | `leads` | `true`: its agents run the crew from their shell ([The lead](working-together.md#the-lead)). Default `false` | Neither `true` nor `false`: an error |
 | `repositories` | Other repositories its work changes, each `LABEL: PATH`: an issue labelled LABEL gets its agent a worktree of PATH ([Other repositories](#other-repositories)). A comma-separated line, or a YAML list | An item not `LABEL: PATH`, or two in folders of the same name: an error |
 | `icon` | A nerd icon (`md-NAME` or `cod-NAME`) for the GUI, then a glyph for a terminal | Not a nerd icon: a warning |

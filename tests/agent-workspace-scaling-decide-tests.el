@@ -490,8 +490,8 @@ waits for nothing.  It names the agent that goes then; a limit says itself."
      ,@body))
 
 (ert-deftest agent-workspace-scaling-decide/its-figures ()
-  "The queue is what a new agent would take: not an issue handed back to an
-agent, nor one you hold.  A wait counts once its history is read since it
+  "The queue is what a new agent would take: one sent back, nobody's,
+but not one assigned to an agent, nor one you hold.  A wait counts once its history is read since it
 last changed.  An agent that isn't free is on something, an issue or not
 \(eve, linus: 2 beside the 3 ready).  One made for one job counts for the limits alone; one asleep
 is there, not running."
@@ -518,7 +518,7 @@ is there, not running."
                                                            agent-workspace-test-decide--now)))))
       (cl-letf (((symbol-function 'agent-workspace-once-p) (lambda (agent) (eq agent once))))
         (setf (agent-workspace-agent-loop ken) t)
-        ;; b-2 handed on 20 minutes ago; b-3 never; b-4 changed since read.
+        ;; b-2 handed on, or sent back, 20 minutes ago; b-3 never; b-4 changed since read.
         (puthash "b-2" (list :updated "new" :ready (list :labelled (list (cons "build" (agent-workspace-test-decide--ago 20)))))
                  history)
         (puthash "b-4" (list :updated "old") history)

@@ -144,7 +144,7 @@ none, or several: said."
 
 (ert-deftest agent-workspace-finish/each-outcome-in-a-flow ()
   "To a step of the user's: blocked, nobody's, and to tell them; sent back:
-who did it; a role the crew lacks: said; an end: closed, the notes why; its
+nobody's; a role the crew lacks: said; an end: closed, the notes why; its
 own role's next step: still its own."
   (agent-workspace-test-finish agent-workspace-test-flows--data nil
     (agent-workspace-test-finish--file "flow:ticket,build" "ken")
@@ -157,7 +157,9 @@ own role's next step: still its own."
     (agent-workspace-test-finish--bd "sam" "update" "demo-1" "--remove-label" "step:approve" "--add-label" "step:publish"
                                      "--status" "in_progress" "--assignee" "ada")
     (should (equal (agent-workspace-test-finish--of (agent-workspace-test-finish--run ada "red") :to :assignee :in_crew)
-                   '("build" "ken" t))))
+                   '("build" :null t)))
+    (should (equal (seq-take (agent-workspace-test-finish--now) 3) '("open" nil ("build" "flow:ticket"))))
+    (should (string-prefix-p "sent demo-1 back to the builders: " (plist-get (car agent-workspace-test-finish--posts) :text))))
   (agent-workspace-test-finish agent-workspace-test-flows--data nil
     (agent-workspace-test-finish--file "flow:workspace-change,review,step:review" "ada")
     (let ((reply (agent-workspace-test-finish--run ada "ok")))
@@ -170,7 +172,7 @@ own role's next step: still its own."
 
 (ert-deftest agent-workspace-finish/in-no-flow ()
   "No flow files: done to the role's hands-to, changes to its returns-to,
-back to who made it, done closing where there's none; a role's name, handing
+nobody's, done closing where there's none; a role's name, handing
 to any; none of them in the crew: refused, nothing changed."
   (let ((roles '(("builder" :labels ("build") :hands-to ("reviewer")) ("reviewer" :labels ("review") :returns-to ("builder"))
                  ("investigator" :labels ("investigation") :hands-to ("any")) ("tester" :labels ("test")))))
@@ -183,8 +185,8 @@ to any; none of them in the crew: refused, nothing changed."
       (agent-workspace-test-finish--bd "ken" "update" "demo-1" "--claim")
       (should (equal (plist-get (agent-workspace-test-finish--run ken "done") :role) "reviewer"))
       (agent-workspace-test-finish--bd "ada" "update" "demo-1" "--claim")
-      (should (equal (plist-get (agent-workspace-test-finish--run ada "changes") :assignee) "ken"))
-      (should (equal (seq-take (agent-workspace-test-finish--now) 3) '("open" "ken" ("build"))))
+      (should (equal (plist-get (agent-workspace-test-finish--run ada "changes") :assignee) :null))
+      (should (equal (seq-take (agent-workspace-test-finish--now) 3) '("open" nil ("build"))))
       (agent-workspace-test-finish--bd "ken" "update" "demo-1" "--claim")
       (agent-workspace-test-finish--run ken "done")
       (agent-workspace-test-finish--bd "ada" "update" "demo-1" "--claim")

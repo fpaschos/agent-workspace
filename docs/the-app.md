@@ -524,12 +524,11 @@ they don't fit either.
 | Its step has | `x` asks |
 |---|---|
 | One outcome | To confirm, saying where the issue goes: `Move a1b on to build, for the builders?` |
-| Several | Which one, each with where it leads: `changes: back to build, for ken, who did it` |
+| Several | Which one, each with where it leads: `changes: back to build, for the builders` |
 
 - It then changes the issue in Beads, as you: its labels, its status and its assignee, as the flow says. The next role's
   looping agent can take it. The Activity panel says it, with why.
-- Work sent back goes to the agent that did that step, if the crew still has it. You're asked for a note saying what it
-  needs; leave it empty for none. An outcome that reruns your own step keeps the issue there, and its note says so
+- Work sent back goes to any free agent of that step's role. You're asked for a note saying what it needs; leave it empty for none. An outcome that reruns your own step keeps the issue there, and its note says so
   even if you write nothing: `Again at approve`.
 - An outcome that ends the flow closes the issue, with a reason you're asked for.
 - Where the next role has several labels and the issue has none of them, you pick one.

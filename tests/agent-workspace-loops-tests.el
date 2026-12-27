@@ -800,12 +800,65 @@ is ann's in bd, and her loop waits on it, taking no other (doom-pbk.64)."
       (should (equal (agent-workspace-test-loops--status project next) "open"))
       (should (equal (agent-workspace-agent-issue ada) held)))))
 
-;; ====== HANDED BACK ======
+;; ====== SENT BACK, ASSIGNED ======
 
-(ert-deftest agent-workspace-loops/one-handed-back-first ()
-  "An issue handed back to a looping builder (open, assigned to him: a
-reviewer asking for changes) is the one he takes, before a higher priority
-one nobody has; then that one (doom-pbk.58)."
+(defun agent-workspace-test-loops--bd-as (actor project &rest args)
+  "Bd run with ARGS in PROJECT as ACTOR."
+  (let ((default-directory project)
+        (process-environment (cons (concat "BEADS_ACTOR=" actor) process-environment)))
+    (apply #'agent-workspace-test-loops--run "bd" args)))
+
+(defun agent-workspace-test-loops--finish (agent outcome)
+  "AGENT's part of its issue ended with OUTCOME: the reply."
+  (let ((reply nil))
+    (agent-workspace-finish agent outcome (lambda (got) (setq reply got)) :notes "Said.")
+    (should (agent-workspace-test-loops--wait (lambda () reply) 20))
+    (should-not (plist-get reply :error))
+    reply))
+
+(ert-deftest agent-workspace-loops/one-sent-back-for-any-free-agent ()
+  "ken builds an issue, rex sends it back while ken works on another: bob,
+free, takes it, on its branch, with ken's commits.  One the user assigned to
+ken isn't taken by bob, though it's more urgent."
+  (agent-workspace-test-loops--with-crew "sent-back"
+    (let* ((agent-workspace-agents-talk t)
+           (issue (agent-workspace-test-loops--issue project "hold: the lexer" "build" 2))
+           (his (agent-workspace-test-loops--issue project "hold: the parser" "build" 0))
+           (ken (agent-workspace-test-loops--create "ken"))
+           (bob (agent-workspace-test-loops--create "bob"))
+           (rex (agent-workspace-create :role "reviewer" :name "rex" :kind 'mock)))
+      (agent-workspace-test-loops--all-in (list rex) 'desk)
+      (agent-workspace-test-loops--bd-as "sam" project "update" his "--assignee" "ken")
+      (agent-workspace-test-loops--bd-as "ken" project "update" issue "--claim")
+      (agent-workspace-give ken issue "hold: the lexer" "task")
+      (let ((branch (agent-workspace-agent-branch ken))
+            (default-directory (agent-workspace-agent-worktree ken)))
+        (write-region "strings\n" nil "lexer")
+        (agent-workspace-test-loops--run "git" "add" "lexer")
+        (agent-workspace-test-loops--run "git" "commit" "-q" "-m" "lexer")
+        (should (equal (plist-get (agent-workspace-test-loops--finish ken "done") :role) "reviewer"))
+        (agent-workspace--note-issue ken nil)
+        (agent-workspace-test-loops--bd-as "rex" project "update" issue "--claim")
+        (agent-workspace-give rex issue "hold: the lexer" "task")
+        (should (equal (agent-workspace-agent-branch rex) branch))
+        (agent-workspace-send ken "hold, please" :submit t)
+        (agent-workspace-test-loops--all-in (list ken) 'working)
+        (should (equal (plist-get (agent-workspace-test-loops--finish rex "changes") :assignee) :null))
+        (agent-workspace--note-issue rex nil)
+        (agent-workspace-loop-set bob t)
+        (should (agent-workspace-test-loops--wait
+                 (lambda () (seq-some (lambda (prompt) (string-prefix-p (format "Work on %s: " issue) prompt))
+                                      (agent-workspace-test-loops--prompts "bob")))))
+        (should (equal (agent-workspace-agent-issue bob) issue))
+        (should (equal (agent-workspace-agent-branch bob) branch))
+        (should (file-exists-p (expand-file-name "lexer" (agent-workspace-agent-worktree bob))))
+        (should (equal (agent-workspace-agent-branch rex) "agent/rex"))
+        (should (equal (agent-workspace-test-loops--status project his) "open"))
+        (should-not (agent-workspace--loop-get bob :failures))))))
+
+(ert-deftest agent-workspace-loops/one-assigned-first ()
+  "An issue you assigned to a looping builder (open) is the one he takes,
+before a higher priority one nobody has; then that one (doom-pbk.58)."
   (agent-workspace-test-loops--with-crew "back"
     (let* ((urgent (agent-workspace-test-loops--issue project "close: urgent" "build" 0))
            (back (agent-workspace-test-loops--issue project "close: the changes asked" "build" 2))

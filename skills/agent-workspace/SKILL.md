@@ -38,17 +38,19 @@ between them: an agent finishes its part, hands the issue to the next role, and 
      step of the user's it waits for them, `blocked`, nobody's ([A flow](#a-flow));
    - in no flow: the first role of its `hands-to` that the crew has an agent of (the outcome `done`). None: it's refused,
      and the agent leaves the issue as it is and tells the user.
-5. **It's sent back** the same way when something must change, but assigned to the agent who did that step: by the
-   flow's `rerun`, which gives it back the label it had there, or the role's `returns-to` (the outcome `changes`). Once fixed, it's handed on as
-   in 4: any free agent of the next role takes it.
+5. **It's sent back** the same way when something must change: open and unassigned, by the flow's `rerun`, which gives it
+   back the label it had there, or the role's `returns-to` (the outcome `changes`). Any free agent of that role takes it,
+   on its branch, with its commits: the notes must say all it needs. Once fixed, it's handed on as in 4.
 6. **It's closed** by the agent whose step is the last: in a flow, at an outcome with no step after it, or one that goes
    on as another issue; with the starters and no flow, by the reviewer, once the suite passed and it merged the branch.
 
 An agent that can't go on with its issue hands it back, `finish --outcome hand-back`: open and nobody's, at the step it
 was at, its notes saying why.
 
+An issue assigned to an agent (by the user) goes to that agent alone.
+
 With the starters and no flow: investigator → builder → tester → documenter → reviewer → merged. A role the crew has no
-agent of is skipped. The tester and the reviewer send work back to the builder.
+agent of is skipped. The tester and the reviewer send work back to the builders.
 
 While the user has turned hand-overs off (`agent-workspace-agents-talk` nil), agents hand nothing on: `finish`
 writes their notes, and each tells the user who is next.

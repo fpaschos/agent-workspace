@@ -4,8 +4,8 @@
 
 ;; agent-workspace-flow-prompt.el: an agent told, with its issue, its step in
 ;; the issue's flow and each outcome's command (agent-workspace finish), no
-;; label named; the steps after it while it keeps the issue; sent back to the
-;; one who did it; another flow's issue;
+;; label named; the steps after it while it keeps the issue; sent back to any
+;; of the step's role; another flow's issue;
 ;; the same given by the user as taken by a loop; without a flow, nothing.
 ;; Issues and histories on the stand-in bd, the commands told run on it, as
 ;; the script's payload has them (finish.el).
@@ -139,7 +139,7 @@ no longer yours, when this step's work is done: " told))
       ;; Its own steps' labels gone with it.
       (agent-workspace-test-flow-prompt--follow ada then "red"))
     (should (equal (agent-workspace-test-flow-prompt--issue "demo-1")
-                   '("open" "ken" ("build" "flow:ticket"))))))
+                   '("open" nil ("build" "flow:ticket"))))))
 
 (ert-deftest agent-workspace-flow-prompt/handed-back ()
   "hand-back, at any step: in its queue again, open and nobody's."
@@ -148,48 +148,15 @@ no longer yours, when this step's work is done: " told))
     (agent-workspace-test-flow-prompt--follow ada (agent-workspace--issue-prompt-to ada "demo-1") "hand-back")
     (should (equal (agent-workspace-test-flow-prompt--issue "demo-1") '("open" nil ("flow:ticket" "review"))))))
 
-(ert-deftest agent-workspace-flow-prompt/changes-to-the-one-who-built-it ()
-  "Changes asked: the issue ken's again, by the name he goes by now; he's
-out of the crew: any builder's; bd's history not read: to find out."
+(ert-deftest agent-workspace-flow-prompt/changes-to-any-builder ()
+  "Changes asked: the issue is any builder's, whoever built it."
   (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
     (agent-workspace-test-flow-prompt--built "flow:ticket,build" "step:publish")
     (let ((told (agent-workspace--issue-prompt-to ada "demo-1")))
-      (should (string-search "- red: back to build, to ken, who did it, when build must be done again: " told))
+      (should (string-search "- red: back to build, to the builders, when build must be done again: " told))
+      (should-not (string-search "who did it" told))
       (agent-workspace-test-flow-prompt--follow ada told "red")
-      (should (equal (agent-workspace-test-flow-prompt--issue "demo-1") '("open" "ken" ("build" "flow:ticket")))))
-    ;; Built again, by kim: hers.
-    (agent-workspace-test-flow-prompt--bd "kim" "update" "demo-1" "--assignee" "kim" "--status" "in_progress")
-    (agent-workspace-test-flow-prompt--bd "kim" "update" "demo-1" "--remove-label" "build" "--add-label" "review,step:publish"
-                                          "--status" "open" "--assignee" "")
-    (agent-workspace-test-flow-prompt--bd "ada" "update" "demo-1" "--claim")
-    (should (string-search "to kim, who did it" (agent-workspace--issue-prompt-to ada "demo-1")))
-    ;; Renamed.
-    (setf (agent-workspace-agent-name kim) "liz")
-    (cl-letf (((symbol-function 'agent-workspace-log-entries)
-               (lambda (_project) (list (list :time 1 :kind 'renamed :from "kim" :agent "liz")))))
-      (should (string-search "to liz, who did it" (agent-workspace--issue-prompt-to ada "demo-1"))))
-    ;; Gone home.
-    (setf (agent-workspace-agent-name kim) "kim"
-          (agent-workspace-agent-state kim) 'home)
-    (let ((told (agent-workspace--issue-prompt-to ada "demo-1")))
-      (should (string-search "to the builders (the one who did it isn't in the crew)" told)))
-    ;; Its history not read.
-    (cl-letf* ((now (symbol-function 'agent-workspace--bd-now))
-               ((symbol-function 'agent-workspace--bd-now)
-                (lambda (project actor args)
-                  (if (equal (car args) "history") '(1 . "") (funcall now project actor args)))))
-      (should (string-search "to the builder who did it, if its history says"
-                             (agent-workspace--issue-prompt-to ada "demo-1"))))))
-
-(ert-deftest agent-workspace-flow-prompt/built-before-its-flow-label ()
-  "Put in its flow at the review: changes go to the one who built it before."
-  (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
-    (agent-workspace-test-flow-prompt--built "build")
-    (agent-workspace-test-flow-prompt--bd "sam" "update" "demo-1" "--add-label" "flow:ticket,step:publish")
-    (let ((told (agent-workspace--issue-prompt-to ada "demo-1")))
-      (should (string-search "- red: back to build, to ken, who did it, when build must be done again: " told))
-      (agent-workspace-test-flow-prompt--follow ada told "red")
-      (should (equal (agent-workspace-test-flow-prompt--issue "demo-1") '("open" "ken" ("build" "flow:ticket")))))))
+      (should (equal (agent-workspace-test-flow-prompt--issue "demo-1") '("open" nil ("build" "flow:ticket")))))))
 
 (ert-deftest agent-workspace-flow-prompt/a-step-label-not-needed ()
   "Filed with a step: label its step doesn't need: gone as it's handed on,
@@ -430,7 +397,7 @@ keeps, or goes to the user, its own still."
            (told (agent-workspace--issue-prompt-to ada "demo-1")))
       (should (string-search "Hand nothing on to other agents" told))
       (should-not (string-search "the first free agent" told))
-      (should (string-search "- red: back to build, the user's to hand on, not yours: to ken" told))
+      (should (string-search "- red: back to build, the user's to hand on, not yours: to the builders, when" told))
       (should (string-search "run its command all the same" told)))))
 
 (ert-deftest agent-workspace-flow-prompt/its-role-s-words ()
@@ -483,14 +450,14 @@ those, as they were last. Its history not saying: the first."
                                '("open" nil ("flow:look-into" "review"))))
                 (agent-workspace-test-flow-prompt--bd "ada" "update" id "--claim")
                 (let ((told (agent-workspace--issue-prompt-to ada id)))
-                  (should (string-search "- changes: back to look, to ivy, who did it, when" told))
+                  (should (string-search "- changes: back to look, to the investigators, when" told))
                   (agent-workspace-test-flow-prompt--follow ada told "changes"))))
       (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Down" "--labels" "flow:look-into,incident,step:look")
       ;; Twice: as it was the round before too.
       (dotimes (_ 2)
         (round-trip "demo-1")
         (should (equal (agent-workspace-test-flow-prompt--issue "demo-1")
-                       '("open" "ivy" ("flow:look-into" "incident" "step:look")))))
+                       '("open" nil ("flow:look-into" "incident" "step:look")))))
       ;; Changed while there, and two of them.
       (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Slow" "--labels"
                                             "flow:look-into,investigation,step:look")
@@ -498,7 +465,7 @@ those, as they were last. Its history not saying: the first."
                                             "--add-label" "incident" "--add-label" "outage")
       (round-trip "demo-2")
       (should (equal (agent-workspace-test-flow-prompt--issue "demo-2")
-                     '("open" "ivy" ("flow:look-into" "incident" "outage" "step:look")))))
+                     '("open" nil ("flow:look-into" "incident" "outage" "step:look")))))
     ;; Filed at the review: it was never at look.
     (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Late" "--labels" "flow:look-into,review")
     (agent-workspace-test-flow-prompt--bd "ada" "update" "demo-3" "--claim")

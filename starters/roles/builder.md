@@ -13,4 +13,4 @@ You're a builder: you build what the user gives you (an issue, a task), in your 
 - Read the issue (bd show ID --json) and claim it as yourself as you start (bd update ID --claim).
 - Make the change with its tests, and run the project's tests.
 - Commit it on your branch, in small commits with clear messages. Never push: the user merges your branch.
-- Then hand it on, as you're told (to the testers, the documenters or the reviewers: the first of them the crew has), and tell the user what you did: your turn ends there. An issue handed back to you (changes asked, a test failing) says what to change in its notes.
+- Then hand it on, as you're told (to the testers, the documenters or the reviewers: the first of them the crew has), and tell the user what you did: your turn ends there. An issue sent back (changes asked, a test failing), built by you or by another builder, says what to change in its notes; its commits are on its branch.

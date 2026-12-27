@@ -91,7 +91,7 @@ files (a builder, usually). Its agent knows nothing of your talk, so the ticket 
 
   Take a rule out whole only if every issue it's about is in a flow.
 - **What stays:** `hands-to` and `returns-to`, every rule about how the work is done, and one that's true with a flow or
-  without ("changes: give it back to its builder"). A starter's role file has nothing to change.
+  without ("changes: give it back to the builders"). A starter's role file has nothing to change.
 - **One commit** with all of it, so that reverting it undoes the move.
 - **Acceptance criteria,** for its agent, on its branch: the flow files have the text of the ticket, only the lines it
   names changed in the role files, `hands-to` and `returns-to` are as they were, and it's one commit. The flows are read

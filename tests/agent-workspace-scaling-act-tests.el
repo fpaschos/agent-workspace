@@ -842,8 +842,8 @@ its own time is over, and its own why is said."
                         "ivy has been idle for 20m, and it goes after down_to_one_after_minutes (15)")))))))
 
 (ert-deftest agent-workspace-scaling-act/one-whose-issue-is-in-review-goes ()
-  "Its issue handed on, to nobody yet: it goes as any other.  Sent back to
-it, the issue is unassigned, for any of its role."
+  "Its issue handed on, to nobody yet: it goes as any other.  Assigned
+to it since, the issue is unassigned, for any of its role."
   (agent-workspace-test-act "in-review"
     (agent-workspace-crew-setting-set project 'scaling 'exclude_roles ["reviewer"])
     (let* ((ken (agent-workspace-test-act--idle project "ken"))
@@ -864,8 +864,8 @@ it, the issue is unassigned, for any of its role."
       (agent-workspace-test-act--look project)
       (agent-workspace-test-act--wait
        (lambda ()
-         (equal (agent-workspace-test-act--said project "sent back to")
-                (list (format "%s was sent back to ken, who left the crew: any builder takes it" id))))))))
+         (equal (agent-workspace-test-act--said project "assigned to")
+                (list (format "%s was assigned to ken, who left the crew: any builder takes it" id))))))))
 
 (ert-deftest agent-workspace-scaling-act/a-pinned-one-stays ()
   "Pinned: it stays however long it's idle, another of its role goes;
@@ -1197,8 +1197,8 @@ said, no worktree holding it; one merged goes."
       (should (equal (agent-workspace-test-act--names project) '("lea")))
       (should (equal (agent-workspace-test-act--branches (car library)) '("main"))))))
 
-(ert-deftest agent-workspace-scaling-act/work-sent-back-to-one-that-left ()
-  "An issue returned to an agent that left: unassigned, said once, and
+(ert-deftest agent-workspace-scaling-act/work-assigned-to-one-that-left ()
+  "An issue assigned to an agent that left: unassigned, said once, and
 another of its role takes it, Emacs restarted since or not.  One of somebody
 who never was in the crew, or of an agent in it, stays theirs."
   (agent-workspace-test-act "returned"
@@ -1221,9 +1221,9 @@ who never was in the crew, or of an agent in it, stays theirs."
       (clrhash agent-workspace--scaling-left)
       (agent-workspace-test-act--fetch project)
       (dotimes (_ 3) (agent-workspace-test-act--look project))
-      (agent-workspace-test-act--wait (lambda () (agent-workspace-test-act--said project "sent back to ken")))
-      (should (equal (agent-workspace-test-act--said project "sent back to")
-                     (list (format "%s was sent back to ken, who left the crew: any builder takes it" returned))))
+      (agent-workspace-test-act--wait (lambda () (agent-workspace-test-act--said project "was assigned to ken")))
+      (should (equal (agent-workspace-test-act--said project "was assigned to")
+                     (list (format "%s was assigned to ken, who left the crew: any builder takes it" returned))))
       (should (member (funcall whose returned) '(nil "")))
       (agent-workspace-test-act--look project)
       (let ((new (car (agent-workspace-test-act--crew project))))

@@ -134,7 +134,7 @@ as you, open and nobody's."
 
 (ert-deftest agent-workspace-flow-move/one-of-several ()
   "Several outcomes: which, each with where it leads; the changes go back to
-the one who built it, with a note, the reviewer's label gone."
+the builders, with a note, the reviewer's label gone."
   (agent-workspace-test-flow-move agent-workspace-test-flows--data
     (agent-workspace-test-flow-move--file "flow:ticket,build" "open")
     (agent-workspace-test-flow-move--bd "ken" "update" "demo-1" "--claim")
@@ -143,8 +143,8 @@ the one who built it, with a note, the reviewer's label gone."
     (agent-workspace-test-flow-move--bd "ada" "update" "demo-1" "--add-label" "step:approve" "--status" "blocked")
     (setq pick "changes" text "Misses the escapes.")
     (agent-workspace-flow-follow)
-    (should (equal offered '("approved: on to publish, for the reviewers" "changes: back to build, for ken, who did it")))
-    (should (equal (agent-workspace-test-flow-move--issue) '("open" "ken" ("build" "flow:ticket"))))
+    (should (equal offered '("approved: on to publish, for the reviewers" "changes: back to build, for the builders")))
+    (should (equal (agent-workspace-test-flow-move--issue) '("open" nil ("build" "flow:ticket"))))
     (should (equal (alist-get 'notes (car (agent-workspace-test-flow-move--shown))) "Misses the escapes."))
     ;; On: the reviewers', at their other step.
     (agent-workspace-test-flow-move--bd "ken" "update" "demo-1" "--remove-label" "build" "--add-label" "review,step:approve"
@@ -152,20 +152,6 @@ the one who built it, with a note, the reviewer's label gone."
     (setq pick "approved")
     (agent-workspace-flow-follow)
     (should (equal (agent-workspace-test-flow-move--issue) '("open" nil ("flow:ticket" "review" "step:publish"))))))
-
-(ert-deftest agent-workspace-flow-move/built-before-its-flow-label ()
-  "Put in its flow at your step: changes go to the one who built it before."
-  (agent-workspace-test-flow-move agent-workspace-test-flows--data
-    (agent-workspace-test-flow-move--file "build" "open")
-    (agent-workspace-test-flow-move--bd "ken" "update" "demo-1" "--claim")
-    (agent-workspace-test-flow-move--bd "ken" "update" "demo-1" "--remove-label" "build" "--add-label" "review"
-                                        "--status" "open" "--assignee" "")
-    (agent-workspace-test-flow-move--bd "sam" "update" "demo-1" "--add-label" "flow:ticket,step:approve"
-                                        "--status" "blocked")
-    (setq pick "changes")
-    (agent-workspace-flow-follow)
-    (should (equal offered '("approved: on to publish, for the reviewers" "changes: back to build, for ken, who did it")))
-    (should (equal (agent-workspace-test-flow-move--issue) '("open" "ken" ("build" "flow:ticket"))))))
 
 (ert-deftest agent-workspace-flow-move/said ()
   "Your move, in the room and in the log, with why."

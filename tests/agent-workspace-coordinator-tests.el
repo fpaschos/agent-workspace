@@ -143,18 +143,19 @@ nothing changed by working it out."
                                   (agent-workspace-test-coordinator--json "history" "demo-1" "--events")))))))
 
 (ert-deftest agent-workspace-coordinator/back ()
-  "Sent back: to the agent that did the step, not to its role; to its role
-once that agent is gone."
-  (dolist (case '(((("ken" "builder") ("bob" "builder") ("ada" "reviewer")) "ken" ", for ken, who did it")
-                  ((("bob" "builder") ("ada" "reviewer")) "" ", for the builders; the one who did it isn't in the crew")))
-    (agent-workspace-test-coordinator agent-workspace-test-flows--data nil (car case)
+  "Sent back: nobody's, for any agent of the step's role, the one who did it
+in the crew or not."
+  (dolist (crew '((("ken" "builder") ("bob" "builder") ("ada" "reviewer"))
+                  (("bob" "builder") ("ada" "reviewer"))))
+    (agent-workspace-test-coordinator agent-workspace-test-flows--data nil crew
       (agent-workspace-test-coordinator--reviewed)
       (agent-workspace-test-coordinator--bd "ada" "update" "demo-1" "--add-label" "step:publish"
                                             "--remove-label" "step:review")
       (let ((move (agent-workspace-test-coordinator--out project "red" :by "ada" :notes "A test fails.")))
         (should (equal (agent-workspace-test-coordinator--of move :does :to :add :remove :status :assignee :note)
-                       `(back "build" ("build") ("review" "step:publish") "open" ,(nth 1 case) "A test fails.")))
-        (should (string-suffix-p (nth 2 case) (plist-get move :why)))))))
+                       '(back "build" ("build") ("review" "step:publish") "open" "" "A test fails.")))
+        (should (string-suffix-p "leads back to build, for the builders" (plist-get move :why)))
+        (should (equal (agent-workspace--coordinator-said move) "sent demo-1 back to the builders"))))))
 
 (ert-deftest agent-workspace-coordinator/a-step-of-yours ()
   "On to a step of the user's: blocked, nobody's, its role's label kept."
@@ -427,7 +428,8 @@ Agent workflow isn't there, and no file is written there but bd's."
                      '(end nil "closed"))))))
 
 (ert-deftest agent-workspace-coordinator/in-memory-changes ()
-  "Changes: only a role with a returns-to has it; to the one who made it."
+  "Changes: only a role with a returns-to has it; to any
+of that role, not to the one who made it."
   (agent-workspace-test-coordinator-in-memory agent-workspace-test-coordinator--crew
     (agent-workspace-test-coordinator--file "build" "bob")
     (should (equal (agent-workspace-test-coordinator--error project "changes")
@@ -437,10 +439,10 @@ Agent workflow isn't there, and no file is written there but bd's."
     (agent-workspace-test-coordinator--bd "ada" "update" "demo-1" "--claim")
     (let ((move (agent-workspace-test-coordinator--out project "changes" :by "ada" :notes "Slow.")))
       (should (equal (agent-workspace-test-coordinator--of move :does :to :add :remove :status :assignee :note)
-                     '(back "builder" ("build") ("review") "open" "bob" "Slow.")))
+                     '(back "builder" ("build") ("review") "open" "" "Slow.")))
       ;; And made.
       (should (eq (plist-get (car (agent-workspace-test-coordinator--made move)) :state) 'moved))
-      (should (equal (agent-workspace-test-coordinator--now) '("open" "bob" ("build") "Slow."))))))
+      (should (equal (agent-workspace-test-coordinator--now) '("open" nil ("build") "Slow."))))))
 
 (ert-deftest agent-workspace-coordinator/in-memory-any ()
   "Hands-to any: an outcome for each other role with labels, by its name."

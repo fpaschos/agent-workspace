@@ -30,18 +30,17 @@
 ;; builder), in order: the first one the crew has an agent of (awake or
 ;; asleep) takes them; any: every role with labels, the agent choosing; none
 ;; in the crew, it tells you.  returns-to: where work goes back (changes
-;; asked, a test failing), to the one who made it.  The starters hand work
+;; asked, a test failing).  The starters hand work
 ;; along one chain: builder, tester, documenter, reviewer (which merges what
 ;; it approves), a role the crew has none of skipped; changes asked, a test
-;; or the suite failing, back to the builder who made it.  An
+;; or the suite failing, back to the builders.  An
 ;; investigator's findings (and a designer's, security's, a profiler's) go to
 ;; the builders.  Every agent is told the project's roles and their labels.
 ;; Each agent is told how: the command that reports how its part ended
 ;; (agent-workspace finish: finish.el), its notes what they need; the
 ;; coordinator (coordinator.el) then changes the issue's label from its
-;; role's to the next one's, the issue open again and unassigned; changes
-;; asked, it's the builder's again who made it.  Beads' history says who did
-;; what.  The first free agent of that role
+;; role's to the next one's, the issue open again and unassigned, handed on
+;; or sent back.  Beads' history says who did what.  The first free agent of that role
 ;; takes it: the room offers it you ([Give it to ken], once per issue, when one
 ;; is free), or it takes it itself with its loop on.  Claiming is bd's,
 ;; atomic: two agents never get the same issue.  The room says each hand-over
@@ -221,8 +220,8 @@ the user what you did and that it's ready for them, and end your turn."
 what you did and that it's ready for them, and end your turn."
                   (if (or to-any (cdr next)) "none of them" (format "no %s" (car next)))))))
        (when back
-         (format " When it must go back instead (changes asked, a test failing), give it back to %s, assigned to \
-the one who made it, found in its history: %s."
+         (format " When it must go back instead (changes asked, a test failing), give it back to %s: %s. The first \
+of them free takes it, on its branch."
                  (funcall first back) (funcall finish "changes")))
        hand-back)))))
 
@@ -281,8 +280,8 @@ at the desk or done, on none, nothing skipping it."
 
 (defun agent-workspace--offer-ready (project &optional data)
   "PROJECT's ready issues for a role (DATA, else as last fetched)
-offered in the room to its first free agent, once each; one handed back
-to an agent (open, assigned to it), to that agent, once it's free.  Its
+offered in the room to its first free agent, once each; one you assigned
+to an agent (open), to that agent, once it's free.  Its
 role files checked once a second at most for them all (the crew's order:
 `agent-workspace--roles-checked')."
   (let* ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
@@ -308,7 +307,7 @@ role files checked once a second at most for them all (the crew's order:
           (agent-workspace-room-post project :kind 'offer :agent (agent-workspace-agent-name agent)
                                      :issue-id id :role role
                                      :text (if back
-                                               (format "%s is back for %s, free now" id assignee)
+                                               (format "%s is assigned to %s, free now" id assignee)
                                              (format "%s is ready for the %ss: %s is free"
                                                      id role (agent-workspace-agent-name agent)))))))))
 
@@ -332,7 +331,7 @@ its crew's ready issues offered (as last fetched).  In
   "PROJECT's issue ID if it's still ready (as last fetched), not given since.
 
 PROJECT's issue ID if it's still ready (as last fetched), not given
-since, and nobody's (or the agent NAME's: handed back to it)."
+since, and nobody's (or the agent NAME's: assigned to it)."
   (seq-find (lambda (issue) (and (equal (plist-get issue :id) id)
                                  (not (plist-get issue :given))
                                  (member (plist-get issue :assignee) (list nil name))))
