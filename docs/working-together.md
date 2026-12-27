@@ -101,10 +101,16 @@ A role's file says where its work goes ([A role file](roles.md#a-role-file)):
 
 How an issue is handed on:
 
-- The agent changes the issue's labels from its role's (all of them) to the next role's. It leaves the issue open and
-  unassigned, or assigned to the one it goes back to, and writes what they need in its notes.
-- It does this with `bd`, as itself, so Beads' history says who did what.
-- The Activity panel says each hand-over: `◆ handed demo-3 to the builders`.
+- The agent says how its part ended, with one command:
+  [`agent-workspace finish --outcome done --notes "..."`](command-line.md#finish). `done` hands it on, `changes` gives
+  it back, and with `hands-to: any` the outcome is the role's name. The notes are what the next one needs.
+- The issue's labels are then changed from its role's (all of them) to the next role's. It's open and unassigned, or
+  assigned to the one it goes back to. The agent changes none of this itself, and is told where the issue went.
+- An agent that can't go on hands the issue back, `--outcome hand-back`: it's open and unassigned in the same queue, with
+  its notes. An agent of that role whose loop is on may take it again, the same one too.
+- It's done with `bd`, as the agent, so Beads' history says who did what. The agent's own `bd update` still works.
+- The Activity panel says each hand-over, with why: `◆ handed demo-3 to the builders: done at investigator leads on to
+  builder, ...`. [The crew's log](the-app.md#the-crews-log) keeps it.
 - When an issue is ready for a role and one of its agents is free, the Activity panel offers it once:
   `demo-3 is ready for the builders: ken is free`, with `[Give it to ken]`. An agent that loops takes it itself, and
   isn't offered it.
@@ -201,22 +207,22 @@ flow above, the reviewer's first message goes on, after `Work on demo-a1b: TITLE
 
 ```text
 review, your step now:
-- done: on to approve, the user's step, the issue still yours: bd update demo-a1b --remove-label step:review
-  --add-label step:approve
+- done: on to approve, the user's step: it waits there for them, no longer yours, when this step's work is done:
+  agent-workspace finish demo-a1b --outcome done --notes "..."
+- changes: back to build, to ken, who did it, when build must be done again:
+  agent-workspace finish demo-a1b --outcome changes --notes "..."
 
-approve, the user's step: ask them which outcome it is, keep the issue in progress and yours meanwhile, then follow
-the one they choose:
-- approved: on to merge, yours too, you keep the issue: bd update demo-a1b --remove-label step:approve --add-label
-  step:merge
-- changes: back to build, to ken, who did it: bd update demo-a1b --remove-label review --remove-label step:approve
-  --add-label build --status open --assignee ken --append-notes "..."
-
-merge, your step then:
-- done: the issue is finished: bd close demo-a1b --reason "..."
+At any step:
+- hand-back: when you can't go on with it: back to its step's queue, open and nobody's, the notes saying why and how
+  far you got: agent-workspace finish demo-a1b --outcome hand-back --notes "..."
 ```
 
-- It's told its step, and those that follow as long as it keeps the issue: a step of yours, and the next one of its own
-  role. At a step of yours it asks you, holds the issue meanwhile, and follows the outcome you choose.
+- Each outcome is one command, with when it's the one and where it leads. The agent names no label: the command moves
+  the issue, and its answer says where it is now, whether the crew has an agent for it, and what to do next.
+- It's told its step, and those that follow as long as it keeps the issue: the next one of its own role.
+- An outcome that leads to a step of yours leaves the issue there, `blocked` and unassigned, for you to
+  [move on](the-app.md#moving-an-issue-on-from-a-step-of-yours). An agent you give an issue at such a step asks you,
+  holds the issue meanwhile, and reports the outcome you choose.
 - It does only the work of the step it's at. The starter reviewer merges what it approves without asking, but where the
   flow has a step of yours before the merge, as above, it merges nothing until you approve.
 - Its session started again while it holds the issue (`r`, or put to sleep and woken) is told the same as it starts, by
@@ -227,19 +233,20 @@ merge, your step then:
   takes it. It gets back the label it had there: an `incident` comes back to the investigator as one, not as an
   `investigation`.
 - A step may rerun itself (`again: rerun review`, at `review`). Its agent keeps the issue and does the step again, or
-  asks you again if the step is yours. No label changes, so the command adds a note: `Again at review: ...`. Beads'
-  history tells that note from any other by its first words, and counts a new round. Without them, or with the notes
-  rewritten, the round isn't counted.
-- Where the next role has several labels, on to it or in another flow, the agent is told all of them and picks the one
-  that fits; the command has the first. The same for work sent back when Beads' history doesn't say which it had.
-- An outcome that leads to another flow (`flow ticket check`) gives the other issue's labels, to file it or to find it
-  filed already. The two are linked, and this one is closed. An issue at a step of yours waits `blocked`. If the other
+  asks you again if the step is yours. No label changes, so its note begins `Again at review`. Beads' history tells that
+  note from any other by those words, and counts a new round.
+- Where the next role has several labels, the issue keeps the one it has of them, else gets the first. The same for work
+  sent back when Beads' history doesn't say which it had.
+- An outcome that leads to another flow (`flow ticket check`): the agent files that issue, or finds it filed, with what
+  it's to say and no label, and names it as it finishes (`--filed demo-c3d`, once for each). Each one gets its flow's
+  labels, its status and its link, then this one is closed. An issue at a step of yours waits `blocked`. If the other
   flow's file has errors, [it asks you first](#a-flow-that-cant-be-followed).
 - A step that's a workflow (`workflow: scan`) goes to no agent: the issue waits there, and you're told to run it.
 - The flow comes before the role's `hands-to` and `returns-to`, which still say where an issue in no flow goes. In a
   project with flows, an agent whose role hands on is told so as its session starts.
-- With `agent-workspace-agents-talk` set to nil, it hands nothing on: it tells you the outcome, who is next and the
-  command that moves the issue there.
+- With `agent-workspace-agents-talk` set to nil, it hands nothing on: `finish` writes its notes and leaves the issue
+  where it is, and it tells you the outcome, who is next and the command that moves the issue there. What goes to no
+  other agent is still done: an issue closed, handed back, or left at a step of yours.
 
 [The flow's pane](the-app.md#the-flow), on the app's stage, shows the project's flows with every open issue on its step,
 and what waits for you first. `x` there [moves an issue on](the-app.md#moving-an-issue-on-from-a-step-of-yours) from a

@@ -30,24 +30,28 @@ between them: an agent finishes its part, hands the issue to the next role, and 
 3. **It's taken.** A looping agent of the role, once free, claims the highest priority one ready: in progress, assigned
    to it. The user can give one to an agent too, and so can the lead when they ask. Either way the agent starts on it in
    a fresh session, on the issue's branch (`feat/demo-a1b-lexer-escapes`), and holds no other meanwhile.
-4. **It's handed on.** Its part done, the agent moves the issue to the next role with one `bd update`: its role's labels
-   off, the next role's on, status `open`, no assignee, and its notes saying what the next one needs. The next role is:
+4. **It's handed on.** Its part done, the agent runs `agent-workspace finish --outcome NAME --notes "..."`. That moves
+   the issue to the next role: its role's labels off, the next role's on, status `open`, no assignee, and its notes
+   saying what the next one needs. The agent changes no label itself. The next role is:
    - in a flow (a `flow:` label): the next step of the flow, by the outcome the agent's step had. The message that gave
-     it the issue says each outcome, with its command (its system prompt does, if its session started again since). A
-     step of the user's is the exception: the agent keeps the issue and asks them ([A flow](#a-flow));
-   - in no flow: the first role of its `hands-to` that the crew has an agent of. None: the agent leaves the issue as it
-     is and tells the user.
+     it the issue says each outcome, with its command (its system prompt does, if its session started again since). At a
+     step of the user's it waits for them, `blocked`, nobody's ([A flow](#a-flow));
+   - in no flow: the first role of its `hands-to` that the crew has an agent of (the outcome `done`). None: it's refused,
+     and the agent leaves the issue as it is and tells the user.
 5. **It's sent back** the same way when something must change, but assigned to the agent who did that step: by the
-   flow's `rerun`, which gives it back the label it had there, or the role's `returns-to`. Once fixed, it's handed on as
+   flow's `rerun`, which gives it back the label it had there, or the role's `returns-to` (the outcome `changes`). Once fixed, it's handed on as
    in 4: any free agent of the next role takes it.
 6. **It's closed** by the agent whose step is the last: in a flow, at an outcome with no step after it, or one that goes
    on as another issue; with the starters and no flow, by the reviewer, once the suite passed and it merged the branch.
 
+An agent that can't go on with its issue hands it back, `finish --outcome hand-back`: open and nobody's, at the step it
+was at, its notes saying why.
+
 With the starters and no flow: investigator → builder → tester → documenter → reviewer → merged. A role the crew has no
 agent of is skipped. The tester and the reviewer send work back to the builder.
 
-While the user has turned hand-overs off (`agent-workspace-agents-talk` nil), agents hand nothing on: each tells the
-user who is next.
+While the user has turned hand-overs off (`agent-workspace-agents-talk` nil), agents hand nothing on: `finish`
+writes their notes, and each tells the user who is next.
 
 An agent does this with its own issue only. Issues for other roles, and work given to other agents, wait for the user's
 word.
@@ -61,12 +65,10 @@ user's (`role: user`), or a workflow's (`workflow: NAME`). An issue's labels say
 - `step:JOB`: its step, when the role's label doesn't say it: the role has several steps in the flow, or the step is the
   user's or a workflow's.
 
-At a step of the user's, the agent that brought the issue there keeps it, asks them, and follows the outcome they
-choose. An issue that starts at one is `blocked`, nobody's, until they act on it: then they (`x` on it in
-the app), or an agent they tell to, move it to the next step (its `step:` label off, the next role's label on, status
-`open`). A workflow's step is the user's to run. A step whose role the crew has no agent of isn't skipped: the issue
-waits there, and the agent tells the user. Nothing runs a flow: the agents and the user move the issues, and the flow
-says where to.
+At a step of the user's, an issue is `blocked`, nobody's, until they act on it: they move it to the next step (`x` on it
+in the app). An agent they give it to there keeps it, asks them, and runs `finish` with the outcome they choose. A workflow's step is the user's to run. A step whose role the crew has no agent of isn't skipped: the issue
+waits there, and the agent tells the user. Nothing runs a flow: the agents and the user say how each step
+ended, and the flow says where the issue goes.
 
 When an issue's labels name a flow or a step there isn't, or several, or its flow's file has errors, the agent asks the
 user where the issue goes next, and merges, closes and hands on nothing before they answer. When it's the file of
@@ -98,6 +100,7 @@ Any agent may run:
 ```sh
 agent-workspace status              # the crew now: each agent's role, state, loop, issue, branch; its scaling
 agent-workspace suite --name "make test"   # only in a project's script, before the tests it runs: a place for them
+agent-workspace finish --outcome done --notes "..."   # from its session: its part of its issue is over
 agent-workspace flows               # the project's flows, and a new issue's labels and status in each
 agent-workspace flows ticket        # one of them
 agent-workspace flows draft         # first flows for a crew that has none, from its roles; writes no file

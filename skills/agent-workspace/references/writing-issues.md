@@ -108,6 +108,13 @@ bd update demo-a1b --remove-label triage --add-label build --add-label flow:tick
 `--status` is the step's. Its old role's labels all go. Without flows: the same, without the `flow:` label. An issue
 already in a flow follows its flow: the message that gave it to you says how.
 
+## Filed for an outcome of a flow
+
+Your issue's step has an outcome that leads to another flow: file that issue with what it says, and no label of a role, a
+flow or a step, nor a link to yours. Then finish yours with it, `agent-workspace finish --outcome fix --filed ID`: that
+gives it its labels, its status and its link, and closes yours. Several: file them all first, a `--filed` for each; one
+that needs another first has it as `--deps`.
+
 ## Check it
 
 `bd show ID --json`: its labels are the step's (with the one of `role_labels` you chose, and the project's own) and

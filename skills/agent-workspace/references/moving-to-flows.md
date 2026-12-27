@@ -85,7 +85,9 @@ files (a builder, usually). Its agent knows nothing of your talk, so the ticket 
   - an approval: "An issue in no flow: ask the user, and merge once they approve. An issue in a flow: its flow has the
     step where they approve; merge nothing before it."
   - an issue it files: "An issue in no flow: file the writer's yourself. An issue in a flow: take the outcome that leads
-    to the writer's flow."
+    to the writer's flow, naming the issue you filed for it (--filed)."
+  - a hand-over written out as `bd update` with labels, or a `bd close`: "Hand it on as you're told", which gives the
+    `agent-workspace finish` command of each outcome, in a flow or not.
 
   Take a rule out whole only if every issue it's about is in a flow.
 - **What stays:** `hands-to` and `returns-to`, every rule about how the work is done, and one that's true with a flow or

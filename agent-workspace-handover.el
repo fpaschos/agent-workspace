@@ -36,11 +36,12 @@
 ;; or the suite failing, back to the builder who made it.  An
 ;; investigator's findings (and a designer's, security's, a profiler's) go to
 ;; the builders.  Every agent is told the project's roles and their labels.
-;; Each agent is told how: the issue's label changed from its role's to the
-;; next one's,
-;; the issue open again and unassigned, what they need in its notes (bd, as
-;; itself: Beads' history says who did what); a reviewer asking for changes
-;; gives it back to the builder who made it.  The first free agent of that role
+;; Each agent is told how: the command that reports how its part ended
+;; (agent-workspace finish: finish.el), its notes what they need; the
+;; coordinator (coordinator.el) then changes the issue's label from its
+;; role's to the next one's, the issue open again and unassigned; changes
+;; asked, it's the builder's again who made it.  Beads' history says who did
+;; what.  The first free agent of that role
 ;; takes it: the room offers it you ([Give it to ken], once per issue, when one
 ;; is free), or it takes it itself with its loop on.  Claiming is bd's,
 ;; atomic: two agents never get the same issue.  The room says each hand-over
@@ -69,11 +70,13 @@
 (declare-function agent-workspace--ordered "agent-workspace-app")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 (declare-function agent-workspace--room-redraw-soon "agent-workspace-room")
+(declare-function agent-workspace--finish-told "agent-workspace-flow-prompt")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace--give-refused "agent-workspace-issues")
 (declare-function agent-workspace-give-issue "agent-workspace-issues")
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (declare-function agent-workspace-room-post "agent-workspace-room")
+(defvar agent-workspace-coordinator-hand-back)
 (defvar agent-workspace--room-indent)
 (defvar agent-workspace--roles-checked)
 
@@ -144,35 +147,33 @@ the issue says its step there, that step's outcomes, and what to do at each.")))
 (defun agent-workspace--handover-told (agent)
   "How AGENT hands an issue in no flow on, if its role hands to others.
 Not the crew as its session starts (it changes while it runs: an agent
-made, forgotten, gone home): the roles its hands-to names, in order,
-each with its bd command, to hand to the first the crew has an agent of
-then (`bin/agent-workspace status' says), else to tell you; with `any',
-the role it's for of those; its returns-to the same for work going
-back.  While agents may not talk (`agent-workspace-agents-talk'), that it
-hands nothing on."
+made, forgotten, gone home): the roles its hands-to names, in order, of
+which the first the crew has an agent of then gets the issue; with `any',
+the role it's for of those; its returns-to the same for work going back.
+Each with the command that reports it, `finish', which finds who it is, and
+refuses while the crew has none of them.  While agents may not talk
+\(`agent-workspace-agents-talk'), that it hands nothing on."
   (let* ((project (agent-workspace-agent-project agent))
          (name (agent-workspace-agent-role agent))
          (role (agent-workspace-role agent))
          (named (or (plist-get role :hands-to) (plist-get role :returns-to)))
          (to-any (member "any" (plist-get role :hands-to)))
-         ;; Every one of its role's: one left, its loop takes the issue back.
-         (mine (agent-workspace--role-labels project name))
          (next (agent-workspace--handover-roles project name))
          (back (agent-workspace--handover-roles project name :returns-to))
          (status (format "%s status says who is in it now; asleep counts, gone home doesn't"
                          agent-workspace-command))
-         (command (lambda (to assignee)
-                    (format "bd update ID %s--add-label %s --status open --assignee %s --append-notes \"...\""
-                            (mapconcat (lambda (label) (format "--remove-label %s " label)) mine "")
-                            (car (agent-workspace--role-labels project to))
-                            assignee)))
+         (finish (lambda (outcome) (agent-workspace--finish-told nil outcome)))
          (described (lambda (name)
                       (let ((what (plist-get (agent-workspace--project-role project name) :description)))
                         (if what (format "the %ss (%s)" name what) (format "the %ss" name)))))
-         (listed (lambda (roles assignee)
-                   (mapconcat (lambda (to) (format "\n- %s: %s" (funcall described to) (funcall command to assignee)))
-                              roles "")))
-         (plural (lambda (roles) (string-join (mapcar (lambda (to) (format "the %ss" to)) roles) ", "))))
+         (plural (lambda (roles) (string-join (mapcar (lambda (to) (format "the %ss" to)) roles) ", ")))
+         (first (lambda (roles)
+                  (if (cdr roles)
+                      (format "the first of these roles the crew has an agent of (%s): %s"
+                              status (mapconcat described roles ", "))
+                    (format "the %ss, if the crew has one (%s)" (car roles) status))))
+         (hand-back (format " When you can't go on with it, hand it back to its queue, the notes saying why: %s."
+                            (funcall finish agent-workspace-coordinator-hand-back))))
     (cond
      ((and named (not agent-workspace-agents-talk))
       (concat
@@ -185,50 +186,45 @@ status and assignee as they are, tell the user what you did"
         ((null (cdr next)) (format " and which role is next (\"next: the %ss\")" (car next)))
         (t (format " and which role is next: the first of %s the crew has an agent of (%s), as \"next: the %ss\""
                    (funcall plural next) status (car next))))
-       ", and end your turn: the user decides what comes next, and who takes it."))
+       ", and end your turn: the user decides what comes next, and who takes it."
+       (when next
+         (format " What they need, write on the issue first: %s. It writes the notes, and its answer has the \
+command that moves the issue, for the user."
+                 (funcall finish (if to-any "ROLE" "done"))))
+       hand-back))
      ((not named) nil)
      (t
       (concat
-       "Work moves between roles through the project's issues."
+       "Work moves between roles through the project's issues, by the command that says how your part of one \
+ended. It moves the issue you hold (its labels, its status, its assignee"
+       ;; One that routes issues may have to put one in a flow, by its labels.
+       (if to-any "" ": never change them with bd")
+       "), your notes what the next one needs (long ones: --notes-file FILE instead)."
        (cond
         ((null next)
          (if (plist-get role :hands-to)
              " When your part of an issue is done, leave its labels, status and assignee as they are, tell \
 the user what you did and that it's ready for them, and end your turn."
-           ""))
+           (format " When your part of an issue is done and nothing is left to do, it closes, your notes the reason: %s."
+                   (funcall finish "done"))))
         (t
          (concat
-          (cond
-           (to-any (format " When your part of an issue is done, hand it to the role it's for, of those the \
-crew has an agent of (%s): its labels changed from yours (all of them) to that role's first (the \
-project's roles list them), the issue open again and unassigned, what they need in its notes: %s. Then \
-tell the user, and end your turn: the first free agent of that role takes it."
-                        status
-                        (format "bd update ID %s--add-label LABEL --status open --assignee \"\" --append-notes \"...\""
-                                (mapconcat (lambda (label) (format "--remove-label %s " label)) mine ""))))
-           ((null (cdr next))
-            (format " When your part of an issue is done, hand it to the %ss, if the crew has one (%s): \
-its labels changed from yours (all of them) to theirs, the issue open again and unassigned, what they \
-need in its notes: %s. Then tell the user, and end your turn: the first free %s takes it."
-                    (car next) status (funcall command (car next) "\"\"") (car next)))
-           (t (format " When your part of an issue is done, hand it to the first of these roles the crew \
-has an agent of (%s): its labels changed from yours (all of them) to theirs, the issue open again and \
-unassigned, what they need in its notes. Then tell the user, and end your turn: the first free agent of \
-that role takes it." status)))
-          (if (or to-any (null (cdr next)))
-              " "
-            (concat (funcall listed next "\"\"") "\n"))
-          (format "If the crew has %s, leave its labels, status and assignee as they are, tell the user \
+          " When your part of an issue is done, hand it to "
+          (if to-any
+              (format "the role it's for, of those the crew has an agent of (%s), its name the outcome (%s): %s"
+                      status (string-join next ", ") (funcall finish "ROLE"))
+            (format "%s: %s" (funcall first next) (funcall finish "done")))
+          ". Then tell the user, and end your turn: the first free "
+          (if (or to-any (cdr next)) "agent of that role" (car next))
+          " takes it. "
+          (format "If the crew has %s, it's refused and stays yours: tell the user \
 what you did and that it's ready for them, and end your turn."
                   (if (or to-any (cdr next)) "none of them" (format "no %s" (car next)))))))
        (when back
-         (if (null (cdr back))
-             (format " When it must go back instead (changes asked, a test failing), give it back to the \
-%ss, assigned to the one who made it (its notes or bd history ID say who): %s."
-                     (car back) (funcall command (car back) "NAME"))
-           (format " When it must go back instead (changes asked, a test failing), give it back to the \
-first of these roles the crew has an agent of, assigned to the one who made it (its notes or bd history \
-ID say who):%s" (funcall listed back "NAME")))))))))
+         (format " When it must go back instead (changes asked, a test failing), give it back to %s, assigned to \
+the one who made it, found in its history: %s."
+                 (funcall first back) (funcall finish "changes")))
+       hand-back)))))
 
 
 (defun agent-workspace--roles-context (agent)

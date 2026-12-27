@@ -47,7 +47,8 @@ Before you write one:
    the starter of the same name **whole**: copy the starter, then change it.
 2. Give each label to one role only: two roles with the same label take each other's issues.
 3. Say what's particular to it. Its agents are already told who they are, their worktree and branch, to hold one issue
-   at a time, the project's roles, and how to hand on (from `hands-to` and `returns-to`): don't repeat it.
+   at a time, the project's roles, and how to hand on (from `hands-to` and `returns-to`, each outcome with its `agent-workspace finish` command): don't repeat
+   it, and name no label to change. Where a rule needs one, say the outcome: "changes needed: the outcome changes".
 4. If it files issues, point it to the agent-workspace skill's writing-issues.md, and add only what's particular to the
    project (how titles are written, which reviews an issue needs). Don't list the project's flows.
 5. Never put a `*` before a git subcommand (`Bash(git -C * push)` in `tools`): git's own options run anything. Name the

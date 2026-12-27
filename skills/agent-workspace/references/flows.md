@@ -38,7 +38,9 @@ jobs:
 - A job is a step. Its `needs` is the step before it, and it's one of `role: NAME` (any free agent of that role),
   `role: user` (it waits for the user) or `workflow: NAME` (a workflow the user runs).
 - An issue is at one step at a time. Work done side by side is several issues.
-- `outcomes` are the ways a step can end, each with where the issue goes. Without them, a step has one: `done`, which is
+- `outcomes` are the ways a step can end, each with where the issue goes. An agent reports one by its name
+  (`agent-workspace finish --outcome good`), so make each name say when it's the one. `hand-back`, for an agent that
+  can't go on, is every step's already. Without them, a step has one: `done`, which is
   `continue`.
 
 | Outcome's value | Then |

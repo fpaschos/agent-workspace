@@ -39,9 +39,8 @@
 ;; ====== TESTS ======
 
 (ert-deftest agent-workspace-handover/what-each-is-told ()
-  "A role handing on is told how (its label changed to the next role's, open,
-unassigned, notes); one handing to nobody, nothing; its starter's own words
-agree."
+  "A role handing on is told how (the command that reports it, no label
+named); one handing to nobody, nothing; its starter's own words agree."
   (let* ((project (agent-workspace-test-handover--dir "told"))
          (investigator (agent-workspace-test-handover--agent project "sam" "investigator"))
          (reviewer (agent-workspace-test-handover--agent project "rex" "reviewer"))
@@ -51,16 +50,19 @@ agree."
              agent-workspace--crews)
     (let ((told (agent-workspace--handover-context investigator)))
       (should (string-search "hand it to the builders" told))
-      (should (string-search "bd update ID --remove-label investigation --remove-label incident --add-label build --status open --assignee \"\""
-                             told))
+      (should (string-search (concat agent-workspace-command " finish --outcome done --notes \"...\"") told))
+      (should (string-search " finish --outcome hand-back --notes" told))
+      (should-not (string-match-p "-label\\|bd update" told))
       (should (string-search "the first free builder takes it" told)))
-    (should (string-search "--remove-label review --add-label build" (agent-workspace--handover-context reviewer)))
+    (let ((told (agent-workspace--handover-context reviewer)))
+      (should (string-search "nothing is left to do, it closes" told))
+      (should (string-search " finish --outcome changes --notes" told)))
     (should-not (agent-workspace--handover-context scribe))
     ;; The reviewer's instructions name {main-branch}: a folder, not a
     ;; repository, has none.
     (let ((text (cl-letf (((symbol-function 'agent-workspace-main-branch) (lambda (_) "main")))
                   (let ((agent-workspace--starting reviewer)) (agent-workspace-agent-context)))))
-      (should (string-search "assigned to the one who made it (--assignee NAME)" text))
+      (should (string-search "give it back to the builder who made it: the outcome changes" text))
       (should (string-search "Work moves between roles" text)))
     (should (equal (agent-workspace-label-role project "build") "builder"))
     (should (equal (agent-workspace-label-role project "incident") "investigator"))
@@ -82,7 +84,7 @@ to the testers else the reviewers, returning to the builders."
 not gone home) is the one it hands to; none: it tells the user; returns-to:
 the work going back, to the one who made it. What it's told doesn't hang
 on the crew as its session starts (it changes while it runs): its roles in
-order, each with its command, the first the crew has then, else the user
+order, the first the crew has then, else the user
 (doom-pbk.147)."
   (let* ((project (agent-workspace-test-handover--dir "order"))
          (ann (agent-workspace-test-handover--agent project "ann" "chain"))
@@ -96,12 +98,12 @@ order, each with its command, the first the crew has then, else the user
       (should (equal (agent-workspace-hands-to project "chain" :returns-to) '("builder")))
       (let ((told (agent-workspace--handover-context ann)))
         (should (string-search (concat "hand it to the first of these roles the crew has an agent of (" agent-workspace-command " status") told))
-        (should (string-search "\n- the testers (tests it): bd update ID --remove-label chain --add-label test --status open --assignee \"\"" told))
-        (should (string-search "\n- the reviewers (reviews a branch, then merges it): bd update ID --remove-label chain --add-label review --status open --assignee \"\"" told))
-        (should (< (string-search "the testers" told) (string-search "the reviewers" told)))
-        (should (string-search "If the crew has none of them, leave its labels" told))
-        (should (string-search "give it back to the builders, assigned to the one who made it" told))
-        (should (string-search "bd update ID --remove-label chain --add-label build --status open --assignee NAME" told))
+        (should (string-search "the testers (tests it), the reviewers (reviews a branch, then merges it): " told))
+        (should (string-search " finish --outcome done --notes" told))
+        (should (string-search "If the crew has none of them, it's refused" told))
+        (should (string-search "give it back to the builders, if the crew has one" told))
+        (should (string-search " finish --outcome changes --notes" told))
+        (should-not (string-search "-label" told))
         ;; Whatever the crew.
         (agent-workspace-test-handover--crew project (list ann)
           (should (equal (agent-workspace--handover-context ann) told)))))
@@ -160,7 +162,8 @@ crew has then; none next: only what it did (doom-pbk.115, doom-pbk.147)."
       (let ((told (agent-workspace--handover-context ada)))
         (should (string-search "hand nothing on" told))
         (should (string-search (concat "which role is next: the first of the testers, the documenters, the reviewers the crew has an agent of (" agent-workspace-command " status") told))
-        (should (string-search "as \"next: the testers\"" told)))
+        (should (string-search "as \"next: the testers\"" told))
+        (should (string-search " finish --outcome done --notes" told)))
       (should (string-search "the first of the documenters, the reviewers the crew" (agent-workspace--handover-context tom))))
     ;; The reviewer: none next (it merges).
     (agent-workspace-test-handover--crew project (list ada rex)
@@ -169,7 +172,7 @@ crew has then; none next: only what it did (doom-pbk.115, doom-pbk.147)."
 (ert-deftest agent-workspace-handover/hands-to-any ()
   "hands-to any: every role with labels the crew has an agent of, but its
 own; told to hand it to the role it's for, of those the crew has then
-\(whatever it has as its session starts), with its first label."
+\(whatever it has as its session starts), its name the outcome."
   (agent-workspace-test-with-four-starters
     (let* ((project (agent-workspace-test-handover--dir "any"))
            (rio (agent-workspace-test-handover--agent project "rio" "router"))
@@ -180,9 +183,10 @@ own; told to hand it to the role it's for, of those the crew has then
         (should (equal (agent-workspace-hands-to project "router") '("builder" "chain" "tester")))
         (let ((told (agent-workspace--handover-context rio)))
           (should (string-search (concat "hand it to the role it's for, of those the crew has an agent of (" agent-workspace-command " status") told))
-          (should (string-search "bd update ID --remove-label triage --add-label LABEL --status open --assignee \"\"" told))
+          (should (string-search "its name the outcome (builder, " told))
+          (should (string-search " finish --outcome ROLE --notes" told))
           (should (string-search "If the crew has none of them" told))
-          (should-not (string-search "add-label triage" told))
+          (should-not (string-search "add-label" told))
           (agent-workspace-test-handover--crew project (list rio)
             (should (equal (agent-workspace--handover-context rio) told))))))))
 
@@ -292,35 +296,36 @@ back; a builder's does (doom-pbk.57)."
   (skip-unless (executable-find "bd"))
   (let* ((project (agent-workspace-test-handover--dir "labels"))
          (default-directory project)
-         (investigator (agent-workspace-test-handover--agent project "ivy" "investigator"))
-         (told (agent-workspace-test-handover--crew project (list investigator (agent-workspace-test-handover--agent project "ken" "builder"))
-                 (agent-workspace--handover-context investigator))))
+         (investigator (agent-workspace-test-handover--agent project "ivy" "investigator")))
     (agent-workspace-test-bd-init "--quiet" "--skip-agents" "--prefix" "lbl")
-    (should (string-match "bd update ID \\(.*?\\) --append-notes" told))
-    (let* ((flags (split-string-and-unquote (match-string 1 told)))
-           (id (with-temp-buffer
-                 (should (eql 0 (call-process "bd" nil t nil "create" "--title" "Prod is down" "--type" "bug"
-                                              "--labels" "investigation,incident" "--json")))
-                 (goto-char (point-min))
-                 (search-forward "{")
-                 (backward-char)
-                 (plist-get (json-parse-buffer :object-type 'plist) :id)))
-           (claim (lambda (actor labels)
-                    (with-temp-buffer
-                      (let ((process-environment (cons (concat "BEADS_ACTOR=" actor) process-environment)))
-                        (should (eql 0 (call-process "bd" nil t nil "ready" "--claim" "--label-any" labels "--json"))))
-                      (goto-char (point-min))
-                      (let ((answer (and (search-forward "[" nil t)
-                                         (progn (backward-char) (json-parse-buffer :object-type 'plist :array-type 'list)))))
-                        (plist-get (car answer) :id))))))
-      (should (equal (funcall claim "ivy" "investigation,incident") id))
-      ;; As it does it: as itself.
-      (let ((process-environment (cons "BEADS_ACTOR=ivy" process-environment)))
-        (with-temp-buffer
-          (unless (eql 0 (apply #'call-process "bd" nil t nil "update" id flags))
-            (ert-fail (list flags (buffer-string))))))
-      (should-not (funcall claim "ivy" "investigation,incident"))
-      (should (equal (funcall claim "bob" "build") id)))))
+    (agent-workspace-test-handover--crew project
+        (list investigator (agent-workspace-test-handover--agent project "ken" "builder"))
+      (let* ((id (with-temp-buffer
+                   (should (eql 0 (call-process "bd" nil t nil "create" "--title" "Prod is down" "--type" "bug"
+                                                "--labels" "investigation,incident" "--json")))
+                   (goto-char (point-min))
+                   (search-forward "{")
+                   (backward-char)
+                   (plist-get (json-parse-buffer :object-type 'plist) :id)))
+             (claim (lambda (actor labels)
+                      (with-temp-buffer
+                        (let ((process-environment (cons (concat "BEADS_ACTOR=" actor) process-environment)))
+                          (should (eql 0 (call-process "bd" nil t nil "ready" "--claim" "--label-any" labels "--json"))))
+                        (goto-char (point-min))
+                        (let ((answer (and (search-forward "[" nil t)
+                                           (progn (backward-char)
+                                                  (json-parse-buffer :object-type 'plist :array-type 'list)))))
+                          (plist-get (car answer) :id)))))
+             (reply nil))
+        (should (string-search " finish --outcome done " (agent-workspace--handover-context investigator)))
+        (should (equal (funcall claim "ivy" "investigation,incident") id))
+        ;; Without its id: the one it holds.
+        (agent-workspace-finish investigator "done" (lambda (got) (setq reply got)) :notes "Found it: it's the disk.")
+        (should (agent-workspace-test-wait-for (lambda () reply) 30))
+        (should (eq (plist-get reply :ok) t))
+        (should (equal (list (plist-get reply :issue) (plist-get reply :to) (plist-get reply :in_crew)) (list id "builder" t)))
+        (should-not (funcall claim "ivy" "investigation,incident"))
+        (should (equal (funcall claim "bob" "build") id))))))
 
 (defun agent-workspace-test-handover--project (name)
   "A git repository NAME in the temp folder, with a commit: its folder."
