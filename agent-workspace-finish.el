@@ -91,29 +91,37 @@ tell the user, and end your turn"
 \(bd update %s --claim), then finish it"
               id (string-replace "_" " " (symbol-name status)) where id)))))
 
+(defun agent-workspace--held-ids (agent callback)
+  "The issues in progress and AGENT's, as bd says now.
+CALLBACK with their ids, or with nil and why they aren't known."
+  (let ((name (agent-workspace-agent-name agent)))
+    (agent-workspace--bd-ask
+     (agent-workspace-agent-project agent) name
+     (list "list" "--status" "in_progress" "--assignee" name "--json" "--limit" "0")
+     (lambda (result)
+       (let ((read (agent-workspace--flow-bd-read result)))
+         (if (or (null result) (eq read 'error))
+             (funcall callback nil (agent-workspace--coordinator-failed result))
+           (funcall callback (mapcar (lambda (issue) (alist-get 'id issue)) read) nil)))))))
+
 (defun agent-workspace--finish-id (agent id callback)
   "The issue AGENT finishes: ID, or without it the one it holds.
 CALLBACK with its id, or with nil and why there's none, or not one."
-  (let ((project (agent-workspace-agent-project agent))
-        (name (agent-workspace-agent-name agent)))
-    (if-let* ((id (or id (agent-workspace-agent-issue agent))))
-        (funcall callback id)
-      ;; Claimed by itself, its crew's issues not fetched since.
-      (agent-workspace--bd-ask
-       project name (list "list" "--status" "in_progress" "--assignee" name "--json" "--limit" "0")
-       (lambda (result)
-         (let ((read (agent-workspace--flow-bd-read result)))
-           (if (or (null result) (eq read 'error))
-               (funcall callback nil (format "The issue you hold isn't known: %s. Name it: finish ID --outcome NAME"
-                                             (agent-workspace--coordinator-failed result)))
-             (let ((ids (mapcar (lambda (issue) (alist-get 'id issue)) read)))
-               (cond ((null ids)
-                      (funcall callback nil "You hold no issue. If you've finished it already, it has moved: tell the user, \
+  (if-let* ((id (or id (agent-workspace-agent-issue agent))))
+      (funcall callback id)
+    ;; Claimed by itself, its crew's issues not fetched since.
+    (agent-workspace--held-ids
+     agent
+     (lambda (ids why)
+       (cond (why
+              (funcall callback nil (format "The issue you hold isn't known: %s. Name it: finish ID --outcome NAME" why)))
+             ((null ids)
+              (funcall callback nil "You hold no issue. If you've finished it already, it has moved: tell the user, \
 and end your turn"))
-                     ((cdr ids)
-                      (funcall callback nil (format "You hold %d issues: say which, finish ID --outcome NAME, of %s"
-                                                    (length ids) (string-join ids ", "))))
-                     (t (funcall callback (car ids))))))))))))
+             ((cdr ids)
+              (funcall callback nil (format "You hold %d issues: say which, finish ID --outcome NAME, of %s"
+                                            (length ids) (string-join ids ", "))))
+             (t (funcall callback (car ids))))))))
 
 (defun agent-workspace--finish-misfit (err)
   "What an agent is told of ERR, a user error: its outcome can't be followed."
@@ -141,7 +149,7 @@ what's part of it, drop what isn't, then run the same command again"
 The user's to follow, while agents may not talk."
   (pcase (plist-get move :does)
     ('flow t)
-    ((or 'on 'back) (not (or (agent-workspace--finish-kept-p move) (equal (plist-get move :role) "user"))))))
+    ((or 'on 'back 'into) (not (or (agent-workspace--finish-kept-p move) (equal (plist-get move :role) "user"))))))
 
 (defun agent-workspace--finish-in-crew (project role)
   "Whether PROJECT's crew has an agent of ROLE, as JSON: t, :false.
@@ -227,8 +235,12 @@ Moved: said in the room and in the log first."
                      :error (pcase state
                               ('changed (format "%s. Someone else changed it meanwhile, and that counts: you changed nothing. \
 See where it is (bd show %s), and tell the user" why id))
-                              ('halfway (format "%s. Some of the issues filed are in their flow already, and %s isn't closed: \
-put that right, then run the same command again, it goes on from there" why id))
+                              ('halfway (format "%s. %s, and %s isn't closed: \
+put that right, then run the same command again, it goes on from there"
+                                                why
+                                                (if (eq (plist-get move :does) 'duplicate) "It's linked as a duplicate already"
+                                                  "Some of the issues filed are in their flow already")
+                                                id))
                               ('unknown (format "%s: %s, so it may have moved, or not: run the same command again, which changes \
 nothing if it has" id why))
                               (_ (format "%s not moved: %s. Nothing changed: put that right and run it again, or tell the user"
@@ -320,9 +332,11 @@ and the notes the issue has; non-nil: it answers itself, nothing is moved."
 (cl-defun agent-workspace-finish (agent outcome answer &key id notes to filed)
   "AGENT's part of the issue it holds is over, with OUTCOME, a string.
 The issue moves where its step's OUTCOME leads: on, back, closed, on as the
-issues FILED for it (ids), or, hand-back, to its queue again.  ID: the
-issue; nil, the one AGENT holds.  NOTES: what the next one needs.  TO: which
-step, of an OUTCOME that leads to several.
+issues FILED for it (ids), or, hand-back, to its queue again.  Its role
+handing to any, in no flow: in a flow, FLOW/STEP, or closed, duplicate, FILED
+the one that stays open.  ID: the issue; nil, the one AGENT holds.  NOTES:
+what the next one needs.  TO: which step, of an OUTCOME that leads to
+several.
 
 In the background: ANSWER is called with a plist, bin/agent-workspace's
 reply: (:ok t :issue ID :state \"moved\" :to \"review\" ...), or (:ok :false

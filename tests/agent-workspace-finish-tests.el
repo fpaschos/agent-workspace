@@ -207,6 +207,31 @@ saying to file it, nothing changed."
     (should (equal (agent-workspace-test-finish--now "demo-2") '("blocked" nil ("flow:ticket" "step:open") nil)))
     (should (equal (car (agent-workspace-test-finish--now)) "closed"))))
 
+(ert-deftest agent-workspace-finish/routed ()
+  "A role that hands to any, in no flow: into a flow's step; closed as a
+duplicate of the one that stays open; each said as its reply has it.  Agents
+not to talk: into another's step, the notes and the command; a duplicate, done."
+  (let ((roles '(("builder" :labels ("build")) ("investigator" :labels ("investigation") :hands-to ("any")))))
+    (agent-workspace-test-finish agent-workspace-test-flows--data roles
+      (agent-workspace-test-finish--file "investigation" "ivy")
+      (let ((agent-workspace-agents-talk nil))
+        (should (equal (agent-workspace-test-finish--of (agent-workspace-test-finish--run ivy "ticket/build") :state :command)
+                       '("recorded" "bd update demo-1 --remove-label investigation --add-label flow\\:ticket --add-label build --status open --assignee ''"))))
+      (let ((reply (agent-workspace-test-finish--run ivy "ticket/build" :notes "Clear")))
+        (should (equal (agent-workspace-test-finish--of reply :state :flow :from :to :role :assignee :in_crew)
+                       '("moved" "ticket" "investigator" "build" "builder" :null t)))
+        (should (equal (agent-workspace-test-finish--now) '("open" nil ("build" "flow:ticket") "Clear"))))
+      (agent-workspace-test-finish--file "investigation")
+      (agent-workspace-test-finish--bd "ivy" "update" "demo-2" "--claim")
+      (should (string-search "--filed ID" (plist-get (agent-workspace-test-finish--run ivy "duplicate") :error)))
+      (let ((agent-workspace-agents-talk nil))
+        (should (equal (agent-workspace-test-finish--of (agent-workspace-test-finish--run ivy "duplicate" :filed '("demo-1"))
+                                                        :state :to :in_crew :filed)
+                       '("moved" :null :null []))))
+      (should (equal (car (agent-workspace-test-finish--now "demo-2")) "closed"))
+      (should (equal (plist-get (car agent-workspace-test-finish--posts) :text)
+                     "closed demo-2: duplicate at investigator closes it: demo-1, the same, stays open")))))
+
 ;; ====== REFUSED ======
 
 (ert-deftest agent-workspace-finish/refused ()

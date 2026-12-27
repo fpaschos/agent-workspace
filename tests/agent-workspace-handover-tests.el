@@ -188,6 +188,11 @@ own; told to hand it to the role it's for, of those the crew has then
           (should (string-search " finish --outcome ROLE --notes" told))
           (should (string-search "If the crew has none of them" told))
           (should-not (string-search "add-label" told))
+          (should (string-search " finish --outcome duplicate --filed OTHER-ID" told))
+          ;; Into a flow, where there are some.
+          (should-not (string-search "FLOW/STEP" told))
+          (cl-letf (((symbol-function 'agent-workspace-flows) (lambda (&optional _) agent-workspace-test-flows--data)))
+            (should (string-search " finish --outcome FLOW/STEP --notes" (agent-workspace--handover-context rio))))
           (agent-workspace-test-handover--crew project (list rio)
             (should (equal (agent-workspace--handover-context rio) told))))))))
 

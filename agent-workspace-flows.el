@@ -337,7 +337,11 @@ a long command cut."
 DOES: on, to a later job, back, to an earlier one (TARGETs the jobs'
 names), flow, the issue closed for others (TARGETs a (FLOW JOB) each), or
 end, closed.  Of the ticket flow's approve, approved: continue and changes:
-rerun build: ((\"approved\" on \"publish\") (\"changes\" back \"build\"))."
+rerun build: ((\"approved\" on \"publish\") (\"changes\" back \"build\")).
+
+In the flow in memory alone (coordinator.el), for a role that hands to any:
+into, the issue put in a flow (its TARGETs that FLOW and its JOB), and
+duplicate, closed for one that stays open."
   (mapcar (pcase-lambda (`(,outcome . ,then))
             (cons outcome
                   (pcase then
@@ -349,6 +353,8 @@ rerun build: ((\"approved\" on \"publish\") (\"changes\" back \"build\"))."
                     (`(goto ,to) (list 'on to))
                     (`(rerun ,to) (list 'back to))
                     (`(flow . ,targets) (cons 'flow targets))
+                    (`(into . ,target) (cons 'into target))
+                    ('duplicate (list 'duplicate))
                     (_ (list 'end)))))
           (plist-get (agent-workspace--flow-job flow job) :outcomes)))
 

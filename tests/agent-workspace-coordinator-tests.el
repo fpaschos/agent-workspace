@@ -452,13 +452,108 @@ of that role, not to the one who made it."
     (let ((names (agent-workspace-test-coordinator--error project "done")))
       (should (equal (sort (split-string (string-remove-prefix "demo-1 has no outcome done at router: it has " names) ", ")
                            #'string<)
-                     '("builder" "reviewer" "scribe" "tester"))))
+                     '("builder" "duplicate" "reviewer" "scribe" "tester"))))
     (should (equal (agent-workspace-test-coordinator--of (agent-workspace-test-coordinator--out project "builder")
                                                          :does :to :add :remove)
                    '(on "builder" ("build") ("triage"))))
     ;; One the crew hasn't.
     (should (equal (agent-workspace-test-coordinator--error project "tester")
                    "demo-1 stays with the routers: tester leads to a role the crew has no agent of (tester)"))))
+
+(defconst agent-workspace-test-coordinator--router '(("rio" "router") ("ken" "builder"))
+  "A crew that routes issues, and has no reviewer.")
+
+(ert-deftest agent-workspace-coordinator/into-a-flow ()
+  "Hands-to any, in a project with flows: an outcome for each step an issue
+may start at, none for another.  Its labels are that step's, every other
+role's and step's off, its own beside them; open and nobody's, blocked at a
+step of the user's; its role in the crew or not."
+  (agent-workspace-test-coordinator agent-workspace-test-flows--data agent-workspace-test-coordinator--chain
+      agent-workspace-test-coordinator--router
+    (agent-workspace-test-coordinator--file "triage,words,area" "rio")
+    (let ((names (agent-workspace-test-coordinator--error project "done")))
+      (dolist (name '("ticket/open" "ticket/build" "verify/reproduce" "audit/scan" "builder"))
+        (should (string-match-p (format "[ ,]%s\\(?:,\\|\\'\\)" name) names)))
+      (should-not (string-search "ticket/review" names)))
+    (let ((move (agent-workspace-test-coordinator--out project "ticket/open" :by "rio")))
+      (should (equal (agent-workspace-test-coordinator--of move :does :flow :from :to :role :status :assignee)
+                     '(into "ticket" "router" "open" "user" "blocked" ""))))
+    (let ((move (agent-workspace-test-coordinator--out project "verify/reproduce" :by "rio")))
+      (should (equal (agent-workspace-test-coordinator--of move :role :add) '("tester" ("flow:verify" "test")))))
+    (let* ((move (agent-workspace-test-coordinator--out project "ticket/build" :by "rio" :notes "Clear."))
+           (made (agent-workspace-test-coordinator--made move)))
+      (should (equal (plist-get move :why)
+                     "ticket/build at router puts it in the flow ticket, at build, for the builders"))
+      (should (eq (plist-get (car made) :state) 'moved))
+      ;; One command.
+      (should (equal (seq-filter (lambda (asked) (equal (cadr asked) "update")) (cdr made)) '(("rio" "update"))))
+      (should (equal (agent-workspace-test-coordinator--now) '("open" nil ("area" "build" "flow:ticket") "Clear."))))
+    ;; In its flow, that says where it goes.
+    (should (string-search "has no outcome ticket/build at build"
+                           (agent-workspace-test-coordinator--error project "ticket/build")))))
+
+(ert-deftest agent-workspace-coordinator/into-a-flow-at-its-own-step ()
+  "Put at a step of the router's own role, even one named as its role: its
+labels changed, and it keeps the issue, in progress."
+  (agent-workspace-test-coordinator
+      '(("sort" :name "sort" :jobs (("router" :name "router" :role "router" :outcomes (("done" . continue))))))
+      agent-workspace-test-coordinator--chain agent-workspace-test-coordinator--router
+    (agent-workspace-test-coordinator--file "triage" "rio")
+    (let ((move (agent-workspace-test-coordinator--out project "sort/router" :by "rio")))
+      (should (string-suffix-p "; rio keeps it" (plist-get move :why)))
+      (should (eq (plist-get (car (agent-workspace-test-coordinator--made move)) :state) 'moved)))
+    (should (equal (agent-workspace-test-coordinator--now) '("in_progress" "rio" ("flow:sort" "triage") nil)))))
+
+(ert-deftest agent-workspace-coordinator/a-duplicate ()
+  "Closed, linked to the one that stays open, which nothing else changes;
+that one not named, named with another, itself, closed: refused, nothing
+changed.  No other role has the outcome."
+  (agent-workspace-test-coordinator nil agent-workspace-test-coordinator--chain agent-workspace-test-coordinator--router
+    (agent-workspace-test-coordinator--file "triage" "rio")
+    (dolist (title '("The lexer" "Old"))
+      (agent-workspace-test-coordinator--bd "sam" "create" "--title" title "--labels" "build"))
+    (agent-workspace-test-coordinator--bd "sam" "close" "demo-3")
+    (dolist (filed '(nil ("demo-2" "demo-3") ("demo-1")))
+      (should (string-prefix-p "demo-1 is a duplicate of which other issue?"
+                               (agent-workspace-test-coordinator--error project "duplicate" :filed filed))))
+    (let ((result (car (agent-workspace-test-coordinator--made
+                        (agent-workspace-test-coordinator--out project "duplicate" :by "rio" :filed '("demo-3"))))))
+      (should (equal (agent-workspace-test-coordinator--of result :state :why)
+                     '(failed "demo-3 is closed: name the one that stays open"))))
+    (should (equal (car (agent-workspace-test-coordinator--now)) "in_progress"))
+    (let ((move (agent-workspace-test-coordinator--out project "duplicate" :by "rio" :notes "Same crash." :filed '("demo-2"))))
+      (should (equal (agent-workspace-test-coordinator--of move :does :to :status :of) '(duplicate nil "closed" "demo-2")))
+      (should (eq (plist-get (car (agent-workspace-test-coordinator--made move)) :state) 'moved)))
+    (let ((issue (agent-workspace-test-coordinator--shown)))
+      (should (equal (list (alist-get 'status issue) (alist-get 'close_reason issue))
+                     '("closed" "Duplicate of demo-2: Same crash.")))
+      (should (equal (mapcar (lambda (dep) (list (alist-get 'id dep) (alist-get 'dependency_type dep)))
+                             (alist-get 'dependencies issue))
+                     '(("demo-2" "duplicates")))))
+    (let ((other (car (agent-workspace-test-coordinator--json "show" "demo-2"))))
+      (should (equal (list (alist-get 'status other) (alist-get 'labels other)) '("open" ("build"))))))
+  (agent-workspace-test-coordinator-in-memory agent-workspace-test-coordinator--crew
+    (agent-workspace-test-coordinator--file "build")
+    (should (string-search "has no outcome duplicate" (agent-workspace-test-coordinator--error project "duplicate")))))
+
+(ert-deftest agent-workspace-coordinator/a-duplicate-stopped-halfway ()
+  "Linked, not closed: halfway; the same again closes it, linked once."
+  (agent-workspace-test-coordinator nil agent-workspace-test-coordinator--chain agent-workspace-test-coordinator--router
+    (agent-workspace-test-coordinator--file "triage" "rio")
+    (agent-workspace-test-coordinator--bd "sam" "create" "--title" "The lexer" "--labels" "build")
+    (let ((result nil)
+          (move (agent-workspace-test-coordinator--out project "duplicate" :by "rio" :filed '("demo-2"))))
+      (agent-workspace-coordinator-make
+       move (lambda (got) (setq result got))
+       (lambda (project actor args callback)
+         (if (equal (car args) "close") (funcall callback '(1 . "Error: disk full"))
+           (agent-workspace--bd-ask project actor args callback))))
+      (agent-workspace-test-wait-for (lambda () result))
+      (should (eq (plist-get result :state) 'halfway))
+      (should (eq (plist-get (car (agent-workspace-test-coordinator--made move)) :state) 'moved))
+      (let ((issue (agent-workspace-test-coordinator--shown)))
+        (should (equal (alist-get 'status issue) "closed"))
+        (should (= (length (alist-get 'dependencies issue)) 1))))))
 
 (ert-deftest agent-workspace-coordinator/in-memory-none-in-the-crew ()
   "None of the roles it names in the crew: said, the issue not closed."

@@ -64,6 +64,10 @@
 ;; is the same guarded command.  What's said of them, and whether one bd
 ;; failed is tried again, is their callers' (issues.el, worktree.el).
 ;;
+;; A label of another repository, which an agent adds to the issue it holds
+;; (take.el), is no move, but it's added here too, with a move's guard
+;; (`agent-workspace-coordinator-label').
+;;
 ;; A move made is said (`agent-workspace-coordinator-say') in the crew's room
 ;; and in its log, with why, by whoever had it made (finish.el, x).
 ;;
@@ -71,9 +75,11 @@
 ;; and returns-to and the crew as it is then: a step for each role that has
 ;; labels, named after it, with the outcomes done (its hands-to, or the end)
 ;; and changes (its returns-to), or, handing to any, one for each other
-;; role.  No file is written, and Agent workflow isn't needed.  In a project
-;; with flow files, a role with neither key has no outcome: such an issue
-;; stays where it is.  Its step is its agent's role, while one holds it (you
+;; role, one for each step an issue may start at in a flow (FLOW/STEP: the
+;; issue is put in that flow, there), and duplicate (closed, linked to the one
+;; that stays open).  No file is written, and Agent workflow isn't needed.  In
+;; a project with flow files, a role with neither key has no outcome: such an
+;; issue stays where it is.  Its step is its agent's role, while one holds it (you
 ;; may give an agent any issue), else its label's.
 
 ;;; Code:
@@ -100,6 +106,7 @@
 (declare-function agent-workspace--flow-own-told "agent-workspace-flows")
 (declare-function agent-workspace--flow-place "agent-workspace-flows")
 (declare-function agent-workspace--flow-reached "agent-workspace-flows")
+(declare-function agent-workspace--flow-starts "agent-workspace-flows")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
 (declare-function agent-workspace--issue "agent-workspace-issues")
 (declare-function agent-workspace--issue-role "agent-workspace-issues")
@@ -135,7 +142,12 @@ files."
         (when (and (plist-get its :labels) (not (equal other name)))
           (if (member other next)
               (push `(,other goto ,other) outcomes)
-            (push (list other other) missing)))))
+            (push (list other other) missing))))
+      (let ((project-flows (agent-workspace-flows project)))
+        (pcase-dolist (`(,flow . ,its) project-flows)
+          (dolist (step (agent-workspace--flow-starts its project-flows))
+            (push `(,(format "%s/%s" flow step) into ,flow ,step) outcomes))))
+      (push '("duplicate" . duplicate) outcomes))
      (next (push `("done" goto ,(car next)) outcomes))
      (hands (push (cons "done" hands) missing))
      ((or returns (not flows)) (push '("done" . end) outcomes)))
@@ -388,6 +400,35 @@ EVENTS: its history.  NOTES: why, or nil."
                  (format "%s: it's at no step that's known, so it waits for you to give it"
                          agent-workspace-coordinator-hand-back)))))
 
+(defun agent-workspace--coordinator-into (move way to)
+  "How MOVE puts its issue, in no flow, in one: the end of its move.
+WAY: its outcome's, into, with the flow and the step.  TO: that step, or nil."
+  (pcase-let* (((map :project :issue :by :notes :from) move)
+               (`(,outcome ,_ ,name ,job) way)
+               (to (agent-workspace--coordinator-to (plist-get issue :id) from (list outcome 'into job) to))
+               (other (car (agent-workspace--coordinator-others project (list (list nil name to)))))
+               ((map :role :status) other)
+               ((map :add :remove) (agent-workspace--coordinator-other-move project other issue))
+               (keeps (agent-workspace--coordinator-keeps-p project issue by nil to role)))
+    (list :to to :role role :add add :remove remove
+          :status (if keeps "in_progress" status) :assignee (if keeps by "")
+          :note (agent-workspace--coordinator-note nil to notes)
+          :why (format "%s at %s puts it in the flow %s, at %s, %s%s" outcome from name to
+                       (agent-workspace--coordinator-whose (cdr (assoc name (agent-workspace-flows project))) to)
+                       (if keeps (format "; %s keeps it" by) "")))))
+
+(defun agent-workspace--coordinator-duplicate (move)
+  "How MOVE closes its issue, a duplicate of the one it names: its end."
+  (pcase-let* (((map :issue :notes :filed :from :outcome) move)
+               (id (plist-get issue :id))
+               (notes (string-trim (or notes "")))
+               (`(,of . ,more) (seq-uniq filed)))
+    (when (or (not of) more (equal of id))
+      (user-error "%s is a duplicate of which other issue? Name the one that stays open, once: --filed ID" id))
+    (list :to nil :role nil :status "closed" :assignee (or (plist-get issue :assignee) "") :of of
+          :reason (concat "Duplicate of " of (if (string-empty-p notes) "" (concat ": " notes)))
+          :why (format "%s at %s closes it: %s, the same, stays open" outcome from of))))
+
 ;; ====== A MOVE WORKED OUT ======
 
 (cl-defun agent-workspace-coordinator-work-out (project issue outcome &key notes by to label events filed)
@@ -401,13 +442,15 @@ NOTES: what the next one needs, or why it's closed.  BY: who reports
 OUTCOME, an agent's name, or nil for you.  TO: which step, of an OUTCOME
 that leads to several.  LABEL: which label of the next role's, if it has
 several and the issue none of them.  FILED: the ids of the issues filed for
-an OUTCOME that leads to another flow; to several, one each, in their order.
+an OUTCOME that leads to another flow; to several, one each, in their order;
+or, for duplicate, the one that stays open.
 
 A plist:
-:outcome, and :does, what it does: on, back, end, flow or hand-back (an
-OUTCOME every step has, `agent-workspace-coordinator-hand-back');
+:outcome, and :does, what it does: on, back, end, flow, into (put in a
+flow), duplicate or hand-back (an OUTCOME every step has,
+`agent-workspace-coordinator-hand-back');
 :flow, its flow's name, nil for the one made from the roles' hands-to and
-returns-to;
+returns-to; into: the one it's put in, :from a role still;
 :from and :to, its steps (in that flow, roles), and :role, TO's; :to nil if
 it's closed;
 :add and :remove, labels; :pick, those to pick LABEL from, if nothing says
@@ -416,6 +459,7 @@ which it gets;
 :note, added to its notes, or :reason, why it's closed;
 :others, for flow, the issues it goes on as: a plist each, :id (if FILED),
 :flow, :job, :role, :labels, :status and :link;
+:of, for duplicate, the issue that stays open;
 :why, why it goes there, a sentence;
 and what it was worked out from: :project, :issue, :by, :notes, :label,
 :filed and :events.
@@ -438,31 +482,36 @@ TO: as `agent-workspace-coordinator-work-out' takes it."
                (`(,flow ,from ,steps) (agent-workspace--coordinator-place project issue events by))
                (way (agent-workspace--coordinator-way id flow from outcome))
                (does (nth 1 way))
-               (move (append move (list :does does :flow (plist-get flow :name) :from from))))
-    (when (and filed (not (eq does 'flow)))
+               (move (append move (list :does does :flow (if (eq does 'into) (nth 2 way) (plist-get flow :name))
+                                        :from from))))
+    (when (and filed (not (memq does '(flow duplicate))))
       (user-error "%s at %s leads to no other flow: no issue is filed for it" outcome from))
-    (if (memq does '(end flow))
-        (let ((others (and (eq does 'flow)
-                           (agent-workspace--coordinator-others
-                            project (agent-workspace--coordinator-pairs id outcome (cddr way) filed)))))
-          (append move
-                  (list :to nil :role nil :status "closed" :assignee (or (plist-get issue :assignee) "")
-                        :reason (let ((notes (string-trim (or notes "")))) (if (string-empty-p notes) outcome notes))
-                        :others others
-                        :why (if filed (agent-workspace--coordinator-why-filed flow from outcome others)
-                               (agent-workspace--coordinator-why flow from way nil nil)))))
-      (let* ((to (agent-workspace--coordinator-to id from way to))
-             (target (agent-workspace--flow-target project flow from to (eq does 'back) steps))
-             (keeps (agent-workspace--coordinator-keeps-p project issue by from to (plist-get target :role))))
-        (append move
-                (list :to to :role (plist-get target :role))
-                (agent-workspace--coordinator-relabel project issue flow from to target label)
-                (list :status (if keeps "in_progress" (agent-workspace--flow-step-status flow to))
-                      :assignee (if keeps by "")
-                      :note (agent-workspace--coordinator-note from to notes)
-                      :why (concat (agent-workspace--coordinator-why
-                                    flow from way to (agent-workspace--coordinator-whose flow to))
-                                   (if keeps (format "; %s keeps it" by) ""))))))))
+    (pcase does
+      ('into (append move (agent-workspace--coordinator-into move way to)))
+      ('duplicate (append move (agent-workspace--coordinator-duplicate move)))
+      ((or 'end 'flow)
+       (let ((others (and (eq does 'flow)
+                          (agent-workspace--coordinator-others
+                           project (agent-workspace--coordinator-pairs id outcome (cddr way) filed)))))
+         (append move
+                 (list :to nil :role nil :status "closed" :assignee (or (plist-get issue :assignee) "")
+                       :reason (let ((notes (string-trim (or notes "")))) (if (string-empty-p notes) outcome notes))
+                       :others others
+                       :why (if filed (agent-workspace--coordinator-why-filed flow from outcome others)
+                              (agent-workspace--coordinator-why flow from way nil nil))))))
+      (_
+       (let* ((to (agent-workspace--coordinator-to id from way to))
+              (target (agent-workspace--flow-target project flow from to (eq does 'back) steps))
+              (keeps (agent-workspace--coordinator-keeps-p project issue by from to (plist-get target :role))))
+         (append move
+                 (list :to to :role (plist-get target :role))
+                 (agent-workspace--coordinator-relabel project issue flow from to target label)
+                 (list :status (if keeps "in_progress" (agent-workspace--flow-step-status flow to))
+                       :assignee (if keeps by "")
+                       :note (agent-workspace--coordinator-note from to notes)
+                       :why (concat (agent-workspace--coordinator-why
+                                     flow from way to (agent-workspace--coordinator-whose flow to))
+                                    (if keeps (format "; %s keeps it" by) "")))))))))
 
 ;; ====== MADE ======
 
@@ -670,6 +719,28 @@ changed.  ASK: as `agent-workspace-coordinator-make' takes it."
            (if why (stop why)
              (each (car shown) (agent-workspace--coordinator-in-order (cdr shown))))))))))
 
+(defun agent-workspace--coordinator-mark (move ask callback)
+  "Link MOVE's issue to the one it's a duplicate of, its :of, still open.
+Then CALLBACK with nil, or with why not, and whether it was changed.  One
+linked already, however, stays so: bd has one link between two issues.
+ASK: as `agent-workspace-coordinator-make' takes it."
+  (pcase-let* (((map :project :by :of) move)
+               (id (plist-get (plist-get move :issue) :id)))
+    (agent-workspace--coordinator-show
+     move ask (list id of)
+     (lambda (shown &optional why)
+       (cond
+        (why (funcall callback why nil))
+        ((equal (alist-get 'status (cadr shown)) "closed")
+         (funcall callback (format "%s is closed: name the one that stays open" of) nil))
+        ((agent-workspace--coordinator-linked-p (car shown) (cadr shown)) (funcall callback nil nil))
+        (t (funcall ask project by (list "dep" "add" id of "--type" "duplicates")
+                    (lambda (result)
+                      (if (eql (car-safe result) 0)
+                          (funcall callback nil t)
+                        (funcall callback (format "%s: %s" of (agent-workspace--coordinator-failed result))
+                                 (eq (car-safe result) 'timeout)))))))))))
+
 ;; ====== THE MOVE ======
 
 (defun agent-workspace-coordinator-make (move callback &optional ask)
@@ -681,9 +752,10 @@ is then.  bd refusing it, as the issue changed in between: once more.
 CALLBACK is called with a plist:
 :state, moved; changed, someone else moved the issue meanwhile (it's closed,
 another's, or at another step), nothing changed; failed, nothing changed;
-halfway, some of the issues it goes on as were changed, but it isn't closed:
-the same move made again goes on from there; or unknown, bd stopped as it
-took too long, the move maybe made;
+halfway, some of the issues it goes on as were changed, or it was linked to
+the one it's a duplicate of, but it isn't closed: the same move made again
+goes on from there; or unknown, bd stopped as it took too long, the move
+maybe made;
 :move, the one made, or MOVE; :why, what went wrong, in words, nil once
 moved.
 
@@ -706,8 +778,9 @@ ASK runs bd, called as `agent-workspace--bd-ask', the default, is."
            (let ((now (and issue (agent-workspace--coordinator-again move issue events))))
              (cond ((null issue) (end 'failed move events))
                    ((stringp now) (end 'changed move now))
-                   ((plist-get now :others)
-                    (agent-workspace--coordinator-file
+                   ((or (plist-get now :others) (plist-get now :of))
+                    (funcall
+                     (if (plist-get now :of) #'agent-workspace--coordinator-mark #'agent-workspace--coordinator-file)
                      now ask (lambda (why changed)
                                (setq filed (or filed changed))
                                (if why (end 'failed move why) (run now)))))
@@ -795,6 +868,40 @@ its write: asked what the issue is now."
                                (funcall callback 'failed result)))))
                     (_ (funcall callback 'failed result)))))))
       (try))))
+
+;; ====== A LABEL ADDED ======
+
+(defun agent-workspace-coordinator-label (project issue label by callback)
+  "Add LABEL to ISSUE of PROJECT, an issue plist, which BY holds, in bd.
+As BY, in the background, with the guard of a move: only while ISSUE is in
+progress and BY's.  Changed otherwise since it was read: read again, and
+tried once more.  Then CALLBACK with nil, or with why it wasn't added."
+  (let ((id (plist-get issue :id)))
+    (cl-labels
+        ((add (issue tries)
+           (agent-workspace--bd-ask
+            project by (agent-workspace--coordinator-args
+                        (list :issue issue :add (list label) :status "in_progress" :assignee by))
+            (lambda (result)
+              (pcase result
+                (`(0 . ,_)
+                 (agent-workspace-room-moved project id :status 'in_progress :assignee by :add (list label))
+                 (agent-workspace-room-post project :kind 'issue :agent by :issue-id id
+                                            :text (format "added the label %s to %s" label id))
+                 (funcall callback nil))
+                ((and `(13 . ,_) (guard (> tries 1))) (again (1- tries)))
+                (_ (funcall callback (agent-workspace--coordinator-failed result)))))))
+         (again (tries)
+           (agent-workspace--bd-ask
+            project by (list "show" id "--json")
+            (lambda (shown)
+              (let ((now (and (agent-workspace--bd-issue shown)
+                              (agent-workspace--issue (agent-workspace--bd-issue shown)))))
+                (cond ((not now) (funcall callback (agent-workspace--coordinator-failed shown)))
+                      ((and (eq (plist-get now :status) 'in_progress) (equal (plist-get now :assignee) by))
+                       (add now tries))
+                      (t (funcall callback (format "%s is no longer yours, in progress" id)))))))))
+      (add issue 2))))
 
 ;; ====== SAID ======
 

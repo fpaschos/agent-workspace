@@ -143,12 +143,26 @@ In a project with flows, that an issue in one follows it instead.  In
               " An issue in a flow (a flow: label) follows its flow instead: the message that gives you \
 the issue says its step there, that step's outcomes, and what to do at each."))))
 
+(defun agent-workspace--handover-routed (project)
+  "The other outcomes of a role of PROJECT that hands to any, as it's told.
+A flow's step, in a project with flows, and duplicate."
+  (concat
+   (if (agent-workspace-flows project)
+       (format " One that belongs in a flow goes there instead, the outcome FLOW/STEP, a step whose start isn't null \
+(%s flows lists them), whether the crew has an agent for it or not: %s."
+               agent-workspace-command (agent-workspace--finish-told nil "FLOW/STEP"))
+     "")
+   (format " One filed already is closed as a duplicate of the other, which stays open: %s."
+           (agent-workspace--finish-told nil "duplicate" "--filed OTHER-ID"))))
+
 (defun agent-workspace--handover-told (agent)
   "How AGENT hands an issue in no flow on, if its role hands to others.
 Not the crew as its session starts (it changes while it runs: an agent
 made, forgotten, gone home): the roles its hands-to names, in order, of
 which the first the crew has an agent of then gets the issue; with `any',
-the role it's for of those; its returns-to the same for work going back.
+the role it's for of those, or a flow's step, or closed as a duplicate
+\(`agent-workspace--handover-routed'); its returns-to the same for work going
+back.
 Each with the command that reports it, `finish', which finds who it is, and
 refuses while the crew has none of them.  While agents may not talk
 \(`agent-workspace-agents-talk'), that it hands nothing on."
@@ -190,6 +204,7 @@ status and assignee as they are, tell the user what you did"
          (format " What they need, write on the issue first: %s. It writes the notes, and its answer has the \
 command that moves the issue, for the user."
                  (funcall finish (if to-any "ROLE" "done"))))
+       (if to-any (agent-workspace--handover-routed project) "")
        hand-back))
      ((not named) nil)
      (t
@@ -219,6 +234,7 @@ the user what you did and that it's ready for them, and end your turn."
           (format "If the crew has %s, it's refused and stays yours: tell the user \
 what you did and that it's ready for them, and end your turn."
                   (if (or to-any (cdr next)) "none of them" (format "no %s" (car next)))))))
+       (if to-any (agent-workspace--handover-routed project) "")
        (when back
          (format " When it must go back instead (changes asked, a test failing), give it back to %s: %s. The first \
 of them free takes it, on its branch."
