@@ -44,10 +44,11 @@
 ;; is yours to follow (agents may not talk: finish.el) was reported, though
 ;; the issue stays the agent's.
 ;;
-;; That it was reminded is kept with the agent, for that issue at that step,
-;; in this Emacs.  Its session gone since its turn ended (put to sleep, or
-;; Emacs started again): the agent remembers nothing of it, so you're asked
-;; once it's back at its desk, and it isn't reminded.
+;; That it was reminded is kept with the agent, in this Emacs, while it holds
+;; that issue at that step: the issue's history says whether it left it since,
+;; whoever moved it, and however.  Its session gone since its turn ended (put
+;; to sleep, or Emacs started again): the agent remembers nothing of it, so
+;; you're asked once it's back at its desk, and it isn't reminded.
 
 ;;; Code:
 
@@ -64,6 +65,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--bd-ask "agent-workspace-issues")
 (declare-function agent-workspace--bd-issue "agent-workspace-issues")
+(declare-function agent-workspace--flow-event "agent-workspace-flows")
 (declare-function agent-workspace--flow-move-choices "agent-workspace-flow-move")
 (declare-function agent-workspace--flow-move-label "agent-workspace-flow-move")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
@@ -90,9 +92,11 @@
   "Each agent's turn's end, a plist:
 :due, its turn over and not looked at yet: t, or `ask', its session gone
 since (you're asked, it isn't reminded); :interrupted, you interrupted the
-turn that ends; :timer, its next look; :asking, bd asked of its issue;
-:issue and :step, those that what follows is of: :reminded; :reported, its
-outcome, yours to follow; :left, you said to leave it.")
+turn that ends; :timer, its next look; :asking, bd asked of its issue, an
+object of that ask's own;
+:issue, :step and :hold (`agent-workspace--unfinished-hold'), those that
+what follows is of: :reminded; :reported, its outcome, yours to follow;
+:left, you said to leave it.")
 
 (defun agent-workspace--unfinished-get (agent key)
   "KEY of AGENT's turn's end."
@@ -116,11 +120,11 @@ Called by core.el before its state changes."
 What bd was asked before says nothing of it now: not used, but for one that
 naps, at rest as it was.  In `agent-workspace-state-change-functions'."
   (let ((due (agent-workspace--unfinished-get agent :due)))
+    (unless (eq new 'nap) (agent-workspace--unfinished-put agent :asking nil))
     (pcase new
       ('working (agent-workspace--unfinished-put agent :due nil))
       ('stuck (agent-workspace--unfinished-put agent :due nil))
       ((or 'desk 'done)
-    (unless (eq new 'nap) (agent-workspace--unfinished-put agent :asking nil))
        (when (and (memq old '(working hand)) (not (agent-workspace--unfinished-get agent :interrupted)))
          (agent-workspace--unfinished-put agent :due (or due t)))
        (agent-workspace--unfinished-put agent :interrupted nil)
@@ -140,25 +144,41 @@ desk.  In `agent-workspace-change-functions'."
        (cancel-timer timer))
      (remhash agent agent-workspace--unfinished))))
 
-(defun agent-workspace--unfinished-reported (agent id)
-  "AGENT reported an outcome of issue ID, yours to follow: it's still its."
-  (agent-workspace--unfinished-of agent id nil)
-  (agent-workspace--unfinished-put agent :reported t))
+(defun agent-workspace--unfinished-reported (agent issue events)
+  "AGENT reported an outcome of ISSUE, yours to follow: it's still its.
+EVENTS: its history, nil if it can't be read."
+  (let ((at (and events (agent-workspace--unfinished-at (agent-workspace-agent-project agent) issue events
+                                                        (agent-workspace-agent-name agent)))))
+    (agent-workspace--unfinished-of agent (plist-get issue :id) at
+                                    (and at (agent-workspace--unfinished-hold agent at events)))
+    (agent-workspace--unfinished-put agent :reported t)))
 
-(defun agent-workspace--unfinished-moved (project id)
-  "Issue ID of PROJECT moved: what's kept of it with its agents, forgotten."
-  (dolist (agent (agent-workspace-agents project))
-    (when (equal (agent-workspace--unfinished-get agent :issue) id)
-      (agent-workspace--unfinished-put agent :issue nil :step nil :reminded nil :reported nil :left nil))))
+(defun agent-workspace--unfinished-hold (agent at events)
+  "Which time AGENT holds its issue, AT its step, by EVENTS.
+Another once it left it, however it moved, and came back: (STEPS . LEFT),
+how many steps the issue did, and how many times it was nobody's, another's
+or not in progress."
+  (cons (length (plist-get at :steps))
+        (seq-count (lambda (event)
+                     (pcase-let (((map :kind :status :assignee) (agent-workspace--flow-event event)))
+                       (or (memq kind '(closed reopened))
+                           (and status (not (equal status "in_progress")))
+                           (and assignee (not (equal assignee (agent-workspace-agent-name agent)))))))
+                   events)))
 
-(defun agent-workspace--unfinished-of (agent id step)
-  "What's kept of AGENT is of issue ID, at STEP: of another, it's forgotten.
-STEP nil: at whichever it is."
-  (unless (and (equal id (agent-workspace--unfinished-get agent :issue))
-               (or (not step) (member (agent-workspace--unfinished-get agent :step) (list nil step))))
-    (agent-workspace--unfinished-put agent :reminded nil :reported nil :left nil :step nil))
-  (agent-workspace--unfinished-put agent :issue id)
-  (when step (agent-workspace--unfinished-put agent :step step)))
+(defun agent-workspace--unfinished-of (agent id at hold)
+  "What's kept of AGENT is of issue ID, AT its step, held the time HOLD.
+Of another issue, step or time, it's forgotten, and what you were asked of
+ID then is closed.  AT and HOLD nil: not known, so taken for those of the
+next look."
+  (pcase-let (((map :issue (:step was) (:hold held)) (gethash agent agent-workspace--unfinished))
+              (step (and at (or (plist-get at :job) "none"))))
+    (unless (and (equal id issue)
+                 (or (not held) (not hold) (and (equal step was) (equal hold held))))
+      (when (equal id issue)
+        (agent-workspace--questions-moved (agent-workspace-agent-project agent) id))
+      (agent-workspace--unfinished-put agent :reminded nil :reported nil :left nil))
+    (agent-workspace--unfinished-put agent :issue id :step step :hold hold)))
 
 ;; ====== LOOKED AT ======
 
@@ -245,7 +265,7 @@ you said to leave it.  DUE: `ask', it isn't reminded."
   (let* ((project (agent-workspace-agent-project agent))
          (id (plist-get issue :id))
          (at (agent-workspace--unfinished-at project issue events (agent-workspace-agent-name agent))))
-    (agent-workspace--unfinished-of agent id (or (plist-get at :job) "none"))
+    (agent-workspace--unfinished-of agent id at (agent-workspace--unfinished-hold agent at events))
     (unless (or (agent-workspace--unfinished-get agent :reported)
                 (agent-workspace--unfinished-get agent :left)
                 (seq-some (lambda (question) (and (equal (plist-get question :issue) id)
@@ -367,6 +387,7 @@ EVENTS, AT and AGAIN: as `agent-workspace--unfinished-text' takes them."
 
 (defun agent-workspace--unfinished-stands-p (agent issue events job)
   "Non-nil if ISSUE is still AGENT's, in progress, at the step JOB.
+By its labels and EVENTS, as JOB was worked out: nil, by its labels alone.
 JOB nil: its step isn't known."
   (and issue
        (eq (plist-get issue :status) 'in_progress)
@@ -392,7 +413,6 @@ END called with nil, or with why it wasn't moved."
            (condition-case err (funcall function)
              (error (funcall end (error-message-string err)))))
          (shown (result)
-By its labels and EVENTS, as JOB was worked out: nil, by its labels alone.
            (let* ((alist (agent-workspace--bd-issue result))
                   (issue (and alist (agent-workspace--issue alist))))
              (if (not issue)

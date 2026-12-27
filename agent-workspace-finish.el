@@ -252,12 +252,12 @@ nothing if it has" id why))
 (defun agent-workspace--finish-record (move notes answer)
   "MOVE's notes written on its issue, the move itself left to the user.
 NOTES: those the issue has: written once.  Then ANSWER with the reply."
-  (pcase-let* (((map :project :by :issue (:notes text) :outcome :why) move)
+  (pcase-let* (((map :project :by :issue (:notes text) :outcome :why :events) move)
                (id (plist-get issue :id))
                (text (string-trim (or text "")))
                (recorded (lambda ()
                            (when-let* ((agent (agent-workspace-agent by project)))
-                             (agent-workspace--unfinished-reported agent id))
+                             (agent-workspace--unfinished-reported agent issue events))
                            (agent-workspace-room-post
                             project :kind 'issue :agent by :issue-id id
                             :text (format "finished its part of %s, %s, yours to move: %s" id outcome why))

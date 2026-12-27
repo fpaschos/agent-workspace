@@ -296,6 +296,76 @@ at: that step's; one that's yours to follow: nothing said."
         (agent-workspace-test-unfinished--turn ken)
         (should (= (length agent-workspace-test-unfinished--sent) 1))))))
 
+;; ====== THE ISSUE LEFT IT, AND CAME BACK ======
+
+(defun agent-workspace-test-unfinished--round-trip ()
+  "Demo-1 moved by bd alone: to ada, at review, then back to ken, at build."
+  (agent-workspace-test-unfinished--bd "sam" "update" "demo-1" "--status" "open" "--assignee" ""
+                                       "--remove-label" "build" "--add-label" "review")
+  (agent-workspace-test-unfinished--bd "ada" "update" "demo-1" "--claim")
+  (agent-workspace-test-unfinished--bd "ada" "update" "demo-1" "--status" "open" "--assignee" ""
+                                       "--remove-label" "review" "--add-label" "build")
+  (agent-workspace-test-unfinished--bd "ken" "update" "demo-1" "--claim"))
+
+(ert-deftest agent-workspace-unfinished/back-by-bd-reminded-anew ()
+  "Reminded, the issue gone and back by bd: reminded again, not asked of you.
+Given back and claimed again at the same step: likewise."
+  (agent-workspace-test-unfinished agent-workspace-test-flows--data
+    (agent-workspace-test-unfinished--turn ken)
+    (agent-workspace-test-unfinished--round-trip)
+    (agent-workspace-test-unfinished--turn ken)
+    (should (= (length agent-workspace-test-unfinished--sent) 2))
+    (should-not (agent-workspace-questions project))
+    (agent-workspace-test-unfinished--bd "ken" "update" "demo-1" "--status" "open" "--assignee" "")
+    (agent-workspace-test-unfinished--bd "ken" "update" "demo-1" "--claim")
+    (agent-workspace-test-unfinished--turn ken)
+    (should (= (length agent-workspace-test-unfinished--sent) 3))
+    (should-not (agent-workspace-questions project))
+    ;; Written on, still its: nothing forgotten.
+    (agent-workspace-test-unfinished--bd "ken" "update" "demo-1" "--append-notes" "Half done")
+    (agent-workspace-test-unfinished--bd "ken" "update" "demo-1" "--claim")
+    (agent-workspace-test-unfinished--turn ken)
+    (should (= (length agent-workspace-test-unfinished--sent) 3))
+    (agent-workspace-test-unfinished--asked project)))
+
+(ert-deftest agent-workspace-unfinished/back-by-bd-no-longer-left ()
+  "Left by you, the issue gone and back by bd: reminded, then you're asked.
+Your question of before, not closed by a fetch: closed."
+  (agent-workspace-test-unfinished agent-workspace-test-flows--data
+    (dotimes (_ 2) (agent-workspace-test-unfinished--turn ken))
+    (agent-workspace-test-unfinished--answer project "Leave it")
+    (agent-workspace-test-unfinished--round-trip)
+    (agent-workspace-test-unfinished--turn ken)
+    (should (= (length agent-workspace-test-unfinished--sent) 2))
+    (agent-workspace-test-unfinished--turn ken)
+    (agent-workspace-test-unfinished--asked project)
+    (agent-workspace-test-unfinished--round-trip)
+    (agent-workspace-test-unfinished--turn ken)
+    (should (= (length agent-workspace-test-unfinished--sent) 3))
+    (should-not (agent-workspace-questions project))))
+
+(ert-deftest agent-workspace-unfinished/back-by-bd-no-longer-reported ()
+  "Reported, yours to follow, the issue gone and back by bd: reminded.
+Reported anew then: nothing more said."
+  (agent-workspace-test-unfinished agent-workspace-test-flows--data
+    (let ((agent-workspace-agents-talk nil))
+      (cl-flet ((finish ()
+                  (let ((reply nil))
+                    (agent-workspace-finish ken "done" (lambda (got) (setq reply got)) :id "demo-1" :notes "Built")
+                    (should (agent-workspace-test-wait-for (lambda () reply)))
+                    (should (eq (plist-get reply :ok) t)))))
+        (finish)
+        (agent-workspace-test-unfinished--turn ken)
+        (should-not agent-workspace-test-unfinished--sent)
+        (agent-workspace-test-unfinished--round-trip)
+        (agent-workspace-test-unfinished--turn ken)
+        (should (= (length agent-workspace-test-unfinished--sent) 1))
+        (agent-workspace-test-unfinished--round-trip)
+        (finish)
+        (dotimes (_ 2) (agent-workspace-test-unfinished--turn ken))
+        (should (= (length agent-workspace-test-unfinished--sent) 1))
+        (should-not (agent-workspace-questions project))))))
+
 (ert-deftest agent-workspace-unfinished/an-old-answer-of-bd ()
   "Bd asked as a turn ends, answering once the next one ended: that answer
 isn't used, and bd is asked again."

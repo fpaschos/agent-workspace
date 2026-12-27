@@ -114,7 +114,6 @@
 (declare-function agent-workspace--log-write "agent-workspace-log")
 (declare-function agent-workspace--questions-moved "agent-workspace-questions")
 (declare-function agent-workspace--role-labels "agent-workspace-handover")
-(declare-function agent-workspace--unfinished-moved "agent-workspace-unfinished")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-hands-to "agent-workspace-handover")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
@@ -927,7 +926,6 @@ asked of the issue, where it was, is closed."
                (id (plist-get issue :id))
                (agent (and by (agent-workspace-agent by project))))
     (agent-workspace--questions-moved project id)
-    (agent-workspace--unfinished-moved project id)
     (agent-workspace-room-moved project id :status (intern status) :assignee assignee :add add :remove remove)
     (agent-workspace-room-post project :kind 'issue :agent (or by "you") :issue-id id
                                :text (format "%s: %s" (agent-workspace--coordinator-said move) why))
