@@ -893,8 +893,12 @@ long, they stay, the one above it goes.  A limit that stops it: said once."
       (should (= (length (agent-workspace-test-act--crew project)) 1))
       (should (equal (agent-workspace-test-act--said project "scaling adds no")
                      '("scaling adds no builder: the crew has 1 builder, and its min in roles is 2, but the crew has 2 agents, and max_agents is 2"))))
-    (dotimes (_ 3) (agent-workspace-test-act--look project))
+    ;; Each made before the next is: two made at once are said as each is
+    ;; ready, in either order.
     (agent-workspace-test-act--made project)
+    (dotimes (_ 3)
+      (agent-workspace-test-act--look project)
+      (agent-workspace-test-act--made project))
     (should (equal (agent-workspace-test-act--said project "by scaling")
                    '("added by scaling: the crew has no builder, and its min in roles is 2"
                      "added by scaling: the crew has 1 builder, and its min in roles is 2")))
