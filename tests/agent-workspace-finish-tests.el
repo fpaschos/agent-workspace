@@ -18,9 +18,20 @@
 (defvar agent-workspace-test-finish--moves nil "The log's entries of moves written, the latest first.")
 (defvar agent-workspace-test-finish--posts nil "The room's entries posted, the latest first.")
 
+(defvar agent-workspace-test-finish--minute 0 "The minutes past 9:00 of the last step made.")
+
+(defun agent-workspace-test-finish--clock ()
+  "The stand-in bd's time, for its environment: a minute after the last.
+Its history says the second: in one, what came first isn't told."
+  (format-time-string "STAND_IN_BD_NOW=%FT%TZ"
+                      (+ (float-time (date-to-time "2026-12-24T09:00:00Z"))
+                         (* 60 (cl-incf agent-workspace-test-finish--minute)))
+                      t))
+
 (defun agent-workspace-test-finish--bd (actor &rest args)
-  "Bd run with ARGS as ACTOR."
-  (let ((process-environment (cons (concat "BEADS_ACTOR=" actor) process-environment)))
+  "Bd run with ARGS as ACTOR, a minute after the step before."
+  (let ((process-environment (append (list (concat "BEADS_ACTOR=" actor) (agent-workspace-test-finish--clock))
+                                     process-environment)))
     (apply #'agent-workspace-test--call "bd" args)))
 
 (defun agent-workspace-test-finish--file (labels &optional holder)
@@ -39,7 +50,8 @@
 
 (defun agent-workspace-test-finish--run (agent outcome &rest keys)
   "The reply to AGENT's OUTCOME, KEYS as `agent-workspace-finish' takes them."
-  (let ((reply nil) (text-quoting-style 'grave))
+  (let ((reply nil) (text-quoting-style 'grave)
+        (process-environment (cons (agent-workspace-test-finish--clock) process-environment)))
     (apply #'agent-workspace-finish agent outcome (lambda (got) (setq reply got)) keys)
     (agent-workspace-test-wait-for (lambda () reply))
     ;; What the script prints.
