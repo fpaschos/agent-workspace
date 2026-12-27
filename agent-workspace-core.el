@@ -1136,8 +1136,10 @@ is still waiting on AGENT's canvas, unanswered."
 Claude Code's commands have one, in their input: \"Run the unit tests\".
 Nil too if it's only the call's title again."
   (when-let* ((description (seq-find (lambda (text) (and (stringp text) (not (string-blank-p text))))
-                                     (list (alist-get :description tool-call)
-                                           (alist-get 'description (alist-get :raw-input tool-call)))))
+                                     (let ((input (alist-get :raw-input tool-call)))
+                                       (list (alist-get :description tool-call)
+                                             ;; Any value, as ACP allows: a string, a vector.
+                                             (and (consp input) (alist-get 'description input))))))
               ((not (equal description (alist-get :title tool-call)))))
     (string-trim description)))
 

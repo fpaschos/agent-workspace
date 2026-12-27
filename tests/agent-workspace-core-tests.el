@@ -602,16 +602,20 @@ own too."
 (ert-deftest agent-workspace/a-permission-s-step-in-its-agent-s-words ()
   "A permission's description, its agent's own words, while its hand is
 raised: `agent-shell''s, else its input's; none, blank or its title again,
-nil."
+nil.  An input that isn't an object (a string, a vector) raises it all the
+same."
   (let ((agent (agent-workspace-test-core--agent :state 'working)))
     (pcase-dolist (`(,more . ,said)
                    '((((:description . "Run the unit tests\n")) . "Run the unit tests")
                      (((:raw-input . ((command . "make test") (description . "Run them")))) . "Run them")
                      (((:description . " ")))
                      (((:description . "make test")))
+                     (((:raw-input . "make test")))
+                     (((:raw-input . [1 2])))
                      (())))
       (agent-workspace-test-core--emit agent 'permission-request
                        `((:request-id . 7) (:tool-call . ((:title . "make test") (:kind . "execute") ,@more))))
+      (should (eq (agent-workspace-agent-state agent) 'hand))
       (should (equal (agent-workspace-hand-description agent) said))
       (should (equal (agent-workspace-state-text agent) "wants to run make test"))
       (agent-workspace-test-core--emit agent 'permission-response)
