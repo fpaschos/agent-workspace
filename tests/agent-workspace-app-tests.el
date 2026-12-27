@@ -4501,9 +4501,18 @@ nothing sent."
             (should-not (agent-workspace--still-ready project "p-2"))
             ;; Changes there: refused, nothing sent, nothing given.
             (write-region "half\n" nil (expand-file-name "wip" (agent-workspace-agent-worktree ada)))
+            ;; Said once bd has answered, in the echo area and the room: no
+            ;; error, you may be elsewhere by then.
             (agent-workspace--issues-goto-id "p-3")
-            (should-error (agent-workspace-issue-give) :type 'user-error)
+            (let ((said nil))
+              (cl-letf (((symbol-function 'agent-workspace-room-post)
+                         (lambda (_project &rest entry) (push (plist-get entry :text) said))))
+                (agent-workspace-issue-give))
+              (should (seq-find (lambda (text) (string-search "not committed" text)) said)))
             (should (= (length sent) 1))
+            (should-not (plist-get (seq-find (lambda (ready) (equal (plist-get ready :id) "p-3"))
+                                             (plist-get agent-workspace--issues-data :ready))
+                                   :given))
             (should (equal (agent-workspace-agent-issue ada) "p-2"))
             ;; Not one in progress.
             (agent-workspace--issues-goto-id "p-1")
