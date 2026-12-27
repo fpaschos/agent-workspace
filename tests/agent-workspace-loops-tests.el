@@ -800,6 +800,33 @@ is ann's in bd, and her loop waits on it, taking no other (doom-pbk.64)."
       (should (equal (agent-workspace-test-loops--status project next) "open"))
       (should (equal (agent-workspace-agent-issue ada) held)))))
 
+(ert-deftest agent-workspace-loops/renamed-bd-failing ()
+  "ada renamed ann, bd failing to change her issue: still ada's, said in the
+room as ann's.  Another's since they were listed: nothing said."
+  (agent-workspace-test-loops--with-crew "renamed-fails"
+    (let ((held (agent-workspace-test-loops--issue project "the lexer" "build" 1))
+          (ada (agent-workspace-test-loops--create "ada"))
+          (now (symbol-function 'agent-workspace--bd-now))
+          (answer nil))
+      (should-not (agent-workspace--bd-claim ada held))
+      (cl-letf (((symbol-function 'agent-workspace--bd-now)
+                 (lambda (project actor args)
+                   (if (equal (car args) "update") answer (funcall now project actor args)))))
+        (cl-flet ((said (result)
+                    (setq answer result)
+                    (setf (agent-workspace-agent-name ada) "ann")
+                    (agent-workspace--bd-renamed-h ada "ada")
+                    ;; A fetch counts again, from now.
+                    (should (<= (gethash ada agent-workspace--issue-noted) (float-time)))
+                    (seq-filter (lambda (entry) (string-search "couldn't take" (cdr entry)))
+                                (agent-workspace-test-loops--room project "ann"))))
+          (should-not (said '(13 . "Error updating it: assignee mismatch")))
+          (should (equal (said (cons 1 (format "Error updating %s: disk I/O error" held)))
+                         (list (cons "note" (format "couldn't take %s over, still ada's: disk I/O error" held)))))
+          (should (equal (cdr (car (last (said '(timeout . "")))))
+                         (format "couldn't take %s over, still ada's: bd didn't answer" held)))))
+      (should (equal (agent-workspace-test-loops--holder project held) '("in_progress" . "ada"))))))
+
 ;; ====== SENT BACK, ASSIGNED ======
 
 (defun agent-workspace-test-loops--bd-as (actor project &rest args)

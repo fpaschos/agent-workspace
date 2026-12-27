@@ -58,6 +58,12 @@
 ;; hand-back is an outcome of every step: the issue is open again, nobody's,
 ;; at the step it was at, for an agent that can't go on.
 ;;
+;; Three changes come of no outcome (CHANGED BY WHAT BECOMES OF ITS AGENT OR
+;; ITS BRANCH below): an issue given back, as its agent can't have it now; an
+;; agent's issues made its new name's; a merged branch's issue closed.  Each
+;; is the same guarded command.  What's said of them, and whether one bd
+;; failed is tried again, is their callers' (issues.el, worktree.el).
+;;
 ;; A move made is said (`agent-workspace-coordinator-say') in the crew's room
 ;; and in its log, with why, by whoever had it made (finish.el, x).
 ;;
@@ -83,6 +89,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--bd-ask "agent-workspace-issues")
 (declare-function agent-workspace--bd-issue "agent-workspace-issues")
+(declare-function agent-workspace--bd-now "agent-workspace-issues")
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
 (declare-function agent-workspace--flow-again-words "agent-workspace-flows")
 (declare-function agent-workspace--flow-done "agent-workspace-flows")
@@ -716,6 +723,77 @@ ASK runs bd, called as `agent-workspace--bd-ask', the default, is."
                            (end 'changed move (format "%s changed again as it was moved" (plist-get (plist-get move :issue) :id)))))
                         (`(timeout . ,_) (end 'unknown now (agent-workspace--coordinator-failed result)))
                         (_ (end 'failed move (agent-workspace--coordinator-failed result))))))))
+      (try))))
+
+;; ====== CHANGED BY WHAT BECOMES OF ITS AGENT OR ITS BRANCH ======
+
+(defun agent-workspace--coordinator-held-args (id name status assignee)
+  "Bd's arguments that give issue ID, NAME's in progress, STATUS and ASSIGNEE.
+Nothing written, exit status 13, if it's no longer NAME's in progress."
+  (agent-workspace--coordinator-args
+   (list :issue (list :id id :status "in_progress" :assignee name) :status status :assignee assignee)))
+
+(defun agent-workspace-coordinator-give-back (project name id callback)
+  "Give issue ID of PROJECT, claimed for its agent NAME, back.
+Open again and nobody's, if it's still NAME's in progress.  Run as NAME, in
+the background, once; then CALLBACK with bd's result, (STATUS . OUTPUT), as
+`agent-workspace--bd-ask' has it: 13, no longer NAME's, nothing changed.
+Return a function that stops it, CALLBACK then never called."
+  (agent-workspace--bd-ask project name (agent-workspace--coordinator-held-args id name "open" "") callback))
+
+(defun agent-workspace-coordinator-rename (project was name)
+  "Make the issues of PROJECT in progress and WAS's NAME's, waiting for bd.
+WAS: what the agent NAME was called.  Run as WAS, their holder.  One that's
+no longer WAS's in progress by then is left as it is.  Return those bd
+failed to change, with its result: ((\"demo-1\" 1 . \"disk I/O error\"))."
+  (let ((doing (agent-workspace--flow-bd-read
+                (agent-workspace--bd-now project was (list "list" "--status" "in_progress" "--assignee" was
+                                                           "--json" "--limit" "0")))))
+    (cl-loop for issue in (and (consp doing) doing)
+             for id = (alist-get 'id issue)
+             for result = (agent-workspace--bd-now
+                           project was (agent-workspace--coordinator-held-args id was "in_progress" name))
+             unless (memql (car result) '(0 13))
+             collect (cons id result))))
+
+(defun agent-workspace-coordinator-merged (project id reason callback)
+  "Close issue ID of PROJECT, its branch merged by you, with REASON.
+If it's open or in progress, whoever has it.  In the background; then
+CALLBACK with STATE and RESULT.  STATE: closed; left, it was closed already,
+or not to be closed (blocked, say); or failed, RESULT then bd's, as
+`agent-workspace--bd-ask' has it.
+
+It's read right before, and closed only if its revision is still that one;
+changed in between, once more.  bd stopped as it took too long, maybe after
+its write: asked what the issue is now."
+  (let ((tries 2))
+    (cl-labels
+        ((ask (args then) (agent-workspace--bd-ask project nil args then))
+         (show (then) (ask (list "show" id "--json") then))
+         (closed-p (shown) (equal (alist-get 'status (agent-workspace--bd-issue shown)) "closed"))
+         (try ()
+           (show (lambda (shown)
+                   (let ((issue (agent-workspace--bd-issue shown)))
+                     (cond ((null issue) (funcall callback 'failed shown))
+                           ((member (alist-get 'status issue) '("open" "in_progress"))
+                            (close (agent-workspace--issue issue)))
+                           ;; bd ran it again after a write it said failed.
+                           ((and (< tries 2) (closed-p shown)) (funcall callback 'closed nil))
+                           (t (funcall callback 'left nil)))))))
+         (close (issue)
+           (ask (append (agent-workspace--coordinator-args (list :issue issue :status "closed" :reason reason))
+                        ;; The issue its agent holds: bd refuses otherwise.
+                        '("--force"))
+                (lambda (result)
+                  (pcase result
+                    (`(0 . ,_) (funcall callback 'closed nil))
+                    ((and `(13 . ,_) (guard (> (cl-decf tries) 0))) (try))
+                    (`(timeout . ,_)
+                     (show (lambda (shown)
+                             (if (closed-p shown)
+                                 (funcall callback 'closed nil)
+                               (funcall callback 'failed result)))))
+                    (_ (funcall callback 'failed result)))))))
       (try))))
 
 ;; ====== SAID ======

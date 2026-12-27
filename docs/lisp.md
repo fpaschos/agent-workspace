@@ -279,7 +279,8 @@ Where an issue is, a plist:
 
 The coordinator works out where an issue goes by the outcome of its step, and makes that move in `bd`. It's plain code,
 and keeps nothing between two moves: Beads says where each issue is. `x` and
-[`finish`](command-line.md#finish) go through it. In a project without flow
+[`finish`](command-line.md#finish) go through it, and so do an issue an agent gives back, a renamed agent's issues, and
+the one a merge with `M` closes. In a project without flow
 files, or for an issue in no flow, it follows the roles' `hands-to` and `returns-to`: the outcomes are `done` and
 `changes`, or, with `hands-to: any`, each other role's name. Every step has `hand-back` too: the issue is in its queue
 again.
@@ -288,6 +289,9 @@ again.
 |---|---|
 | `(agent-workspace-coordinator-work-out PROJECT ISSUE OUTCOME &key notes by to label events filed)` | The move ISSUE, an issue plist, makes when its step has OUTCOME, as below. Changes nothing. NOTES, what the next one needs, or why it's closed; BY, who reports it: an agent's name, nil for you; TO, which step, of an outcome that leads to several; LABEL, which of the next role's labels; EVENTS, `bd history ID --events`' JSON: without it, the label an issue sent back had there isn't known; FILED, the ids of the issues filed for an outcome that leads to another flow. A user error naming the step's outcomes, if OUTCOME isn't one, or saying which roles the crew lacks. |
 | `(agent-workspace-coordinator-make MOVE CALLBACK &optional ASK)` | Makes MOVE in one `bd` command, as who reports it, in the background: only if the issue is still at that step, with the same assignee. Calls CALLBACK with a plist: `:state` (`moved`; `changed`, someone else moved it; `failed`; `halfway`, some of the issues it goes on as were changed and it isn't closed: make it again; `unknown`, `bd` took too long), `:move`, the one made, and `:why` it isn't. One that leads to another flow puts the issues filed for it there first; a user error without them. ASK runs `bd` in place of the default: `(PROJECT ACTOR ARGS CALLBACK)`. |
+| `(agent-workspace-coordinator-give-back PROJECT NAME ID CALLBACK)` | Issue ID, claimed for its agent NAME, open again and nobody's, in the background: only if it's still NAME's in progress. Calls CALLBACK with `bd`'s result, `(STATUS . OUTPUT)`: 13, it's no longer NAME's, and nothing changed. Returns a function that stops it. |
+| `(agent-workspace-coordinator-rename PROJECT WAS NAME)` | WAS's issues in progress made NAME's, its new name, waiting for `bd`. One no longer WAS's is left as it is. Returns those `bd` failed to change, each `(ID . RESULT)`. |
+| `(agent-workspace-coordinator-merged PROJECT ID REASON CALLBACK)` | Issue ID, its branch merged by you, closed with REASON, whoever has it, in the background: only if it's open or in progress. Calls CALLBACK with STATE (`closed`; `left`, not one to close; `failed`) and, failed, `bd`'s result. |
 | `(agent-workspace-coordinator-say MOVE)` | Says MOVE, made, in the Activity panel and in the crew's log, with why. |
 | `(agent-workspace-finish AGENT OUTCOME ANSWER &key id notes to filed)` | AGENT's part of its issue is over, with OUTCOME, as [`finish`](command-line.md#finish) does: worked out, made and said. ANSWER is called with the reply, a plist. |
 | `(agent-workspace-move PROJECT ID OUTCOME ANSWER &key by notes to filed)` | The issue ID, which nobody works on, moved by OUTCOME of its step, as [`move`](command-line.md#move) does. BY: the lead that does it, nil for you. |

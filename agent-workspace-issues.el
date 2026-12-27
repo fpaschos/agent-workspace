@@ -73,6 +73,8 @@
 (declare-function agent-workspace--reader-show "agent-workspace-reader")
 (declare-function agent-workspace--reader-follow-list "agent-workspace-reader")
 (declare-function agent-workspace--chain-deps "agent-workspace-flow-chain")
+(declare-function agent-workspace-coordinator-give-back "agent-workspace-coordinator")
+(declare-function agent-workspace-coordinator-rename "agent-workspace-coordinator")
 (declare-function agent-workspace--loop-changed "agent-workspace-loops")
 (declare-function agent-workspace--loop-fresh-p "agent-workspace-loops")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
@@ -1384,31 +1386,23 @@ fetched it (claimed by itself)."
 
 (defun agent-workspace--bd-renamed-h (agent was)
   "AGENT renamed from WAS:
-the issues in progress assigned to WAS, AGENT's now in bd (as WAS, its
-claims' holder), before its loop looks for its own; a failure said in
-its room.  In `agent-workspace-renamed-functions'."
-  (let* ((project (agent-workspace-agent-project agent))
-         (name (agent-workspace-agent-name agent))
-         (doing (agent-workspace--bd-now project was (list "list" "--status" "in_progress" "--assignee" was
-                                                         "--json" "--limit" "0"))))
+the issues in progress assigned to WAS, AGENT's now in bd
+\(`agent-workspace-coordinator-rename'), before its loop looks for its
+own; a failure said in its room.  In `agent-workspace-renamed-functions'."
+  (let ((project (agent-workspace-agent-project agent))
+        (name (agent-workspace-agent-name agent)))
     ;; A fetch started before its issues are its new name's (it says the
-    ;; old one): not taken to say its issue is another's.
-    (puthash agent (float-time) agent-workspace--issue-noted)
-    (when (eql (car doing) 0)
-      (dolist (issue (condition-case nil
-                         (json-parse-string (cdr doing) :object-type 'alist :array-type 'list
-                                            :null-object nil :false-object nil)
-                       (error nil)))
-        (let* ((id (alist-get 'id issue))
-               (done (agent-workspace--bd-now project was (list "update" id "--assignee" name))))
-          (unless (eql (car done) 0)
-            (let ((text (format "couldn't take %s over, still %s's: %s" id was
-                                (if (eq (car done) 'timeout) "bd didn't answer"
-                                  (agent-workspace--bd-why (cdr done))))))
-              (message "%s %s" name text)
-              (when (fboundp 'agent-workspace-room-post)
-                (agent-workspace-room-post project :kind 'note :agent name :text text)))))))
-    (puthash agent (float-time) agent-workspace--issue-noted)))
+    ;; old one), ended meanwhile too: not taken to say its issue is another's.
+    (puthash agent 1.0e+INF agent-workspace--issue-noted)
+    (unwind-protect
+        (pcase-dolist (`(,id . ,result) (agent-workspace-coordinator-rename project was name))
+          (let ((text (format "couldn't take %s over, still %s's: %s" id was
+                              (if (eq (car result) 'timeout) "bd didn't answer"
+                                (agent-workspace--bd-why (cdr result))))))
+            (message "%s %s" name text)
+            (when (fboundp 'agent-workspace-room-post)
+              (agent-workspace-room-post project :kind 'note :agent name :text text))))
+      (puthash agent (float-time) agent-workspace--issue-noted))))
 
 
 (defvar agent-workspace-loop-retry)
@@ -1451,8 +1445,9 @@ Its bd running stopped.  Non-nil if it was to be."
 
 (defun agent-workspace--bd-give-back (agent id &optional then)
   "Issue ID, claimed for AGENT:
-open again, unassigned, if it's still AGENT's and in progress (bd as
-AGENT, in the background; nothing without bd or Beads in its project).
+open again, unassigned, if it's still AGENT's and in progress
+\(`agent-workspace-coordinator-give-back': in the background; nothing
+without bd or Beads in its project).
 bd failing, or not done in `agent-workspace-claim-timeout' seconds, is
 said in the room, in its words, and it's tried again
 \(`agent-workspace--give-back-failed'); not the issue no longer AGENT's
@@ -1463,20 +1458,13 @@ first try is over, however it went."
     (push entry agent-workspace--give-backs)
     (agent-workspace--give-back-run entry)))
 
-(defun agent-workspace--give-back-args (agent id)
-  "What bd is run with to give issue ID, claimed for AGENT, back.
-Nothing written, exit status 13, if it's no longer AGENT's in progress."
-  (list "update" id (concat "--if-assignee=" (agent-workspace-agent-name agent)) "--if-status=in_progress"
-        "--status=open" "--assignee="))
-
 (defun agent-workspace--give-back-run (entry)
   "ENTRY, one of `agent-workspace--give-backs', tried in the background."
   (let ((agent (plist-get entry :agent))
         (id (plist-get entry :id)))
     (plist-put entry :timer nil)
-    (let ((stop (agent-workspace--bd-ask
-                 (agent-workspace-agent-project agent) (agent-workspace-agent-name agent)
-                 (agent-workspace--give-back-args agent id)
+    (let ((stop (agent-workspace-coordinator-give-back
+                 (agent-workspace-agent-project agent) (agent-workspace-agent-name agent) id
                  (lambda (result)
                    (when (memq entry agent-workspace--give-backs)
                      (plist-put entry :stop nil)

@@ -53,6 +53,7 @@
 (declare-function agent-workspace--bd-ask "agent-workspace-issues")
 (declare-function agent-workspace--bd-issue "agent-workspace-issues")
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
+(declare-function agent-workspace-coordinator-merged "agent-workspace-coordinator")
 (declare-function agent-workspace--repositories-given "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-move "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-move-blocker "agent-workspace-repositories")
@@ -1663,32 +1664,19 @@ closed\", or why it isn't.  Nothing said with no issue to close."
            (when (fboundp 'agent-workspace-room-post)
              (agent-workspace-room-post project :kind 'note
                                         :agent (and agent (agent-workspace-agent-name agent))
-                                        :text (format "merged %s into %s%s" branch main what))))
-         (closed (id) (say (format ": %s closed" id)))
-         (failed (id result) (say (format "; %s not closed: %s" id (agent-workspace--merged-why result)))))
+                                        :text (format "merged %s into %s%s" branch main what)))))
       (agent-workspace--branch-issue
        project branch
        (lambda (issue why)
-         (cond
-          (why (say (format "; its issue not closed: %s" why)))
-          ((member (cdr issue) '("open" "in_progress"))
-           (let ((id (car issue)))
-             (agent-workspace--bd-ask
-              ;; --force: the issue its agent holds (claimed, as bd refuses
-              ;; otherwise): you merged it.
-              project nil (list "close" id "--force" "--reason" (format "Merged %s into %s" branch main))
-              (lambda (result)
-                (pcase result
-                  (`(0 . ,_) (closed id))
-                  ;; Stopped, maybe after its write: asked what it is now.
-                  (`(timeout . ,_)
-                   (agent-workspace--bd-ask
-                    project nil (list "show" id "--json")
-                    (lambda (shown)
-                      (if (equal (alist-get 'status (agent-workspace--bd-issue shown)) "closed")
-                          (closed id)
-                        (failed id result)))))
-                  (_ (failed id result)))))))))))))
+         (if (not issue)
+             (when why (say (format "; its issue not closed: %s" why)))
+           (agent-workspace-coordinator-merged
+            project (car issue) (format "Merged %s into %s" branch main)
+            (lambda (state result)
+              (pcase state
+                ('closed (say (format ": %s closed" (car issue))))
+                ('failed (say (format "; %s not closed: %s" (car issue)
+                                      (agent-workspace--merged-why result)))))))))))))
 
 (defun agent-workspace--merge-in (project branch)
   "BRANCH merged into PROJECT's main checkout.

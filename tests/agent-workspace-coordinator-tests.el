@@ -6,7 +6,8 @@
 ;; worked out with nothing changed, in a flow and in one made in memory from
 ;; the roles; and the move made, one guarded bd command run as who reports
 ;; it, tried again when the issue changed at the same step, left alone when
-;; someone else moved it.  Issues on the stand-in bd.
+;; someone else moved it; an issue given back, a renamed agent's, a merged
+;; branch's.  Issues on the stand-in bd.
 
 ;;; Code:
 
@@ -577,6 +578,114 @@ said; its labels alone changed before it's looked at, too."
       (should (equal (funcall came "show" nil) '(failed "no bd, or no Beads in this project")))
       (should (equal (agent-workspace-test-coordinator--now) before)))))
 
+;; ====== BY WHAT BECOMES OF ITS AGENT OR ITS BRANCH ======
+
+(defmacro agent-workspace-test-coordinator--answering (answer &rest body)
+  "BODY with bd's writes answered by ANSWER, a function of the arguments.
+nil from it: by the stand-in bd.  `ran' has the commands run, the last first."
+  (declare (indent 1))
+  `(let ((bd-ask (symbol-function 'agent-workspace--bd-ask))
+         (bd-now (symbol-function 'agent-workspace--bd-now))
+         (ran nil))
+     (cl-flet ((answer (args)
+                 (push args ran)
+                 (and (member (car args) '("update" "close")) (funcall ,answer args))))
+       (cl-letf (((symbol-function 'agent-workspace--bd-ask)
+                  (lambda (project actor args callback)
+                    (if-let* ((result (answer args)))
+                        (progn (funcall callback result) #'ignore)
+                      (funcall bd-ask project actor args callback))))
+                 ((symbol-function 'agent-workspace--bd-now)
+                  (lambda (project actor args) (or (answer args) (funcall bd-now project actor args)))))
+         ,@body))))
+
+(defun agent-workspace-test-coordinator--told (function &rest args)
+  "What FUNCTION, called with ARGS and a callback, calls it with, a list."
+  (let ((told nil))
+    (apply function (append args (list (lambda (&rest got) (setq told got)))))
+    (agent-workspace-test-wait-for (lambda () told))
+    told))
+
+(ert-deftest agent-workspace-coordinator/given-back ()
+  "An issue given back: open, nobody's, its labels as they were.  Not one
+that's another's, or not in progress, by now; bd failing: its result."
+  (agent-workspace-test-coordinator agent-workspace-test-flows--data nil agent-workspace-test-coordinator--crew
+    (agent-workspace-test-coordinator--file "flow:ticket,build" "ken")
+    (cl-flet ((back (name) (car (agent-workspace-test-coordinator--told
+                                 #'agent-workspace-coordinator-give-back project name "demo-1")))
+              (now () (seq-take (agent-workspace-test-coordinator--now) 3)))
+      (agent-workspace-test-coordinator--answering (lambda (_) '(1 . "Error updating demo-1: disk I/O error"))
+        (should (equal (back "ken") '(1 . "Error updating demo-1: disk I/O error"))))
+      (should (equal (car (back "bob")) 13))
+      (should (equal (now) '("in_progress" "ken" ("build" "flow:ticket"))))
+      (should (equal (car (back "ken")) 0))
+      (should (equal (now) '("open" nil ("build" "flow:ticket"))))
+      ;; Assigned to him, not in progress: handed back to him since.
+      (agent-workspace-test-coordinator--bd "ada" "update" "demo-1" "--assignee" "ken")
+      (should (equal (car (back "ken")) 13))
+      (should (equal (now) '("open" "ken" ("build" "flow:ticket")))))))
+
+(ert-deftest agent-workspace-coordinator/renamed ()
+  "ken's issues in progress are kim's.  Not one zoe took since they were
+listed; one bd fails to change is said, the others still changed."
+  (agent-workspace-test-coordinator agent-workspace-test-flows--data nil agent-workspace-test-coordinator--crew
+    (dotimes (_ 4) (agent-workspace-test-coordinator--file "build"))
+    (dolist (id '("demo-1" "demo-2" "demo-3"))
+      (agent-workspace-test-coordinator--bd "ken" "update" id "--claim"))
+    (agent-workspace-test-coordinator--bd "ada" "update" "demo-4" "--assignee" "ken")
+    (let ((taken nil))
+      (agent-workspace-test-coordinator--answering
+          (lambda (args)
+            (unless taken
+              (setq taken t)
+              (agent-workspace-test-coordinator--bd "zoe" "update" "demo-2" "--assignee" "zoe"))
+            (when (equal (cadr args) "demo-3") '(1 . "disk I/O error")))
+        (should (equal (agent-workspace-coordinator-rename project "ken" "kim") '(("demo-3" 1 . "disk I/O error"))))))
+    (should (equal (mapcar (lambda (id)
+                             (let ((issue (car (agent-workspace-test-coordinator--json "show" id))))
+                               (list (alist-get 'status issue) (alist-get 'assignee issue))))
+                           '("demo-1" "demo-2" "demo-3" "demo-4"))
+                   '(("in_progress" "kim") ("in_progress" "zoe") ("in_progress" "ken") ("open" "ken"))))
+    ;; Its issues not listed: none changed.
+    (cl-letf (((symbol-function 'agent-workspace--bd-now) (lambda (&rest _) '(timeout . ""))))
+      (should-not (agent-workspace-coordinator-rename project "ken" "kim")))))
+
+(ert-deftest agent-workspace-coordinator/merged ()
+  "A merged branch's issue closed, whoever has it, changed as it's closed
+too; left if it's closed or blocked; bd failing or not answering: failed,
+unless its write was made."
+  (agent-workspace-test-coordinator agent-workspace-test-flows--data nil agent-workspace-test-coordinator--crew
+    (dotimes (_ 4) (agent-workspace-test-coordinator--file "build"))
+    (agent-workspace-test-coordinator--bd "ken" "update" "demo-1" "--claim")
+    (agent-workspace-test-coordinator--bd "ada" "update" "demo-2" "--status" "blocked")
+    (cl-flet ((merged (id) (agent-workspace-test-coordinator--told
+                            #'agent-workspace-coordinator-merged project id "Merged b into main"))
+              (of (id key) (alist-get key (car (agent-workspace-test-coordinator--json "show" id)))))
+      (dolist (result '((1 . "disk full") (timeout . "") (13 . "revision mismatch")))
+        (agent-workspace-test-coordinator--answering (lambda (_) result)
+          (should (equal (merged "demo-1") (list 'failed result)))
+          (should (= (seq-count (lambda (args) (equal (car args) "close")) ran) (if (eql (car result) 13) 2 1)))))
+      (should (equal (of "demo-1" 'status) "in_progress"))
+      ;; A note added in between: closed all the same.
+      (let ((noted nil))
+        (agent-workspace-test-coordinator--answering
+            (lambda (_)
+              (unless noted
+                (setq noted t)
+                (agent-workspace-test-coordinator--bd "ken" "update" "demo-1" "--append-notes" "Look.")
+                nil))
+          (should (equal (merged "demo-1") '(closed nil)))
+          (should (equal (mapcar #'car (reverse ran)) '("show" "close" "show" "close")))))
+      (should (equal (of "demo-1" 'close_reason) "Merged b into main"))
+      (should (equal (merged "demo-1") '(left nil)))
+      (should (equal (merged "demo-2") '(left nil)))
+      (should (equal (of "demo-2" 'status) "blocked"))
+      ;; Its write made: bd stopped after it, or run again after it.
+      (pcase-dolist (`(,id . ,result) '(("demo-3" timeout . "") ("demo-4" 13 . "revision mismatch")))
+        (agent-workspace-test-coordinator--answering
+            (lambda (_) (agent-workspace-test-coordinator--bd "sam" "close" id) result)
+          (should (equal (merged id) '(closed nil))))))))
+
 (ert-deftest agent-workspace-coordinator/the-real-bd ()
   "End to end on the real bd: a move made, one refused by its revision, a
 close."
@@ -608,7 +717,27 @@ close."
         (should (equal (alist-get 'notes (funcall shown)) "Look.\nBuilt."))
         (should (eq (plist-get (car (agent-workspace-test-coordinator--made (funcall out :by "ada" :notes "Merged."))) :state)
                     'moved))
-        (should (equal (alist-get 'status (funcall shown)) "closed"))))))
+        (should (equal (alist-get 'status (funcall shown)) "closed")))
+      ;; Given back, renamed, merged.
+      (let* ((id (alist-get 'id (agent-workspace-test-coordinator--json "create" "--title" "Parser" "--labels" "build")))
+             (now (lambda ()
+                    (let ((issue (car (agent-workspace-test-coordinator--json "show" id))))
+                      (list (alist-get 'status issue) (or (alist-get 'assignee issue) ""))))))
+        (agent-workspace-test-coordinator--bd "ada" "update" id "--claim")
+        (should-not (agent-workspace-coordinator-rename project "ada" "ann"))
+        (should (equal (funcall now) '("in_progress" "ann")))
+        (should (equal (caar (agent-workspace-test-coordinator--told
+                              #'agent-workspace-coordinator-give-back project "ada" id))
+                       13))
+        (should (equal (caar (agent-workspace-test-coordinator--told
+                              #'agent-workspace-coordinator-give-back project "ann" id))
+                       0))
+        (should (equal (funcall now) '("open" "")))
+        (agent-workspace-test-coordinator--bd "ann" "update" id "--claim")
+        (should (equal (agent-workspace-test-coordinator--told
+                        #'agent-workspace-coordinator-merged project id "Merged b into main")
+                       '(closed nil)))
+        (should (equal (car (funcall now)) "closed"))))))
 
 (provide 'agent-workspace-coordinator-tests)
 
