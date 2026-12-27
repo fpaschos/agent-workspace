@@ -66,8 +66,9 @@ issue of its role.
 - Its worktree is made in the background: Emacs goes on meanwhile, and the agent is in the crew at once, waking up. After
   a few seconds its line says `waking up: making its worktree`. Your cursor stays where it is once it's made.
   - Until then, giving it an issue, writing to it, renaming it and changing its role are refused, saying why.
-  - Put to sleep or killed, it stays so, its worktree there once it's made. Forgotten, it leaves at once, and its
-    worktree goes once it's made.
+  - Put to sleep or killed, it stays so, its worktree there once it's made. Killed, it gives back the issue it was made
+    for: woken again, it starts without it.
+  - Forgotten, it leaves at once, and its worktree goes once it's made.
 - If its worktree can't be made, the agent goes again, and the echo area and the Activity panel say why. If its session
   doesn't start, it's stuck, saying why.
 - Made while the crew isn't running (no app open), it's added to the [saved crew](#the-saved-crew), and the others

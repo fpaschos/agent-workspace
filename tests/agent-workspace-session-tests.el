@@ -128,8 +128,9 @@ builder, the stand-in)."
 ARGS: `agent-workspace-create''s.  (AGENT . SAID), SAID a function: what
 its THEN was called with, once it's no longer being made."
   (let* ((said nil)
-         (agent (apply #'agent-workspace-create :role "builder" :name name :kind 'mock
-                       :then (lambda (_agent why) (push why said)) args)))
+         (agent (apply #'agent-workspace-create
+                       (append args (list :role "builder" :name name :kind 'mock
+                                          :then (lambda (_agent why) (push why said)))))))
     (should (agent-workspace--making-p agent))
     (should (eq (agent-workspace-agent-state agent) 'waking))
     (should-not (agent-workspace-agent-worktree agent))
@@ -232,6 +233,31 @@ it left after, THEN not called; its name refused until then."
         (should-not (agent-workspace--name-left-p project "sam"))
         (should (equal (sort (agent-workspace-test-session--worktrees project) #'string<)
                        '("builder-ada" "builder-eve" "builder-ken" "builder-liz")))))))
+
+(ert-deftest agent-workspace-session/its-issue-given-back-while-its-worktree-is-made ()
+  "Made for an issue, killed, then woken before its worktree is there: the
+issue given back once, its session started without it, on its own branch,
+nothing sent: neither the issue's prompt nor one given in its place."
+  (agent-workspace-test-session--with-crew "issue-given-back"
+    (let ((back nil))
+      (cl-letf (((symbol-function 'agent-workspace--bd-claim) #'ignore)
+                ((symbol-function 'agent-workspace--bd-give-back) (lambda (_agent id &rest _) (push id back))))
+        (pcase-dolist (`(,name . ,args) '(("ada") ("ken" :prompt "Look at demo-1")))
+          (setq back nil)
+          (agent-workspace-test-with-slow-git 0.5
+            (pcase-let ((`(,agent . ,said) (apply #'agent-workspace-test-session--making name :issue "demo-1"
+                                                  :issue-title "Lexer" :issue-type "bug" args)))
+              (agent-workspace-kill agent)
+              (agent-workspace-wake agent)
+              (should (equal (funcall said) '(nil)))
+              (should (agent-workspace-test-session--state agent 'desk))
+              (should (equal back '("demo-1")))
+              (should-not (agent-workspace-agent-issue agent))
+              (should (equal (agent-workspace-agent-branch agent) (concat "agent/" name)))
+              ;; What it's sent next is all it got.
+              (agent-workspace-send agent "hi" :submit t)
+              (should (agent-workspace-test-session--wait (lambda () (agent-workspace-test-session--prompts name))))
+              (should (equal (agent-workspace-test-session--prompts name) '("hi"))))))))))
 
 (ert-deftest agent-workspace-session/closed-while-its-worktree-is-made ()
   "Its crew closed while its worktree is made: no session starts.  Its crew

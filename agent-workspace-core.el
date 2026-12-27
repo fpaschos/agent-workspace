@@ -1300,7 +1300,8 @@ and start it: ROLE (its name, required), NAME (required), COLOUR
 \(default: its role's), KIND (an agent of `agent-workspace-kinds';
 default: its role's kind:, else `agent-workspace-kind').  It gets its
 own worktree, always, and its session starts there.  PROMPT, if given,
-is its first message, sent once it's ready; ISSUE (an id, and
+is its first message, sent once it's ready (with ISSUE, only if it still
+has it by then: killed meanwhile, it was given back); ISSUE (an id, and
 ISSUE-TITLE, ISSUE-TYPE), the issue it's for (its branch for it opened
 in its worktree: `agent-workspace-give'): its first message unless
 PROMPT, \"Work on ID: TITLE\", claimed in bd as it first (as t does: no
@@ -1393,7 +1394,9 @@ session not started, it's stuck saying why, in the crew."
   "AGENT's worktree made in the background, or not, WHY: it goes on.
 KNOWN: what git said of its project.  THEN, PROMPT, ISSUE, TITLE and TYPE:
 `agent-workspace-create''s.  Not made: out of the crew.  Asleep or gone
-home since: no session.  Forgotten: its worktree gone too."
+home since: no session.  Killed, then woken: its session without ISSUE,
+given back, nor PROMPT, which was for it.  Forgotten: its worktree gone
+too."
   (let ((project (agent-workspace-agent-project agent))
         (name (agent-workspace-agent-name agent))
         (forget (plist-get (gethash agent agent-workspace--making) :forget)))
@@ -1416,7 +1419,9 @@ home since: no session.  Forgotten: its worktree gone too."
                    (funcall then agent (format-message "%s's worktree: %s" name why)))
           (funcall then agent nil)
           (when (eq (agent-workspace-agent-state agent) 'waking)
-            (agent-workspace--create-start agent prompt issue title)))))))
+            (if (equal (agent-workspace-agent-issue agent) issue)
+                (agent-workspace--create-start agent prompt issue title)
+              (agent-workspace--create-start agent nil nil nil))))))))
 
 (defun agent-workspace--create-undo (agent)
   "AGENT, its worktree not made, out of its crew again, its issue given back."
