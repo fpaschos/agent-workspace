@@ -37,8 +37,9 @@
 ;;
 ;; Free: at rest (at the desk, done or napping), nothing queued for it, and no
 ;; issue in progress of its own (bd): the one it had is closed, or handed over.
-;; A turn that ended with its issue still in progress is done, for you to
-;; look: it waits (closed later, by it or you, it's free).  A raised hand
+;; A turn that ended with its issue still in progress is done, and takes
+;; nothing: reminded once to say how its part ended, then you're asked
+;; (unfinished.el); closed or handed on, it's free.  A raised hand
 ;; isn't at rest.  Free, it takes the next issue: one you gave it first (t:
 ;; sent to it at once, or after its turn), else the next ready one its role's
 ;; labels say, P0 first, then P1..., claimed as itself (bd ready --claim, as
@@ -91,7 +92,7 @@
 ;; turned on again (L twice, or bin/agent-workspace loop NAME on, off first or
 ;; not) starts it again: on with the issue it holds, else the next; r, Z twice
 ;; or bin/agent-workspace wake too, fresh, waiting for you if it holds one.  (A
-;; turn that ends with its issue in progress isn't one: it waits for you.)
+;; turn that ends with its issue in progress isn't one: unfinished.el.)
 
 ;;; Code:
 

@@ -29,9 +29,9 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
   own branch. If an agent holds two anyway, the Activity panel says so once (`holds 2 issues: demo-3, demo-7`), and
   the pulse's agents table shows both on its row.
 - It's free once its turn has ended, nothing of it runs in the background (it's
-  [waiting](agents.md#waiting-on-its-background-work) meanwhile), and its issue is closed or handed over. A turn that
-  ends with its issue still in progress is done, for you to look at, and the agent waits. Close the issue (or tell it
-  to) and it takes the next. A raised hand waits for you too.
+  [waiting](agents.md#waiting-on-its-background-work) meanwhile), and its issue is closed or handed over. An agent
+  whose turn ends with its issue still in progress takes no other: it's reminded once to say how its part ended, then
+  you're asked ([No outcome reported](#no-outcome-reported)). A raised hand waits for you too.
 - When no issue is left, it naps: `☾ napping: nothing to do`. The Activity panel says so once (and
   `agent-workspace-nap-functions` are called). It wakes when an issue for it comes: it looks when the project's
   `.beads` changes, and every 5 minutes. A look that finds nothing says nothing. A message to a napping agent starts a
@@ -315,7 +315,7 @@ So:
 | One for each outcome of its step | Moves the issue on, as if the agent had reported it. The move is yours |
 | `Give it back` | The issue is in its step's queue again, open and nobody's |
 | `Remind it` | The message again. You're asked again if its next turn ends the same way |
-| `Leave it` | Nothing: you aren't asked again while the agent holds it at that step |
+| `Leave it` | Nothing: you aren't asked again while the agent holds it at that step. The issue gone and back, it's reminded anew |
 
 - The question closes by itself once the issue moves: finished, given to another, closed, or its agent out of the crew.
 - An agent is left alone while it waits for something: its hand is raised, a command of its runs in the background, a

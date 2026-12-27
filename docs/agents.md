@@ -772,8 +772,8 @@ agent names those that may go. Which one does is up to [what each has unfinished
 - **Ready issues** are those a new agent could take: one sent back is, one assigned to somebody (an agent, or
   you) isn't.
 - **A free agent** would take the next issue by itself: its loop on, at rest (nothing typed at its prompt, queued or in
-  the background), and holding no issue. One whose turn ended with its issue still in progress, to ask you something
-  say, isn't free: its loop waits for you.
+  the background), and holding no issue. One whose turn ended with its issue still in progress isn't free: it's
+  reminded, then you're asked ([No outcome reported](working-together.md#no-outcome-reported)).
 - **The bottleneck** is the role whose issues have waited longest, of those that may still get an agent. Only it gets
   one more at a time. One whose last agent didn't start leaves its place to the next until its next try.
 - **Work held up further on** comes before that: a role gets no more while a role its work goes on to has issues waiting
