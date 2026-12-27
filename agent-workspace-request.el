@@ -245,9 +245,10 @@ of every crew's, the one whose session's process is an ancestor of PID
     (seq-find (lambda (agent) (memq (agent-workspace--agent-pid agent) ancestors))
               (apply #'append (mapcar #'agent-workspace-agents (agent-workspace-crews))))))
 
-(defun agent-workspace--request-new (directory payload)
-  "Make an agent in DIRECTORY's project, as PAYLOAD (a plist) says:
-the reply, a plist."
+(defun agent-workspace--request-new (directory payload answer)
+  "Make an agent in DIRECTORY's project, as PAYLOAD (a plist) says.
+Its worktree made in the background: ANSWER is called with the reply, a
+plist, once its session started, or it couldn't be made.  Return `later'."
   (let* ((default-directory (file-name-as-directory directory))
          (project (or (agent-workspace-project)
                       (user-error "No crew here: %s" (agent-workspace-no-crew-reason))))
@@ -262,15 +263,26 @@ the reply, a plist."
       (user-error "new: Which role? --role ROLE"))
     (when (and once (not (and (stringp prompt) (not (string-empty-p (string-trim prompt))))))
       (user-error "%s" "new: --once needs --prompt TEXT: the one job it's made for"))
-    (let ((agent (agent-workspace-create
-                  :project project :role role
-                  :name (if (and (stringp name) (not (string-empty-p name)))
-                            name
-                          (agent-workspace-pool-name project role))
-                  :prompt (and (stringp prompt) (not (string-empty-p prompt)) prompt)
-                  :once once
-                  :maker (and once maker))))
-      (cons :ok (cons t (agent-workspace--request-agent agent))))))
+    (agent-workspace-create
+     :project project :role role
+     :name (if (and (stringp name) (not (string-empty-p name)))
+               name
+             (agent-workspace-pool-name project role))
+     :prompt (and (stringp prompt) (not (string-empty-p prompt)) prompt)
+     :once once
+     :maker (and once maker)
+     :then (lambda (agent why)
+             (if why
+                 (funcall answer
+                          (list :ok :false
+                                :error (if (eq why 'left)
+                                           (format "%s left the crew before it was made"
+                                                   (agent-workspace-agent-name agent))
+                                         why)))
+               ;; Its session starts right after this: how it did said too.
+               (run-at-time 0 nil (lambda ()
+                                    (funcall answer (append (list :ok t) (agent-workspace--request-agent agent))))))))
+    'later))
 
 (defun agent-workspace--request-done (payload)
   "The job of the agent whose session asks, done, as PAYLOAD (a plist) says.
@@ -295,9 +307,10 @@ reply, a plist."
         :branch (agent-workspace--request-or-null (agent-workspace-agent-branch agent))
         :state (symbol-name (agent-workspace-agent-state agent))))
 
-(defun agent-workspace--request-crew (directory payload)
-  "Make what DIRECTORY's project's crew lacks of the crew file PAYLOAD (a plist)
-names: the reply, a plist."
+(defun agent-workspace--request-crew (directory payload answer)
+  "Make what DIRECTORY's project's crew lacks of the crew file PAYLOAD names.
+PAYLOAD: a plist.  Made in the background: ANSWER is called with the
+reply, a plist, once the last is, or not.  Return `later'."
   (let* ((default-directory (file-name-as-directory directory))
          (project (or (agent-workspace-project)
                       (user-error "No crew here: %s" (agent-workspace-no-crew-reason))))
@@ -307,11 +320,20 @@ names: the reply, a plist."
       (agent-workspace--once-refuse-maker asker))
     (unless (and (stringp name) (not (string-empty-p name)))
       (user-error "crew: Which one? crew NAME"))
-    (pcase-let ((`(,made ,failed ,_) (agent-workspace-crew-make project name)))
-      (append (list :ok t :made (vconcat (mapcar #'agent-workspace--request-agent made)))
-              (and failed
-                   (list :failed (vconcat (mapcar (lambda (failure) (list :role (car failure) :error (cdr failure)))
-                                                  failed))))))))
+    (agent-workspace-crew-make
+     project name
+     (pcase-lambda (`(,made ,failed ,_))
+       ;; The last one's session starts right after this.
+       (run-at-time
+        0 nil
+        (lambda ()
+          (funcall answer
+                   (append (list :ok t :made (vconcat (mapcar #'agent-workspace--request-agent made)))
+                           (and failed
+                                (list :failed (vconcat (mapcar (lambda (failure)
+                                                                 (list :role (car failure) :error (cdr failure)))
+                                                               failed))))))))))
+    'later))
 
 (defun agent-workspace--request-crew-save (directory payload)
   "Save DIRECTORY's project's crew as the project's, as PAYLOAD (a plist) asks.
@@ -920,12 +942,17 @@ Its :now: those at work interrupted.  The reply, a plist."
     (agent-workspace-crew-pause project :now (eq (plist-get payload :now) t) :by actor)
     (list :ok t :pause (agent-workspace--request-pause-state project))))
 
-(defun agent-workspace--request-resume (directory payload)
+(defun agent-workspace--request-resume (directory payload answer)
   "Resume DIRECTORY's project's crew, as PAYLOAD (a plist) asks.
-The reply, a plist."
+bd asked in the background: ANSWER is called with the reply, a plist, once
+it goes on, or not.  Return `later'."
   (let* ((project (agent-workspace--request-project directory))
          (actor (agent-workspace--request-actor project payload)))
-    (list :ok t :woken (vconcat (agent-workspace-crew-resume project actor)))))
+    (agent-workspace-crew-resume
+     project actor
+     (lambda (woken why)
+       (funcall answer (if why (list :ok :false :error why) (list :ok t :woken (vconcat woken))))))
+    'later))
 
 (defun agent-workspace--request-suite (directory)
   "How many test suites DIRECTORY's project's crew runs at once: the reply."
@@ -936,7 +963,8 @@ The reply, a plist."
 (defun agent-workspace-request (dir)
   "Answer bin/agent-workspace's request in DIR (see the top of this file):
 its reply written to DIR/reply.  Return t, or `later': its reply comes once
-bd has answered, in the background (give), the script waiting for it."
+bd or git is done, in the background (new, crew, give, resume), the script
+waiting for it."
   (let* ((lines (split-string (with-temp-buffer
                                 (insert-file-contents (expand-file-name "request" dir))
                                 (buffer-string))
@@ -977,9 +1005,9 @@ bd has answered, in the background (give), the script waiting for it."
                      (directory (or project directory)))
                 (setq named project)
                 (pcase op
-                  ("new" (agent-workspace--request-new directory payload))
+                  ("new" (agent-workspace--request-new directory payload write))
                   ("done" (agent-workspace--request-done payload))
-                  ("crew" (agent-workspace--request-crew directory payload))
+                  ("crew" (agent-workspace--request-crew directory payload write))
                   ("crew-save" (agent-workspace--request-crew-save directory payload))
                   ("send" (agent-workspace--request-send directory payload))
                   ("status" (agent-workspace--request-status directory))
@@ -998,7 +1026,7 @@ bd has answered, in the background (give), the script waiting for it."
                   ("loop" (agent-workspace--request-loop directory payload))
                   ("pin" (agent-workspace--request-pin directory payload))
                   ("pause" (agent-workspace--request-pause directory payload))
-                  ("resume" (agent-workspace--request-resume directory payload))
+                  ("resume" (agent-workspace--request-resume directory payload write))
                   ("suite" (agent-workspace--request-suite directory))
                   (_ (list :ok :false
                            :error (format "unknown operation %S; operations: %s" op

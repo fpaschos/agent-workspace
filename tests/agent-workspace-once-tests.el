@@ -77,10 +77,8 @@ or after."
         (agent-workspace-test-once--caller caller))
     (with-temp-file (expand-file-name "request" dir) (insert op "\n" default-directory "\n1\n"))
     (with-temp-file (expand-file-name "payload" dir) (insert (json-serialize payload)))
-    (agent-workspace-request dir)
-    (with-temp-buffer
-      (insert-file-contents (expand-file-name "reply" dir))
-      (json-parse-buffer :object-type 'plist :array-type 'list :null-object nil :false-object nil))))
+    (json-parse-string (agent-workspace-test-answer dir)
+                       :object-type 'plist :array-type 'list :null-object nil :false-object nil)))
 
 (defun agent-workspace-test-once--new (maker prompt &optional name)
   "The agent NAME (bob), a builder, made by MAKER (nil: a shell) for PROMPT."

@@ -124,6 +124,8 @@ out, one is made for it from `agent-workspace-names`. TEXT, if given, is its fir
  "worktree": "/home/you/src/demo/.agent-shell/worktrees/builder-ada", "branch": "agent/ada", "state": "waking"}
 ```
 
+Emacs makes the worktree in the background, and the command waits: it prints its reply once it's made, or why it wasn't.
+
 It's refused for a role that isn't one of the project's, or that's at its `max` (if its file sets one), and for a
 name the crew has. If its worktree can't be made, nothing is made. If its session doesn't start, it's made, and stuck:
 `"state": "stuck"`. `branch` is null when none is checked out.
@@ -175,7 +177,7 @@ crew works by aren't offered: `M-x agent-workspace-add-flow` adds one.
  "failed": [{"role": "reviewer", "error": "..."}]}
 ```
 
-`failed` is there only when an agent couldn't be made (its worktree). An unknown crew is refused, naming the crews
+As for [`new`](#new), the reply comes once every worktree is made. `failed` is there only when an agent couldn't be made (its worktree). An unknown crew is refused, naming the crews
 there are: `No crew fast: small, full, extended`. A crew file left out for a mistake is refused, saying which.
 
 ## crew-save
@@ -525,11 +527,11 @@ agent-workspace pause --now   # -> {"ok": true, "pause": {"state": "paused", "si
 agent-workspace resume        # -> {"ok": true, "woken": ["ada", "ken"]}
 ```
 
-[The whole crew paused, and resumed](working-together.md#pausing-the-crew). It returns at once: `status`'s `pause` says
-when those still finishing are done.
+[The whole crew paused, and resumed](working-together.md#pausing-the-crew). `pause` returns at once: `status`'s `pause`
+says when those still finishing are done. `resume` returns once `bd` has said what the interrupted agents' issues are now.
 
 - `pause` on a crew paused already changes nothing. `pause --now` then interrupts those still finishing.
-- Both are refused where no crew runs, and `resume` when the crew isn't paused.
+- Both are refused where no crew runs, and `resume` when the crew isn't paused, or is being resumed already.
 - `woken` names the agents woken, those interrupted first.
 
 ## suite

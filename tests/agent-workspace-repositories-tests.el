@@ -234,7 +234,7 @@ issue).  A repository not there, or the project itself: refused."
                      (format "%s: not a git repository (its role's repositories:)"
                              (abbreviate-file-name (directory-file-name gone)))))
       ;; No branch in use there, as its loop asks: the refusal above says it.
-      (should-not (agent-workspace--issue-held ada one "task" "Lexer" '("ui")))
+      (should-not (agent-workspace--git-run (agent-workspace--issue-held-steps ada one "task" "Lexer" '("ui")) project))
       (should (equal (cadr (should-error (agent-workspace-give ada two "Parser" "task") :type 'user-error))
                      (format "%s is the project: its own worktree has it (its role's repositories:)"
                              (abbreviate-file-name (directory-file-name project)))))
@@ -318,7 +318,7 @@ there, the system listing no process (what runs isn't known), that other issue w
           (delete-process process)))
       (cl-letf (((symbol-function 'list-system-processes) #'ignore))
         (should (string-match-p "\\`What runs in .* is unknown" (funcall refused)))
-        (should (string-prefix-p held (or (agent-workspace--issue-held ada one "task" "Lexer" '("ui")) ""))))
+        (should (string-prefix-p held (or (agent-workspace--git-run (agent-workspace--issue-held-steps ada one "task" "Lexer" '("ui")) project) ""))))
       (agent-workspace-give ada one "Lexer" "task")
       (should-not (file-exists-p hers))
       (should (file-exists-p (expand-file-name "lexer" (agent-workspace-test-repositories--dir ada ui)))))))

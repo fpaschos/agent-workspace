@@ -65,11 +65,14 @@ issue of its role.
 - A crew picked asks nothing more: see [Crews](roles.md#crews).
 - Its worktree is made in the background: Emacs goes on meanwhile, and the agent is in the crew at once, waking up. After
   a few seconds its line says `waking up: making its worktree`. Your cursor stays where it is once it's made.
+  - Made for an issue (`c` on one), the issue is claimed for it first: its line says `waking up: waiting for bd` when
+    that's slow. If another agent has the issue, the agent goes again, saying so.
   - Until then, giving it an issue, writing to it, renaming it and changing its role are refused, saying why.
   - Put to sleep or killed, it stays so, its worktree there once it's made. Killed, it gives back the issue it was made
     for: woken again, it starts without it.
-  - Forgotten, it leaves at once, and its worktree goes once it's made. If that worktree then turns out to hold work you
-    weren't shown (one an agent of its name left, moved for it), it's kept, and the Activity panel says so.
+  - Forgotten, it leaves at once, giving the issue back, and its worktree goes once it's made. If that worktree then
+    turns out to hold work you weren't shown (one an agent of its name left, moved for it), it's kept, and the Activity
+    panel says so.
 - If its worktree can't be made, the agent goes again, and the echo area and the Activity panel say why. If its session
   doesn't start, it's stuck, saying why.
 - Made while the crew isn't running (no app open), it's added to the [saved crew](#the-saved-crew), and the others
@@ -147,14 +150,14 @@ Each agent has its own session, permission mode, worktree, colour and name.
 
 | State | Means |
 |---|---|
-| waking up | its session is starting; with ": making its worktree", its worktree is still being made |
+| waking up | its session is starting; with ": making its worktree", its worktree is still being made; with ": waiting for bd", `bd` is asked about its issue first |
 | at the desk | it waits for you |
 | working | its turn runs, timed from its start; its bar shows its role's icon and its issue, `⚙ demo-a1b`; messages, errors and the Activity panel say "working on demo-a1b" |
 | hand raised | it waits for a permission or an answer: "wants to run npm install" |
 | done, have a look | its turn ended; once you show its session, it's at the desk |
 | waiting | its turn ended, and work it left running in the background goes on: its bar says on what, `⧖ 2 commands` |
 | napping | it [loops](working-together.md#loops) and no issue is ready for it: "napping: nothing to do" |
-| being given demo-3 | at rest, an issue is on its way to it, from you or its loop: `bd` is asked first (": waiting for bd" when it's slow) |
+| being given demo-3 | at rest, an issue is on its way to it, from you or its loop: `bd` is asked first (": waiting for bd" when it's slow), then its branch opened (": opening its branch") |
 | stuck | an error stopped it |
 | asleep | you stopped it; it stays in the crew |
 | gone home | killed, or its process ended |
@@ -477,6 +480,7 @@ again, its worktree is on the branch it was on.
   others wait for you.
 - An agent made while the crew isn't running (`M-x agent-workspace-new`, `bin/agent-workspace new` or `crew`) is added
   to it. The saved agents stay in it, and start beside the new one when the app opens.
+- An agent whose worktree is gone gets a new one, made in the background as [one you make](#making-one)'s is.
 - An agent that can't start (its role is gone, its worktree can't be made) is stuck, saying why, and the others start.
 - A panel whose file is gone, or one that's no dashboard of the project (a file from elsewhere, from an older
   `crew.json`), is skipped, saying so, and the others open.

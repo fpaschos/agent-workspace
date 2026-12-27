@@ -323,7 +323,7 @@ a user error if there's none, or its file was left out (saying why)."
                   (let ((names (mapcar #'car (agent-workspace-crew-specs project))))
                     (if names (string-join names ", ") "none")))))
 
-(defun agent-workspace-crew-make (project name)
+(defun agent-workspace-crew-make (project name &optional then)
   "Make what PROJECT's crew lacks of the crew NAME (see the top of this file).
 
 Make what PROJECT's crew lacks of the crew NAME (see the top of this
@@ -331,39 +331,67 @@ file), each agent as c makes one with its name left empty (looping as any
 new one does: loops.el); the room says what was made.  Return (MADE FAILED
 TEXT): the agents made (a stuck one too), in order, those not made ((ROLE
 . WHY)...), and what the room was told (nil: nothing to add, nothing
-said)."
+said).
+
+THEN, a function: their worktrees are made in the background, Emacs not
+waiting for them, all in the crew at once, in order, each started once its
+own is there.  THEN is called with that list once the last is made; the
+one returned holds those being made, and those refused at once."
   (let* ((project (agent-workspace--root project))
          (crew (agent-workspace--crew-spec project name))
+         (left 1)
          (made nil)
-         (failed nil))
-    ;; All in the crew before any starts: each told the whole crew.
-    (agent-workspace--together
-     (lambda ()
-       (pcase-dolist (`(,role . ,count) (agent-workspace-crew-missing project crew))
-         (dotimes (_ count)
-           (condition-case err
-               (push (agent-workspace-create :project project :role role
-                                             :name (agent-workspace-pool-name project role))
-                     made)
-             (error (push (cons role (error-message-string err)) failed)))))))
-    (setq made (nreverse made) failed (nreverse failed))
-    (let ((text (and (or made failed)
-                     (concat (format "crew %s: " name)
-                             (string-join
-                              (delq nil
-                                    (append
-                                     (list (and made
-                                                (concat "+ " (mapconcat
-                                                              (lambda (agent)
-                                                                (format "%s %s" (agent-workspace-agent-role agent)
-                                                                        (agent-workspace-agent-name agent)))
-                                                              made ", "))))
-                                     (mapcar (lambda (failure) (format "%s not made: %s" (car failure) (cdr failure)))
-                                             failed)))
-                              "; ")))))
-      (when text
-        (agent-workspace-room-post project :kind 'note :text text))
-      (list made failed text))))
+         (failed nil)
+         ;; Those you took out of the crew meanwhile: you know.
+         (gone nil))
+    (cl-flet* ((result ()
+                 (let ((made (reverse made)) (failed (reverse failed)))
+                   (list made (append failed (reverse gone)) (agent-workspace--crew-made-text name made failed))))
+               (over ()
+                 (when (zerop (setq left (1- left)))
+                   (let ((result (result)))
+                     (when (nth 2 result)
+                       (agent-workspace-room-post project :kind 'note :text (nth 2 result)))
+                     (when then
+                       (funcall then result)))))
+               (done (agent why)
+                 (when why
+                   (setq made (delq agent made))
+                   (if (eq why 'left)
+                       (push (cons (agent-workspace-agent-role agent)
+                                   (format "%s left the crew before it was made" (agent-workspace-agent-name agent)))
+                             gone)
+                     (push (cons (agent-workspace-agent-role agent) why) failed)))
+                 (over)))
+      ;; All in the crew before any starts: each told the whole crew.
+      (agent-workspace--together
+       (lambda ()
+         (pcase-dolist (`(,role . ,count) (agent-workspace-crew-missing project crew))
+           (dotimes (_ count)
+             (condition-case err
+                 (progn (push (agent-workspace-create :project project :role role
+                                                      :name (agent-workspace-pool-name project role)
+                                                      :then (and then #'done))
+                              made)
+                        (when then (setq left (1+ left))))
+               (error (push (cons role (error-message-string err)) failed)))))))
+      (let ((now (result)))
+        (over)
+        now))))
+
+(defun agent-workspace--crew-made-text (name made failed)
+  "What the room is told of the crew NAME's agents MADE and FAILED, or nil.
+As `agent-workspace-crew-make' has them."
+  (when (or made failed)
+    (concat (format "crew %s: " name)
+            (string-join
+             (append (and made
+                          (list (concat "+ " (mapconcat (lambda (agent)
+                                                          (format "%s %s" (agent-workspace-agent-role agent)
+                                                                  (agent-workspace-agent-name agent)))
+                                                        made ", "))))
+                     (mapcar (lambda (failure) (format "%s not made: %s" (car failure) (cdr failure))) failed))
+             "; "))))
 
 (provide 'agent-workspace-crews)
 

@@ -54,12 +54,17 @@
 (declare-function agent-workspace--bd-issue "agent-workspace-issues")
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
 (declare-function agent-workspace--repositories-given "agent-workspace-repositories")
-(declare-function agent-workspace--repositories-go "agent-workspace-repositories")
-(declare-function agent-workspace--repositories-held "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-move "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-move-blocker "agent-workspace-repositories")
-(declare-function agent-workspace--repositories-plan "agent-workspace-repositories")
 (defvar agent-workspace-claim-timeout)
+(declare-function agent-workspace--repositories-changed-h "agent-workspace-repositories")
+(declare-function agent-workspace--repositories-late "agent-workspace-repositories")
+(declare-function agent-workspace--issue-branch-p "agent-workspace-repositories")
+;; Steps (iter-defun), no defun to find.
+(declare-function agent-workspace--repositories-check "agent-workspace-repositories" t t)
+(declare-function agent-workspace--repositories-held "agent-workspace-repositories" t t)
+(declare-function agent-workspace--repositories-open "agent-workspace-repositories" t t)
+(declare-function agent-workspace--repositories-plan-go "agent-workspace-repositories" t t)
 
 ;; ====== VARIABLES ======
 
@@ -160,41 +165,55 @@ its output, or a user error with what git said."
 
 ;; GIT, WAITED FOR OR NOT
 ;; What takes several git commands, each by what the last one said, is
-;; written once, as steps: a generator that yields a command's arguments and
-;; gets what it did, (STATUS . OUTPUT). `agent-workspace--git-run' runs them
-;; while Emacs waits; `agent-workspace--git-go' in the background.
+;; written once, as steps: a generator that yields a command's arguments (in
+;; the project; :in DIR before them, in DIR) and gets what it did, (STATUS .
+;; OUTPUT). `agent-workspace--git-run' runs them while Emacs waits;
+;; `agent-workspace--git-go' in the background, where what they found may have
+;; changed at each command: an agent whose branch they change is asked again
+;; right before (`agent-workspace--branch-held-steps'), and its turn waits for
+;; them (`agent-workspace--opening').
+
+(defun agent-workspace--git-where (args project)
+  "Where a step's ARGS run and the command alone, (DIR . COMMAND).
+\(:in \"/p/\" \"status\") is (\"/p/\" \"status\"); without :in, in PROJECT."
+  (if (eq (car args) :in) (cdr args) (cons project args)))
 
 (iter-defun agent-workspace--git-step (&rest args)
   "A step: git run with ARGS, its output; a user error with what it said."
   (pcase-let ((`(,status . ,output) (iter-yield args)))
     (unless (eql status 0)
-      (user-error "Git %s: %s" (car args) output))
+      (user-error "Git %s: %s" (cadr (agent-workspace--git-where args nil)) output))
     output))
 
 (defun agent-workspace--git-run (steps project)
   "Run STEPS in PROJECT, Emacs waiting for each: what they return."
-  (let ((default-directory project)
-        (result nil))
+  (let ((result nil))
     (condition-case end
         (while t
-          (let ((args (iter-next steps result)))
+          (pcase-let ((`(,default-directory . ,args)
+                       (agent-workspace--git-where (iter-next steps result) project)))
             (setq result (with-temp-buffer
                            (let ((status (apply #'process-file "git" nil t nil args)))
                              (cons status (string-trim (buffer-string))))))))
       (iter-end-of-sequence (cdr end)))))
 
-(defun agent-workspace--git-go (steps project then)
+(defun agent-workspace--git-go (steps project then &optional known)
   "Run STEPS in PROJECT in the background, Emacs waiting for none.
 THEN called at their end with WHY, nil or what failed, and what they
-return."
+return.  KNOWN: what git said of PROJECT so far, for them, and what it
+tells them added (`agent-workspace--git-known')."
   (cl-labels
       ((on (result)
          (condition-case end
-             (run (iter-next steps result))
+             (run (let ((agent-workspace--git-known known))
+                    (iter-next steps result)))
            (iter-end-of-sequence (funcall then nil (cdr end)))
-           (error (funcall then (error-message-string end) nil))))
-       (run (args)
-         (let* ((default-directory project)
+           ;; git not started: what the steps undo at their end, now.
+           (error (iter-close steps)
+                  (funcall then (error-message-string end) nil))))
+       (run (step)
+         (pcase-let*
+               ((`(,default-directory . ,args) (agent-workspace--git-where step project))
                 (output (generate-new-buffer " *agent-workspace-git*" t))
                 (process
                  (condition-case err
@@ -218,22 +237,23 @@ return."
     ;; Never THEN before this returns.
     (run-at-time 0 nil #'on nil)))
 
-(iter-defun agent-workspace--keep-out-of-git-steps ()
-  "The steps of `agent-workspace--keep-out-of-git'."
-  (unless (eql 0 (car (iter-yield '("check-ignore" "-q" ".agent-shell/worktrees"))))
+(iter-defun agent-workspace--keep-out-of-git-steps (project)
+  "The steps keeping PROJECT's .agent-shell/ out of git, if it isn't.
+In the repository's info/exclude (every worktree shares it), so neither
+the project nor an agent's branch gets a changed .gitignore."
+  (unless (eql 0 (car (iter-yield (list :in project "check-ignore" "-q" ".agent-shell/worktrees"))))
     (let ((exclude (expand-file-name
                     "info/exclude"
                     (iter-yield-from
-                     (agent-workspace--git-step "rev-parse" "--path-format=absolute" "--git-common-dir")))))
+                     (agent-workspace--git-step :in project "rev-parse" "--path-format=absolute" "--git-common-dir")))))
       (make-directory (file-name-directory exclude) t)
       (write-region "\n# Agents' worktrees, transcripts (agent-shell)\n/.agent-shell/\n"
                     nil exclude t 'silent))))
 
 (defun agent-workspace--keep-out-of-git (project)
-  "PROJECT's .agent-shell/ kept out of git, if it isn't:
-in the repository's info/exclude (every worktree shares it), so neither
-the project nor an agent's branch gets a changed .gitignore."
-  (agent-workspace--git-run (agent-workspace--keep-out-of-git-steps) project))
+  "PROJECT's .agent-shell/ kept out of git, if it isn't.
+See `agent-workspace--keep-out-of-git-steps'."
+  (agent-workspace--git-run (agent-workspace--keep-out-of-git-steps project) project))
 
 (defun agent-workspace-no-crew-reason (&optional directory)
   "Why DIRECTORY's project (default: `default-directory''s)
@@ -254,15 +274,19 @@ branched from a commit."
           (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)
           (file-name-nondirectory (directory-file-name (agent-workspace-agent-project agent)))))
 
+(iter-defun agent-workspace--worktrees-steps (project)
+  "The steps of `agent-workspace--worktrees' for PROJECT."
+  (or (agent-workspace--git-said project :worktrees)
+      (agent-workspace--git-know
+       project :worktrees
+       (agent-workspace--worktrees-read
+        (iter-yield-from (agent-workspace--git-step :in project "worktree" "list" "--porcelain"))))))
+
 (defun agent-workspace--worktrees (project)
   "PROJECT's worktrees as git lists them:
 a plist each (:dir, :branch, :locked: its reason, or t).  Asked once
 while an agent is made (`agent-workspace--git-known')."
-  (or (agent-workspace--git-said project :worktrees)
-      (agent-workspace--git-know
-       project :worktrees
-       (let ((default-directory project))
-         (agent-workspace--worktrees-read (agent-workspace--git "worktree" "list" "--porcelain"))))))
+  (agent-workspace--git-run (agent-workspace--worktrees-steps project) project))
 
 (defun agent-workspace--worktrees-read (text)
   "The worktrees TEXT, git worktree list --porcelain's, lists.
@@ -279,11 +303,15 @@ As `agent-workspace--worktrees' has them."
     (when current (push current worktrees))
     (nreverse worktrees)))
 
-(defun agent-workspace--worktree-entry (project dir)
-  "PROJECT's worktree DIR as git lists it, or nil."
+(iter-defun agent-workspace--worktree-entry-steps (project dir)
+  "The steps of `agent-workspace--worktree-entry' for PROJECT's worktree DIR."
   (let ((dir (file-name-as-directory (file-truename dir))))
     (seq-find (lambda (worktree) (equal (plist-get worktree :dir) dir))
-              (agent-workspace--worktrees project))))
+              (iter-yield-from (agent-workspace--worktrees-steps project)))))
+
+(defun agent-workspace--worktree-entry (project dir)
+  "PROJECT's worktree DIR as git lists it, or nil."
+  (agent-workspace--git-run (agent-workspace--worktree-entry-steps project dir) project))
 
 (defun agent-workspace--worktree-lock (agent)
   "AGENT's worktree locked with its reason (`agent-workspace-worktree-reason').
@@ -296,11 +324,14 @@ if it isn't: `git worktree prune' and `remove' leave it alone."
       (agent-workspace--git "worktree" "lock" "--reason" (agent-workspace-worktree-reason agent)
                             (directory-file-name dir)))))
 
+(iter-defun agent-workspace--worktree-unlock-steps (project dir)
+  "The steps unlocking PROJECT's worktree DIR, if it's locked."
+  (when (plist-get (iter-yield-from (agent-workspace--worktree-entry-steps project dir)) :locked)
+    (iter-yield-from (agent-workspace--git-step :in project "worktree" "unlock" (directory-file-name dir)))))
+
 (defun agent-workspace--worktree-unlock (project dir)
   "PROJECT's worktree DIR unlocked, if it's locked."
-  (when (plist-get (agent-workspace--worktree-entry project dir) :locked)
-    (let ((default-directory project))
-      (agent-workspace--git "worktree" "unlock" (directory-file-name dir)))))
+  (agent-workspace--git-run (agent-workspace--worktree-unlock-steps project dir) project))
 
 (defun agent-workspace--agent-worktrees (project name worktrees)
   "PROJECT's worktrees in its agents' folder.
@@ -327,27 +358,21 @@ agent/NAME, or locked with its name.  Their folders.  WORKTREES: PROJECT's
 
 (iter-defun agent-workspace--worktree-steps (agent)
   "The steps making AGENT's worktree (`agent-workspace-worktree-ensure').
-They return what git said of the project (`agent-workspace--git-known'),
-nil if the worktree was there."
+What git said of the project is kept (`agent-workspace--git-known')."
   (let* ((project (agent-workspace-agent-project agent))
          (name (agent-workspace-agent-name agent))
          (dir (agent-workspace-worktree-directory project name (agent-workspace-agent-role agent)))
          (folder (directory-file-name dir))
          (made (not (file-exists-p (expand-file-name ".git" dir))))
-         worktrees main)
+         worktrees)
     (when made
       (unless (and (file-exists-p (expand-file-name ".git" project))
                    (eql 0 (car (iter-yield '("rev-parse" "--verify" "--quiet" "HEAD")))))
         (user-error "%s: %s" (file-name-nondirectory (directory-file-name project))
                     (or (agent-workspace-no-crew-reason project) "git doesn't read its last commit")))
-      (iter-yield-from (agent-workspace--keep-out-of-git-steps))
-      ;; Its line without a space: a warning of git's comes with it.
-      (cl-flet ((name (output)
-                  (seq-find (lambda (line) (not (string-search " " line))) (split-string output "\n" t))))
-        (setq main (or (name (iter-yield-from (agent-workspace--git-step "branch" "--show-current")))
-                       (name (iter-yield-from (agent-workspace--git-step "rev-parse" "HEAD"))))))
-      (setq worktrees (agent-workspace--worktrees-read
-                       (iter-yield-from (agent-workspace--git-step "worktree" "list" "--porcelain"))))
+      (iter-yield-from (agent-workspace--keep-out-of-git-steps project))
+      (iter-yield-from (agent-workspace--main-branch-steps project))
+      (setq worktrees (iter-yield-from (agent-workspace--worktrees-steps project)))
       (let* ((here (file-name-as-directory (file-truename dir)))
              (others (remove here (agent-workspace--agent-worktrees project name worktrees)))
              (old (seq-find #'file-directory-p others)))
@@ -379,7 +404,7 @@ nil if the worktree was there."
     (setf (agent-workspace-agent-worktree agent) dir
           (agent-workspace-agent-branch agent) (agent-workspace--worktree-head dir))
     (when made
-      (list :main main :worktrees worktrees))))
+      (agent-workspace--git-know project :worktrees worktrees))))
 
 (iter-defun agent-workspace--worktree-add-steps (folder branch)
   "The steps adding a worktree, FOLDER, on BRANCH, made from HEAD if need be.
@@ -409,24 +434,27 @@ for it; for the one being made there in the background, if any."
                                                   (agent-workspace-agent-role agent))))
     (while (agent-workspace--making-in dir)
       (accept-process-output nil 0.05))
-    (cl-loop for (key value) on (agent-workspace--git-run (agent-workspace--worktree-steps agent) project) by #'cddr
-             do (agent-workspace--git-know project key value))
+    (agent-workspace--git-run (agent-workspace--worktree-steps agent) project)
     dir))
 
 (defun agent-workspace--worktree-make (agent then)
   "AGENT's worktree made in the background (`agent-workspace-worktree-ensure').
 THEN called at its end with WHY, nil or what failed, and what git said of
-the project (`agent-workspace--git-known'): AGENT's is noted as being made
-until THEN says it no longer is (`agent-workspace--making-put')."
-  (let ((project (agent-workspace-agent-project agent)))
-    (agent-workspace--making-put
-     agent (agent-workspace-worktree-directory project (agent-workspace-agent-name agent)
-                                               (agent-workspace-agent-role agent)))
-    (agent-workspace--git-go (agent-workspace--worktree-steps agent) project then)))
+the project (`agent-workspace--git-known').  AGENT's is noted as being made
+\(`agent-workspace--making-put'), until THEN says it no longer is."
+  (let* ((project (agent-workspace-agent-project agent))
+         (known (list :project (file-name-as-directory project))))
+    (agent-workspace--git-go (agent-workspace--worktree-steps agent) project
+                             (lambda (why _) (funcall then why known))
+                             known)))
+
+(iter-defun agent-workspace--branch-p-steps (dir branch)
+  "The steps saying whether BRANCH is a branch of DIR's repository."
+  (eql 0 (car (iter-yield (list :in dir "rev-parse" "--verify" "--quiet" (concat "refs/heads/" branch))))))
 
 (defun agent-workspace--branch-p (branch)
   "Non-nil if BRANCH is a branch of `default-directory''s repository."
-  (eql 0 (process-file "git" nil nil nil "rev-parse" "--verify" "--quiet" (concat "refs/heads/" branch))))
+  (agent-workspace--git-run (agent-workspace--branch-p-steps default-directory branch) default-directory))
 
 (defun agent-workspace-worktree-move-blocker (agent name role)
   "Why AGENT's worktree can't move to the folder of NAME and ROLE, or nil:
@@ -575,19 +603,35 @@ its words left: TYPE/ID."
     (concat (pcase type ("bug" "fix") ("feature" "feat") ("" "task") (_ type)) "/" issue
             (if (string-empty-p words) "" (concat "-" words)))))
 
+(iter-defun agent-workspace--branches-steps (project)
+  "The steps of `agent-workspace--branches' for PROJECT."
+  (pcase-let ((`(,status . ,output)
+               (iter-yield (list :in project "for-each-ref" "--format=%(refname)" "refs/heads/"))))
+    (when (eql status 0)
+      ;; A warning of git's comes with them.
+      (seq-keep (lambda (ref) (and (string-prefix-p "refs/heads/" ref) (substring ref 11)))
+                (split-string output "\n" t)))))
+
 (defun agent-workspace--branches (project)
   "PROJECT's branches, their names."
-  (let ((default-directory project))
-    (mapcar (lambda (ref) (string-remove-prefix "refs/heads/" ref))
-            (agent-workspace--git-lines "for-each-ref" "--format=%(refname)" "refs/heads/"))))
+  (agent-workspace--git-run (agent-workspace--branches-steps project) project))
+
+(iter-defun agent-workspace--branch-note-steps (project branch name)
+  "The steps of `agent-workspace--branch-note' for PROJECT's BRANCH and NAME.
+Tried a few times: git's config is locked while another writes it, as an
+agent given an issue at the same time does."
+  (let ((tries 5))
+    (while (and (> tries 0)
+                (not (eql 0 (car (iter-yield (list :in project "config" (concat "branch." branch ".agent-workspace-agent")
+                                                   name))))))
+      (setq tries (1- tries)))))
 
 (defun agent-workspace--branch-note (project branch name)
   "PROJECT's BRANCH noted as the work of the agent NAME.
 
 PROJECT's BRANCH noted as the work of the agent NAME (git config
 `branch.BRANCH.agent-workspace-agent'): forgetting NAME finds it."
-  (let ((default-directory project))
-    (process-file "git" nil nil nil "config" (concat "branch." branch ".agent-workspace-agent") name)))
+  (agent-workspace--git-run (agent-workspace--branch-note-steps project branch name) project))
 
 (defun agent-workspace--branch-notes (project &optional there)
   "PROJECT's branches noted as an agent's work, that are there.
@@ -610,14 +654,18 @@ them."
   (mapcar #'car (seq-filter (lambda (note) (equal (cdr note) name))
                             (or notes (agent-workspace--branch-notes project)))))
 
+(iter-defun agent-workspace--branch-holder-steps (project branch)
+  "The steps of `agent-workspace--branch-holder' for PROJECT's BRANCH."
+  (plist-get (seq-find (lambda (worktree) (equal (plist-get worktree :branch) branch))
+                       (iter-yield-from (agent-workspace--worktrees-steps project)))
+             :dir))
+
 (defun agent-workspace--branch-holder (project branch)
   "The folder of PROJECT's worktree BRANCH is checked out in.
 
 The folder of PROJECT's worktree BRANCH is checked out in (its main
 checkout's too), or nil."
-  (plist-get (seq-find (lambda (worktree) (equal (plist-get worktree :branch) branch))
-                       (agent-workspace--worktrees project))
-             :dir))
+  (agent-workspace--git-run (agent-workspace--branch-holder-steps project branch) project))
 
 (defun agent-workspace-agent-branches (agent &optional there worktrees notes)
   "AGENT's branches:
@@ -640,41 +688,78 @@ known (git not run again for each agent)."
                                                      (agent-workspace-branch name))
                                                (agent-workspace--noted-branches project name notes)))))))
 
+(iter-defun agent-workspace--ahead-p-steps (project branch main)
+  "The steps saying whether PROJECT's BRANCH has commits MAIN hasn't."
+  (not (eql 0 (car (iter-yield (list :in project "merge-base" "--is-ancestor" branch main))))))
+
 (defun agent-workspace--ahead-p (project branch main)
   "Non-nil if PROJECT's BRANCH has commits MAIN hasn't."
-  (let ((default-directory project))
-    (not (eql 0 (process-file "git" nil nil nil "merge-base" "--is-ancestor" branch main)))))
+  (agent-workspace--git-run (agent-workspace--ahead-p-steps project branch main) project))
 
 (defun agent-workspace--worktree-live (agent)
   "AGENT's worktree's folder, if it's there; else nil."
   (when-let* ((dir (agent-workspace-agent-worktree agent)))
     (and (file-exists-p (expand-file-name ".git" dir)) dir)))
 
+(iter-defun agent-workspace--changes-steps (dir)
+  "The steps of `agent-workspace--changes' for the worktree DIR."
+  (split-string (iter-yield-from (agent-workspace--git-step :in dir "status" "--porcelain")) "\n" t))
+
 (defun agent-workspace--changes (dir)
   "What the worktree DIR has not committed: git status's lines."
-  (let ((default-directory dir))
-    (split-string (agent-workspace--git "status" "--porcelain") "\n" t)))
+  (agent-workspace--git-run (agent-workspace--changes-steps dir) dir))
+
+(iter-defun agent-workspace--branch-blocker-steps (agent &optional branch)
+  "The steps of `agent-workspace-branch-blocker' for AGENT and BRANCH."
+  (when-let* ((dir (agent-workspace--worktree-live agent)))
+    (let ((head (agent-workspace--worktree-head dir)))
+      (when (and (not (and branch (equal head branch)))
+                 (iter-yield-from (agent-workspace--changes-steps dir)))
+        (format "%s has changes not committed, on %s" (agent-workspace-agent-name agent)
+                (or head "no branch"))))))
 
 (defun agent-workspace-branch-blocker (agent &optional branch)
   "Why AGENT's worktree can't go to another branch now.
 
 Why AGENT's worktree can't go to another branch now (but BRANCH, if it's
 on it), or nil: changes it hasn't committed."
-  (when-let* ((dir (agent-workspace--worktree-live agent)))
-    (let ((head (agent-workspace--worktree-head dir)))
-      (when (and (not (and branch (equal head branch)))
-                 (agent-workspace--changes dir))
-        (format "%s has changes not committed, on %s" (agent-workspace-agent-name agent)
-                (or head "no branch"))))))
+  (agent-workspace--git-run (agent-workspace--branch-blocker-steps agent branch) (agent-workspace-agent-project agent)))
+
+(iter-defun agent-workspace--branch-drop-steps (project branch)
+  "The steps of `agent-workspace--branch-drop' for PROJECT's BRANCH."
+  (when (and (iter-yield-from (agent-workspace--branch-p-steps project branch))
+             (not (iter-yield-from (agent-workspace--branch-holder-steps project branch)))
+             (not (iter-yield-from (agent-workspace--ahead-p-steps
+                                    project branch (iter-yield-from (agent-workspace--main-branch-steps project))))))
+    (eql 0 (car (iter-yield (list :in project "branch" "-D" branch))))))
 
 (defun agent-workspace--branch-drop (project branch)
   "PROJECT's BRANCH deleted if it holds nothing new and no worktree has it.
 Nothing new: nothing the main branch hasn't.  Non-nil if it was."
-  (let ((default-directory project))
-    (when (and (agent-workspace--branch-p branch)
-               (not (agent-workspace--branch-holder project branch))
-               (not (agent-workspace--ahead-p project branch (agent-workspace-main-branch project))))
-      (eql 0 (process-file "git" nil nil nil "branch" "-D" branch)))))
+  (agent-workspace--git-run (agent-workspace--branch-drop-steps project branch) project))
+
+(iter-defun agent-workspace--branch-switch-steps (agent branch &optional start reset)
+  "The steps of `agent-workspace--branch-switch'.
+AGENT, BRANCH, START and RESET: as it takes them."
+  (let* ((project (agent-workspace-agent-project agent))
+         (dir (agent-workspace-agent-worktree agent))
+         (name (agent-workspace-agent-name agent))
+         (rest (agent-workspace-branch name))
+         (old (agent-workspace--worktree-head dir))
+         (switch (cond (reset (list "--no-track" "-C" branch start))
+                       ((iter-yield-from (agent-workspace--branch-p-steps dir branch))
+                        (unless (equal old branch) (list branch)))
+                       (start (list "--no-track" "-c" branch start))
+                       (t (list "-c" branch)))))
+    (when switch
+      (iter-yield-from (apply #'agent-workspace--git-step :in dir "switch" "--quiet" switch)))
+    (unless (equal branch rest)
+      (iter-yield-from (agent-workspace--branch-note-steps project branch name)))
+    ;; Which worktree has which branch: asked again.
+    (agent-workspace--git-know project :worktrees nil)
+    (when (and old (not (member old (list branch rest))))
+      (iter-yield-from (agent-workspace--branch-drop-steps project old)))
+    (agent-workspace--branch-sync agent branch)))
 
 (defun agent-workspace--branch-switch (agent branch &optional start reset)
   "AGENT's worktree switched to BRANCH:
@@ -682,25 +767,8 @@ made from START if it isn't there (RESET: made there even if it is; no
 START: where it is), noted as AGENT's work (but agent/NAME).  The branch
 it leaves is deleted if it holds nothing the main branch hasn't (never
 agent/NAME).  Its branch slot set, said."
-  (let* ((project (agent-workspace-agent-project agent))
-         (dir (agent-workspace-agent-worktree agent))
-         (name (agent-workspace-agent-name agent))
-         (rest (agent-workspace-branch name))
-         (old (agent-workspace--worktree-head dir)))
-    (let ((default-directory dir))
-      (cond (reset (agent-workspace--git "switch" "--quiet" "--no-track" "-C" branch start))
-            ((agent-workspace--branch-p branch)
-             (unless (equal old branch)
-               (agent-workspace--git "switch" "--quiet" branch)))
-            (start (agent-workspace--git "switch" "--quiet" "--no-track" "-c" branch start))
-            (t (agent-workspace--git "switch" "--quiet" "-c" branch))))
-    (unless (equal branch rest)
-      (agent-workspace--branch-note project branch name))
-    ;; Which worktree has which branch: asked again.
-    (agent-workspace--git-know project :worktrees nil)
-    (when (and old (not (member old (list branch rest))))
-      (agent-workspace--branch-drop project old))
-    (agent-workspace--branch-sync agent branch)))
+  (agent-workspace--git-run (agent-workspace--branch-switch-steps agent branch start reset)
+                            (agent-workspace-agent-project agent)))
 
 (defun agent-workspace--branch-sync (agent &optional branch)
   "AGENT's branch slot as its worktree is (BRANCH: the one it's on, known).
@@ -718,56 +786,140 @@ agent/NAME, no longer held (see AT REST, AT MAIN'S TIP)."
           (agent-workspace--held-set agent nil))
         (agent-workspace--changed agent 'branch)))))
 
+(iter-defun agent-workspace--rest-steps (agent)
+  "The steps of `agent-workspace-rest' for AGENT."
+  (let* ((project (agent-workspace-agent-project agent))
+         (main (iter-yield-from (agent-workspace--main-branch-steps project)))
+         (rest (agent-workspace-branch (agent-workspace-agent-name agent))))
+    (if (and (iter-yield-from (agent-workspace--branch-p-steps project rest))
+             (iter-yield-from (agent-workspace--ahead-p-steps project rest main)))
+        (iter-yield-from (agent-workspace--branch-switch-steps agent rest))
+      (iter-yield-from (agent-workspace--branch-switch-steps agent rest main t)))))
+
 (defun agent-workspace-rest (agent)
   "AGENT's worktree back at rest, between pieces of work:
 on agent/NAME, at the main checkout's branch's tip (made there if it's
 gone; left as it is if it holds commits that branch hasn't: work from
 before, kept).  Its worktree must have nothing uncommitted."
-  (let* ((project (agent-workspace-agent-project agent))
-         (main (agent-workspace-main-branch project))
-         (rest (agent-workspace-branch (agent-workspace-agent-name agent))))
-    (if (and (let ((default-directory project)) (agent-workspace--branch-p rest))
-             (agent-workspace--ahead-p project rest main))
-        (agent-workspace--branch-switch agent rest)
-      (agent-workspace--branch-switch agent rest main t))))
+  (agent-workspace--git-run (agent-workspace--rest-steps agent) (agent-workspace-agent-project agent)))
 
-(defun agent-workspace--branch-elsewhere (agent branch)
-  "Where BRANCH is checked out, if not in AGENT's worktree.
+(iter-defun agent-workspace--branch-elsewhere-steps (agent branch)
+  "The steps saying where BRANCH is checked out, if not in AGENT's worktree.
 \(DIR . OTHER), OTHER the agent of AGENT's crew whose worktree DIR is, or
 nil (your own, the main checkout); nil if nowhere else."
   (let ((project (agent-workspace-agent-project agent))
         (its (lambda (other)
                (when-let* ((worktree (agent-workspace-agent-worktree other)))
                  (file-name-as-directory (file-truename worktree))))))
-    (when-let* ((holder (agent-workspace--branch-holder project branch))
+    (when-let* ((holder (iter-yield-from (agent-workspace--branch-holder-steps project branch)))
                 ((not (equal holder (funcall its agent)))))
       (cons holder (seq-find (lambda (other) (equal (funcall its other) holder))
                              (agent-workspace-agents project))))))
 
-(defun agent-workspace--branch-held (other branch)
-  "Why BRANCH can't be taken from OTHER, whose worktree is on it, or nil.
-OTHER at work (working, its hand raised), whatever its issue: that's the
-folder its session works in; or changes not committed there."
-  (if (memq (agent-workspace-agent-state other) '(working hand))
-      (format-message "%s is %s's: it's working on it" branch (agent-workspace-agent-name other))
-    (when-let* ((why (agent-workspace-branch-blocker other)))
-      (format-message "%s is %s's: %s" branch (agent-workspace-agent-name other) why))))
+(defun agent-workspace--branch-used (other branch)
+  "Why BRANCH can't be taken from OTHER by what OTHER does now, or nil.
+At work (working, its hand raised), whatever its issue: OTHER's worktree,
+on BRANCH, is the folder its session works in; or its branch being changed
+in the background already."
+  (cond ((memq (agent-workspace-agent-state other) '(working hand))
+         (format-message "%s is %s's: it's working on it" branch (agent-workspace-agent-name other)))
+        ((agent-workspace--opening-p other)
+         (format-message "%s is %s's: its worktree is changing branch" branch (agent-workspace-agent-name other)))))
 
-(defun agent-workspace--issue-held (agent issue &optional type title labels)
-  "Why AGENT can't have ISSUE's branch yet, another of its crew using it.
-nil if none does.  ISSUE of TYPE, titled TITLE, with LABELS (see
+(iter-defun agent-workspace--branch-held-steps (other branch)
+  "The steps saying why BRANCH can't be taken from OTHER, or nil.
+OTHER's worktree is on it: used (`agent-workspace--branch-used'), or changes
+not committed there."
+  (or (agent-workspace--branch-used other branch)
+      (when-let* ((why (iter-yield-from (agent-workspace--branch-blocker-steps other))))
+        (format-message "%s is %s's: %s" branch (agent-workspace-agent-name other) why))
+      ;; Its turn started while git looked.
+      (agent-workspace--branch-used other branch)))
+
+;; ITS BRANCH CHANGING IN THE BACKGROUND
+;; An agent whose worktree goes to another branch in the background (an issue
+;; being given it, its branch taken by another agent) starts no turn there
+;; meanwhile: a turn that starts waits for it, and then works on the branch it
+;; was on, what gave it the issue seeing that it works. Nobody else changes
+;; that branch (`agent-workspace--branch-used'); forgotten, renamed: once it's
+;; done.
+
+(defvar agent-workspace--opening (make-hash-table :test #'eq :weakness 'key)
+  "An agent whose worktree's branch changes in the background, to (BRANCH).
+BRANCH: the one it was on, for a turn that starts meanwhile; nil if
+another agent takes it.")
+
+(defvar agent-workspace--opening-waited nil
+  "Non-nil while Emacs waits for a worktree's branch to change.
+What goes on after it (`agent-workspace--opening-after') waits too.")
+
+(defun agent-workspace--opening-p (agent)
+  "Non-nil if AGENT's worktree's branch changes in the background."
+  (and (gethash agent agent-workspace--opening) t))
+
+(defun agent-workspace--opening-put (agent how)
+  "Note that AGENT's worktree's branch changes in the background, or not.
+HOW: `own', for an issue given it; `taken', by another agent; nil, no
+longer."
+  (if (not how)
+      (remhash agent agent-workspace--opening)
+    (puthash agent
+             (list (when-let* (((eq how 'own))
+                               (dir (agent-workspace--worktree-live agent)))
+                     (agent-workspace--worktree-head dir)))
+             agent-workspace--opening)))
+
+(defun agent-workspace--opening-wait (agent)
+  "Wait for AGENT's worktree's branch, if it changes in the background.
+Return (BRANCH), as `agent-workspace--opening' had it; nil: it didn't."
+  (when-let* ((entry (gethash agent agent-workspace--opening)))
+    (let ((agent-workspace--opening-waited t))
+      (while (agent-workspace--opening-p agent)
+        (accept-process-output nil 0.02)))
+    entry))
+
+(defun agent-workspace--opening-after (function)
+  "Call FUNCTION, once nothing waits for a worktree's branch to change.
+Not in the middle of the turn that starts, or of what forgets the agent."
+  (if agent-workspace--opening-waited
+      (run-at-time 0.02 nil #'agent-workspace--opening-after function)
+    (funcall function)))
+
+(iter-defun agent-workspace--opening-steps (agent steps)
+  "STEPS, which take AGENT's worktree's branch: its turn waits for them."
+  (agent-workspace--opening-put agent 'taken)
+  (unwind-protect (iter-yield-from steps)
+    (agent-workspace--opening-put agent nil)))
+
+(iter-defun agent-workspace--issue-held-steps (agent issue &optional type title labels)
+  "The steps saying why AGENT can't have ISSUE's branch yet, or nil.
+Another of its crew uses it.  ISSUE of TYPE, titled TITLE, with LABELS (see
 `agent-workspace-issue-branch-open'): its branch in the project
-\(`agent-workspace--branch-held'), then in the other repositories LABELS
+\(`agent-workspace--branch-held-steps'), then in the other repositories LABELS
 name (`agent-workspace--repositories-held').  It passes by itself, once
 that agent is done there: no failure of AGENT's."
   (when (agent-workspace--worktree-live agent)
     (let* ((type (or type (and (fboundp 'agent-workspace-issue-type)
                                (agent-workspace-issue-type (agent-workspace-agent-project agent) issue))))
-           (branch (agent-workspace--issue-branch-for agent issue type title))
-           (other (and branch (cdr (agent-workspace--branch-elsewhere agent branch)))))
-      (or (and other (agent-workspace--branch-held other branch))
-          (agent-workspace--repositories-held
-           agent (agent-workspace--repositories-plan agent issue type title labels))))))
+           (branch (iter-yield-from (agent-workspace--issue-branch-for-steps agent issue type title)))
+           (other (and branch (cdr (iter-yield-from (agent-workspace--branch-elsewhere-steps agent branch))))))
+      (or (and other (iter-yield-from (agent-workspace--branch-held-steps other branch)))
+          (iter-yield-from (agent-workspace--repositories-held agent issue type title labels))))))
+
+(iter-defun agent-workspace--branch-open-steps (agent branch &optional start)
+  "The steps of `agent-workspace-branch-open' for AGENT, BRANCH and START."
+  (unless (equal (agent-workspace--worktree-head (agent-workspace-agent-worktree agent)) branch)
+    (when-let* ((why (iter-yield-from (agent-workspace--branch-blocker-steps agent branch))))
+      (user-error "%s" why))
+    (when-let* ((elsewhere (iter-yield-from (agent-workspace--branch-elsewhere-steps agent branch))))
+      (let ((other (cdr elsewhere)))
+        (unless other
+          (user-error "%s is checked out in %s" branch
+                      (abbreviate-file-name (directory-file-name (car elsewhere)))))
+        (when-let* ((why (iter-yield-from (agent-workspace--branch-held-steps other branch))))
+          (user-error "%s" why))
+        (iter-yield-from (agent-workspace--opening-steps other (agent-workspace--rest-steps other)))))
+    (iter-yield-from (agent-workspace--branch-switch-steps agent branch start))))
 
 (defun agent-workspace-branch-open (agent branch &optional start)
   "AGENT's worktree on BRANCH, for its next work:
@@ -776,26 +928,17 @@ in another agent's worktree, that agent at rest (not working, nothing
 uncommitted there), it's taken from it: that agent rests
 \(`agent-workspace-rest').  A user error, nothing changed, if it can't
 be: AGENT's worktree has changes not committed, or BRANCH is held."
-  (unless (equal (agent-workspace--worktree-head (agent-workspace-agent-worktree agent)) branch)
-    (when-let* ((why (agent-workspace-branch-blocker agent branch)))
-      (user-error "%s" why))
-    (pcase (agent-workspace--branch-elsewhere agent branch)
-      ('nil)
-      (`(,holder) (user-error "%s is checked out in %s" branch (abbreviate-file-name (directory-file-name holder))))
-      (`(,_ . ,other)
-       (when-let* ((why (agent-workspace--branch-held other branch)))
-         (user-error "%s" why))
-       (agent-workspace-rest other)))
-    (agent-workspace--branch-switch agent branch start)))
+  (agent-workspace--git-run (agent-workspace--branch-open-steps agent branch start)
+                            (agent-workspace-agent-project agent)))
 
-(defun agent-workspace--issue-branch-there (project issue type &optional title)
-  "The branch of PROJECT for ISSUE of TYPE, titled TITLE:
-the one there already, as it'd be named now, else the issue's by its id,
+(iter-defun agent-workspace--issue-branch-there-steps (project issue type &optional title)
+  "The steps finding the branch of PROJECT for ISSUE of TYPE, titled TITLE.
+The one there already, as it'd be named now, else the issue's by its id,
 whatever its type and words (TYPE/ID, TYPE/ID-...: its title changed
 since, or named otherwise before); none, as it'd be named now
 \(`agent-workspace-issue-branch')."
   (let* ((branch (agent-workspace-issue-branch issue type title))
-         (there (agent-workspace--branches project)))
+         (there (iter-yield-from (agent-workspace--branches-steps project))))
     (or (car (member branch there))
         (seq-find (lambda (other)
                     (and (not (string-prefix-p "agent/" other))
@@ -817,36 +960,50 @@ since, or named otherwise before); none, as it'd be named now
     (not (or (and (member "Edit" deny) (member "Write" deny))
              (equal (agent-workspace-mode-of agent) "plan")))))
 
-(defun agent-workspace--issue-branch-for (agent issue type title)
-  "The branch AGENT works on ISSUE (of TYPE, titled TITLE) on:
-the issue's (`agent-workspace--issue-branch-there'); for an agent that
+(iter-defun agent-workspace--issue-branch-for-steps (agent issue type title)
+  "The steps finding the branch AGENT works on ISSUE (of TYPE, titled TITLE) on.
+The issue's (`agent-workspace--issue-branch-there-steps'); for an agent that
 can't edit, only if it's there already, else nil (see NO BRANCH FOR ONE
 THAT CAN'T EDIT)."
   (let* ((project (agent-workspace-agent-project agent))
-         (branch (agent-workspace--issue-branch-there project issue type title)))
+         (branch (iter-yield-from (agent-workspace--issue-branch-there-steps project issue type title))))
     (when (or (agent-workspace-edits-p agent)
-              (member branch (agent-workspace--branches project)))
+              (member branch (iter-yield-from (agent-workspace--branches-steps project))))
       branch)))
 
-(defun agent-workspace--issue-branch-go (agent issue type title)
-  "AGENT's worktree on ISSUE's branch (`agent-workspace--issue-branch-for').
+(iter-defun agent-workspace--issue-branch-go-steps (agent issue type title)
+  "The steps putting AGENT's worktree on ISSUE's branch.
 
-AGENT's worktree on the branch of ISSUE, of TYPE, titled TITLE
-\(`agent-workspace--issue-branch-for'), made from the main checkout's
-branch if need be; none for it: at rest, on agent/NAME.  Then its
+The steps putting AGENT's worktree on the branch of ISSUE, of TYPE, titled
+TITLE (`agent-workspace--issue-branch-for-steps'), made from the main
+checkout's branch if need be; none for it: at rest, on agent/NAME.  Then its
 worktrees of the other repositories ISSUE's labels name, on its branch
 there (repositories.el): each checked first, nothing changed if one
 can't be had."
-  (let ((branch (agent-workspace--issue-branch-for agent issue type title))
+  (let ((branch (iter-yield-from (agent-workspace--issue-branch-for-steps agent issue type title)))
         (project (agent-workspace-agent-project agent))
-        (repositories (agent-workspace--repositories-go agent issue type title)))
+        (plan (iter-yield-from (agent-workspace--repositories-check agent issue type title))))
     (cond (branch
-           (agent-workspace-branch-open agent branch (agent-workspace-main-branch project)))
+           (iter-yield-from (agent-workspace--branch-open-steps
+                             agent branch (iter-yield-from (agent-workspace--main-branch-steps project)))))
           ((not (equal (agent-workspace--worktree-head (agent-workspace-agent-worktree agent))
                        (agent-workspace-branch (agent-workspace-agent-name agent))))
-           (agent-workspace-rest agent)))
-    (when repositories
-      (funcall repositories))))
+           (iter-yield-from (agent-workspace--rest-steps agent))))
+    (when plan
+      (iter-yield-from (agent-workspace--repositories-open agent plan)))))
+
+(iter-defun agent-workspace--issue-branch-open-steps (agent issue type title)
+  "The steps of `agent-workspace-issue-branch-open', ISSUE's labels noted.
+AGENT, ISSUE, TYPE and TITLE: as it takes them."
+  (when (agent-workspace--worktree-live agent)
+    (let ((type (or type (and (fboundp 'agent-workspace-issue-type)
+                              (agent-workspace-issue-type (agent-workspace-agent-project agent) issue)))))
+      (if (agent-workspace--in-turn-p agent)
+          (progn (puthash agent (list issue type title) agent-workspace--branch-next)
+                 ;; For its prompt, which says where they'll be.
+                 (iter-yield-from (agent-workspace--repositories-plan-go agent issue type title)))
+        (remhash agent agent-workspace--branch-next)
+        (iter-yield-from (agent-workspace--issue-branch-go-steps agent issue type title))))))
 
 (defun agent-workspace-issue-branch-open (agent issue &optional type title)
   "AGENT given ISSUE.
@@ -862,13 +1019,92 @@ asked of bd now).  Now, or if AGENT is working, as its next turn starts (the
 issue's prompt, queued).  A user error if it can't be now
 \(`agent-workspace-branch-open').  Nothing without its worktree."
   (when (agent-workspace--worktree-live agent)
-    (let* ((project (agent-workspace-agent-project agent))
-           (type (or type (and (fboundp 'agent-workspace-issue-type) (agent-workspace-issue-type project issue)))))
-      (agent-workspace--repositories-given agent issue)
-      (if (agent-workspace--in-turn-p agent)
-          (puthash agent (list issue type title) agent-workspace--branch-next)
-        (remhash agent agent-workspace--branch-next)
-        (agent-workspace--issue-branch-go agent issue type title)))))
+    (agent-workspace--opening-wait agent)
+    (agent-workspace--repositories-given agent issue)
+    (agent-workspace--git-run (agent-workspace--issue-branch-open-steps agent issue type title)
+                              (agent-workspace-agent-project agent))))
+
+(iter-defun agent-workspace--issue-branch-take-steps (agent issue type title labels)
+  "The steps opening ISSUE's branch for AGENT's loop: nil, else why it's held.
+Another agent uses it still (`agent-workspace--issue-held-steps'): nothing
+changed.  TYPE, TITLE and LABELS: ISSUE's."
+  (or (iter-yield-from (agent-workspace--issue-held-steps agent issue type title labels))
+      (progn (iter-yield-from (agent-workspace--issue-branch-open-steps agent issue type title))
+             nil)))
+
+(cl-defun agent-workspace--issue-branch-then (agent issue type title then &key take known)
+  "`agent-workspace-issue-branch-open' in the background, for AGENT.
+ISSUE, TYPE and TITLE: as it takes them, ISSUE's labels known
+\(`agent-workspace--issue-known').  THEN is called with WHY, nil or why it
+couldn't be, and HELD, nil unless TAKE: why another agent uses the branch
+still, nothing changed then (TAKE: (LABELS), ISSUE's, its loop taking it).
+KNOWN: what git said of the project (`agent-workspace--git-known')."
+  (if-let* ((why (condition-case err
+                     (progn (agent-workspace--repositories-given agent issue) nil)
+                   (error (error-message-string err)))))
+      (funcall then why nil)
+    (agent-workspace--opening-soon
+     agent
+     (lambda ()
+       (agent-workspace--opening-put agent 'own)
+       (agent-workspace--git-go
+        (if take
+            (agent-workspace--issue-branch-take-steps agent issue type title (car take))
+          (agent-workspace--issue-branch-open-steps agent issue type title))
+        (agent-workspace-agent-project agent)
+        (lambda (why held)
+          (agent-workspace--opening-put agent nil)
+          (agent-workspace--repositories-late agent)
+          (agent-workspace--opening-after (lambda () (funcall then why (and take held)))))
+        known)))))
+
+(defun agent-workspace--opening-soon (agent function)
+  "Call FUNCTION once AGENT's worktree's branch no longer changes: now, or then."
+  (if (agent-workspace--opening-p agent)
+      (run-at-time 0.05 nil #'agent-workspace--opening-soon agent function)
+    (funcall function)))
+
+(defun agent-workspace--issue-branch-undo (agent issue)
+  "AGENT, ISSUE's branch opened for it, didn't get ISSUE: its worktree rests.
+In the background (`agent-workspace-rest'), its worktrees of other
+repositories tidied after.  As it is, if it isn't on that
+branch, holds changes not committed, or AGENT is in a turn."
+  (when-let* ((dir (agent-workspace--worktree-live agent))
+              ((not (agent-workspace--in-turn-p agent)))
+              ((not (equal (agent-workspace-agent-issue agent) issue)))
+              (head (agent-workspace--worktree-head dir))
+              ((agent-workspace--issue-branch-p head issue)))
+    (agent-workspace--opening-soon
+     agent
+     (lambda ()
+       (agent-workspace--opening-put agent 'taken)
+       (agent-workspace--git-go (agent-workspace--issue-branch-undo-steps agent) (agent-workspace-agent-project agent)
+                                (lambda (_why _)
+                                  (agent-workspace--opening-put agent nil)
+                                  ;; Its worktrees of other repositories too.
+                                  (agent-workspace--repositories-changed-h agent 'issue)))))))
+
+(iter-defun agent-workspace--issue-branch-undo-steps (agent)
+  "The steps of `agent-workspace--issue-branch-undo' for AGENT."
+  (unless (iter-yield-from (agent-workspace--branch-blocker-steps agent))
+    (iter-yield-from (agent-workspace--rest-steps agent))))
+
+(iter-defun agent-workspace--issues-held-steps (agent issues)
+  "The steps finding those of ISSUES whose branch AGENT can't have yet.
+ISSUES: (ID TYPE TITLE LABELS) each.  One git can't be asked about stays."
+  (let (held)
+    (dolist (issue issues)
+      (when (condition-case nil
+                (iter-yield-from (apply #'agent-workspace--issue-held-steps agent issue))
+              (error t))
+        (push issue held)))
+    (nreverse held)))
+
+(defun agent-workspace--issues-held-then (agent issues then)
+  "THEN called with those of ISSUES whose branch AGENT can't have yet.
+In the background (`agent-workspace--issues-held-steps')."
+  (agent-workspace--git-go (agent-workspace--issues-held-steps agent issues) (agent-workspace-agent-project agent)
+                           (lambda (why held) (funcall then (if why issues held)))))
 
 (defun agent-workspace-branch-quiet (agent text)
   "TEXT, sent to AGENT, is no work of its own.
@@ -1025,9 +1261,11 @@ PROMPT's quiet mark taken."
 
 (defun agent-workspace--turn-branch-1 (agent prompt)
   "`agent-workspace--turn-branch' for AGENT's turn that starts, with PROMPT."
-  (when-let* ((dir (agent-workspace--worktree-live agent)))
+  (when-let* ((dir (agent-workspace--worktree-live agent))
+              (was (or (agent-workspace--opening-wait agent) t)))
     (condition-case err
         (let* ((project (agent-workspace-agent-project agent))
+               (_ (agent-workspace--turn-branch-back agent (car-safe was)))
                (head (agent-workspace--worktree-head dir))
                (next (gethash agent agent-workspace--branch-next))
                (quiet (agent-workspace--branch-quiet-p agent prompt)))
@@ -1040,7 +1278,7 @@ PROMPT's quiet mark taken."
            ((and next (progn (remhash agent agent-workspace--branch-next)
                              (equal (car next) (agent-workspace-agent-issue agent))))
             (condition-case err
-                (apply #'agent-workspace--issue-branch-go agent next)
+                (agent-workspace--git-run (apply #'agent-workspace--issue-branch-go-steps agent next) project)
               (user-error
                (agent-workspace--branch-say
                 agent (format "stays on %s for %s: %s" (or head "no branch") (car next)
@@ -1054,17 +1292,31 @@ PROMPT's quiet mark taken."
              agent (agent-workspace--fresh-branch project (agent-workspace-slug prompt))))))
       (error (agent-workspace--branch-say agent (concat "got no branch of its own: " (error-message-string err)))))))
 
+(defun agent-workspace--turn-branch-back (agent was)
+  "AGENT's turn starts as its worktree got an issue's branch: back on WAS.
+WAS: the branch it was on, or nil.  The issue's is opened as its next turn
+starts, if it gets it."
+  (cond ((member was (list nil (agent-workspace--worktree-head (agent-workspace-agent-worktree agent)))))
+        ((equal was (agent-workspace-branch (agent-workspace-agent-name agent))) (agent-workspace-rest agent))
+        (t (agent-workspace--branch-switch agent was))))
+
 ;; ====== ITS WORK ======
+
+(iter-defun agent-workspace--main-branch-steps (project)
+  "The steps of `agent-workspace-main-branch' for PROJECT."
+  (or (agent-workspace--git-said project :main)
+      (agent-workspace--git-know
+       project :main
+       ;; Its line without a space: a warning of git's comes with it.
+       (cl-flet ((name (output)
+                   (seq-find (lambda (line) (not (string-search " " line))) (split-string output "\n" t))))
+         (or (name (cdr (iter-yield (list :in project "branch" "--show-current"))))
+             (name (iter-yield-from (agent-workspace--git-step :in project "rev-parse" "HEAD"))))))))
 
 (defun agent-workspace-main-branch (project)
   "The branch PROJECT's main checkout is on (\"main\"), or its commit.
 Asked once while an agent is made (`agent-workspace--git-known')."
-  (or (agent-workspace--git-said project :main)
-      (agent-workspace--git-know
-       project :main
-       (let ((default-directory project))
-         (or (agent-workspace--git-line "branch" "--show-current")
-             (agent-workspace--git "rev-parse" "HEAD"))))))
+  (agent-workspace--git-run (agent-workspace--main-branch-steps project) project))
 
 (defun agent-workspace-worktree-work (agent)
   "What AGENT's worktree holds that the main checkout hasn't:

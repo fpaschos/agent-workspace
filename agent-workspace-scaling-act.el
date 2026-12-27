@@ -254,10 +254,11 @@ as one added is once its worktree is there."
                           (agent-workspace--scaling-make
                            project role
                            (lambda (agent failed)
-                             (if failed
-                                 (agent-workspace--scaling-failed project role nil failed (float-time))
-                               (agent-workspace--scaling-did project 'added role (agent-workspace-agent-name agent)
-                                                             why))
+                             (cond ((eq failed 'left))
+                                   (failed
+                                    (agent-workspace--scaling-failed project role nil failed (float-time)))
+                                   (t (agent-workspace--scaling-did
+                                       project 'added role (agent-workspace-agent-name agent) why)))
                              ;; The look that asked for it is over.
                              (agent-workspace--flow-pane-scaling-looked project))))))
           ;; Its failures kept, till it's seen to work.

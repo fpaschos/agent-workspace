@@ -656,8 +656,9 @@ its agent's (an agent there already), else its role's."
 
 (defun agent-workspace--new-made (agent why)
   "AGENT, asked for with c, has its worktree, or not, WHY: said then.
-In the echo area and its room: you may look elsewhere by then."
-  (when why
+In the echo area and its room: you may look elsewhere by then.  Nothing,
+WHY `left': you took it out of the crew meanwhile."
+  (when (stringp why)
     (message "%s" why)
     (agent-workspace-room-post (agent-workspace-agent-project agent)
                                :kind 'note :agent (agent-workspace-agent-name agent) :text why)))
@@ -667,9 +668,10 @@ In the echo area and its room: you may look elsewhere by then."
 you're asked its role (or a crew), then its name (left empty, one is
 made for it); MORE (a prefix argument): its model, permission mode and
 colour too.  ROLE is offered first.  ISSUE (with its TITLE, TYPE): the
-issue it's for, its first message (no crews offered).  It gets its
-worktree, made in the background, its session starts, then it waits for
-you.  Return it (its worktree not made, said, and it's gone).  For one
+issue it's for, its first message (no crews offered).  ISSUE is claimed,
+its worktree made, in the background, its session starts, then it waits
+for you.  Return it (ISSUE another's, its worktree not made: said, and
+it's gone).  For one
 job picked: its role is asked, its name, then its job, its first message;
 it leaves once that's done (once.el).  A crew picked: the agents the crew
 lacks of it made (`agent-workspace-crew-make'), then the flows it works by
@@ -686,10 +688,11 @@ picked: the crew as it is saved in .agent-workspace/crew.json
       (cond
        ((eq picked 'save) (agent-workspace-crew-save-project project))
        ((eq (car-safe picked) 'crew)
-        (pcase-let ((`(,made ,_ ,text) (agent-workspace-crew-make project (cdr picked))))
-          (message "%s" text)
-          (agent-workspace--crew-flows-offer project (agent-workspace--crew-spec project (cdr picked)))
-          made))
+        (prog1 (car (agent-workspace-crew-make project (cdr picked)
+                                               (lambda (result)
+                                                 (when (nth 2 result) (message "%s" (nth 2 result))))))
+          ;; Asked now, not once they're made: you may be writing elsewhere.
+          (agent-workspace--crew-flows-offer project (agent-workspace--crew-spec project (cdr picked)))))
        (t
         (let* ((once (eq picked 'once))
                (role (if once (agent-workspace-read-role project role) picked))

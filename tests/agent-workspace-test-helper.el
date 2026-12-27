@@ -211,6 +211,28 @@ Timers, redisplay and processes run meanwhile.  Its value, or nil."
       (agent-workspace-test--pump 0.05))
     value))
 
+(defun agent-workspace-test-settled ()
+  "Wait until nothing is made or opened in the background for any agent."
+  (should (agent-workspace-test-wait-for
+           (lambda () (and (hash-table-empty-p agent-workspace--making)
+                           (hash-table-empty-p agent-workspace--opening)
+                           (hash-table-empty-p agent-workspace--giving)))
+           20)))
+
+(defun agent-workspace-test-answer (dir)
+  "The request in DIR answered: its reply's text, waited for if it's later."
+  (let ((reply (expand-file-name "reply" dir)))
+    (pcase (agent-workspace-request dir)
+      ('later (should (agent-workspace-test-wait-for (lambda () (file-exists-p reply)) 20)))
+      (answer (should (eq answer t))))
+    (with-temp-buffer
+      (insert-file-contents reply)
+      (buffer-string))))
+
+(defvar agent-workspace--making)
+(defvar agent-workspace--opening)
+(defvar agent-workspace--giving)
+
 (defun agent-workspace-test-due-timers ()
   "The timers due now run (and those they start for now), as Emacs runs
 them, without waiting: a wait gives the batch frame its own size back."

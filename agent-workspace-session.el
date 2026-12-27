@@ -45,6 +45,10 @@
 (declare-function agent-workspace-worktree-ensure "agent-workspace-worktree")
 (declare-function agent-workspace--rest-follow "agent-workspace-worktree")
 (declare-function agent-workspace--pause-rouse "agent-workspace-pause")
+(declare-function agent-workspace-flows "agent-workspace-flows")
+(declare-function agent-workspace-flow-problems "agent-workspace-flows")
+(declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
+(declare-function agent-workspace--loop-beads-p "agent-workspace-loops")
 
 (declare-function agent-shell--start "agent-shell")
 (declare-function agent-shell-subscribe-to "agent-shell")
@@ -162,12 +166,82 @@ session reads its instructions from there.  If it can't start, AGENT is
 stuck, saying why; a session `agent-shell' made before the failure (a
 hook failing after) stopped, its processes with it.  Its worktree being
 made in the background: `waking', nil, its session started once it's
-there (`agent-workspace--create-made')."
-  (if (not (agent-workspace--making-p agent))
-      (agent-workspace--with-git-known (agent-workspace-agent-project agent)
-        (agent-workspace--start-1 agent))
-    (agent-workspace--set-state agent 'waking)
-    nil))
+there (`agent-workspace--create-end').  Holding an issue whose flow it's
+told as it starts: `waking', nil, its session started once bd has said it
+\(`agent-workspace--start-ask')."
+  (cond ((agent-workspace--making-p agent)
+         (agent-workspace--set-state agent 'waking)
+         nil)
+        ((agent-workspace--start-asks-p agent)
+         (agent-workspace--start-ask agent)
+         nil)
+        (t (agent-workspace--with-git-known (agent-workspace-agent-project agent)
+             (agent-workspace--start-1 agent)))))
+
+;; An agent holding an issue is told where it is in its flow as its session
+;; starts again (`agent-workspace--flow-context'): bd is asked first, in the
+;; background, its old session stopped, it `waking'. Meanwhile: started again,
+;; asked anew; put to sleep, killed, forgotten: not started.
+
+(defvar agent-workspace--starts-asked (make-hash-table :test #'eq :weakness 'key)
+  "An agent whose session starts once bd has answered, a plist.
+:then, called with it once it started; :stop, a function: bd's answer no
+longer waited for.")
+
+(defvar agent-workspace--loop-starting)
+(defvar agent-workspace--pause-own)
+
+(defun agent-workspace--start-asks-p (agent)
+  "Non-nil if AGENT's session, starting, needs what bd says of its issue.
+It's told its flow then (`agent-workspace--flow-context'), not known yet."
+  (when-let* (((not (or agent-workspace--issue-prompt-follows agent-workspace--start-now)))
+              (id (agent-workspace-agent-issue agent))
+              ((not (equal id (plist-get agent-workspace--issue-known :id))))
+              (project (agent-workspace-agent-project agent)))
+    (and (condition-case nil
+             (or (agent-workspace-flows project) (agent-workspace-flow-problems project))
+           (error nil))
+         (agent-workspace--loop-beads-p project))))
+
+(defun agent-workspace--start-ask (agent)
+  "AGENT's session started once bd has said where its issue is in its flow.
+Its old one stopped now, AGENT `waking'.  What says why it starts is as it
+is now, then."
+  (let ((id (agent-workspace-agent-issue agent))
+        (entry (list :then (plist-get (gethash agent agent-workspace--starts-asked) :then) :stop #'ignore))
+        (why agent-workspace--restart-why)
+        (looping (bound-and-true-p agent-workspace--loop-starting))
+        (own (bound-and-true-p agent-workspace--pause-own)))
+    (agent-workspace--stop agent 'waking)
+    (puthash agent entry agent-workspace--starts-asked)
+    (agent-workspace--bd-wait-put agent t)
+    (let ((stop (agent-workspace--issue-know
+                 agent id nil
+                 (lambda (known)
+                   (when (eq entry (gethash agent agent-workspace--starts-asked))
+                     (agent-workspace--start-asked-end agent)
+                     (when (and (eq (agent-workspace-agent-state agent) 'waking)
+                                (memq agent (agent-workspace-agents (agent-workspace-agent-project agent))))
+                       ;; Its issue another by now: asked again.
+                       (let ((agent-workspace--issue-known known)
+                             (agent-workspace--restart-why why)
+                             (agent-workspace--loop-starting looping)
+                             (agent-workspace--pause-own own))
+                         (agent-workspace--start-then agent (plist-get entry :then)))))))))
+      (when (functionp stop)
+        (plist-put entry :stop stop)))))
+
+(defun agent-workspace--start-asked-then (agent then)
+  "THEN called with AGENT once its session started, if it waits for bd to."
+  (when-let* ((entry (gethash agent agent-workspace--starts-asked)))
+    (plist-put entry :then then)))
+
+(defun agent-workspace--start-asked-end (agent)
+  "AGENT's session no longer waits for bd to start."
+  (when-let* ((entry (gethash agent agent-workspace--starts-asked)))
+    (remhash agent agent-workspace--starts-asked)
+    (agent-workspace--bd-wait-put agent nil)
+    (funcall (plist-get entry :stop))))
 
 (defun agent-workspace--start-1 (agent)
   "`agent-workspace--start' AGENT's session, its worktree not being made."
@@ -888,7 +962,8 @@ rest \(worktree.el).  Sent, it's the app's
 \(`agent-workspace--not-sent-by-app'), not yours.  Asleep because its crew
 is paused, AGENT is woken for it (pause.el).  Return `sent', `queued',
 `steered' or `inserted'."
-  (agent-workspace--pause-rouse agent)
+  (let ((agent-workspace--start-now t))
+    (agent-workspace--pause-rouse agent))
   (let ((buffer (agent-workspace--live-or-error agent))
         (steering (and submit steer (agent-workspace-steerable-p agent)))
         (done nil))
@@ -1134,6 +1209,7 @@ used again, nor a zombie)."
 TABLE: the processes now (`agent-workspace--process-table'), when several
 are stopped at once.  Return its processes, (PID . START) each, killed
 `agent-workspace-exit-timeout' later if still running."
+  (agent-workspace--start-asked-end agent)
   (let ((buffer (agent-workspace-agent-buffer agent))
         processes)
     (setf (agent-workspace-agent-stopping agent) t)

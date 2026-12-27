@@ -692,8 +692,9 @@ ask_emacs() {  # the request answered by Emacs, in $dir/reply; what emacsclient 
 out=$(ask_emacs)
 status=$?
 
-# Its reply comes later (give: Emacs asks bd in the background), once it's
-# done: waited for, bd's own time limits a few times over.
+# Its reply comes later (new, crew, give, resume: Emacs runs git and bd in the
+# background), once it's done: waited for, bd's own time limits a few times
+# over.
 if [ "$out" = later ]; then
   end=$((SECONDS + 120))
   while [ ! -f "$dir/reply" ]; do

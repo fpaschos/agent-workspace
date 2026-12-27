@@ -84,6 +84,10 @@
 (declare-function agent-workspace--loop-typed-p "agent-workspace-loops")
 (declare-function agent-workspace--pause-slept-p "agent-workspace-pause")
 (declare-function agent-workspace--pause-rouse "agent-workspace-pause")
+(declare-function agent-workspace--issue-branch-then "agent-workspace-worktree")
+(declare-function agent-workspace--issue-branch-undo "agent-workspace-worktree")
+(declare-function agent-workspace--in-turn-p "agent-workspace-core")
+(defvar agent-workspace--branch-next)
 (defvar agent-workspace-issues-width)
 (defvar agent-workspace--roles-checked)
 
@@ -1528,10 +1532,11 @@ had a turn, none on ID: it starts again first, fresh, as its loop's
 does for each issue (loops.el); ID given back to the session that
 worked on it keeps it.
 
-THEN, a function: bd is asked in the background, Emacs never waiting for
-it, AGENT \"being given ID\" meanwhile; then THEN is called with HOW and
-WHY: `sent' or `queued', and nil; or nil and why ID wasn't given.  Without
-THEN, bd is waited for: HOW returned, a user error for WHY.
+THEN, a function: bd is asked, then its branch opened, in the background,
+Emacs never waiting for them, AGENT \"being given ID\" meanwhile; then THEN
+is called with HOW and WHY: `sent' or `queued', and nil; or nil and why ID
+wasn't given.  Without THEN, they're waited for: HOW returned, a user
+error for WHY.
 
 Not given: AGENT gone or asleep by then, the claim refused (another agent
 has it) or not made, bd not answering in time
@@ -1583,13 +1588,7 @@ THEN called with HOW and WHY, as `agent-workspace-give-issue' says."
        (agent-workspace--issue-know
         agent id issue
         (lambda (known)
-          (agent-workspace--giving-put agent nil)
-          (pcase-let ((`(,how . ,why)
-                       (condition-case err
-                           (let ((agent-workspace--issue-known known))
-                             (list (agent-workspace--give-now agent id title type)))
-                         (error (cons nil (error-message-string err))))))
-            (agent-workspace--give-end agent then how why))))))))
+          (agent-workspace--give-now agent id title type known then)))))))
 
 (defun agent-workspace--give-end (agent then how why)
   "AGENT no longer being given an issue: THEN called with HOW and WHY.
@@ -1599,22 +1598,52 @@ Not given, its loop, which waited, looks for its next one."
     (agent-workspace--loop-soon agent))
   (funcall then how why))
 
-(defun agent-workspace--give-now (agent id title type)
-  "Issue ID (its TITLE, TYPE), claimed for AGENT, given it: `sent' or `queued'.
-An error, ID given back, if it can't be: AGENT asleep or gone since, its
-branch not opened, its session not started."
+(defun agent-workspace--give-now (agent id title type known then)
+  "Issue ID (its TITLE, TYPE), claimed for AGENT, given it.
+KNOWN: what bd said of it (`agent-workspace--issue-known').  Its branch
+opened in the background, then AGENT sent it: THEN called with HOW and WHY,
+as `agent-workspace-give-issue' says.  Not given, ID given back: AGENT
+asleep or gone since, its branch not opened, its session not started."
+  (condition-case err
+      (let ((agent-workspace--issue-known known))
+        (agent-workspace--give-still agent id)
+        (agent-workspace--giving-for agent "opening its branch")
+        (agent-workspace--issue-branch-then
+         agent id type title
+         (lambda (failed _)
+           (agent-workspace--giving-put agent nil)
+           (pcase-let ((`(,how . ,why)
+                        (condition-case err
+                            (let ((agent-workspace--issue-known known))
+                              (when failed
+                                (agent-workspace--bd-give-back agent id)
+                                (user-error "%s" failed))
+                              (agent-workspace--give-still agent id)
+                              (list (agent-workspace--give-opened agent id title type)))
+                          (error (cons nil (error-message-string err))))))
+             (unless how
+               (agent-workspace--issue-branch-undo agent id))
+             (agent-workspace--give-end agent then how why)))))
+    (error (agent-workspace--give-end agent then nil (error-message-string err)))))
+
+(defun agent-workspace--give-still (agent id)
+  "An error, issue ID given back, if AGENT is asleep or gone by now."
   (unless (or (agent-workspace--pause-slept-p agent) (agent-workspace-live-p agent))
     ;; Its issue already, asleep: still its.
     (unless (and (equal (agent-workspace-agent-issue agent) id)
                  (eq (agent-workspace-agent-state agent) 'asleep))
       (agent-workspace--bd-give-back agent id))
+    ;; Its state alone: it's being given ID still.
     (user-error "%s not given to %s: it's %s now" id (agent-workspace-agent-name agent)
-                (agent-workspace-state-text agent)))
-  (condition-case err
-      (agent-workspace-give agent id title type)
-    (error
-     (agent-workspace--bd-give-back agent id)
-     (signal (car err) (cdr err))))
+                (agent-workspace--state-text agent))))
+
+(defun agent-workspace--give-opened (agent id title type)
+  "Issue ID (its TITLE, TYPE) given to AGENT, its branch open: `sent' or `queued'.
+An error, ID given back, if its session didn't start."
+  ;; Its turn started meanwhile, on the branch it was on: at its next one.
+  (when (agent-workspace--in-turn-p agent)
+    (puthash agent (list id type title) agent-workspace--branch-next))
+  (agent-workspace--note-issue agent id title)
   (when (agent-workspace--pause-slept-p agent)
     (condition-case err
         (progn (agent-workspace--pause-rouse agent t)
@@ -1645,8 +1674,8 @@ In the echo area and in its room: you may look elsewhere by then."
 Give the issue at point to an agent (the selected one offered first, then
 its role's): free, it takes it now; working, after its turn.  Claimed for it
 in bd at once, its branch for it first (`agent-workspace-give-issue'), bd
-asked in the background: refused, said, if another agent has it, or its
-worktree has changes not committed."
+and git asked in the background: refused, said, if another agent has it, or
+its worktree has changes not committed."
   (interactive)
   (agent-workspace--issue-give-to
    agent-workspace--issues-project

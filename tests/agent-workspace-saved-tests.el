@@ -46,9 +46,11 @@
 (defmacro agent-workspace-test-saved (name &rest body)
   "BODY in a new project NAME (`project'), no crew or app before or after;
 sessions plain buffers (`started' lists the agents started); crew.json
-written at once (no wait). Loops wait for you (`agent-workspace-loop' nil:
-a looping agent started again asleep, a new one not looping), as these
-tests were written; test-agent-workspace-loops.el tests the default."
+written at once (no wait); the app opened, its agents' worktrees waited
+for (they're made in the background). Loops wait for you
+\(`agent-workspace-loop' nil: a looping agent started again asleep, a new one
+not looping), as these tests were written; test-agent-workspace-loops.el
+tests the default."
   (declare (indent 1))
   `(agent-workspace-test-with-reset
      (let* ((project (agent-workspace-test-saved--project ,name))
@@ -84,6 +86,11 @@ tests were written; test-agent-workspace-loops.el tests the default."
                     (agent-workspace--set-state agent state)
                     nil))
                  ((symbol-function 'agent-workspace--issues-refresh) #'ignore)
+                 ((symbol-function 'agent-workspace-open)
+                  (let ((open (symbol-function 'agent-workspace-open)))
+                    (lambda (&rest args)
+                      (interactive)
+                      (prog1 (apply open args) (agent-workspace-test-settled)))))
                  ((symbol-function 'run-at-time)
                   (let ((run-at-time (symbol-function 'run-at-time)))
                     (lambda (time repeat fn &rest args)
@@ -594,7 +601,9 @@ whole crew there), until T changes it (doom-pbk.137, doom-pbk.147)."
                          told)
                    (funcall start agent))))
         (agent-workspace-open t))
-      (should (equal (reverse told) '(("ada" ask ("ada" "ken")) ("ken" ask ("ada" "ken"))))))
+      ;; Each as its worktree is there, in either order.
+      (should (equal (sort told (lambda (a b) (string< (car a) (car b))))
+                     '(("ada" ask ("ada" "ken")) ("ken" ask ("ada" "ken"))))))
     (should (agent-workspace-agent "ada" project))
     (should (eq (agent-workspace-talk-mode project) 'ask))
     (with-current-buffer (agent-workspace--issues-buffer project)
@@ -722,10 +731,8 @@ the three run, none asleep for its role's max."
   (let ((dir (make-temp-file (agent-workspace-test-tmp-file "aws2-request-") t)))
     (with-temp-file (expand-file-name "request" dir) (insert op "\n" default-directory "\n"))
     (with-temp-file (expand-file-name "payload" dir) (insert payload))
-    (should (eq (agent-workspace-request dir) t))
-    (with-temp-buffer
-      (insert-file-contents (expand-file-name "reply" dir))
-      (json-parse-buffer :object-type 'plist :false-object nil :null-object nil))))
+    (json-parse-string (agent-workspace-test-answer dir)
+                       :object-type 'plist :false-object nil :null-object nil)))
 
 (ert-deftest agent-workspace-saved/a-saved-agent-s-name-and-colour ()
   "An agent crew.json keeps, not running, still has its name and colour
@@ -883,6 +890,7 @@ asked first; a colour changed applied."
                                        "Forget ken, gone from crew.json (its worktree kept)? "))))
     (should (equal (mapcar #'agent-workspace-agent-name (agent-workspace--ordered project)) '("ada" "sam")))
     (should (equal (agent-workspace-agent-colour (agent-workspace-agent "ada" project)) "red"))
+    (agent-workspace-test-settled)
     (should (eq (agent-workspace-agent-state (agent-workspace-agent "sam" project)) 'desk))))
 
 (ert-deftest agent-workspace-saved/its-loops-read-again ()

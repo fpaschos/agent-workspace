@@ -286,7 +286,7 @@ These ship with the package, in `starters/crews/`:
   while the crew isn't running, those `crew.json` keeps.
 - Each agent is made as `c` makes one with its name left empty: a name from `agent-workspace-names`, its role's
   colour, model and mode, [looping](working-together.md#loops) if its role has labels. Nothing is asked, not even with
-  `C-u`. They're made in the file's order.
+  `C-u`. They're in the crew at once, in the file's order, their worktrees made in the background.
 - Then, with [Agent workflow](https://github.com/smyrgeorge/agent-workflow) installed, each flow the crew works by that
   the project lacks is offered. Declined, only the agents are made. Without Agent workflow, nothing is offered.
 - The Activity panel says who was made: `crew full: + builder ada, reviewer ken`.

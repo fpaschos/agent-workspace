@@ -150,6 +150,8 @@
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-set-panels "agent-workspace-panels")
 (declare-function agent-workspace-worktree-ensure "agent-workspace-worktree")
+(declare-function agent-workspace-worktree-directory "agent-workspace-worktree")
+(declare-function agent-workspace--worktree-make "agent-workspace-worktree")
 (declare-function agent-workspace--favourite-list "agent-workspace-favourites")
 (declare-function agent-workspace--favourites-load "agent-workspace-favourites")
 (declare-function agent-workspace--favourites-redraw "agent-workspace-favourites")
@@ -1183,7 +1185,8 @@ lead); stuck, saying why, if it can't start."
                  :project (agent-workspace--root project)
                  :loop (and (plist-get entry :loop) t)
                  :state (if (or asleep full) 'asleep 'waking)))
-         (key (agent-workspace--root project)))
+         (key (agent-workspace--root project))
+         (dir (agent-workspace-worktree-directory key name role)))
     (agent-workspace--scaled-set agent (plist-get entry :scaled))
     (agent-workspace--pinned-set agent (plist-get entry :pinned))
     (puthash key (append (gethash key agent-workspace--crews) (list agent)) agent-workspace--crews)
@@ -1192,23 +1195,58 @@ lead); stuck, saying why, if it can't start."
      ((not (assoc role (agent-workspace-roles project)))
       (setf (agent-workspace-agent-state agent) 'stuck
             (agent-workspace-agent-error agent) (format "its role %s is gone" role)))
-     ((condition-case err
-          (progn (agent-workspace-worktree-ensure agent) nil)
-        (error (setf (agent-workspace-agent-state agent) 'stuck
-                     (agent-workspace-agent-error agent) (concat "its worktree: " (error-message-string err)))
-               t))))
+     ((and (file-exists-p (expand-file-name ".git" dir)) (not (agent-workspace--making-in dir)))
+      (condition-case err
+          (agent-workspace-worktree-ensure agent)
+        (error (agent-workspace--restore-stuck agent (error-message-string err)))))
+     (t
+      ;; Made in the background, a checkout each.
+      (agent-workspace--making-put agent dir)
+      ;; Kept in crew.json meanwhile.
+      (when (plist-get entry :panels)
+        (puthash agent (plist-get entry :panels) agent-workspace--crew-panels))
+      (agent-workspace--restore-make agent dir)))
     (agent-workspace--changed agent 'created)
     (when full
       (agent-workspace-room-post project :kind 'note :agent name
                                  :text (format "stays asleep: %d %s%s run already, as many as the role allows"
                                                max role (if (= max 1) "" "s"))))
-    (if (eq (agent-workspace-agent-state agent) 'waking)
-        (agent-workspace--start-then
-         agent (lambda (agent) (agent-workspace-open-panels agent (plist-get entry :panels))))
-      ;; Asleep or stuck: opened once it starts.
-      (when (plist-get entry :panels)
-        (puthash agent (plist-get entry :panels) agent-workspace--crew-panels)))
+    (unless (agent-workspace--making-p agent)
+      (agent-workspace--restore-start agent (plist-get entry :panels)))
     agent))
+
+(defun agent-workspace--restore-stuck (agent why)
+  "AGENT, started again from crew.json, has no worktree, WHY: stuck, saying so."
+  (setf (agent-workspace-agent-state agent) 'stuck
+        (agent-workspace-agent-error agent) (concat "its worktree: " why)))
+
+(defun agent-workspace--restore-start (agent panels)
+  "AGENT, started again from crew.json, its worktree there: its session, PANELS.
+Asleep or stuck: opened once it starts."
+  (if (eq (agent-workspace-agent-state agent) 'waking)
+      (agent-workspace--start-then agent (lambda (agent) (agent-workspace-open-panels agent panels)))
+    (when panels
+      (puthash agent panels agent-workspace--crew-panels))))
+
+(defun agent-workspace--restore-make (agent dir)
+  "AGENT, started again from crew.json, its worktree made in DIR, then started.
+In the background, once the one its crew left there as it closed is made."
+  (if (agent-workspace--making-in dir agent)
+      (run-at-time 0.05 nil #'agent-workspace--restore-make agent dir)
+    (agent-workspace--worktree-make agent (lambda (why known) (agent-workspace--restore-made agent why known)))))
+
+(defun agent-workspace--restore-made (agent why known)
+  "AGENT's worktree, gone as Emacs started, made again, or not, WHY.
+KNOWN: what git said of its project.  Out of its crew meanwhile: nothing
+more of it (`agent-workspace--made-p')."
+  (when (agent-workspace--made-p agent)
+    (when why
+      (agent-workspace--restore-stuck agent why)
+      (agent-workspace--changed agent 'state))
+    (when (eq (agent-workspace-agent-state agent) 'waking)
+      (let ((agent-workspace--git-known known))
+        ;; Its panels opened as it starts (`agent-workspace--crew-panels-h').
+        (agent-workspace--start-then agent nil)))))
 
 (defun agent-workspace--crew-panels-h (agent what)
   "AGENT's session started (WHAT: `session'; woken, restarted):

@@ -48,7 +48,7 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
 - After 3 failures in a row it stops: stuck, saying why. A turn that ends without an error resets the count. To start it
   again:
   - `L` twice (its loop off, then on), or `bin/agent-workspace loop NAME on`: it goes on with the issue it holds, or
-    takes the next ready one.
+    takes the next ready one. `bd` is asked in the background which: `stuck on demo-a1b: waiting for bd` when it's slow.
   - `r`, `Z` twice (asleep, then woken), or `bin/agent-workspace wake NAME`: a fresh session. It takes the next ready
     issue, or waits for you if it holds one.
 - Its loop is kept in the [saved crew](agents.md#the-saved-crew). A crew started again brings a looping agent back
@@ -113,6 +113,8 @@ How an issue is handed on:
   finishes its turn. An issue another agent already has isn't given.
   - `bd` is asked in the background: Emacs goes on meanwhile, and the agent's line says `being given demo-3`, then
     `being given demo-3: waiting for bd` after a few seconds. Your cursor stays where it is once it's given.
+  - Its branch, and its worktrees of the role's other repositories, are opened in the background too: the line says
+    `being given demo-3: opening its branch`.
   - Until then, giving that issue again, or another one to that agent, is refused, saying so. An agent you put to sleep,
     kill or remove meanwhile doesn't get it: the issue is open again.
   - Not given, the echo area and the Activity panel say why.
@@ -488,6 +490,9 @@ sent is lost: the question says whose.
 At Resume, the agents the pause put to sleep are woken, and one that was interrupted gets its issue again, told that its
 turn was interrupted and that its files are as it left them. If its issue was closed or went to another meanwhile, it's
 only woken. An agent that slept before the pause stays asleep.
+
+`bd` is asked in the background what those issues are now: Emacs goes on meanwhile, and the crew stays paused until it
+has answered. If you pause it again before that, it isn't resumed.
 
 ### What you do meanwhile
 

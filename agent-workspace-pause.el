@@ -72,7 +72,10 @@
 ;; A struct slot, no defun to find.
 (declare-function agent-workspace--app-project "agent-workspace-app" t t)
 (declare-function agent-workspace--background-p "agent-workspace-background")
-(declare-function agent-workspace--flow-bd "agent-workspace-flow-prompt")
+(declare-function agent-workspace--bd-ask "agent-workspace-issues")
+(declare-function agent-workspace--bd-now "agent-workspace-issues")
+(declare-function agent-workspace--flow-bd-read "agent-workspace-flow-prompt")
+(declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
 (declare-function agent-workspace--here "agent-workspace-app")
 (declare-function agent-workspace--inbox-again "agent-workspace-inbox")
 (declare-function agent-workspace--inbox-deliver "agent-workspace-inbox")
@@ -134,6 +137,9 @@ its duration said again.")
 
 (defvar agent-workspace--pause-own nil
   "Non-nil while the pause itself stops or starts an agent, not you.")
+
+(defvar agent-workspace--resuming (make-hash-table :test #'equal)
+  "A project to its crew's pause, while bd is asked what its Resume needs.")
 
 ;; ====== ITS STATE, KEPT ======
 
@@ -446,6 +452,8 @@ nil, you.  A user error if no crew runs there.  Return its state
   (let ((project (agent-workspace--root project)))
     (unless (agent-workspace-agents project)
       (user-error "No crew runs in %s: nothing to pause" (abbreviate-file-name project)))
+    ;; Being resumed: it isn't any more.
+    (remhash project agent-workspace--resuming)
     (let* ((was (agent-workspace--pause project))
            (held (agent-workspace--pause-held project))
            (working (seq-filter #'agent-workspace--pause-at-work-p held))
@@ -502,16 +510,28 @@ not sent, which is lost.  Example: (:names (\"ken\" \"ada\") :typed (\"ada\"))."
 
 ;; ====== RESUME ======
 
-(defun agent-workspace--pause-doing (project entries)
-  "The issues in progress in PROJECT, asked of bd if one of ENTRIES has one.
-\((ID . ASSIGNEE)...), or `unknown': bd didn't say."
-  (if (not (and (seq-some (lambda (entry) (plist-get entry :issue)) entries)
-                (agent-workspace--loop-beads-p project)))
-      'unknown
-    (let ((issues (agent-workspace--flow-bd project nil "list" "--status" "in_progress" "--json" "--limit" "0")))
-      (if (eq issues 'error)
-          'unknown
-        (mapcar (lambda (issue) (cons (alist-get 'id issue) (alist-get 'assignee issue))) issues)))))
+(defun agent-workspace--pause-doing-args (project entries)
+  "What bd is asked for the issues in progress in PROJECT, or nil: nothing.
+If one of ENTRIES has an issue, tracked by Beads."
+  (and (seq-some (lambda (entry) (plist-get entry :issue)) entries)
+       (agent-workspace--loop-beads-p project)
+       (list "list" "--status" "in_progress" "--json" "--limit" "0")))
+
+(defun agent-workspace--pause-doing (result)
+  "The issues in progress by RESULT, bd's (`agent-workspace--bd-now').
+\((ID . ASSIGNEE)...), or `unknown': bd didn't say, or wasn't asked."
+  (let ((issues (if result (agent-workspace--flow-bd-read result) 'error)))
+    (if (eq issues 'error)
+        'unknown
+      (mapcar (lambda (issue) (cons (alist-get 'id issue) (alist-get 'assignee issue))) issues))))
+
+(defun agent-workspace--pause-issue (agent entry doing)
+  "The issue ENTRY says AGENT was at, if it's still its, or nil.
+DOING: the issues in progress (`agent-workspace--pause-doing')."
+  (when-let* ((id (plist-get entry :issue))
+              ((or (eq doing 'unknown)
+                   (equal (cdr (assoc id doing)) (agent-workspace-agent-name agent)))))
+    id))
 
 (defun agent-workspace--pause-prompt (agent entry issue)
   "What AGENT, interrupted, is sent to go on, by its ENTRY, or nil: nothing.
@@ -535,10 +555,7 @@ Woken, if it isn't awake.  DOING: the issues in progress
 \(`agent-workspace--pause-doing').  Its issue no longer its (closed,
 another's): it's only woken.  Non-nil if it's awake."
   (let* ((id (plist-get entry :issue))
-         (issue (and id
-                     (or (eq doing 'unknown)
-                         (equal (cdr (assoc id doing)) (agent-workspace-agent-name agent)))
-                     id)))
+         (issue (agent-workspace--pause-issue agent entry doing)))
     ;; Its worktree is as it was: its issue's branch opened only if it got
     ;; another issue meanwhile.
     (cond ((not (equal issue (or (agent-workspace-agent-issue agent) issue)))
@@ -567,23 +584,103 @@ allows, its branch taken): said in the room."
           ((and 'interrupted (guard (not (memq (agent-workspace-agent-state agent) '(home stuck)))))
            (agent-workspace--pause-go-on agent entry doing))
           ((and 'slept (guard (eq (agent-workspace-agent-state agent) 'asleep)))
-           (agent-workspace-wake agent))))
+           ;; bd asked first where its issue is: awake in a moment.
+           (or (agent-workspace-wake agent)
+               (eq (agent-workspace-agent-state agent) 'waking)))))
     (error
      (agent-workspace-room-post (agent-workspace-agent-project agent) :kind 'note
                                 :agent (agent-workspace-agent-name agent)
                                 :text (concat "not resumed: " (error-message-string err)))
      nil)))
 
-(defun agent-workspace-crew-resume (project &optional by)
+(defun agent-workspace-crew-resume (project &optional by then)
   "Resume PROJECT's crew: its loops, scaling and monitors as they were.
 The agents the pause put to sleep woken, those it interrupted told to go
 on.  BY: who asks (see `agent-workspace-crew-pause').  A user error if it
-isn't paused.  Return the names of the agents woken."
+isn't paused.  Return the names of the agents woken.
+
+THEN, a function: bd is asked in the background what the issues of those
+interrupted are now, Emacs not waiting for it, the crew paused until it
+has answered.  THEN is called with the names of the agents woken and WHY,
+nil; or with nil and why it wasn't resumed, paused again or closed
+meanwhile.  A user error if it's being resumed already."
   (let* ((project (agent-workspace--root project))
          (pause (or (agent-workspace--pause project) (user-error "The crew is not paused")))
+         (args (agent-workspace--pause-doing-args project (agent-workspace--pause-interrupted pause))))
+    (if (not then)
+        (agent-workspace--resume-now
+         project by (agent-workspace--pause-doing (and args (agent-workspace--bd-now project nil args))) nil)
+      (when (eq pause (gethash project agent-workspace--resuming))
+        (user-error "The crew is being resumed already"))
+      (agent-workspace--resume-ask project pause args
+                                   (lambda (doing known)
+                                     (funcall then (agent-workspace--resume-now project by doing known) nil))
+                                   (lambda (why) (funcall then nil why)))
+      nil)))
+
+(defun agent-workspace--pause-interrupted (pause)
+  "PAUSE's entries of the agents it interrupted."
+  (seq-filter (lambda (entry) (eq (plist-get entry :how) 'interrupted)) (plist-get pause :agents)))
+
+(defun agent-workspace--resume-ask (project pause args then not)
+  "What resuming PROJECT's crew, paused by PAUSE, needs of bd, asked.
+In the background: ARGS, the issues in progress, then what each agent it
+interrupted is told of its own.  THEN called with
+`agent-workspace--pause-doing''s and ((NAME . KNOWN)...), KNOWN an
+`agent-workspace--issue-known'.  Paused again or closed meanwhile: NOT
+called with why."
+  (puthash project pause agent-workspace--resuming)
+  (let ((waiting (and args
+                      (seq-keep (lambda (entry) (agent-workspace-agent (plist-get entry :name) project))
+                                (agent-workspace--pause-interrupted pause))))
+        (known nil)
+        (left 1))
+    (dolist (agent waiting)
+      (agent-workspace--bd-wait-put agent t))
+    (cl-labels
+        ((off-p () (not (and (eq pause (gethash project agent-workspace--resuming))
+                             (eq pause (agent-workspace--pause project))
+                             (agent-workspace-agents project))))
+         (over ()
+           (dolist (agent waiting)
+             (agent-workspace--bd-wait-put agent nil)))
+         (answered (doing)
+           (when (zerop (setq left (1- left)))
+             (over)
+             (if (off-p)
+                 (funcall not "The crew was paused again, or closed")
+               (remhash project agent-workspace--resuming)
+               (funcall then doing known)))))
+      (agent-workspace--resume-doing
+       project args
+       (lambda (doing)
+         (unless (off-p)
+           (dolist (entry (agent-workspace--pause-interrupted pause))
+             (when-let* ((agent (agent-workspace-agent (plist-get entry :name) project))
+                         (id (agent-workspace--pause-issue agent entry doing)))
+               (setq left (1+ left))
+               (agent-workspace--issue-know
+                agent id nil
+                (lambda (its)
+                  (push (cons (plist-get entry :name) its) known)
+                  (answered doing))))))
+         (answered doing))))))
+
+(defun agent-workspace--resume-doing (project args then)
+  "THEN called with PROJECT's issues in progress, bd asked with ARGS.
+In the background; ARGS nil: at once, not known."
+  (if (not args)
+      (funcall then (agent-workspace--pause-doing nil))
+    (agent-workspace--bd-ask project nil args
+                             (lambda (result) (funcall then (agent-workspace--pause-doing result))))))
+
+(defun agent-workspace--resume-now (project by doing known)
+  "PROJECT's paused crew goes on, asked by BY: the names of the agents woken.
+DOING: the issues in progress (`agent-workspace--pause-doing').  KNOWN:
+what bd said of those of the agents interrupted, ((NAME . KNOWN)...)."
+  (let* ((pause (agent-workspace--pause project))
          (entries (plist-get pause :agents))
-         (interrupted (seq-filter (lambda (entry) (eq (plist-get entry :how) 'interrupted)) entries))
-         (doing (agent-workspace--pause-doing project interrupted)))
+         (interrupted (agent-workspace--pause-interrupted pause)))
     (puthash project :none agent-workspace--pauses)
     (agent-workspace--pause-timers-stop project)
     (agent-workspace--pause-save project)
@@ -594,7 +691,8 @@ isn't paused.  Return the names of the agents woken."
     (let ((woken (seq-filter
                   (lambda (entry)
                     (when-let* ((agent (agent-workspace-agent (plist-get entry :name) project)))
-                      (agent-workspace--pause-wake agent entry doing)))
+                      (let ((agent-workspace--issue-known (cdr (assoc (plist-get entry :name) known))))
+                        (agent-workspace--pause-wake agent entry doing))))
                   (append interrupted (seq-difference entries interrupted #'eq)))))
       (dolist (agent (agent-workspace-agents project))
         (when (and (agent-workspace-agent-loop agent) (agent-workspace-live-p agent))
@@ -809,8 +907,10 @@ Each keeps its issue, its branch and its files, and goes on at Resume."
 The agents the pause put to sleep are woken; those it interrupted go on
 with their issue."
   (interactive)
-  (let ((woken (agent-workspace-crew-resume (agent-workspace--pause-here))))
-    (message "The crew goes on%s" (if woken (concat ": woken " (string-join woken ", ")) ""))))
+  (agent-workspace-crew-resume
+   (agent-workspace--pause-here) nil
+   (lambda (woken why)
+     (message "%s" (or why (concat "The crew goes on" (and woken (concat ": woken " (string-join woken ", ")))))))))
 
 (defun agent-workspace-pause-click (event)
   "Resume the crew whose pause was clicked (EVENT), asked first."

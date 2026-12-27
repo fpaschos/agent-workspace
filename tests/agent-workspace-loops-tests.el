@@ -2201,6 +2201,395 @@ session starts too. Made for one with a prompt of its own: as it starts."
         (funcall once ken (nth 2 ids))
         (should (= (length (agent-workspace-test-loops--sessions "ken")) 3))))))
 
+;; ====== NOTHING YOU DO WAITS ======
+;; Each action that needs bd or a worktree, with a bd and a `git worktree
+;; add' that take a second: Emacs waits for neither.
+
+(defmacro agent-workspace-test-loops--unblocked (name &rest body)
+  "BODY in a new project NAME with a flow (check) and a crew file (trio).
+Its builders have another repository (label lib); starters as they come.
+\(slow BODY...): bd and git slow.  (quick FUNCTION): FUNCTION called, which
+returns before a bd or a git that takes a second could have answered."
+  (declare (indent 1))
+  `(agent-workspace-test-with-four-starters
+     (agent-workspace-test-loops--with-crew ,name
+       (let ((lib (file-name-as-directory (expand-file-name ,(concat "awl/" name "-lib") agent-workspace-test-tmp)))
+             (file (expand-file-name ".agent-workspace/roles/builder.md" project))
+             (agent-workspace-kind 'mock)
+             (flows '(("check" :name "check"
+                       :jobs (("work" :name "work" :role "builder" :outcomes (("ok" . end))))))))
+         (when (file-exists-p lib) (delete-directory lib t))
+         (make-directory lib t)
+         (let ((default-directory lib)) (agent-workspace-test-loops--repository))
+         (make-directory (file-name-directory file) t)
+         (write-region (format "---\nname: builder\ndescription: builds\nlabels: build\nrepositories: lib: %s\n---\nBuild.\n"
+                               lib)
+                       nil file nil 'silent)
+         (make-directory (expand-file-name ".agent-workspace/crews" project) t)
+         (write-region "---\nname: trio\ndescription: three\nagents: builder 2, reviewer\n---\n" nil
+                       (expand-file-name ".agent-workspace/crews/trio.md" project) nil 'silent)
+         (cl-letf (((symbol-function 'agent-workspace-flows) (lambda (&optional _project) flows)))
+           (cl-flet ((quick (function)
+                       (let ((start (float-time)))
+                         (prog1 (funcall function)
+                           (should (< (- (float-time) start) 0.9))))))
+             (ignore #'quick)
+             ,@body))))))
+
+(defmacro agent-workspace-test-loops--both-slow (&rest body)
+  "BODY with a bd and a git that take a second: neither waited for in it."
+  (declare (indent 0))
+  `(agent-workspace-test-loops--second
+     (agent-workspace-test-with-slow-git 1
+       (prog1 (progn ,@body)
+         (should-not waited)
+         (should (= (waited "worktree add") 0))))))
+
+(defun agent-workspace-test-loops--lib-issue (project title)
+  "A ready issue of PROJECT titled TITLE, in the flow, naming the library."
+  (agent-workspace-test-loops--issue project title "build,lib,flow:check" 1))
+
+(defun agent-workspace-test-loops--held (project name title)
+  "A builder NAME of PROJECT at rest, holding an issue titled TITLE.  (AGENT . ID)."
+  (let ((id (agent-workspace-test-loops--lib-issue project title))
+        (agent (agent-workspace-test-loops--create name)))
+    (agent-workspace-give-issue agent id title "task")
+    (agent-workspace-test-loops--stop-turn agent)
+    (cons agent id)))
+
+(defun agent-workspace-test-loops--worktrees (project)
+  "The names of the folders of PROJECT's agents' worktrees, sorted."
+  (sort (mapcar (lambda (worktree) (file-name-nondirectory (directory-file-name (plist-get worktree :dir))))
+                (cdr (agent-workspace--worktrees project)))
+        #'string<))
+
+(ert-deftest agent-workspace-loops/unblocked-made-for-an-issue ()
+  "c on an issue: the agent in the crew at once, its line saying what it
+waits for; then its issue claimed, its worktree and the library's on the
+issue's branch, its first message sent.  The issue refused to another
+meanwhile.  What you type elsewhere, your cursor and your window: as they are."
+  (agent-workspace-test-loops--unblocked "unblocked-c"
+    (let ((one (agent-workspace-test-loops--lib-issue project "the lexer"))
+          (agent-workspace--giving-slow 0.3)
+          (said nil))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "half a sentence")
+        (goto-char 5)
+        (let ((window (selected-window)) (buffer (current-buffer)))
+          (agent-workspace-test-loops--both-slow
+            (cl-flet ((make (name)
+                        (agent-workspace-create :role "builder" :name name :issue one :issue-title "the lexer"
+                                                :issue-type "task" :then (lambda (_agent why) (push why said)))))
+              (let ((ada (quick (lambda () (make "ada")))))
+                (should (equal (agent-workspace-agents project) (list ada)))
+                (should (equal (agent-workspace-state-text ada) (format "waking up, being given %s" one)))
+                (should (equal (cadr (should-error (make "ken") :type 'user-error))
+                               (format-message "%s not given to ken: it's being given to ada already" one)))
+                (should (agent-workspace-test-loops--wait
+                         (lambda () (equal (agent-workspace-state-text ada)
+                                           (format "waking up, being given %s: waiting for bd" one)))
+                         10))
+                (should (agent-workspace-test-loops--wait
+                         (lambda () (equal (agent-workspace-state-text ada) "waking up: making its worktree")) 10))
+                (should (agent-workspace-test-loops--wait
+                         (lambda () (agent-workspace-test-loops--prompts "ada")) 20))
+                (should (equal said '(nil)))
+                (should (equal (agent-workspace-agent-issue ada) one))
+                (should (string-prefix-p (format "task/%s" one) (agent-workspace-agent-branch ada)))
+                (should (equal (mapcar (lambda (worktree) (plist-get worktree :branch))
+                                       (agent-workspace-agent-repositories ada))
+                               (list (agent-workspace-agent-branch ada))))
+                (should (string-search "It's in the flow check, at its step work"
+                                       (car (agent-workspace-test-loops--prompts "ada")))))))
+          (should (eq (selected-window) window))
+          (should (eq (window-buffer window) buffer))
+          (should (equal (list (point) (buffer-string)) '(5 "half a sentence")))))
+      (should (equal (agent-workspace-test-loops--holder project one) '("in_progress" . "ada"))))))
+
+(ert-deftest agent-workspace-loops/unblocked-made-for-one-taken ()
+  "c on an issue another agent has by then: why, and nothing of it left:
+no agent, worktree nor branch, the issue the other's still."
+  (agent-workspace-test-loops--unblocked "unblocked-taken"
+    (let ((one (agent-workspace-test-loops--lib-issue project "the lexer")) (said nil))
+      (agent-workspace-test-loops--bd "zed" "update" one "--claim")
+      (agent-workspace-create :role "builder" :name "ada" :issue one :issue-title "the lexer"
+                              :then (lambda (_agent why) (push why said)))
+      (should (agent-workspace-test-loops--wait (lambda () said) 20))
+      (should (= (length said) 1))
+      (should (string-prefix-p (format "%s not given to ada: " one) (car said)))
+      (should-not (agent-workspace-agents project))
+      (should-not (agent-workspace-test-loops--worktrees project))
+      (should-not (agent-workspace--name-left-p project "ada"))
+      (should (equal (agent-workspace-test-loops--holder project one) '("in_progress" . "zed"))))))
+
+(ert-deftest agent-workspace-loops/unblocked-left-while-its-issue-is-claimed ()
+  "Made for an issue, then put to sleep, killed, killed and woken, or
+forgotten while bd claims it: the issue open and nobody's again, no message
+sent; its worktree there, on its own branch, or nothing of it, forgotten."
+  (agent-workspace-test-loops--unblocked "unblocked-left"
+    (pcase-dolist (`(,name ,leave ,state)
+                   `(("ada" agent-workspace-sleep asleep)
+                     ("ken" agent-workspace-kill home)
+                     ("liz" ,(lambda (agent) (agent-workspace-kill agent) (agent-workspace-wake agent)) desk)
+                     ("bob" ,(lambda (agent) (agent-workspace-forget agent 'remove)) home)))
+      (let ((one (agent-workspace-test-loops--lib-issue project "the lexer")) (said nil) agent)
+        (agent-workspace-test-loops--second
+          (setq agent (agent-workspace-create :role "builder" :name name :issue one :issue-title "the lexer"
+                                              :then (lambda (_agent why) (push why said))))
+          (funcall leave agent)
+          (should (agent-workspace-test-loops--wait (lambda () said) 20))
+          (should-not waited))
+        (should (equal said (if (equal name "bob") '(left) '(nil))))
+        (should (agent-workspace-test-loops--wait (lambda () (eq (agent-workspace-agent-state agent) state)) 20))
+        (should (agent-workspace-test-loops--wait
+                 (lambda () (equal (agent-workspace-test-loops--holder project one) '("open"))) 20))
+        (should-not (agent-workspace-agent-issue agent))
+        (should-not (agent-workspace-test-loops--prompts name))
+        (unless (equal name "bob")
+          (should (equal (agent-workspace-agent-branch agent) (concat "agent/" name))))))
+    (should (equal (agent-workspace-test-loops--worktrees project) '("builder-ada" "builder-ken" "builder-liz")))
+    (should-not (agent-workspace--name-left-p project "bob"))))
+
+(ert-deftest agent-workspace-loops/unblocked-a-crew ()
+  "A crew file's agents: all in the crew at once, in order, each started once
+its worktree is there; what was made said once, at the end."
+  (agent-workspace-test-loops--unblocked "unblocked-crew"
+    (let ((said nil) (result nil))
+      (cl-letf* ((post (symbol-function 'agent-workspace-room-post))
+                 ((symbol-function 'agent-workspace-room-post)
+                  (lambda (project &rest entry)
+                    (when (string-prefix-p "crew trio" (or (plist-get entry :text) "")) (push (plist-get entry :text) said))
+                    (apply post project entry))))
+        (agent-workspace-test-loops--both-slow
+          (let* ((now (quick (lambda () (agent-workspace-crew-make project "trio" (lambda (made) (setq result made))))))
+                 (roles (lambda (agents) (mapcar #'agent-workspace-agent-role agents))))
+            (should (equal (funcall roles (car now)) '("builder" "builder" "reviewer")))
+            (should (equal (agent-workspace-agents project) (car now)))
+            (should-not result)
+            (should-not said)
+            (should (agent-workspace-test-loops--wait (lambda () result) 20))
+            (should (equal result (list (car now) nil (car said))))
+            (should (= (length said) 1))
+            (agent-workspace-test-loops--all-in (car now) 'desk 20)
+            (should (equal (agent-workspace-agents project) (car now)))))
+        ;; One of two not made: the other is, it's said why.
+        (dolist (agent (seq-take (agent-workspace-agents project) 2))
+          (agent-workspace-forget agent 'remove))
+        (setq result nil)
+        (let ((names '("max" "eve")))
+          (write-region "" nil (expand-file-name ".agent-shell/worktrees/builder-max" project) nil 'silent)
+          (cl-letf (((symbol-function 'agent-workspace-pool-name) (lambda (&rest _) (pop names))))
+            (agent-workspace-crew-make project "trio" (lambda (made) (setq result made))))
+          (should (agent-workspace-test-loops--wait (lambda () result) 20))
+          (should (= (length (car result)) 1))
+          (should (equal (cdr (agent-workspace-agents project)) (car result)))
+          (should (string-prefix-p (format-message "max's worktree: ") (cdar (nth 1 result))))
+          (should (string-search "builder not made: " (nth 2 result))))))))
+
+(ert-deftest agent-workspace-loops/unblocked-restored ()
+  "A crew started again whose worktrees are gone: its agents in order, each
+started once its own is there; one that can't be made: stuck, saying why."
+  (agent-workspace-test-loops--unblocked "unblocked-restored"
+    (mapc #'agent-workspace-test-loops--create '("ada" "ken" "liz"))
+    (agent-workspace-crew-save project)
+    (agent-workspace-close project)
+    (dolist (name '("ada" "ken" "liz"))
+      (agent-workspace-test-loops--run "git" "worktree" "remove" "--force" "--force"
+                                       (concat ".agent-shell/worktrees/builder-" name)))
+    (write-region "" nil (expand-file-name ".agent-shell/worktrees/builder-ken" project) nil 'silent)
+    (agent-workspace-test-loops--both-slow
+      (should (quick (lambda () (agent-workspace--crew-start project))))
+      (let ((agents (agent-workspace-agents project)))
+        (should (equal (mapcar #'agent-workspace-agent-name agents) '("ada" "ken" "liz")))
+        (agent-workspace-test-loops--all-in (list (car agents) (nth 2 agents)) 'desk 20)
+        (agent-workspace-test-loops--all-in (list (cadr agents)) 'stuck 20)
+        (should (string-prefix-p "its worktree: " (agent-workspace-agent-error (cadr agents))))
+        (should (equal (agent-workspace-agents project) agents))))))
+
+(ert-deftest agent-workspace-loops/unblocked-started-again ()
+  "Started again holding an issue in a flow: its old session gone, waking,
+its line saying it waits for bd, then one new session, told its step.
+Started again meanwhile: once.  Put to sleep meanwhile: not started; woken:
+then it is."
+  (agent-workspace-test-loops--unblocked "unblocked-again"
+    (pcase-let ((`(,ada . ,_) (agent-workspace-test-loops--held project "ada" "the lexer"))
+                (agent-workspace--giving-slow 0.3)
+                (told nil) (started nil))
+      (cl-letf* ((context (symbol-function 'agent-workspace--flow-context))
+                 ((symbol-function 'agent-workspace--flow-context)
+                  (lambda (agent) (car (push (funcall context agent) told)))))
+        (agent-workspace-test-loops--both-slow
+          (cl-flet ((again () (quick (lambda () (agent-workspace-restart ada nil (lambda (agent) (push agent started)))))))
+            (should-not (again))
+            (should (equal (agent-workspace-state-text ada) "waking up"))
+            (should (agent-workspace-test-loops--wait
+                     (lambda () (equal (agent-workspace-state-text ada) "waking up: waiting for bd")) 10))
+            (again)
+            (agent-workspace-test-loops--all-in (list ada) 'desk 20)
+            (should (equal started (list ada)))
+            (should (= (length told) 1))
+            (should (string-search "It's in the flow check, at its step work" (car told)))
+            (should (equal (agent-workspace-state-text ada) "at the desk"))
+            (again)
+            (agent-workspace-sleep ada)
+            (agent-workspace-test-loops--sleep 2.5)
+            (should (eq (agent-workspace-agent-state ada) 'asleep))
+            (should (= (length told) 1))
+            (agent-workspace-wake ada)
+            (agent-workspace-test-loops--all-in (list ada) 'desk 20)
+            (should (= (length told) 2))))))))
+
+(ert-deftest agent-workspace-loops/unblocked-resumed ()
+  "Resume, an agent interrupted on its issue: the crew paused until bd has
+answered, then it goes on, told its step.  Resumed again meanwhile: refused.
+Paused again meanwhile: not resumed, said."
+  (agent-workspace-test-loops--unblocked "unblocked-resumed"
+    (let ((one (agent-workspace-test-loops--lib-issue project "the lexer"))
+          (ada (agent-workspace-test-loops--create "ada"))
+          (said nil))
+      (agent-workspace-give-issue ada one "the lexer" "task")
+      (agent-workspace-test-loops--all-in (list ada) 'working 20)
+      (agent-workspace-crew-pause project :now t)
+      (agent-workspace-test-loops--all-in (list ada) 'asleep 20)
+      (agent-workspace-test-loops--both-slow
+        (cl-flet ((resume () (quick (lambda ()
+                                      (agent-workspace-crew-resume project nil (lambda (&rest how) (push how said)))))))
+          (resume)
+          (should (agent-workspace-paused-p project))
+          (should (equal (cadr (should-error (resume) :type 'user-error)) "The crew is being resumed already"))
+          (agent-workspace-crew-pause project)
+          (should (agent-workspace-test-loops--wait (lambda () said) 20))
+          (should (equal said '((nil "The crew was paused again, or closed"))))
+          (should (agent-workspace-paused-p project))
+          (should (eq (agent-workspace-agent-state ada) 'asleep))
+          (setq said nil)
+          (resume)
+          (should (agent-workspace-test-loops--wait (lambda () said) 20))
+          (should (equal said '((("ada") nil))))
+          (should-not (agent-workspace-paused-p project))
+          (should (agent-workspace-test-loops--wait
+                   (lambda () (= (length (agent-workspace-test-loops--prompts "ada")) 2)) 20))
+          (should (string-search "It's in the flow check, at its step work"
+                                 (cadr (agent-workspace-test-loops--prompts "ada")))))))))
+
+(ert-deftest agent-workspace-loops/unblocked-a-stuck-loop-on-again ()
+  "A stuck agent's loop turned on again: bd asked in the background what its
+issue is; its still, it goes on with it; no longer, it takes the next one."
+  (agent-workspace-test-loops--unblocked "unblocked-stuck"
+    (pcase-let ((`(,ada . ,one) (agent-workspace-test-loops--held project "ada" "the lexer"))
+                (agent-workspace--giving-slow 0.3))
+      (cl-flet ((stuck ()
+                  (setf (agent-workspace-agent-loop ada) t)
+                  (agent-workspace--loop-put ada :stopped t)
+                  (agent-workspace--set-state ada 'stuck)))
+        (stuck)
+        (agent-workspace-test-loops--second
+          (quick (lambda () (agent-workspace-loop-set ada t)))
+          (should (agent-workspace-test-loops--wait
+                   (lambda () (equal (agent-workspace-state-text ada) (format "stuck on %s: waiting for bd" one))) 10))
+          (should (agent-workspace-test-loops--wait
+                   (lambda () (= (length (agent-workspace-test-loops--prompts "ada")) 2)) 20))
+          (should-not waited)
+          (should (= (asked "show" one) 1)))
+        (setf (agent-workspace-agent-loop ada) nil)
+        (agent-workspace-test-loops--stop-turn ada)
+        (agent-workspace-test-loops--bd "ada" "close" one)
+        (let ((two (agent-workspace-test-loops--lib-issue project "the parser")))
+          (stuck)
+          (agent-workspace-loop-set ada t)
+          (should (agent-workspace-test-loops--wait
+                   (lambda () (equal (agent-workspace-agent-issue ada) two)) 20)))))))
+
+(ert-deftest agent-workspace-loops/unblocked-given-its-branch-opened ()
+  "An issue given whose library's worktree takes a second: given in the
+background, by you and by its loop, its line saying what it waits for."
+  (agent-workspace-test-loops--unblocked "unblocked-given"
+    (let ((one (agent-workspace-test-loops--lib-issue project "the lexer"))
+          (ada (agent-workspace-test-loops--create "ada"))
+          (ken (agent-workspace-test-loops--create "ken"))
+          (agent-workspace--giving-slow 0.3))
+      (agent-workspace-test-loops--both-slow
+        (let ((outcome (agent-workspace-test-loops--ask ada one "the lexer")))
+          (should (agent-workspace-test-loops--wait
+                   (lambda () (equal (agent-workspace-state-text ada) (format "being given %s: opening its branch" one)))
+                   10))
+          (should (equal (funcall outcome) '(sent nil))))
+        (should (= (length (agent-workspace-agent-repositories ada)) 1))
+        (let ((two (agent-workspace-test-loops--lib-issue project "the parser")))
+          (agent-workspace-loop-set ken t)
+          (should (agent-workspace-test-loops--wait (lambda () (agent-workspace-test-loops--prompts "ken")) 20))
+          (should (equal (agent-workspace-agent-issue ken) two))
+          (should (= (length (agent-workspace-agent-repositories ken)) 1)))))))
+
+(ert-deftest agent-workspace-loops/unblocked-left-while-its-branch-opens ()
+  "Put to sleep, killed or forgotten while its issue's branch opens: not given,
+the issue open and nobody's again, its worktree back at rest, the library's
+gone.  A message sent meanwhile: worked on where it was, the issue after."
+  (agent-workspace-test-loops--unblocked "unblocked-opening"
+    (cl-flet ((opening (agent) (should (agent-workspace-test-loops--wait
+                                        (lambda () (agent-workspace--opening-p agent)) 10))))
+      (pcase-dolist (`(,name . ,leave)
+                     `(("ada" . agent-workspace-sleep) ("ken" . agent-workspace-kill)
+                       ("liz" . ,(lambda (agent) (agent-workspace-forget agent 'remove)))))
+        (let ((one (agent-workspace-test-loops--lib-issue project "the lexer"))
+              (agent (agent-workspace-test-loops--create name)))
+          (agent-workspace-test-with-slow-git 1
+            (let ((outcome (agent-workspace-test-loops--ask agent one "the lexer")))
+              (opening agent)
+              (funcall leave agent)
+              (should-not (car (funcall outcome)))))
+          (agent-workspace-test-settled)
+          (should (agent-workspace-test-loops--wait
+                   (lambda () (equal (agent-workspace-test-loops--holder project one) '("open"))) 20))
+          (should (agent-workspace-test-loops--wait (lambda () (not (agent-workspace--opening-p agent))) 10))
+          (should-not (agent-workspace-agent-issue agent))
+          (if (equal name "liz")
+              (should-not (agent-workspace--name-left-p project "liz"))
+            (should (equal (agent-workspace--worktree-head (agent-workspace-agent-worktree agent))
+                           (concat "agent/" name))))
+          (should-not (agent-workspace-agent-repositories agent))
+          (should-not (agent-workspace-test-loops--prompts name))))
+      (let ((one (agent-workspace-test-loops--lib-issue project "the lexer"))
+            (bob (agent-workspace-test-loops--create "bob")))
+        (agent-workspace-test-with-slow-git 1
+          (let ((outcome (agent-workspace-test-loops--ask bob one "the lexer")))
+            (opening bob)
+            (agent-workspace-send bob "look around" :submit t)
+            (should (string-prefix-p "look" (agent-workspace-agent-branch bob)))
+            (should (car (funcall outcome)))))
+        (should (agent-workspace-test-loops--wait
+                 (lambda () (= (length (agent-workspace-test-loops--prompts "bob")) 2)) 20))
+        (should (equal (agent-workspace-agent-issue bob) one))
+        (should (agent-workspace--issue-branch-p (agent-workspace-agent-branch bob) one))))))
+
+(ert-deftest agent-workspace-loops/unblocked-new-says-how-it-went ()
+  "bin/agent-workspace new: answered later, once its session started, or with
+why it wasn't made; never before."
+  (agent-workspace-test-loops--unblocked "unblocked-new"
+    (cl-flet ((request (name)
+                (let ((dir (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "awl-new-") t))))
+                  (write-region (format "new\n%s\n" project) nil (expand-file-name "request" dir) nil 'silent)
+                  (write-region (format "{\"role\":\"builder\",\"name\":\"%s\"}" name) nil
+                                (expand-file-name "payload" dir) nil 'silent)
+                  (should (eq (quick (lambda () (agent-workspace-request dir))) 'later))
+                  (expand-file-name "reply" dir)))
+              (reply (file)
+                (should-not (file-exists-p file))
+                (should (agent-workspace-test-loops--wait (lambda () (file-exists-p file)) 20))
+                (json-parse-string (with-temp-buffer (insert-file-contents file) (buffer-string))
+                                   :object-type 'plist :false-object nil)))
+      (agent-workspace-test-loops--both-slow
+        (let ((said (reply (request "ada"))))
+          (should (eq (plist-get said :ok) t))
+          (should (equal (plist-get said :branch) "agent/ada"))
+          (should (agent-workspace-agent-buffer (agent-workspace-agent "ada" project))))
+        (write-region "" nil (expand-file-name ".agent-shell/worktrees/builder-ken" project) nil 'silent)
+        (let ((said (reply (request "ken"))))
+          (should-not (plist-get said :ok))
+          (should (string-prefix-p (format-message "ken's worktree: ") (plist-get said :error))))
+        (should-not (agent-workspace-agent "ken" project))))))
+
 (provide 'agent-workspace-loops-tests)
 
 ;;; agent-workspace-loops-tests.el ends here

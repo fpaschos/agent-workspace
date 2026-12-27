@@ -579,7 +579,9 @@ again. A crew file left out: refused, naming its file and line."
                                    made)
                            '(("ada" "scribe") ("grace" "builder") ("linus" "builder") ("ken" "reviewer"))))
             (should (equal (agent-workspace-agents project) made))
-            (should (equal (reverse started) '("ada" "grace" "linus" "ken")))))
+            ;; Each as its worktree is there.
+            (agent-workspace-test-settled)
+            (should (equal (sort started #'string<) '("ada" "grace" "ken" "linus")))))
         (let ((messages nil))
           (cl-letf (((symbol-function 'message)
                      (lambda (format &rest args) (when format (push (apply #'format format args) messages)))))
@@ -782,7 +784,7 @@ made, said (doom-pbk.153: never claimed)."
                     (if (consp issue) (car issue) issue)))))
       (let ((one (issue "One")) (two (issue "Two")))
         (agent-workspace-test-new--answering '("builder" "")
-          (let ((agent (agent-workspace-new nil "builder" one "One" "task")))
+          (let ((agent (agent-workspace-test-new--made (agent-workspace-new nil "builder" one "One" "task"))))
             (should (equal (agent-workspace-agent-issue agent) one))
             (let ((issue (shown one)))
               (should (equal (plist-get issue :status) "in_progress"))
@@ -791,9 +793,11 @@ made, said (doom-pbk.153: never claimed)."
         (let ((process-environment (cons "BEADS_ACTOR=zed" process-environment)))
           (should (eql 0 (call-process "bd" nil nil nil "update" two "--claim"))))
         (agent-workspace-test-new--answering '("builder" "")
-          (should (string-search (format "%s not given to" two)
-                                 (cadr (should-error (agent-workspace-new nil "builder" two "Two" "task")
-                                                     :type 'user-error)))))
+          (let ((said nil))
+            (cl-letf (((symbol-function 'message)
+                       (lambda (format &rest args) (when format (push (apply #'format format args) said)))))
+              (agent-workspace-test-new--made (agent-workspace-new nil "builder" two "Two" "task")))
+            (should (seq-some (lambda (line) (string-search (format "%s not given to" two) line)) said))))
         (should (= (length (agent-workspace-agents project)) 1))
         (should (equal (plist-get (shown two) :assignee) "zed"))))))
 
@@ -840,10 +844,8 @@ PAYLOAD (JSON text), from CWD."
       (insert op "\n" (or cwd default-directory) "\n"))
     (when payload
       (with-temp-file (expand-file-name "payload" dir) (insert payload)))
-    (should (eq (agent-workspace-request dir) t))
-    (with-temp-buffer
-      (insert-file-contents (expand-file-name "reply" dir))
-      (json-parse-buffer :object-type 'plist :false-object nil :null-object nil))))
+    (json-parse-string (agent-workspace-test-answer dir)
+                       :object-type 'plist :false-object nil :null-object nil)))
 
 (ert-deftest agent-workspace-new/a-request ()
   "new from the shell: made in the shell's folder's project, its name made

@@ -1401,7 +1401,9 @@ didn't start."
          (name (agent-workspace-agent-name agent))
          (held (and (eq (plist-get event :kind) 'idle) (agent-workspace--monitor-held agent event))))
     (cond (held (list :did (concat "not started again: " held) :settled t))
-          ((agent-workspace-restart agent (agent-workspace--monitor-why event))
+          ((or (agent-workspace-restart agent (agent-workspace--monitor-why event))
+               ;; bd asked first where its issue is: it starts once it's said.
+               (eq (agent-workspace-agent-state agent) 'waking))
            (list :did (format "started %s again, fresh" name) :quiet t :settled t))
           (t (agent-workspace--monitor-wrong "%s didn't start again: %s" name
                                              (or (agent-workspace-agent-error agent) "its session didn't start"))))))

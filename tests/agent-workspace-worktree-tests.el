@@ -172,11 +172,9 @@ keeps from then is the branch's name alone; none checked out, its commit."
         (let ((default-directory project)) (agent-workspace-test-worktree--git "checkout" "-q" "--detach")))
       (let ((main (if detached (agent-workspace-test-worktree--rev project "main") "main"))
             (exec-path (cons bin exec-path)))
-        (should (equal (plist-get (agent-workspace--git-run
-                                   (agent-workspace--worktree-steps (agent-workspace-test-worktree--agent project name))
-                                   project)
-                                  :main)
-                       main))))))
+        (agent-workspace--with-git-known project
+          (agent-workspace-worktree-ensure (agent-workspace-test-worktree--agent project name))
+          (should (equal (agent-workspace--git-said project :main) main)))))))
 
 (ert-deftest agent-workspace-worktree/kept-out-of-git ()
   ".agent-shell/ goes in the repository's info/exclude once, when no

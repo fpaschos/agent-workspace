@@ -772,7 +772,8 @@ asleep (woken), in its own mode."
                     (agent-workspace-agent to project))))
       (unless agent (user-error "Nobody to give it to: %s is not in the crew now" to))
       (unless (agent-workspace-live-p agent)
-        (agent-workspace-wake agent))
+        (let ((agent-workspace--start-now t))
+          (agent-workspace-wake agent)))
       (agent-workspace--inbox-give project agent event t))))
 
 (defun agent-workspace-inbox-steer (project id)

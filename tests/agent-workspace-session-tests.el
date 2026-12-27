@@ -126,7 +126,7 @@ builder, the stand-in)."
 (defun agent-workspace-test-session--making (name &rest args)
   "An agent NAME whose worktree is being made in the background.
 ARGS: `agent-workspace-create''s.  (AGENT . SAID), SAID a function: what
-its THEN was called with, once it's no longer being made."
+its THEN was called with, once it's no longer being made and THEN was called."
   (let* ((said nil)
          (agent (apply #'agent-workspace-create
                        (append args (list :role "builder" :name name :kind 'mock
@@ -136,7 +136,8 @@ its THEN was called with, once it's no longer being made."
     (should-not (agent-workspace-agent-worktree agent))
     (should-not said)
     (cons agent (lambda ()
-                  (should (agent-workspace-test-session--wait (lambda () (not (agent-workspace--making-p agent)))))
+                  (should (agent-workspace-test-session--wait
+                           (lambda () (and said (not (agent-workspace--making-p agent))))))
                   said))))
 
 (defun agent-workspace-test-session--worktrees (project)
@@ -181,6 +182,7 @@ naming the main branch, and for an issue."
   (agent-workspace-test-session--with-crew "asked-once"
     (let ((roles agent-workspace-role-function))
       (cl-letf (((symbol-function 'agent-workspace--bd-claim) #'ignore)
+                ((symbol-function 'agent-workspace--bd-claim-then) (lambda (_agent _id then) (funcall then nil nil)))
                 (agent-workspace-role-function
                  (lambda (&rest args)
                    (append '(:instructions "Merge into {main-branch}.") (apply roles args)))))
@@ -200,7 +202,7 @@ naming the main branch, and for an issue."
   "Put to sleep or killed while its worktree is made: so at once, the
 worktree whole after, no session.  Woken again meanwhile: its session
 starts once it's there.  Forgotten: out of the crew at once, nothing of
-it left after, THEN not called; its name refused until then."
+it left after, THEN called with `left'; its name refused until then."
   (agent-workspace-test-session--with-crew "left"
     (agent-workspace-test-with-slow-git 0.5
       (pcase-dolist (`(,name ,leave ,state) `(("ada" agent-workspace-sleep asleep) ("ken" agent-workspace-kill home)))
@@ -220,7 +222,7 @@ it left after, THEN not called; its name refused until then."
       (pcase-dolist (`(,name . ,how) '(("bob" . tidy) ("eve" . keep)))
         (pcase-let ((`(,agent . ,said) (agent-workspace-test-session--making name)))
           (agent-workspace-forget agent how)
-          (should-not (funcall said))
+          (should (equal (funcall said) '(left)))
           (should (eq (agent-workspace--name-left-p project name) (and (eq how 'keep) t)))))
       (pcase-let ((`(,sam . ,said) (agent-workspace-test-session--making "sam")))
         (agent-workspace-forget sam)
@@ -229,7 +231,7 @@ it left after, THEN not called; its name refused until then."
         (should (string-match-p "\\`sam.s worktree is being made for one that left"
                                 (cadr (should-error (agent-workspace-create :role "builder" :name "sam" :then #'ignore)
                                                     :type 'user-error))))
-        (should-not (funcall said))
+        (should (equal (funcall said) '(left)))
         (should-not (agent-workspace--name-left-p project "sam"))
         (should (equal (sort (agent-workspace-test-session--worktrees project) #'string<)
                        '("builder-ada" "builder-eve" "builder-ken" "builder-liz")))))))
@@ -241,6 +243,7 @@ nothing sent: neither the issue's prompt nor one given in its place."
   (agent-workspace-test-session--with-crew "issue-given-back"
     (let ((back nil))
       (cl-letf (((symbol-function 'agent-workspace--bd-claim) #'ignore)
+                ((symbol-function 'agent-workspace--bd-claim-then) (lambda (_agent _id then) (funcall then nil nil)))
                 ((symbol-function 'agent-workspace--bd-give-back) (lambda (_agent id &rest _) (push id back))))
         (pcase-dolist (`(,name . ,args) '(("ada") ("ken" :prompt "Look at demo-1")))
           (setq back nil)
@@ -289,7 +292,7 @@ Work shown, its removal chosen: gone."
                        (setq kept nil asked nil)
                        (pcase-let ((`(,new . ,said) (agent-workspace-test-session--making name :role role)))
                          (agent-workspace-forget new)
-                         (should-not (funcall said))
+                         (should (equal (funcall said) '(left)))
                          (expand-file-name "work" (agent-workspace-worktree-directory project name role))))))
           (pcase-dolist (`(,name ,role ,work) '(("ada" "tester" changed) ("ken" "tester" committed)
                                                 ("sam" "builder" changed)))
@@ -307,7 +310,7 @@ Work shown, its removal chosen: gone."
           (pcase-let ((`(,liz . ,said) (agent-workspace-test-session--making "liz")))
             (agent-workspace-forget liz)
             (should asked)
-            (should-not (funcall said))
+            (should (equal (funcall said) '(left)))
             (should-not kept)
             (should-not (agent-workspace--name-left-p project "liz"))))))))
 
@@ -322,7 +325,7 @@ started again at once: that worktree waited for, whole."
         (let ((again (agent-workspace-agent "ada" project)))
           (should-not (eq again ada))
           (should (agent-workspace-test-session--state again 'desk))
-          (should-not (funcall said))
+          (should (equal (funcall said) '(left)))
           (should-not (agent-workspace-agent-buffer ada))
           (should (file-exists-p (expand-file-name "README" (agent-workspace-agent-worktree again))))
           (should (= (asked "worktree add") 1)))))))
@@ -335,6 +338,7 @@ of its own, the issue given back, and why."
     (agent-workspace-test-session--git "switch" "-q" "-c" "fix/demo-1-lexer")
     (let ((back nil))
       (cl-letf (((symbol-function 'agent-workspace--bd-claim) #'ignore)
+                ((symbol-function 'agent-workspace--bd-claim-then) (lambda (_agent _id then) (funcall then nil nil)))
                 ((symbol-function 'agent-workspace--bd-give-back) (lambda (_agent id &rest _) (push id back))))
         (let ((said (funcall (cdr (agent-workspace-test-session--making
                                    "ada" :issue "demo-1" :issue-title "Lexer" :issue-type "bug")))))
@@ -363,6 +367,7 @@ worktree, no branch, and it says why.  Its issue is given back."
                                                     :type 'user-error))))
         (nothing-left)
         (cl-letf (((symbol-function 'agent-workspace--bd-claim) #'ignore)
+                ((symbol-function 'agent-workspace--bd-claim-then) (lambda (_agent _id then) (funcall then nil nil)))
                   ((symbol-function 'agent-workspace--bd-give-back) (lambda (_agent id &rest _) (push id back))))
           (let ((said (funcall (cdr (agent-workspace-test-session--making "ada" :issue "demo-1" :issue-title "it")))))
             (should (= (length said) 1))
