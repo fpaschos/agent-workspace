@@ -55,8 +55,11 @@
 (declare-function agent-workspace--bd-ask "agent-workspace-issues")
 (declare-function agent-workspace--bd-issue "agent-workspace-issues")
 (declare-function agent-workspace--crew-has-p "agent-workspace-handover")
+(declare-function agent-workspace--flow-job "agent-workspace-flows")
+(declare-function agent-workspace--flow-own-told "agent-workspace-flows")
 (declare-function agent-workspace--issue "agent-workspace-issues")
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
+(declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 
@@ -128,8 +131,8 @@ The user's to follow, while agents may not talk."
 
 (defun agent-workspace--finish-in-crew (project role)
   "Whether PROJECT's crew has an agent of ROLE, as JSON: t, :false.
-:null if no agent is to take it: a step of the user's or a workflow's, an
-issue closed."
+:null if no agent is to take it: a step of the user's, a workflow's or
+code's, an issue closed."
   (cond ((member role '(nil "user")) :null)
         ((agent-workspace--crew-has-p project role) t)
         (t :false)))
@@ -165,7 +168,10 @@ issue closed."
       (format "It waits for the user at %s: tell them what you did and what they decide there, and end your turn." to))
      (missing (format "The crew has no %s now: tell the user what you did and that it waits for one, and end your turn."
                       (string-join missing ", nor ")))
-     ((and to (not role)) (format "Tell the user what you did and that it waits for the workflow of %s, and end your turn." to))
+     ((and to (not role))
+      (format "Tell the user what you did and that it waits at %s for %s, and end your turn." to
+              (car (agent-workspace--flow-own-told
+                    (agent-workspace--flow-job (cdr (assoc (plist-get move :flow) (agent-workspace-flows project))) to)))))
      (t "Tell the user what you did and where the issue went, and end your turn."))))
 
 (defun agent-workspace--finish-reply (move state)

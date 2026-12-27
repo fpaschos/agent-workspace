@@ -286,7 +286,7 @@ label put on. A workflow's step: no agent's, said."
     (agent-workspace-test-flow-prompt--bd "ken" "update" "demo-2" "--claim")
     (let ((told (agent-workspace--issue-prompt-to ken "demo-2")))
       (should (string-search "on to scan, to the workflow scan, which no agent takes, when" told))
-      (should (string-search "waits for the workflow of scan"
+      (should (string-search "waits at scan for the workflow scan, and end"
                              (plist-get (agent-workspace-test-flow-prompt--follow ken told "done") :next)))
       (should (equal (agent-workspace-test-flow-prompt--issue "demo-2") '("open" nil ("flow:scanned" "step:scan")))))))
 

@@ -112,6 +112,21 @@ where, that the crew has one, and why; the room and the log too."
                                agent-workspace-test-finish--moves)
                        (list (list 'move "ken" "builder" "demo-1" "done" "ticket" "build" "review" why))))))))
 
+(ert-deftest agent-workspace-finish/on-to-a-step-that-code-does ()
+  "On to a command, or to a merge: no agent is to take it, and what it waits
+for is named."
+  (pcase-dolist (`(,labels ,outcome ,to ,waits)
+                 '(("flow:shipped,review" "approved" "publish" "it waits at publish for the command scripts/publish.sh, and")
+                   ("flow:shipped,step:publish" "done" "merge" "it waits at merge for the merge, and")))
+    (agent-workspace-test-finish (list agent-workspace-test-flows--shipped) nil
+      (agent-workspace-test-finish--file labels "ada")
+      (let ((reply (agent-workspace-test-finish--run ada outcome :notes "Fine.")))
+        (should (equal (agent-workspace-test-finish--of reply :ok :state :to :role :assignee :in_crew)
+                       (list t "moved" to :null :null :null)))
+        (should (string-search waits (plist-get reply :next)))
+        (should (equal (agent-workspace-test-finish--now)
+                       (list "open" nil (list "flow:shipped" (concat "step:" to)) "Fine.")))))))
+
 (ert-deftest agent-workspace-finish/the-one-it-holds ()
   "Its id left out: the one it holds, as the crew has it, else as bd says;
 none, or several: said."
