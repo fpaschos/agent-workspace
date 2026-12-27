@@ -18,17 +18,17 @@ between them: an agent finishes its part, hands the issue to the next role, and 
 | Role | What a kind of agent does and may do: a file, its rules, then its instructions. It says which issues are its (`labels`) and where they go next (`hands-to`, `returns-to`) |
 | Loop | An agent taking issues by itself, one after the other: those labelled for its role |
 | Hand-over | An issue moved to another role: its labels changed, open again, what's needed next in its notes |
-| Flow | A file saying how one kind of issue moves, step by step. Optional: many projects have none |
+| Flow | A file saying how one kind of issue moves, step by step. Optional |
 | Monitor | A file that acts on the crew by itself, on a schedule or when something happens |
 | Crew file | A list of roles and how many of each, made at once |
 | Lead | The one role that runs the crew (gives issues, wakes, adds agents), only on the user's word |
 
 ## How an issue moves
 
-1. **It's filed**, with a role's label. That label is what sends it to the role: there's no other queue.
+1. **It's filed**, with a role's label. That label sends it to the role: there's no other queue.
 2. **It's ready** once it's open, nobody's, and what it depends on is closed.
 3. **It's taken.** A looping agent of the role, once free, claims the highest priority one ready: in progress, assigned
-   to it. The user can give one to an agent too, and so can the lead when they ask. Either way the agent starts on it in
+   to it. The user can give one to an agent too, and so can the lead when they ask. The agent starts on it in
    a fresh session, on the issue's branch, and holds no other meanwhile. Asked by
    the user to work on one, an agent that holds none runs `agent-workspace take ID` and ends its turn.
 4. **It's handed on.** Its part done, the agent runs `agent-workspace finish --outcome NAME --notes "..."`. That moves
@@ -51,11 +51,11 @@ between them: an agent finishes its part, hands the issue to the next role, and 
 An agent that can't go on with its issue hands it back, `finish --outcome hand-back`: open and nobody's, at the step it
 was at, its notes saying why.
 
-`finish` is refused while the agent's worktrees for the issue have changes not committed: it names them; commit what's
+`finish` is refused while the agent's worktrees for the issue have changes not committed, named: commit what's
 part of the issue, drop the rest, run it again. An issue assigned to an agent (by the user) goes to that agent alone.
 
-An agent that ends its turn still holding its issue, no outcome reported, is reminded once, then the user is asked. One
-that waits for the user raises its hand (its question tool, its canvas): a question in its reply alone raises none.
+A turn that ends with the issue still held, no outcome reported: one reminder, then the user is asked. To wait for the
+user, raise your hand (question tool, canvas): a question in a reply raises none.
 
 With the starters and no flow: investigator → builder → tester → documenter → reviewer → merged. A role the crew has no
 agent of is skipped. The tester and the reviewer send work back to the builders.
@@ -78,12 +78,11 @@ where it is:
 At a step of the user's, an issue is `blocked`, nobody's, until they act on it: they move it to the next step (`x` on it
 in the app). An agent they give it to there keeps it, asks them, and runs `finish` with the outcome they choose. A
 workflow's step is the user's to run, and so is code's: nothing does it by itself yet. A step whose role the crew has no
-agent of isn't skipped: the issue waits there, and the agent tells the user. Nothing runs a flow: the agents and the user
-say how each step ended, and the flow says where the issue goes.
+agent of isn't skipped: the issue waits there, and the agent tells the user.
 
 When an issue's labels name a flow or a step there isn't, or several, or its flow's file has errors, the agent asks the
 user where the issue goes next, and merges, closes and hands on nothing before they answer. When it's the file of
-another flow, one an outcome leads to, the agent asks before it follows that outcome; the others are as ever.
+another flow, one an outcome leads to, the agent asks before it follows that outcome.
 
 ## Scaling
 
@@ -94,8 +93,8 @@ On:
 
 - A crew of the lead alone is normal: idle agents leave.
 - An issue with a role's label, once ready, brings an agent of that role: the first within a minute or so, one more
-  once the issues have waited its `add_after_minutes`. No agent of a role there now doesn't mean that nobody will take
-  its issues, and nobody needs to add one.
+  once the issues have waited its `add_after_minutes`. A role with no agent now still gets its issues
+  taken: nobody needs to add one.
 - Not for a role whose `scales` is false, one with a `limit` (it has its most agents, or the crew has), nor while
   scaling is `stopped` (the crew paused, say).
 
