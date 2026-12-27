@@ -479,7 +479,10 @@ session.
 issue `bd` doesn't know, a closed issue or an epic, another agent's issue, a claim `bd` doesn't make in time
 (`agent-workspace-claim-timeout`), an agent asleep or gone home, an agent whose worktree has uncommitted changes, and in
 a project whose issues Beads doesn't track. An agent to start again fresh is refused too while text is typed at its
-prompt and not sent, which a fresh session would lose, and while another issue given to it waits for its turn's end.
+prompt and not sent, which a fresh session would lose, and while another issue given to it waits for its turn's end. So
+is an issue being given already, and an agent being given another one.
+
+Emacs asks `bd` in the background, and the command waits: it prints its reply once the issue is given, or refused.
 
 ## wake, sleep
 

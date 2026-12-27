@@ -112,7 +112,8 @@
 ;;        "name", "removed": true}: by its maker, a lead or the shell
 ;;   give {"issue": "proj-a1b", "to": "grace"} -> {"ok": true, "name", ...,
 ;;        "issue", "prompt": "sent" | "queued"}: as t does
-;;        (`agent-workspace-give-issue')
+;;        (`agent-workspace-give-issue'), its reply written once bd has
+;;        answered, in the background
 ;;   wake {"name": "linus"}, sleep {"name": "linus"} -> {"ok": true, "name",
 ;;        ...}: as Z does
 ;;   loop {"name": "linus", "on": true} -> {"ok": true, "name", ..., "loop"}:
@@ -187,7 +188,7 @@
 (declare-function agent-workspace-conflicts "agent-workspace-activity")
 (declare-function agent-workspace--issues-data "agent-workspace-handover")
 (declare-function agent-workspace--still-ready "agent-workspace-handover")
-(declare-function agent-workspace--bd-now "agent-workspace-issues")
+(declare-function agent-workspace--bd-ask "agent-workspace-issues")
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
 (declare-function agent-workspace-give-issue "agent-workspace-issues")
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
@@ -771,43 +772,43 @@ an entry of KIND."
     (agent-workspace-room-post project :kind kind :agent actor :to (agent-workspace-agent-name target)
                                :text text)))
 
-(defun agent-workspace--request-issue (project actor id)
-  "Issue ID of PROJECT as bd shows it (as ACTOR):
+(defun agent-workspace--request-issue (project id result)
+  "Issue ID of PROJECT, to give, by RESULT, bd show's (STATUS . OUTPUT):
 a plist, :id, :title, :type, :status.  A user error if bd doesn't know
-it, it's closed, an epic, or there's no bd or Beads there."
-  (let ((result (agent-workspace--bd-now project actor (list "show" id "--json"))))
-    (pcase result
-      ('nil (user-error "%s" (format "%s doesn't track its issues with Beads: no issue to give"
-                                     (file-name-nondirectory (directory-file-name project)))))
-      (`(timeout . ,_) (user-error "%s not given: bd didn't answer" id))
-      (`(0 . ,output)
-       (let* ((data (condition-case nil
-                        (with-temp-buffer
-                          (insert output)
-                          (goto-char (point-min))
-                          ;; Its JSON, after anything bd said on stderr.
-                          (when (re-search-forward "^[[{]" nil t)
-                            (json-parse-string (buffer-substring (match-beginning 0) (point-max))
-                                               :object-type 'plist :array-type 'list
-                                               :null-object nil :false-object nil)))
-                      (error nil)))
-              (issue (if (and (consp data) (not (keywordp (car data)))) (car data) data)))
-         (unless (and (consp issue) (equal (plist-get issue :id) id))
-           (user-error "No issue %s here" id))
-         (when (equal (plist-get issue :status) "closed")
-           (user-error "%s is closed" id))
-         (when (equal (plist-get issue :issue_type) "epic")
-           (user-error "%s is an epic: give one of its issues" id))
-         (list :id id :title (plist-get issue :title) :type (plist-get issue :issue_type)
-               :status (plist-get issue :status))))
-      (`(,_ . ,output)
-       (if (string-match-p "not found" output)
-           (user-error "No issue %s here" id)
-         (user-error "%s: %s" id (agent-workspace--bd-why output)))))))
+it, it's closed, an epic, or there's no bd or Beads there (RESULT nil)."
+  (pcase result
+    ('nil (user-error "%s" (format "%s doesn't track its issues with Beads: no issue to give"
+                                   (file-name-nondirectory (directory-file-name project)))))
+    (`(timeout . ,_) (user-error "%s not given: bd didn't answer" id))
+    (`(0 . ,output)
+     (let* ((data (condition-case nil
+                      (with-temp-buffer
+                        (insert output)
+                        (goto-char (point-min))
+                        ;; Its JSON, after anything bd said on stderr.
+                        (when (re-search-forward "^[[{]" nil t)
+                          (json-parse-string (buffer-substring (match-beginning 0) (point-max))
+                                             :object-type 'plist :array-type 'list
+                                             :null-object nil :false-object nil)))
+                    (error nil)))
+            (issue (if (and (consp data) (not (keywordp (car data)))) (car data) data)))
+       (unless (and (consp issue) (equal (plist-get issue :id) id))
+         (user-error "No issue %s here" id))
+       (when (equal (plist-get issue :status) "closed")
+         (user-error "%s is closed" id))
+       (when (equal (plist-get issue :issue_type) "epic")
+         (user-error "%s is an epic: give one of its issues" id))
+       (list :id id :title (plist-get issue :title) :type (plist-get issue :issue_type)
+             :status (plist-get issue :status))))
+    (`(,_ . ,output)
+     (if (string-match-p "not found" output)
+         (user-error "No issue %s here" id)
+       (user-error "%s: %s" id (agent-workspace--bd-why output))))))
 
-(defun agent-workspace--request-give (directory payload)
+(defun agent-workspace--request-give (directory payload answer)
   "Give an issue to an agent of DIRECTORY's project, as PAYLOAD (a plist)
-says, as t does: the reply, a plist."
+says, as t does.  bd asked in the background: ANSWER is called with the
+reply, a plist, once it's given, or not.  Return `later'."
   (let* ((project (agent-workspace--request-project directory))
          (actor (agent-workspace--request-actor project payload))
          (id (plist-get payload :issue))
@@ -817,12 +818,24 @@ says, as t does: the reply, a plist."
       (user-error "give: Which issue? give ISSUE --to NAME"))
     (unless (or (agent-workspace-live-p agent) (agent-workspace--pause-slept-p agent))
       (user-error "%s not given to %s: %s is %s" id name name (agent-workspace-state-text agent)))
-    (let* ((issue (agent-workspace--request-issue project actor id))
-           (how (agent-workspace-give-issue agent id (plist-get issue :title) (plist-get issue :type))))
-      (agent-workspace--ready-given project id name)
-      (agent-workspace--request-said project actor 'issue agent (format "gave %s to %s" id name))
-      (append (list :ok t) (agent-workspace--request-agent agent)
-              (list :issue id :prompt (if (eq how 'queued) "queued" "sent"))))))
+    (agent-workspace--bd-ask
+     project actor (list "show" id "--json")
+     (lambda (result)
+       (condition-case err
+           (let ((issue (agent-workspace--request-issue project id result)))
+             (agent-workspace-give-issue
+              agent id (plist-get issue :title) (plist-get issue :type)
+              (lambda (how why)
+                (funcall
+                 answer
+                 (if why
+                     (list :ok :false :error why)
+                   (agent-workspace--ready-given project id name)
+                   (agent-workspace--request-said project actor 'issue agent (format "gave %s to %s" id name))
+                   (append (list :ok t) (agent-workspace--request-agent agent)
+                           (list :issue id :prompt (if (eq how 'queued) "queued" "sent"))))))))
+         (error (funcall answer (list :ok :false :error (error-message-string err)))))))
+    'later))
 
 (defun agent-workspace--request-wake (directory payload)
   "Wake an agent of DIRECTORY's project, as PAYLOAD (a plist) says.
@@ -922,7 +935,8 @@ The reply, a plist."
 
 (defun agent-workspace-request (dir)
   "Answer bin/agent-workspace's request in DIR (see the top of this file):
-its reply written to DIR/reply.  Return t."
+its reply written to DIR/reply.  Return t, or `later': its reply comes once
+bd has answered, in the background (give), the script waiting for it."
   (let* ((lines (split-string (with-temp-buffer
                                 (insert-file-contents (expand-file-name "request" dir))
                                 (buffer-string))
@@ -932,6 +946,22 @@ its reply written to DIR/reply.  Return t."
          (pid (and (nth 2 lines) (string-match-p "\\`[0-9]+\\'" (nth 2 lines)) (string-to-number (nth 2 lines))))
          (agent-workspace--request-from (condition-case nil (agent-workspace--request-caller pid) (error nil)))
          (payload-file (expand-file-name "payload" dir))
+         (named nil)
+         (write
+          (lambda (reply)
+            ;; Named: the reply says the project it used (status's and
+            ;; monitors' say it already).
+            (let ((reply (if (and named (eq (plist-get reply :ok) t) (not (plist-member reply :project)))
+                             (append (list :ok t :project (directory-file-name named)) (cddr reply))
+                           reply))
+                  (coding-system-for-write 'utf-8-unix))
+              ;; Its script gone meanwhile (stopped, given up waiting): its
+              ;; folder is too.
+              (when (file-directory-p dir)
+                ;; There at once, whole: the script may be looking for it.
+                (with-temp-file (expand-file-name "reply.part" dir)
+                  (insert (json-serialize reply) "\n"))
+                (rename-file (expand-file-name "reply.part" dir) (expand-file-name "reply" dir) t)))))
          (reply
           (condition-case err
               (let* ((payload (when (file-exists-p payload-file)
@@ -944,45 +974,41 @@ its reply written to DIR/reply.  Return t."
                      ;; relative to the shell's folder.
                      (project (when-let* ((named (agent-workspace--request-named payload)))
                                 (agent-workspace--request-project (expand-file-name named directory) t)))
-                     (directory (or project directory))
-                     (reply (pcase op
-                              ("new" (agent-workspace--request-new directory payload))
-                              ("done" (agent-workspace--request-done payload))
-                              ("crew" (agent-workspace--request-crew directory payload))
-                              ("crew-save" (agent-workspace--request-crew-save directory payload))
-                              ("send" (agent-workspace--request-send directory payload))
-                              ("status" (agent-workspace--request-status directory))
-                              ("flows" (if (equal (plist-get payload :name) "draft")
-                                           (agent-workspace--request-flow-draft
-                                            (agent-workspace--request-project directory))
-                                         (agent-workspace--request-flows directory payload)))
-                              ("monitors" (agent-workspace--request-monitors directory))
-                              ("monitor" (pcase (plist-get payload :action)
-                                           ("add" (agent-workspace--request-monitor-add directory payload))
-                                           ("remove" (agent-workspace--request-monitor-remove directory payload))
-                                           (_ (user-error "%s" "monitor: add or remove"))))
-                              ("give" (agent-workspace--request-give directory payload))
-                              ("wake" (agent-workspace--request-wake directory payload))
-                              ("sleep" (agent-workspace--request-sleep directory payload))
-                              ("loop" (agent-workspace--request-loop directory payload))
-                              ("pin" (agent-workspace--request-pin directory payload))
-                              ("pause" (agent-workspace--request-pause directory payload))
-                              ("resume" (agent-workspace--request-resume directory payload))
-                              ("suite" (agent-workspace--request-suite directory))
-                              (_ (list :ok :false
-                                       :error (format "unknown operation %S; operations: %s" op
-                                                      "new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, pin, pause, resume, suite"))))))
-                ;; Named: the reply says the project it used (status's and
-                ;; monitors' say it already).
-                (if (and project (eq (plist-get reply :ok) t) (not (plist-member reply :project)))
-                    (append (list :ok t :project (directory-file-name project)) (cddr reply))
-                  reply))
+                     (directory (or project directory)))
+                (setq named project)
+                (pcase op
+                  ("new" (agent-workspace--request-new directory payload))
+                  ("done" (agent-workspace--request-done payload))
+                  ("crew" (agent-workspace--request-crew directory payload))
+                  ("crew-save" (agent-workspace--request-crew-save directory payload))
+                  ("send" (agent-workspace--request-send directory payload))
+                  ("status" (agent-workspace--request-status directory))
+                  ("flows" (if (equal (plist-get payload :name) "draft")
+                               (agent-workspace--request-flow-draft
+                                (agent-workspace--request-project directory))
+                             (agent-workspace--request-flows directory payload)))
+                  ("monitors" (agent-workspace--request-monitors directory))
+                  ("monitor" (pcase (plist-get payload :action)
+                               ("add" (agent-workspace--request-monitor-add directory payload))
+                               ("remove" (agent-workspace--request-monitor-remove directory payload))
+                               (_ (user-error "%s" "monitor: add or remove"))))
+                  ("give" (agent-workspace--request-give directory payload write))
+                  ("wake" (agent-workspace--request-wake directory payload))
+                  ("sleep" (agent-workspace--request-sleep directory payload))
+                  ("loop" (agent-workspace--request-loop directory payload))
+                  ("pin" (agent-workspace--request-pin directory payload))
+                  ("pause" (agent-workspace--request-pause directory payload))
+                  ("resume" (agent-workspace--request-resume directory payload))
+                  ("suite" (agent-workspace--request-suite directory))
+                  (_ (list :ok :false
+                           :error (format "unknown operation %S; operations: %s" op
+                                          "new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, pin, pause, resume, suite")))))
             (json-parse-error (list :ok :false :error (format "not JSON: %s" (error-message-string err))))
             (error (list :ok :false :error (error-message-string err))))))
-    (let ((coding-system-for-write 'utf-8-unix))
-      (with-temp-file (expand-file-name "reply" dir)
-        (insert (json-serialize reply) "\n")))
-    t))
+    (if (eq reply 'later)
+        'later
+      (funcall write reply)
+      t)))
 
 (provide 'agent-workspace-request)
 

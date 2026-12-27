@@ -698,10 +698,57 @@ said before its process ended)."
   "Say to `agent-workspace-change-functions' that WHAT changed in AGENT."
   (agent-workspace--run-hook agent-workspace--change-handlers 'agent-workspace-change-functions agent what))
 
+(defvar agent-workspace--giving (make-hash-table :test #'eq :weakness 'key)
+  "An agent to the issue being given it, by you or its loop: (ID TIMER SLOW).
+bd is asked in the background meanwhile.  TIMER: its line says so once
+`agent-workspace--giving-slow' seconds passed; SLOW: they have.")
+
+(defconst agent-workspace--giving-slow 3
+  "Seconds after which an agent being given an issue says it waits for bd.")
+
+(defun agent-workspace--giving-id (agent)
+  "The id of the issue being given to AGENT, bd not having answered, or nil."
+  (car (gethash agent agent-workspace--giving)))
+
+(defun agent-workspace--giving-put (agent id)
+  "Note that issue ID is being given to AGENT: what its state says.  nil: none."
+  (let ((was (gethash agent agent-workspace--giving)))
+    (unless (equal id (car was))
+      (when (nth 1 was)
+        (cancel-timer (nth 1 was)))
+      (if (not id)
+          (remhash agent agent-workspace--giving)
+        (let ((entry (list id nil nil)))
+          (puthash agent entry agent-workspace--giving)
+          (setcar (cdr entry)
+                  (run-at-time agent-workspace--giving-slow nil
+                               (lambda ()
+                                 (when (eq entry (gethash agent agent-workspace--giving))
+                                   (setcar (cddr entry) t)
+                                   (agent-workspace--changed agent 'giving)))))))
+      (agent-workspace--changed agent 'giving))))
+
+(defun agent-workspace--giving-text (agent)
+  "What's said of the issue being given to AGENT, or nil: none.
+\"being given proj-a1b\"; bd slow to answer, \"being given proj-a1b:
+waiting for bd\"."
+  (pcase (gethash agent agent-workspace--giving)
+    (`(,id ,_ ,slow) (format (if slow "being given %s: waiting for bd" "being given %s") id))))
+
 (defun agent-workspace-state-text (agent)
   "What AGENT's state says, in words:
 \"working on proj-a1b\", \"wants to run npm install\", \"at the desk\",
-\"napping: nothing to do\"...  The same words for every role."
+\"napping: nothing to do\"...  The same words for every role.  An issue
+being given it: \"being given proj-a1b\" at rest, else after its state's
+\(\"working on proj-a1b, being given proj-c2d\")."
+  (let ((text (agent-workspace--state-text agent))
+        (giving (agent-workspace--giving-text agent)))
+    (cond ((not giving) text)
+          ((memq (agent-workspace-agent-state agent) '(desk done nap)) giving)
+          (t (concat text ", " giving)))))
+
+(defun agent-workspace--state-text (agent)
+  "What AGENT's state alone says, in words (`agent-workspace-state-text')."
   (pcase (agent-workspace-agent-state agent)
     ('waking "waking up")
     ('desk "at the desk")
@@ -1255,6 +1302,11 @@ session not started, it's stuck saying why, in the crew."
 That says where the issue is in its flow, so what the agent's told as it
 starts doesn't (`agent-workspace--flow-context').")
 
+(defvar agent-workspace--issue-known nil
+  "What bd just said of the issue being given, while it is, or nil.
+\(:id ID :issue ISSUE :events EVENTS), as `agent-workspace--issue-know' has
+it: bd isn't asked again, Emacs waiting, for its labels and its flow.")
+
 (defvar agent-workspace--starts-put-off :no
   "While a crew's agents are made together (`agent-workspace--together'):
 the sessions' starts put off, the last first ((AGENT THEN FOLLOWS)...);
@@ -1394,6 +1446,9 @@ worktree moved)."
     (agent-workspace--check-name name project agent)
     (when (memq (agent-workspace-agent-state agent) '(working hand))
       (user-error "%s is working: rename it once it's done" (agent-workspace-agent-name agent)))
+    ;; Its claim is being made in bd in the name it has.
+    (when-let* ((id (agent-workspace--giving-id agent)))
+      (user-error "%s is being given %s: rename it in a moment" (agent-workspace-agent-name agent) id))
     (when (and (not (equal name (agent-workspace-agent-name agent)))
                (agent-workspace--name-left-p project name))
       (user-error "%s is the name of a forgotten agent: its worktree or branch is still there" name))

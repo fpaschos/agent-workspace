@@ -692,6 +692,16 @@ ask_emacs() {  # the request answered by Emacs, in $dir/reply; what emacsclient 
 out=$(ask_emacs)
 status=$?
 
+# Its reply comes later (give: Emacs asks bd in the background), once it's
+# done: waited for, bd's own time limits a few times over.
+if [ "$out" = later ]; then
+  end=$((SECONDS + 120))
+  while [ ! -f "$dir/reply" ]; do
+    [ "$SECONDS" -lt "$end" ] || fail 3 "Emacs took the request, but hasn't said how it went in 120 s: agent-workspace status says"
+    sleep 0.1
+  done
+fi
+
 if [ -f "$dir/reply" ]; then
   cat "$dir/reply"
   grep -q '^{"ok":true' "$dir/reply" && exit 0

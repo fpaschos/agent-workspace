@@ -298,6 +298,7 @@ you gave it or a result on its way to it, or its one job not over."
     ((or 'desk 'done 'nap)
      (and (or (agent-workspace--background-p agent)
               (agent-workspace--pause-prompts agent)
+              (agent-workspace--giving-id agent)
               (gethash agent agent-workspace--loop-given)
               (gethash agent agent-workspace--event-turns)
               ;; Done: it leaves in a moment.  Not done, not reminded: it's

@@ -70,6 +70,7 @@
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 (declare-function agent-workspace--room-redraw-soon "agent-workspace-room")
 (declare-function agent-workspace-flows "agent-workspace-flows")
+(declare-function agent-workspace--give-refused "agent-workspace-issues")
 (declare-function agent-workspace-give-issue "agent-workspace-issues")
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (declare-function agent-workspace-room-post "agent-workspace-room")
@@ -271,6 +272,7 @@ non-nil if it's never offered an issue (it takes them itself: its loop).")
 at the desk or done, on none, nothing skipping it (its loop)."
   (and (memq (agent-workspace-agent-state agent) '(desk done))
        (not (agent-workspace-agent-issue agent))
+       (not (agent-workspace--giving-id agent))
        (not (agent-workspace--run-hook-until-success agent-workspace--offer-skip-handlers 'agent-workspace-offer-skip-functions agent))))
 
 (defun agent-workspace--free-for (project role)
@@ -353,13 +355,17 @@ another meanwhile, its offer's button gone, nor taken by a loop."
 (defun agent-workspace-offer-take (project id name)
   "PROJECT's ready issue ID given to the agent NAME: free, it takes it now;
 working, after its turn.  Claimed for it in bd at once, its branch for it
-first (`agent-workspace-give-issue'): refused if another agent has it, or
-its worktree has changes not committed."
+first (`agent-workspace-give-issue'), bd asked in the background: refused,
+said, if another agent has it, or its worktree has changes not committed."
   (let ((issue (or (agent-workspace--still-ready project id name) (user-error "%s is not ready any more" id)))
         (agent (or (agent-workspace-agent name project) (user-error "%s is not in the crew now" name))))
-    (agent-workspace-give-issue agent id (plist-get issue :title) (plist-get issue :type))
-    (agent-workspace--ready-given project id name)
-    (agent-workspace-room-post project :kind 'issue :agent name :text (format "given %s (you)" id))))
+    (agent-workspace-give-issue
+     agent id (plist-get issue :title) (plist-get issue :type)
+     (lambda (_how why)
+       (if why
+           (agent-workspace--give-refused agent why)
+         (agent-workspace--ready-given project id name)
+         (agent-workspace-room-post project :kind 'issue :agent name :text (format "given %s (you)" id)))))))
 
 (defun agent-workspace--room-offer-line (project entry)
   "An offer's button while its issue is still ready.

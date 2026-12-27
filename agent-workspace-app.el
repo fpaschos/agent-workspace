@@ -1389,8 +1389,9 @@ gone, its session new); not for what it did (the minimap's).  In
                ;; are for: "nobody in the crew takes these").
                (when (eq what 'role)
                  (agent-workspace--issues-redraw (agent-workspace--app-project app))))
-              ;; Its context's usage, its ⚠ held: on its own lines only.
-              ((memq what '(usage held)) (agent-workspace--redraw-lines app (list agent)))
+              ;; Its context's usage, its ⚠ held, an issue being given
+              ;; it: on its own lines only.
+              ((memq what '(usage held giving)) (agent-workspace--redraw-lines app (list agent)))
               (t (agent-workspace--redraw app)))))
     ;; Its time's ticks (drawn just now: not again).
     (when (memq what '(state created forgotten issue))

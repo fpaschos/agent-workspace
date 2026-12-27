@@ -74,6 +74,7 @@
 (require 'agent-workspace-worktree)
 
 (declare-function agent-workspace--folder-command "agent-workspace-background")
+(declare-function agent-workspace--flow-bd "agent-workspace-flow-prompt")
 (declare-function agent-workspace-send "agent-workspace-session")
 
 ;; ====== VARIABLES ======
@@ -172,20 +173,15 @@ A plist each: :name (its folder's, its repository's: \"agent-ui\"),
 
 (defun agent-workspace--issue-labels (project id)
   "Issue ID of PROJECT's labels, as bd shows them now.
+Those it just said, if it's being given (`agent-workspace--issue-known').
 A user error if bd can't say."
-  (let ((default-directory project))
-    (with-temp-buffer
-      (let* ((status (process-file "bd" nil (list t nil) nil "show" id "--json"))
-             (data (and (eql status 0)
-                        (condition-case nil
-                            (json-parse-string (buffer-string) :object-type 'alist :array-type 'list)
-                          (json-error nil))))
-             ;; A list of issues, as bd shows them; one alone too.
-             (issue (if (and (consp (car-safe data)) (consp (caar data))) (car data) data)))
-        (unless (consp issue)
-          (user-error "%s's labels unknown (bd show %s failed): its worktrees of other repositories need them"
-                      id id))
-        (alist-get 'labels issue)))))
+  (let ((issue (if (equal (plist-get agent-workspace--issue-known :id) id)
+                   (plist-get agent-workspace--issue-known :issue)
+                 (car-safe (agent-workspace--flow-bd project nil "show" id "--json")))))
+    (unless (consp issue)
+      (user-error "%s's labels unknown (bd show %s failed): its worktrees of other repositories need them"
+                  id id))
+    (alist-get 'labels issue)))
 
 (defun agent-workspace--repositories-given (agent issue)
   "AGENT given ISSUE: its labels noted, if its role has other repositories.

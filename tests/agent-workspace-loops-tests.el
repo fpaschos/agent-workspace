@@ -1000,11 +1000,12 @@ it stays that one's; given to the same agent again, it stays its."
         (dolist (id (list one two))
           (should-not (agent-workspace--bd-claim ada id)))
         (gives-back 'fails)
-        ;; Its branch not opened, say: the error still its caller's.
+        ;; Its first try over: what waits for it goes on, the try failed.
         (dolist (id (list one two))
-          (should (equal (cadr (should-error (agent-workspace--loop-or-back ada id (lambda () (error "No branch")))))
-                         "No branch"))
-          (should (agent-workspace--give-back-of ada id)))
+          (let ((tried nil))
+            (agent-workspace--bd-give-back ada id (lambda () (setq tried t)))
+            (should (agent-workspace-test-loops--wait (lambda () tried) 20))
+            (should (plist-get (agent-workspace--give-back-of ada id) :said))))
         (agent-workspace-test-loops--run "bd" "update" one "--assignee" "zoe")
         (should (eq (agent-workspace-give-issue ada two "the parser" "task") 'sent))
         (should-not (agent-workspace--give-back-of ada two))
@@ -1221,12 +1222,14 @@ condition not met) is an answer: not run again."
 ;; backing its database up before it exits, unless BD_BACKUP_ENABLED is
 ;; false; `after', a claim written, then bd not exiting; `before', bd not
 ;; exiting before its claim's write; `unknown', a claim written, then neither
-;; it nor a show exiting. Each `sleep' exec'd: stopped with its bd.
+;; it nor a show exiting; `second', each answer a second late, its commands
+;; logged in $BD_LOG. Each other `sleep' exec'd: stopped with its bd.
 (defconst agent-workspace-test-loops--slow-bd
   "#!/bin/sh
 case \"$SLOW:$*\" in
   before:*--claim*) exec sleep 5;;
-  backup:*--claim*) perl %s \"$@\"; status=$?; [ \"$BD_BACKUP_ENABLED\" = false ] && exit $status; exec sleep 5;;
+  second:*) echo \"$*\" >> \"$BD_LOG\"; sleep 1;;
+  backup:*--claim*|backup:close*) perl %s \"$@\"; status=$?; [ \"$BD_BACKUP_ENABLED\" = false ] && exit $status; exec sleep 5;;
   after:*--claim*|unknown:*--claim*) perl %s \"$@\"; exec sleep 5;;
   unknown:show*) exec sleep 5;;
 esac
@@ -1391,6 +1394,230 @@ open again, unassigned, as K does (doom-pbk.111)."
       (should-not (agent-workspace-agents project))
       (should (agent-workspace-test-loops--wait (lambda () (equal (alist-get 'status (funcall show one)) "open"))))
       (should-not (alist-get 'assignee (funcall show one))))))
+
+;; ====== GIVEN IN THE BACKGROUND ======
+
+(defmacro agent-workspace-test-loops--second (&rest body)
+  "BODY with a bd that takes a second to answer.
+`waited': the bd commands Emacs waited for; (asked COMMAND ID): how many
+times bd ran COMMAND on ID."
+  (declare (indent 0))
+  `(agent-workspace-test-loops--slow "second"
+     (let* ((bd-log (make-temp-file (agent-workspace-test-tmp-file "bd-log-")))
+            (process-environment (cons (concat "BD_LOG=" bd-log) process-environment))
+            (agent-workspace-claim-timeout 20)
+            (waited nil)
+            (now (symbol-function 'agent-workspace--bd-now))
+            (run (symbol-function 'process-file)))
+       (cl-letf (((symbol-function 'agent-workspace--bd-now)
+                  (lambda (project actor args) (push args waited) (funcall now project actor args)))
+                 ((symbol-function 'process-file)
+                  (lambda (program &rest args)
+                    (when (equal program "bd") (push args waited))
+                    (apply run program args))))
+         (cl-flet ((asked (command id)
+                     (with-temp-buffer
+                       (insert-file-contents bd-log)
+                       (how-many (format "^%s %s\\b" command (regexp-quote id)) (point-min)))))
+           (ignore waited #'asked)
+           ,@body)))))
+
+(defun agent-workspace-test-loops--ask (agent id title)
+  "Issue ID (its TITLE) given to AGENT in the background.
+A function: its outcome, (HOW WHY), waited for."
+  (let ((outcome nil))
+    (agent-workspace-give-issue agent id title "task" (lambda (how why) (push (list how why) outcome)))
+    ;; Asked, not waited for.
+    (should-not outcome)
+    (should (equal (agent-workspace--giving-id agent) id))
+    (lambda ()
+      (should (agent-workspace-test-loops--wait (lambda () outcome) 30))
+      (should (= (length outcome) 1))
+      (should-not (agent-workspace--giving-id agent))
+      (car outcome))))
+
+(ert-deftest agent-workspace-loops/given-and-taken-emacs-never-waits-for-bd ()
+  "A bd that takes a second: an issue you give, then one a loop takes, bd
+never waited for, asked to show each once at most.  Meanwhile the agent is
+being given it, then waiting for bd; its prompt says its flow, its step and
+its worktree of another repository."
+  (agent-workspace-test-with-four-starters
+    (agent-workspace-test-loops--with-crew "background"
+      (let ((lib (file-name-as-directory (expand-file-name "awl/background-lib" agent-workspace-test-tmp)))
+            (file (expand-file-name ".agent-workspace/roles/tester.md" project))
+            (flows '(("check" :name "check"
+                      :jobs (("test" :name "test" :role "tester" :outcomes (("ok" . end))))))))
+        (when (file-exists-p lib) (delete-directory lib t))
+        (make-directory lib t)
+        (let ((default-directory lib)) (agent-workspace-test-loops--repository))
+        (make-directory (file-name-directory file) t)
+        (write-region (format "---\nname: tester\ndescription: tests\nlabels: test\nrepositories: lib: %s\n---\nTest.\n" lib)
+                      nil file)
+        (cl-letf (((symbol-function 'agent-workspace-flows) (lambda (&optional _project) flows)))
+          (let ((one (agent-workspace-test-loops--issue project "close: the lexer" "test,lib,flow:check" 1))
+                (two (agent-workspace-test-loops--issue project "close: the parser" "test,lib,flow:check" 2))
+                (tia (agent-workspace-create :role "tester" :name "tia" :kind 'mock)))
+            (agent-workspace-test-loops--all-in (list tia) 'desk)
+            (agent-workspace-test-loops--second
+              (let* ((agent-workspace--giving-slow 0.3)
+                     (outcome (agent-workspace-test-loops--ask tia one "close: the lexer")))
+                (should (equal (agent-workspace-state-text tia) (format "being given %s" one)))
+                (should-not (agent-workspace-agent-issue tia))
+                (should (agent-workspace-test-loops--wait
+                         (lambda () (equal (agent-workspace-state-text tia) (format "being given %s: waiting for bd" one)))
+                         10))
+                (should (equal (funcall outcome) '(sent nil))))
+              (should (equal (agent-workspace-test-loops--closed project one) "closed"))
+              (agent-workspace-test-loops--all-in (list tia) 'done)
+              (agent-workspace-loop-set tia t)
+              (should (equal (agent-workspace-test-loops--closed project two) "closed"))
+              (should-not waited)
+              (dolist (id (list one two))
+                (should (<= (asked "show" id) 1))
+                (should (= (asked "history" id) 1))))
+            (let ((prompts (agent-workspace-test-loops--prompts "tia")))
+              (should (= (length prompts) 2))
+              (cl-loop for prompt in prompts
+                       for id in (list one two)
+                       do (should (string-prefix-p (format "Work on %s: close: the " id) prompt))
+                       (should (string-search "It's in the flow check, at its step test" prompt))
+                       (should (string-search "Its changes to other repositories go in your worktrees of them" prompt))))))))))
+
+(ert-deftest agent-workspace-loops/giving-again-meanwhile-does-nothing-twice ()
+  "An issue being given: given again to the same agent, or to another one,
+refused, as another issue to that agent is, each saying so; the agent
+isn't renamed meanwhile.  The first is then given, once."
+  (agent-workspace-test-loops--with-crew "give-twice"
+    (let ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1))
+          (two (agent-workspace-test-loops--issue project "the parser" "build" 1))
+          (ada (agent-workspace-test-loops--create "ada"))
+          (ken (agent-workspace-test-loops--create "ken")))
+      (agent-workspace-test-loops--second
+        (let ((outcome (agent-workspace-test-loops--ask ada one "the lexer")))
+          (cl-flet ((refused (agent id)
+                      (cadr (should-error (agent-workspace-give-issue agent id "it" "task" #'ignore) :type 'user-error))))
+            (should (equal (refused ada one) (format "%s is being given to ada already" one)))
+            (should (equal (refused ken one) (format-message "%s not given to ken: it's being given to ada already" one)))
+            (should (equal (refused ada two) (format-message "%s not given to ada: it's being given %s" two one))))
+          (should (equal (cadr (should-error (agent-workspace-rename ada "zoe") :type 'user-error))
+                         (format "ada is being given %s: rename it in a moment" one)))
+          (should (equal (funcall outcome) '(sent nil))))
+        (should (= (asked "update" one) 1)))
+      (should (agent-workspace-test-loops--wait (lambda () (agent-workspace-test-loops--prompts "ada"))))
+      (should (equal (agent-workspace-test-loops--prompts "ada") (list (format "Work on %s: the lexer" one))))
+      (should-not (agent-workspace-test-loops--prompts "ken"))
+      (should (equal (agent-workspace-test-loops--holder project two) '("open"))))))
+
+(ert-deftest agent-workspace-loops/asleep-or-gone-while-given-an-issue ()
+  "An agent put to sleep, killed or removed while it's being given an issue:
+not given, said why, the issue open and nobody's again."
+  (agent-workspace-test-loops--with-crew "give-gone"
+    (dolist (case (list (list "ada" #'agent-workspace-sleep "asleep")
+                        (list "ken" #'agent-workspace-kill "gone home")
+                        (list "liz" (lambda (agent) (agent-workspace-forget agent 'remove)) "gone home")))
+      (pcase-let* ((`(,name ,leave ,state) case)
+                   (id (agent-workspace-test-loops--issue project "the lexer" "build" 1))
+                   (agent (agent-workspace-test-loops--create name)))
+        (agent-workspace-test-loops--second
+          (let ((outcome (agent-workspace-test-loops--ask agent id "the lexer")))
+            (funcall leave agent)
+            (should (equal (funcall outcome) (list nil (format-message "%s not given to %s: it's %s now" id name state))))))
+        (should (agent-workspace-test-loops--wait
+                 (lambda () (equal (agent-workspace-test-loops--holder project id) '("open"))) 20))
+        (should-not (agent-workspace-agent-issue agent))
+        (should-not (agent-workspace-test-loops--prompts name))))))
+
+(ert-deftest agent-workspace-loops/asleep-before-it-gets-its-issue ()
+  "An issue waiting for its agent's turn to end, for a fresh session, the
+agent put to sleep before: given back, the room saying so."
+  (agent-workspace-test-loops--with-crew "queued-asleep"
+    (let ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1))
+          (ada (agent-workspace-test-loops--create "ada")))
+      (agent-workspace-send ada "hold" :submit t)
+      (should (agent-workspace-test-loops--wait (lambda () (eq (agent-workspace-agent-state ada) 'working))))
+      (should (eq (agent-workspace-give-issue ada one "the lexer" "task") 'queued))
+      (agent-workspace-sleep ada)
+      (should (agent-workspace-test-loops--wait
+               (lambda () (equal (agent-workspace-test-loops--holder project one) '("open"))) 20))
+      (should-not (agent-workspace-agent-issue ada))
+      (should (member (cons "note" (format "gave %s back: put to sleep before it got it" one))
+                      (agent-workspace-test-loops--room project "ada"))))))
+
+(ert-deftest agent-workspace-loops/given-while-you-type-at-its-prompt ()
+  "Text you type at an agent's prompt while it's being given an issue is left
+as it is, the issue waiting; once it's gone, the issue is sent, alone, in
+the same session."
+  (agent-workspace-test-loops--with-crew "give-typing"
+    (let* ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1))
+           (ada (agent-workspace-test-loops--create "ada"))
+           (buffer (agent-workspace-agent-buffer ada))
+           (agent-workspace--loop-given-every 0.2))
+      (agent-workspace-test-loops--second
+        (let ((outcome (agent-workspace-test-loops--ask ada one "the lexer")))
+          (with-current-buffer buffer
+            (goto-char (point-max))
+            (insert "half a thought"))
+          (should (equal (funcall outcome) '(queued nil)))))
+      (agent-workspace-test-loops--sleep 0.5)
+      (should-not (agent-workspace-test-loops--prompts "ada"))
+      (with-current-buffer buffer
+        (should (string-suffix-p "half a thought" (buffer-string)))
+        (delete-region (- (point-max) (length "half a thought")) (point-max)))
+      (should (agent-workspace-test-loops--wait (lambda () (agent-workspace-test-loops--prompts "ada"))))
+      (should (equal (agent-workspace-test-loops--prompts "ada") (list (format "Work on %s: the lexer" one))))
+      (should (eq (agent-workspace-agent-buffer ada) buffer)))))
+
+(ert-deftest agent-workspace-loops/given-your-focus-stays ()
+  "An issue given with t, its give over, or refused, while you write to
+another agent: the selected window, its cursor and what you typed stay;
+refused, the room says why.  Its session starts again for it meanwhile."
+  (agent-workspace-test-loops--with-crew "give-focus"
+    (let* ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1))
+           (two (agent-workspace-test-loops--issue project "the parser" "build" 1))
+           (ada (agent-workspace-test-loops--create "ada"))
+           (ken (agent-workspace-test-loops--create "ken")))
+      (agent-workspace-send ada "hello" :submit t)
+      (should (agent-workspace-test-loops--wait (lambda () (agent-workspace-test-loops--prompts "ada"))))
+      (should (agent-workspace-test-loops--wait (lambda () (agent-workspace--loop-give-ready-p ada))))
+      (agent-workspace-test-frame-size 220 40)
+      (agent-workspace-open t)
+      (agent-workspace-test-loops--second
+        (cl-flet ((give (id title)
+                    (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) "ada")))
+                      (agent-workspace--issue-give-to project (list :id id :title title :type "task" :status 'ready))))
+                  (over ()
+                    (should (agent-workspace-test-loops--wait (lambda () (not (agent-workspace--giving-id ada))) 30))
+                    (agent-workspace-test-loops--sleep 0.5)))
+          (give one "the lexer")
+          (agent-workspace-select ken t)
+          (select-window (get-buffer-window (agent-workspace-agent-buffer ken)))
+          (set-buffer (agent-workspace-agent-buffer ken))
+          (goto-char (point-max))
+          (insert "half a thought")
+          (backward-char 4)
+          (let* ((window (selected-window))
+                 (buffer (agent-workspace-agent-buffer ken))
+                 (at (point))
+                 ;; The stage laid out again as her session starts has new
+                 ;; windows: yours is where it was, showing the same.
+                 (stays (lambda ()
+                          (should (eq (window-buffer (selected-window)) buffer))
+                          (should (= (window-point (selected-window)) at))
+                          (should (string-suffix-p "half a thought" (with-current-buffer buffer (buffer-string)))))))
+            (should (eq (window-buffer window) buffer))
+            (over)
+            (should (equal (agent-workspace-agent-issue ada) one))
+            (should (= (length (agent-workspace-test-loops--sessions "ada")) 2))
+            (funcall stays)
+            ;; Refused: another has it.
+            (agent-workspace-test-loops--stop-turn ada)
+            (agent-workspace-test-loops--run "bd" "update" two "--status" "in_progress" "--assignee" "zoe")
+            (agent-workspace-give-issue ada two "the parser" "task"
+                                        (lambda (_how why) (agent-workspace--give-refused ada why)))
+            (over)
+            (funcall stays)
+            (should (member (cons "note" (format "%s not given to ada: issue already claimed by zoe" two))
+                            (agent-workspace-test-loops--room project "ada")))))))))
 
 ;; ====== MERGED, ITS ISSUE CLOSED ======
 

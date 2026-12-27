@@ -772,7 +772,7 @@ it's shown."
 (defun agent-workspace--minimap-changed-h (agent what)
   "AGENT did something, or its state changed (WHAT):
 its minimap drawn again soon.  In `agent-workspace-change-functions'."
-  (when (memq what '(activity state created forgotten renamed colour role favourite held loop closed))
+  (when (memq what '(activity state created forgotten renamed colour role favourite held loop giving closed))
     (agent-workspace--minimap-soon (agent-workspace-agent-project agent))))
 
 

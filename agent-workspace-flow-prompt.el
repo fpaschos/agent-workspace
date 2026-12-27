@@ -67,6 +67,8 @@
 (require 'agent-workspace-core)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--bd-ask "agent-workspace-issues")
+(declare-function agent-workspace--bd-issue "agent-workspace-issues")
 (declare-function agent-workspace--bd-now "agent-workspace-issues")
 (declare-function agent-workspace--flow-again-words "agent-workspace-flows")
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
@@ -391,7 +393,11 @@ and assignee as they are, tell the user which outcome it is, who is next and its
   "Bd's JSON for ARGS, run in PROJECT and waited for, or `error'.
 ACTOR: the agent's name it's run as; nil, you.  nil without bd or Beads
 there."
-  (pcase (agent-workspace--bd-now project actor args)
+  (agent-workspace--flow-bd-read (agent-workspace--bd-now project actor args)))
+
+(defun agent-workspace--flow-bd-read (result)
+  "The JSON of bd's RESULT, (STATUS . OUTPUT), or `error'; nil for nil."
+  (pcase result
     ('nil nil)
     (`(0 . ,output)
      (condition-case nil
@@ -399,16 +405,47 @@ there."
        (json-error 'error)))
     (_ 'error)))
 
+(defun agent-workspace--issue-know (agent id issue callback)
+  "What giving AGENT issue ID needs of bd, asked in the background.
+ISSUE: bd's alist of it, as its claim answered; nil: bd show asked, if
+AGENT's project has flows or its role other repositories.  Its history is
+asked if it's in a flow.  Then CALLBACK, with (:id ID :issue ISSUE :events
+EVENTS), for `agent-workspace--issue-known': ISSUE and EVENTS `error' if bd
+failed, nil if they weren't needed.  With nothing to ask, called at once."
+  (let* ((project (agent-workspace-agent-project agent))
+         (name (agent-workspace-agent-name agent))
+         (flows (condition-case nil
+                    (or (agent-workspace-flows project) (agent-workspace-flow-problems project))
+                  (error nil))))
+    (cl-flet ((history (issue)
+                (if (and flows (consp issue) (agent-workspace--flow-labelled (alist-get 'labels issue) "flow"))
+                    (agent-workspace--bd-ask
+                     project name (list "history" id "--events" "--json")
+                     (lambda (result)
+                       (funcall callback (list :id id :issue issue :events (agent-workspace--flow-bd-read result)))))
+                  (funcall callback (list :id id :issue issue)))))
+      (if (or issue (not (or flows (plist-get (agent-workspace-role agent) :repositories))))
+          (history issue)
+        (agent-workspace--bd-ask
+         project name (list "show" id "--json")
+         (lambda (result)
+           (history (and result (or (agent-workspace--bd-issue result) 'error)))))))))
+
 (defun agent-workspace--flow-now (agent id &optional held)
   "What AGENT is told of the flow issue ID is in now, or nil.
 HELD: nil too if the issue is no longer AGENT's (closed, or bd says it's
 another's or nobody's).  Its labels and its history are asked of bd now,
 only in a project with flows (files with errors too), its history only if
-it's in one.  bd not saying: that's said."
+it's in one; not asked while they're known (`agent-workspace--issue-known').
+bd not saying: that's said."
   (let* ((project (agent-workspace-agent-project agent))
          (name (agent-workspace-agent-name agent))
          (flows (or (agent-workspace-flows project) (agent-workspace-flow-problems project)))
-         (shown (and flows (agent-workspace--flow-bd project name "show" id "--json")))
+         (known (and (equal (plist-get agent-workspace--issue-known :id) id) agent-workspace--issue-known))
+         (shown (cond ((not flows) nil)
+                      ((consp (plist-get known :issue)) (list (plist-get known :issue)))
+                      (known (plist-get known :issue))
+                      (t (agent-workspace--flow-bd project name "show" id "--json"))))
          (issue (and (consp shown) (agent-workspace--issue (car shown)))))
     (cond
      ((eq shown 'error)
@@ -419,7 +456,8 @@ before you hand it on." id))
            (or (not held)
                (and (equal (plist-get issue :assignee) name)
                     (not (eq (plist-get issue :status) 'closed)))))
-      (let ((events (agent-workspace--flow-bd project name "history" id "--events" "--json")))
+      (let ((events (if known (plist-get known :events)
+                      (agent-workspace--flow-bd project name "history" id "--events" "--json"))))
         (agent-workspace--flow-told agent issue (and (consp events) events)))))))
 
 (defun agent-workspace--flow-prompt (agent id)

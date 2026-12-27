@@ -73,7 +73,13 @@
 (declare-function agent-workspace--chain-deps "agent-workspace-flow-chain")
 (declare-function agent-workspace--loop-changed "agent-workspace-loops")
 (declare-function agent-workspace--loop-fresh-p "agent-workspace-loops")
+(declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
+(declare-function agent-workspace--loop-beads-p "agent-workspace-loops")
+(declare-function agent-workspace--loop-soon "agent-workspace-loops")
 (declare-function agent-workspace--loop-give "agent-workspace-loops")
+(declare-function agent-workspace--loop-give-later "agent-workspace-loops")
+(declare-function agent-workspace--loop-resting-p "agent-workspace-loops")
+(declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace--loop-given-id "agent-workspace-loops")
 (declare-function agent-workspace--loop-typed-p "agent-workspace-loops")
 (declare-function agent-workspace--pause-slept-p "agent-workspace-pause")
@@ -1142,14 +1148,7 @@ false): the next bd that writes makes it."
                (setq result
                      (with-temp-buffer
                        (let* ((default-directory project)
-                              ;; bd backs its whole database up after a
-                              ;; write, at most every 15 minutes, before it
-                              ;; exits: 10 s and more for a crew's database,
-                              ;; Emacs waiting (a claim written, its give
-                              ;; refused at the deadline).
-                              (process-environment (append (and actor (list (concat "BEADS_ACTOR=" actor)))
-                                                           '("BD_BACKUP_ENABLED=false")
-                                                           process-environment))
+                              (process-environment (agent-workspace--bd-environment actor))
                               (errors (generate-new-buffer " *agent-workspace-bd-errors*" t))
                               (stderr (make-pipe-process :name "agent-workspace-bd-now errors" :buffer errors
                                                          :noquery t :sentinel #'ignore))
@@ -1202,16 +1201,127 @@ false): the next bd that writes makes it."
     ;; "Error updating demo-1: issue already claimed by ken"
     (if (string-match "\\`Error updating [^ ]+: \\(.+\\)" line) (match-string 1 line) line)))
 
+(defun agent-workspace--bd-environment (actor)
+  "The environment bd runs in as ACTOR (nil: as you), without its backup.
+bd backs its whole database up after a write, at most every 15 minutes,
+before it exits: 10 s and more for a crew's database.  The next bd that
+writes makes it."
+  (append (and actor (list (concat "BEADS_ACTOR=" actor)))
+          '("BD_BACKUP_ENABLED=false")
+          process-environment))
+
+(defun agent-workspace--bd-run (project actor args seconds callback)
+  "Run bd with ARGS in PROJECT as ACTOR, once, in the background.
+CALLBACK with its result, as `agent-workspace--bd-now' returns it; not done
+in SECONDS, it's stopped: (timeout . \"\").  Return a function that stops
+it, CALLBACK then never called."
+  (let* ((default-directory project)
+         (process-environment (agent-workspace--bd-environment actor))
+         (output (generate-new-buffer " *agent-workspace-bd-ask*" t))
+         (errors (generate-new-buffer " *agent-workspace-bd-ask-errors*" t))
+         (timers nil)
+         (ended nil)
+         (process nil)
+         (stderr nil))
+    (cl-labels
+        ((end ()
+           ;; First: the sentinels run as the two are deleted do nothing.
+           (setq ended t)
+           (mapc #'cancel-timer timers)
+           (dolist (each (list process stderr))
+             (when each (delete-process each)))
+           (kill-buffer output)
+           (kill-buffer errors))
+         (answer (status)
+           (unless ended
+             (let ((text (if (eq status 'timeout) ""
+                           (concat (unless (eql status 0) (with-current-buffer errors (buffer-string)))
+                                   (with-current-buffer output (buffer-string))))))
+               (end)
+               (funcall callback (cons status text)))))
+         (exited () (answer (process-exit-status process)))
+         ;; Its errors come by a pipe of their own, read to its end too, but
+         ;; not waited for long: what bd left running may hold it open.
+         (look (&rest _)
+           (unless (or ended (process-live-p process))
+             (if (process-live-p stderr)
+                 (push (run-at-time 0.5 nil #'exited) timers)
+               (exited))))
+         (late ()
+           (unless ended
+             (if (process-live-p process)
+                 (answer 'timeout)
+               ;; Exited, its sentinel not run yet (Emacs busy).
+               (accept-process-output process 0)
+               (exited)))))
+      (condition-case err
+          (setq stderr (make-pipe-process :name "agent-workspace-bd-ask errors" :buffer errors
+                                          :noquery t :sentinel #'look)
+                process (make-process :name "agent-workspace-bd-ask" :buffer output :command (cons "bd" args)
+                                      :connection-type 'pipe :noquery t :stderr stderr :sentinel #'look)
+                timers (list (run-at-time (max 0 seconds) nil #'late)))
+        (error
+         (with-current-buffer errors (insert (error-message-string err)))
+         (answer 1)))
+      (lambda () (unless ended (end))))))
+
+(defun agent-workspace--bd-ask (project actor args callback)
+  "Run bd with ARGS in PROJECT as ACTOR, in the background.
+CALLBACK with what `agent-workspace--bd-now' would return: run again when it
+fails for a moment, stopped after `agent-workspace-claim-timeout' seconds in
+all; nil without bd or Beads there (called at once then).  Return a function
+that stops it, CALLBACK then never called."
+  (if (not (agent-workspace--loop-beads-p project))
+      (progn (funcall callback nil) #'ignore)
+    (let ((end (+ (float-time) agent-workspace-claim-timeout))
+          (tries agent-workspace-bd-tries)
+          (stop #'ignore))
+      (cl-labels
+          ((try () (setq stop (agent-workspace--bd-run project actor args (- end (float-time)) #'answered)))
+           (answered (result)
+             (if (and (agent-workspace--bd-for-a-moment-p result)
+                      (> (setq tries (1- tries)) 0)
+                      (< (+ (float-time) 0.3) end))
+                 (let ((timer (run-at-time 0.3 nil #'try)))
+                   (setq stop (lambda () (cancel-timer timer))))
+               (funcall callback result))))
+        (try))
+      (lambda () (funcall stop)))))
+
+(defun agent-workspace--bd-issue (result)
+  "The first issue of bd's RESULT, (STATUS . OUTPUT), as an alist, or nil.
+nil too if bd failed, or its OUTPUT isn't an issue's JSON."
+  (pcase result
+    (`(0 . ,output)
+     ;; [{"id": "demo-1", "status": "in_progress", "assignee": "ada", ...}]
+     (let ((issues (condition-case nil
+                       (json-parse-string output :object-type 'alist :array-type 'list
+                                          :null-object nil :false-object nil)
+                     (error nil))))
+       (and (consp (car-safe issues)) (consp (caar issues)) (car issues))))))
+
 (defun agent-workspace--bd-claim (agent id)
+  "Issue ID claimed in bd for AGENT, waited for: nil once it is, else why not.
+As `agent-workspace--bd-claim-then' does it in the background."
+  (let ((why nil))
+    (agent-workspace--bd-claim-by
+     (lambda (project actor args callback)
+       (funcall callback (agent-workspace--bd-now project actor args)))
+     agent id (lambda (said _issue) (setq why said)))
+    why))
+
+(defun agent-workspace--bd-claim-then (agent id callback)
   "Issue ID claimed in bd for AGENT, as AGENT (BEADS_ACTOR its name), now:
 in progress and AGENT's, so no looping agent takes it while its prompt
-waits for its turn to end.  nil once claimed (AGENT's already too), or with
-nothing to claim it in (no bd, its project's issues not tracked by Beads);
-else why not, in bd's words (another agent has it).
+waits for its turn to end.  In the background; then CALLBACK with WHY and
+ISSUE.  WHY: nil once claimed (AGENT's already too), or with nothing to
+claim it in (no bd, its project's issues not tracked by Beads); else why
+not, in bd's words (another agent has it).  ISSUE: the issue claimed, bd's
+alist, its labels in it; nil if bd didn't say it.
 
 bd not answering in `agent-workspace-claim-timeout' seconds, stopped
 \(maybe after its write): asked what ID is now, so that it's never left
-claimed and not given.  In progress and AGENT's: claimed, nil.  Else:
+claimed and not given.  In progress and AGENT's: claimed.  Else:
 \"bd didn't answer in 10s, and hadn't claimed it\".  No answer to that
 either: given back in the background (`agent-workspace--bd-give-back'),
 unless AGENT held it before (`agent-workspace--holds-p'), which stays
@@ -1219,22 +1329,42 @@ AGENT's.
 
 A give-back of ID for AGENT not made yet is stopped first: made after,
 it would take ID from it.  The claim refused, it's tried again."
+  (agent-workspace--bd-claim-by #'agent-workspace--bd-ask agent id callback))
+
+(defun agent-workspace--bd-claim-by (ask agent id callback)
+  "`agent-workspace--bd-claim-then' (AGENT, ID, CALLBACK), bd run by ASK.
+ASK: called as `agent-workspace--bd-ask' is."
   (let ((project (agent-workspace-agent-project agent))
         (name (agent-workspace-agent-name agent))
         (back (agent-workspace--give-back-end agent id))
         (held (agent-workspace--holds-p agent id)))
-    (pcase (agent-workspace--bd-now project name (list "update" id "--claim"))
-      (`(timeout . ,_)
-       (pcase (agent-workspace--bd-claimed project name id)
-         ('yes nil)
-         ('no (format "bd didn't answer in %ss, and hadn't claimed it" agent-workspace-claim-timeout))
-         (_ (when (or back (not held)) (agent-workspace--bd-give-back agent id))
-            (format "bd didn't answer in %ss, nor to a look after: %s" agent-workspace-claim-timeout
-                    (if (and held (not back)) (format "still %s's" name) "its claim given back, if it made one")))))
-      (`(0 . ,_) nil)
-      (`(,_ . ,output)
-       (when back (agent-workspace--bd-give-back agent id))
-       (agent-workspace--bd-why output)))))
+    (funcall
+     ask project name (list "update" id "--claim" "--json")
+     (lambda (result)
+       (pcase result
+         (`(timeout . ,_)
+          (funcall
+           ask project name (list "show" id "--json")
+           (lambda (shown)
+             (let ((issue (agent-workspace--bd-issue shown)))
+               (cond
+                ((and (equal (alist-get 'status issue) "in_progress")
+                      (equal (alist-get 'assignee issue) name))
+                 (funcall callback nil issue))
+                (issue
+                 (funcall callback (format "bd didn't answer in %ss, and hadn't claimed it" agent-workspace-claim-timeout)
+                          nil))
+                (t
+                 (when (or back (not held)) (agent-workspace--bd-give-back agent id))
+                 (funcall callback
+                          (format "bd didn't answer in %ss, nor to a look after: %s" agent-workspace-claim-timeout
+                                  (if (and held (not back)) (format "still %s's" name)
+                                    "its claim given back, if it made one"))
+                          nil)))))))
+         ((or 'nil `(0 . ,_)) (funcall callback nil (agent-workspace--bd-issue result)))
+         (`(,_ . ,output)
+          (when back (agent-workspace--bd-give-back agent id))
+          (funcall callback (agent-workspace--bd-why output) nil)))))))
 
 (defun agent-workspace--holds-p (agent id)
   "Non-nil if AGENT holds issue ID, as the agent workspace knows it now:
@@ -1244,23 +1374,6 @@ fetched it (claimed by itself)."
       (seq-some (lambda (issue) (and (equal (plist-get issue :id) id)
                                      (equal (plist-get issue :assignee) (agent-workspace-agent-name agent))))
                 (plist-get (agent-workspace-issues-data (agent-workspace-agent-project agent)) :doing))))
-
-(defun agent-workspace--bd-claimed (project name id)
-  "Whether bd says PROJECT's issue ID is claimed for the agent NAME:
-`yes' (in progress, NAME's), `no', or nil if bd doesn't answer (as NAME,
-waited for as a claim is)."
-  (pcase (agent-workspace--bd-now project name (list "show" id "--json"))
-    (`(0 . ,output)
-     ;; [{"id": "demo-1", "status": "in_progress", "assignee": "ada", ...}]
-     (when-let* ((issues (condition-case nil
-                             (json-parse-string output :object-type 'alist :array-type 'list
-                                                :null-object nil :false-object nil)
-                           (error nil)))
-                 ((and (consp issues) (consp (car issues)) (consp (caar issues)))))
-       (if (and (equal (alist-get 'status (car issues)) "in_progress")
-                (equal (alist-get 'assignee (car issues)) name))
-           'yes
-         'no)))))
 
 (defun agent-workspace--bd-renamed-h (agent was)
   "AGENT renamed from WAS:
@@ -1296,7 +1409,8 @@ its room.  In `agent-workspace-renamed-functions'."
 (defvar agent-workspace--give-backs nil
   "The issues being given back, a plist each, until bd says how it is.
 :agent, :id, :said (bd failed: said in the room), :timer (its next try),
-:process (its bd running).")
+:stop (a function: its bd running, stopped), :then (called once, its first
+try over, however it went).")
 
 (defun agent-workspace--give-back-of (agent id)
   "The give-back of issue ID claimed for AGENT, not made yet, or nil.
@@ -1317,20 +1431,28 @@ Its bd running stopped.  Non-nil if it was to be."
     (setq agent-workspace--give-backs (delq entry agent-workspace--give-backs))
     (when-let* ((timer (plist-get entry :timer)))
       (cancel-timer timer))
-    (when-let* ((process (plist-get entry :process)))
-      (delete-process process))
+    (when-let* ((stop (plist-get entry :stop)))
+      (funcall stop))
+    (agent-workspace--give-back-tried entry)
     t))
 
-(defun agent-workspace--bd-give-back (agent id)
+(defun agent-workspace--give-back-tried (entry)
+  "ENTRY, one of `agent-workspace--give-backs', tried: its :then called, once."
+  (when-let* ((then (plist-get entry :then)))
+    (plist-put entry :then nil)
+    (run-at-time 0 nil then)))
+
+(defun agent-workspace--bd-give-back (agent id &optional then)
   "Issue ID, claimed for AGENT:
 open again, unassigned, if it's still AGENT's and in progress (bd as
 AGENT, in the background; nothing without bd or Beads in its project).
 bd failing, or not done in `agent-workspace-claim-timeout' seconds, is
 said in the room, in its words, and it's tried again
 \(`agent-workspace--give-back-failed'); not the issue no longer AGENT's
-\(closed, someone else's: bd's 13)."
+\(closed, someone else's: bd's 13).  THEN, a function, is called once its
+first try is over, however it went."
   (agent-workspace--give-back-end agent id)
-  (let ((entry (list :agent agent :id id :said nil :timer nil :process nil)))
+  (let ((entry (list :agent agent :id id :said nil :timer nil :stop nil :then then)))
     (push entry agent-workspace--give-backs)
     (agent-workspace--give-back-run entry)))
 
@@ -1342,43 +1464,18 @@ Nothing written, exit status 13, if it's no longer AGENT's in progress."
 
 (defun agent-workspace--give-back-run (entry)
   "ENTRY, one of `agent-workspace--give-backs', tried in the background."
-  (let* ((agent (plist-get entry :agent))
-         (id (plist-get entry :id))
-         (project (agent-workspace-agent-project agent)))
+  (let ((agent (plist-get entry :agent))
+        (id (plist-get entry :id)))
     (plist-put entry :timer nil)
-    (if (not (and (executable-find "bd") (file-directory-p (expand-file-name ".beads" project))))
-        (agent-workspace--give-back-end agent id)
-      (let ((default-directory project)
-            (process-environment (append (list (concat "BEADS_ACTOR=" (agent-workspace-agent-name agent))
-                                               "BD_BACKUP_ENABLED=false")
-                                         process-environment))
-            (output (generate-new-buffer " *agent-workspace give back*"))
-            (late nil))
-        (condition-case err
-            (let ((process
-                   (make-process
-                    :name "agent-workspace-give-back" :buffer output :noquery t :connection-type 'pipe
-                    :command (cons "bd" (agent-workspace--give-back-args agent id))
-                    :sentinel
-                    (lambda (process _event)
-                      (unless (process-live-p process)
-                        (when (timerp late)
-                          (cancel-timer late))
-                        (let ((status (if (eq late 'stopped) 'timeout (process-exit-status process)))
-                              (text (with-current-buffer output (buffer-string))))
-                          (kill-buffer output)
-                          (when (memq entry agent-workspace--give-backs)
-                            (plist-put entry :process nil)
-                            (agent-workspace--give-back-answered agent id (cons status text)))))))))
-              (plist-put entry :process process)
-              (setq late (run-at-time agent-workspace-claim-timeout nil
-                                      (lambda ()
-                                        (when (process-live-p process)
-                                          (setq late 'stopped)
-                                          (delete-process process))))))
-          (error
-           (kill-buffer output)
-           (agent-workspace--give-back-failed agent id (error-message-string err))))))))
+    (let ((stop (agent-workspace--bd-ask
+                 (agent-workspace-agent-project agent) (agent-workspace-agent-name agent)
+                 (agent-workspace--give-back-args agent id)
+                 (lambda (result)
+                   (when (memq entry agent-workspace--give-backs)
+                     (plist-put entry :stop nil)
+                     (agent-workspace--give-back-answered agent id result))))))
+      (when (memq entry agent-workspace--give-backs)
+        (plist-put entry :stop stop)))))
 
 (defun agent-workspace--give-back-answered (agent id result)
   "Issue ID's give-back for AGENT run, RESULT bd's: (STATUS . OUTPUT).
@@ -1410,7 +1507,7 @@ background, AGENT still in its crew or not, until it's made or ID is no
 longer AGENT's; or AGENT is given ID again (`agent-workspace--bd-claim',
 `agent-workspace--loop-take')."
   (let ((entry (or (agent-workspace--give-back-of agent id)
-                   (car (push (list :agent agent :id id :said nil :timer nil :process nil)
+                   (car (push (list :agent agent :id id :said nil :timer nil :stop nil :then nil)
                               agent-workspace--give-backs)))))
     (unless (plist-get entry :said)
       (plist-put entry :said t)
@@ -1418,9 +1515,10 @@ longer AGENT's; or AGENT is given ID again (`agent-workspace--bd-claim',
                                                     id agent-workspace-loop-retry why)))
     (when-let* ((timer (plist-get entry :timer)))
       (cancel-timer timer))
-    (plist-put entry :timer (run-at-time agent-workspace-loop-retry nil #'agent-workspace--give-back-run entry))))
+    (plist-put entry :timer (run-at-time agent-workspace-loop-retry nil #'agent-workspace--give-back-run entry))
+    (agent-workspace--give-back-tried entry)))
 
-(defun agent-workspace-give-issue (agent id title &optional type)
+(defun agent-workspace-give-issue (agent id title &optional type then)
   "Issue ID (its TITLE, TYPE: bd's issue_type)
 given to AGENT by you (t, an offer's button): claimed in bd as AGENT at
 once, so no looping agent takes it meanwhile; its branch for it
@@ -1428,38 +1526,116 @@ once, so no looping agent takes it meanwhile; its branch for it
 is free, after its turn if it's working (`queued' then).  Its session
 had a turn, none on ID: it starts again first, fresh, as its loop's
 does for each issue (loops.el); ID given back to the session that
-worked on it keeps it.  A user error, nothing given: AGENT asleep or
-gone, the claim refused (another agent has it) or not made, bd not
-answering in time (`agent-workspace--bd-claim'), its branch not opened
-\(changes not committed: the claim given back); its session to start
-again, but text typed at its prompt, not sent, that it would lose, or
-another issue given it waiting for its turn's end.  Asleep because its
-crew is paused, it's woken for it."
+worked on it keeps it.
+
+THEN, a function: bd is asked in the background, Emacs never waiting for
+it, AGENT \"being given ID\" meanwhile; then THEN is called with HOW and
+WHY: `sent' or `queued', and nil; or nil and why ID wasn't given.  Without
+THEN, bd is waited for: HOW returned, a user error for WHY.
+
+Not given: AGENT gone or asleep by then, the claim refused (another agent
+has it) or not made, bd not answering in time
+\(`agent-workspace--bd-claim-then'), its branch not opened (changes not
+committed: the claim given back).  A user error at once, bd not asked:
+AGENT asleep or gone; its session to start again, but text typed at its
+prompt, not sent, that it would lose; ID being given already, to it or
+another; or another issue being given to it, or given it and waiting for
+its turn's end.  Text typed at its prompt meanwhile is left to you: ID is
+sent once it's gone (`queued').  Asleep because its crew is paused, it's
+woken for it."
+  (agent-workspace--give-check agent id)
+  (if then
+      (agent-workspace--give-ask agent id title type then)
+    (let ((answer nil))
+      (agent-workspace--give-ask agent id title type (lambda (how why) (setq answer (list how why))))
+      (while (not answer)
+        (accept-process-output nil 0.05))
+      (or (car answer) (user-error "%s" (cadr answer))))))
+
+(defun agent-workspace--give-check (agent id)
+  "A user error if AGENT can't be given issue ID now, bd not asked."
   (unless (agent-workspace--pause-slept-p agent)
     (agent-workspace--live-or-error agent))
-  (let ((name (agent-workspace-agent-name agent))
-        (fresh (agent-workspace--loop-fresh-p agent id)))
+  (let ((name (agent-workspace-agent-name agent)))
+    (when-let* ((other (agent-workspace--giving-id agent)))
+      (if (equal other id)
+          (user-error "%s is being given to %s already" id name)
+        (user-error "%s not given to %s: it's being given %s" id name other)))
+    (when-let* ((other (seq-find (lambda (other) (equal (agent-workspace--giving-id other) id))
+                                 (agent-workspace-agents (agent-workspace-agent-project agent)))))
+      (user-error "%s not given to %s: it's being given to %s already" id name (agent-workspace-agent-name other)))
     (when-let* ((waiting (agent-workspace--loop-given-id agent)))
       (user-error "%s not given to %s: it gets %s once its turn ends, given it already" id name waiting))
-    (when (and fresh (agent-workspace--loop-typed-p agent))
+    (when (and (agent-workspace--loop-fresh-p agent id) (agent-workspace--loop-typed-p agent))
       (user-error "%s not given to %s: its prompt has text typed, not sent, that its fresh session would lose: \
-send it or clear it first" id name))
-    (when-let* ((why (agent-workspace--bd-claim agent id)))
-      (user-error "%s not given to %s: %s" id name why))
+send it or clear it first" id name))))
+
+(defun agent-workspace--give-ask (agent id title type then)
+  "Issue ID (its TITLE, TYPE) claimed for AGENT, then given it, or not.
+THEN called with HOW and WHY, as `agent-workspace-give-issue' says."
+  (agent-workspace--giving-put agent id)
+  (agent-workspace--bd-claim-then
+   agent id
+   (lambda (why issue)
+     (if why
+         (agent-workspace--give-end
+          agent then nil (format "%s not given to %s: %s" id (agent-workspace-agent-name agent) why))
+       (agent-workspace--issue-know
+        agent id issue
+        (lambda (known)
+          (agent-workspace--giving-put agent nil)
+          (pcase-let ((`(,how . ,why)
+                       (condition-case err
+                           (let ((agent-workspace--issue-known known))
+                             (list (agent-workspace--give-now agent id title type)))
+                         (error (cons nil (error-message-string err))))))
+            (agent-workspace--give-end agent then how why))))))))
+
+(defun agent-workspace--give-end (agent then how why)
+  "AGENT no longer being given an issue: THEN called with HOW and WHY.
+Not given, its loop, which waited, looks for its next one."
+  (agent-workspace--giving-put agent nil)
+  (when (and (not how) (agent-workspace-agent-loop agent))
+    (agent-workspace--loop-soon agent))
+  (funcall then how why))
+
+(defun agent-workspace--give-now (agent id title type)
+  "Issue ID (its TITLE, TYPE), claimed for AGENT, given it: `sent' or `queued'.
+An error, ID given back, if it can't be: AGENT asleep or gone since, its
+branch not opened, its session not started."
+  (unless (or (agent-workspace--pause-slept-p agent) (agent-workspace-live-p agent))
+    ;; Its issue already, asleep: still its.
+    (unless (and (equal (agent-workspace-agent-issue agent) id)
+                 (eq (agent-workspace-agent-state agent) 'asleep))
+      (agent-workspace--bd-give-back agent id))
+    (user-error "%s not given to %s: it's %s now" id (agent-workspace-agent-name agent)
+                (agent-workspace-state-text agent)))
+  (condition-case err
+      (agent-workspace-give agent id title type)
+    (error
+     (agent-workspace--bd-give-back agent id)
+     (signal (car err) (cdr err))))
+  (when (agent-workspace--pause-slept-p agent)
     (condition-case err
-        (agent-workspace-give agent id title type)
-      (error
-       (agent-workspace--bd-give-back agent id)
-       (signal (car err) (cdr err))))
-    (when (agent-workspace--pause-slept-p agent)
-      (condition-case err
-          (progn (agent-workspace--pause-rouse agent t)
-                 (agent-workspace--live-or-error agent))
-        (error (agent-workspace--give-back agent)
-               (signal (car err) (cdr err)))))
-    (if fresh
-        (agent-workspace--loop-give agent id title)
-      (agent-workspace-send agent (agent-workspace--issue-prompt-to agent id title) :submit t))))
+        (progn (agent-workspace--pause-rouse agent t)
+               (agent-workspace--live-or-error agent))
+      (error (agent-workspace--give-back agent)
+             (signal (car err) (cdr err)))))
+  (cond
+   ((agent-workspace--loop-fresh-p agent id)
+    (agent-workspace--loop-give agent id title))
+   ;; Sent now, the text you're typing at its prompt would go with it.
+   ((and (agent-workspace--loop-typed-p agent) (agent-workspace--loop-resting-p agent))
+    (agent-workspace--loop-give-later agent id title t))
+   (t
+    (agent-workspace-send agent (agent-workspace--issue-prompt-to agent id title) :submit t))))
+
+(defun agent-workspace--give-refused (agent why)
+  "An issue you gave AGENT in the background wasn't given, WHY: said.
+In the echo area and in its room: you may look elsewhere by then."
+  (message "%s" why)
+  (agent-workspace-room-post (agent-workspace-agent-project agent)
+                             :kind 'note :agent (agent-workspace-agent-name agent) :text why))
 
 (declare-function agent-workspace--ready-given "agent-workspace-handover")
 
@@ -1468,9 +1644,9 @@ send it or clear it first" id name))
 
 Give the issue at point to an agent (the selected one offered first, then
 its role's): free, it takes it now; working, after its turn.  Claimed for it
-in bd at once, its branch for it first (`agent-workspace-give-issue'):
-refused if another agent has it, or its worktree has changes not
-committed."
+in bd at once, its branch for it first (`agent-workspace-give-issue'), bd
+asked in the background: refused, said, if another agent has it, or its
+worktree has changes not committed."
   (interactive)
   (agent-workspace--issue-give-to
    agent-workspace--issues-project
@@ -1497,12 +1673,15 @@ ready, blocked or open."
     (unless names (user-error "No agents yet: c makes one"))
     (let* ((name (completing-read (format "Give %s to: " (plist-get issue :id)) names nil t nil nil (car names)))
            (agent (agent-workspace-agent name project))
-           (how (agent-workspace-give-issue agent (plist-get issue :id) (plist-get issue :title)
-                                            (plist-get issue :type))))
-      ;; Its until fetched again: offered to no other agent meanwhile.
-      (agent-workspace--ready-given project (plist-get issue :id) name)
-      (message (if (eq how 'queued) "%s gets %s after its turn (busy)" "%s works on %s")
-               name (plist-get issue :id))
+           (id (plist-get issue :id)))
+      (agent-workspace-give-issue
+       agent id (plist-get issue :title) (plist-get issue :type)
+       (lambda (how why)
+         (if why
+             (agent-workspace--give-refused agent why)
+           ;; Its until fetched again: offered to no other agent meanwhile.
+           (agent-workspace--ready-given project id name)
+           (message (if (eq how 'queued) "%s gets %s after its turn (busy)" "%s works on %s") name id))))
       (agent-workspace-select agent))))
 
 (defun agent-workspace-issue-type (project id)

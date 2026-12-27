@@ -147,6 +147,7 @@ Each agent has its own session, permission mode, worktree, colour and name.
 | done, have a look | its turn ended; once you show its session, it's at the desk |
 | waiting | its turn ended, and work it left running in the background goes on: its bar says on what, `⧖ 2 commands` |
 | napping | it [loops](working-together.md#loops) and no issue is ready for it: "napping: nothing to do" |
+| being given demo-3 | at rest, an issue is on its way to it, from you or its loop: `bd` is asked first (": waiting for bd" when it's slow) |
 | stuck | an error stopped it |
 | asleep | you stopped it; it stays in the crew |
 | gone home | killed, or its process ended |

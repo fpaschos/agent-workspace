@@ -111,13 +111,19 @@ How an issue is handed on:
 - Two agents claiming one issue at once never both get it: bd's claim is atomic.
 - An issue you give (`t`, `[Give it to ken]`) is claimed for its agent at once, so no loop takes it while that agent
   finishes its turn. An issue another agent already has isn't given.
+  - `bd` is asked in the background: Emacs goes on meanwhile, and the agent's line says `being given demo-3`, then
+    `being given demo-3: waiting for bd` after a few seconds. Your cursor stays where it is once it's given.
+  - Until then, giving that issue again, or another one to that agent, is refused, saying so. An agent you put to sleep,
+    kill or remove meanwhile doesn't get it: the issue is open again.
+  - Not given, the echo area and the Activity panel say why.
 - The agent gets it in a fresh session, as a looping agent gets each issue it takes: its session starts again first if
   it had a turn, and the Activity panel says so (`started again, fresh: given demo-3`). An issue given back to the
   session that worked on it keeps that session, with its work.
   - Given while the agent works, waits on its background work or has a prompt queued, the fresh start waits for it to
     rest: nothing it's doing is cut. Its loop takes nothing meanwhile, and another issue given to it then is refused.
   - Given while you have text typed at its prompt, not sent, it's refused, saying so: send the text or clear it, then
-    give the issue again.
+    give the issue again. Text you type at its prompt while the issue is being given is kept: the issue waits until you
+    send it or clear it.
 - An issue handed back to an agent (a reviewer's changes) is offered to that agent once it's free:
   `demo-3 is back for ken, free now`.
 

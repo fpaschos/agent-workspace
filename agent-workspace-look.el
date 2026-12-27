@@ -291,9 +291,13 @@ none: the sentences say \"working on proj-a1b\"
 \(\"waiting on 2 commands\")."
   (let ((text (pcase (agent-workspace-agent-state agent)
                 ;; Its role's icon before them says what it does.
-                ('working (or (agent-workspace-agent-issue agent) ""))
+                ('working (string-join (delq nil (list (agent-workspace-agent-issue agent)
+                                                       (agent-workspace--giving-text agent)))
+                                       ", "))
                 ;; Its glyph says it waits.
-                ('waiting (agent-workspace--background-words agent))
+                ('waiting (string-join (delq nil (list (agent-workspace--background-words agent)
+                                                       (agent-workspace--giving-text agent)))
+                                       ", "))
                 (_ (agent-workspace-state-text agent))))
         (face (agent-workspace-state-face agent)))
     (pcase (agent-workspace-agent-state agent)

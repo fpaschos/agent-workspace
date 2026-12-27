@@ -89,7 +89,10 @@ it, PAYLOAD its JSON, from `default-directory'."
       (insert op "\n" default-directory "\n"))
     (when payload
       (with-temp-file (expand-file-name "payload" dir) (insert payload)))
-    (should (eq (agent-workspace-request dir) t))
+    (pcase (agent-workspace-request dir)
+      ;; Its reply comes once bd has answered, as the script waits for it.
+      ('later (should (agent-workspace-test-wait-for (lambda () (file-exists-p (expand-file-name "reply" dir))) 20)))
+      (answered (should (eq answered t))))
     (with-temp-buffer
       (insert-file-contents (expand-file-name "reply" dir))
       (json-parse-buffer :object-type 'plist :array-type 'list))))
@@ -690,6 +693,43 @@ asleep, an issue bd doesn't know, closed, an epic, or another agent's."
       (should-not (agent-workspace-agent-issue ken))
       (should-not (agent-workspace-test-request--prompts "ken"))
       (should (= (length (agent-workspace-test-request--said project)) 2)))))
+
+(ert-deftest agent-workspace-request/give-says-how-it-went-once-bd-answered ()
+  "give answers once the issue is given, or not, never before: Emacs says
+`later', no reply yet; refused by then (slept meanwhile), the reply says so."
+  (agent-workspace-test-request "give-later" t (("ada" "builder"))
+    (let ((one (agent-workspace-test-request--issue project "the lexer"))
+          (dir (make-temp-file (agent-workspace-test-tmp-file "awq-later-") t)))
+      (with-temp-file (expand-file-name "request" dir) (insert "give\n" project "\n"))
+      (with-temp-file (expand-file-name "payload" dir) (insert (format "{\"issue\":%S,\"to\":\"ada\"}" one)))
+      (should (eq (agent-workspace-request dir) 'later))
+      (should-not (file-exists-p (expand-file-name "reply" dir)))
+      (should (agent-workspace-test-wait-for (lambda () (agent-workspace--giving-id ada)) 20))
+      (should-not (file-exists-p (expand-file-name "reply" dir)))
+      (agent-workspace-sleep ada)
+      (should (agent-workspace-test-wait-for (lambda () (file-exists-p (expand-file-name "reply" dir))) 20))
+      (with-temp-buffer
+        (insert-file-contents (expand-file-name "reply" dir))
+        (should (equal (json-parse-buffer :object-type 'plist :false-object nil)
+                       (list :ok nil :error (format-message "%s not given to ada: it's asleep now" one)))))
+      (should-not (agent-workspace-test-request--said project)))))
+
+(ert-deftest agent-workspace-request/the-script-waits-for-a-later-reply ()
+  "Emacs answering `later', the script waits for the reply, prints it, and
+exits as it says: 0 for a give, 1 for one refused."
+  (let ((client (make-temp-file (agent-workspace-test-tmp-file "awq-later-client-") nil nil "\
+#!/bin/sh
+dir=$(printf '%s' \"$*\" | sed 's/.*(agent-workspace-request \"\\([^\"]*\\)\").*/\\1/')
+(sleep 0.5; printf '%s\\n' \"$REPLY\" >\"$dir/part\"; mv \"$dir/part\" \"$dir/reply\") >/dev/null 2>&1 &
+echo later
+"))
+        (default-directory (file-name-as-directory agent-workspace-test-tmp)))
+    (set-file-modes client #o755)
+    (pcase-dolist (`(,reply . ,status) '(("{\"ok\":true,\"prompt\":\"sent\"}" . 0)
+                                         ("{\"ok\":false,\"error\":\"no\"}" . 1)))
+      (let ((process-environment (append (list (concat "EMACSCLIENT=" client) (concat "REPLY=" reply))
+                                         process-environment)))
+        (should (equal (agent-workspace-test-request--run "give" "demo-1" "--to" "ada") (cons status reply)))))))
 
 (ert-deftest agent-workspace-request/give-without-beads ()
   "give in a project whose issues bd doesn't track: refused, saying so."
