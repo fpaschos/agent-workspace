@@ -236,6 +236,14 @@ Then, without them, he's reminded; BODY before that."
   "A command of its running: not reminded, until it's over."
   (agent-workspace-test-unfinished--held (((symbol-function 'agent-workspace--background-p) (lambda (_) t)))))
 
+(ert-deftest agent-workspace-unfinished/not-while-its-loop-claims ()
+  "Its loop's bd command running: bd may have the issue as its own before the
+loop knows it, and gives it: not reminded of it."
+  (agent-workspace-test-unfinished--held
+      ((agent-workspace--loop-runs (let ((runs (make-hash-table :test #'eq)))
+                                     (puthash ken (list :busy t) runs)
+                                     runs)))))
+
 (ert-deftest agent-workspace-unfinished/not-while-its-crew-is-paused ()
   "Its crew paused: not reminded.  Asleep by then, its turn's end not looked
 at: you're asked once it's back, as its session remembers nothing."
