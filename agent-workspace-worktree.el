@@ -50,13 +50,16 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace-send "agent-workspace-session")
-(declare-function agent-workspace--bd-environment "agent-workspace-issues")
+(declare-function agent-workspace--bd-ask "agent-workspace-issues")
+(declare-function agent-workspace--bd-issue "agent-workspace-issues")
+(declare-function agent-workspace--bd-why "agent-workspace-issues")
 (declare-function agent-workspace--repositories-given "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-go "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-held "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-move "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-move-blocker "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-plan "agent-workspace-repositories")
+(defvar agent-workspace-claim-timeout)
 
 ;; ====== VARIABLES ======
 
@@ -1244,8 +1247,10 @@ log's."
 ;; way from filed to merged: its name is TYPE/ID or TYPE/ID-WORDS, the id the
 ;; first of its dash-separated beginnings bd knows. Only an open or
 ;; in-progress issue; a prompt's branch, agent/NAME, an issue closed
-;; already, a merge stopped on conflicts: nothing. bd failing: the merge
-;; stands, said. An epic isn't touched as its last child closes.
+;; already, a merge stopped on conflicts: nothing. In the background: the
+;; merge is said at once, the issue's closing once bd has answered. bd
+;; failing: the merge stands, said. An epic isn't touched as its last child
+;; closes.
 (defcustom agent-workspace-close-on-merge t
   "Non-nil:
 merging an issue's branch closes the issue (see MERGED, ITS ISSUE
@@ -1253,62 +1258,78 @@ CLOSED)."
   :type 'boolean
   :group 'agent-workspace)
 
-(defun agent-workspace--bd-status (project id)
-  "Issue ID of PROJECT's status (\"open\", \"closed\"...).
+(defun agent-workspace--merged-why (result)
+  "Why bd, its RESULT (STATUS . OUTPUT), did nothing for a merged branch.
+As `agent-workspace--bd-ask' has it: \"bd didn't answer in 10s\", or bd's words."
+  (pcase result
+    ('nil "Beads is no longer there")
+    (`(timeout . ,_) (format "bd didn't answer in %ss" agent-workspace-claim-timeout))
+    (`(0 . ,_) "bd's answer couldn't be read")
+    (`(,_ . ,output) (agent-workspace--bd-why output))))
 
-Issue ID of PROJECT's status (\"open\", \"closed\"...), or nil if bd
-doesn't know it."
-  (let ((default-directory project))
-    (with-temp-buffer
-      (when (eql 0 (process-file "bd" nil (list t nil) nil "show" id "--json"))
-        (let ((data (condition-case nil
-                        (json-parse-string (buffer-string) :object-type 'alist :array-type 'list)
-                      (error nil))))
-          (alist-get 'status (if (consp (car-safe data)) (car data) data)))))))
-
-(defun agent-workspace--branch-issue (project branch)
-  "The issue PROJECT's BRANCH (TYPE/ID or TYPE/ID-WORDS) is for, and its status:
-\(ID . STATUS), or nil (a prompt's branch, agent/NAME, no issue bd
-knows)."
-  (when (and (string-match "\\`\\([^/]+\\)/\\(.+\\)\\'" branch)
-             (not (equal (match-string 1 branch) "agent")))
-    (let* ((parts (split-string (match-string 2 branch) "-"))
-           (candidates (cl-loop for n from 2 to (length parts)
-                                collect (string-join (seq-take parts n) "-"))))
-      (cl-loop for id in candidates
-               for status = (agent-workspace--bd-status project id)
-               when status return (cons id status)))))
+(defun agent-workspace--branch-issue (project branch callback)
+  "Ask bd which issue PROJECT's BRANCH (TYPE/ID or TYPE/ID-WORDS) is for.
+In the background; then CALLBACK with ISSUE and WHY.  ISSUE: (ID . STATUS),
+as (\"demo-a1b\" . \"open\"), or nil: a prompt's branch, agent/NAME, no issue
+bd knows, no Beads there.  WHY: nil, or why bd couldn't say (ISSUE nil)."
+  (let ((parts (and (string-match "\\`\\([^/]+\\)/\\(.+\\)\\'" branch)
+                    (not (equal (match-string 1 branch) "agent"))
+                    (split-string (match-string 2 branch) "-"))))
+    (cl-labels
+        ((try (n)
+           (if (> n (length parts))
+               (funcall callback nil nil)
+             (let ((id (string-join (seq-take parts n) "-")))
+               (agent-workspace--bd-ask
+                project nil (list "show" id "--json")
+                (lambda (result)
+                  (let ((status (alist-get 'status (agent-workspace--bd-issue result))))
+                    (cond
+                     (status (funcall callback (cons id status) nil))
+                     ((null result) (funcall callback nil nil))
+                     ;; "Issue fix-the not found": not its id, a longer one may be.
+                     ((string-search (concat id " not found") (cdr result)) (try (1+ n)))
+                     (t (funcall callback nil (agent-workspace--merged-why result)))))))))))
+      (try 2))))
 
 (defun agent-workspace--merged-close (project branch main &optional agent)
-  "BRANCH merged into MAIN in PROJECT:
-the issue it's for closed (see MERGED, ITS ISSUE CLOSED), said in the
-room (as AGENT's, if given).  What the merge's message adds: \": ID
-closed\", a failure, or \"\"."
-  (or (when-let* (((and agent-workspace-close-on-merge
-                        (executable-find "bd")
-                        (file-directory-p (expand-file-name ".beads" project))))
-                  (issue (agent-workspace--branch-issue project branch))
-                  ((member (cdr issue) '("open" "in_progress"))))
-        (let* ((id (car issue))
-               (default-directory project)
-               ;; Waited for: without bd's backup, 10 s and more.
-               (process-environment (agent-workspace--bd-environment nil))
-               (said (with-temp-buffer
-                       ;; --force: the issue its agent holds (claimed, as
-                       ;; bd refuses otherwise): you merged it.
-                       (if (eql 0 (process-file "bd" nil t nil "close" id "--force" "--reason"
-                                                (format "Merged %s into %s" branch main)))
-                           (format ": %s closed" id)
-                         (format "; %s not closed: %s" id
-                                 (or (seq-find (lambda (line) (not (string-empty-p line)))
-                                               (mapcar #'string-trim (split-string (buffer-string) "\n")))
-                                     "bd failed"))))))
-          (when (fboundp 'agent-workspace-room-post)
-            (agent-workspace-room-post project :kind 'note
-                                       :agent (and agent (agent-workspace-agent-name agent))
-                                       :text (format "merged %s into %s%s" branch main said)))
-          said))
-      ""))
+  "BRANCH merged into MAIN in PROJECT: the issue it's for closed.
+In the background (see MERGED, ITS ISSUE CLOSED); then said, as a message
+and in the room (as AGENT's, if given): \"merged BRANCH into MAIN: ID
+closed\", or why it isn't.  Nothing said with no issue to close."
+  (when agent-workspace-close-on-merge
+    (cl-labels
+        ((say (what)
+           (message "Merged %s into %s%s" branch main what)
+           (when (fboundp 'agent-workspace-room-post)
+             (agent-workspace-room-post project :kind 'note
+                                        :agent (and agent (agent-workspace-agent-name agent))
+                                        :text (format "merged %s into %s%s" branch main what))))
+         (closed (id) (say (format ": %s closed" id)))
+         (failed (id result) (say (format "; %s not closed: %s" id (agent-workspace--merged-why result)))))
+      (agent-workspace--branch-issue
+       project branch
+       (lambda (issue why)
+         (cond
+          (why (say (format "; its issue not closed: %s" why)))
+          ((member (cdr issue) '("open" "in_progress"))
+           (let ((id (car issue)))
+             (agent-workspace--bd-ask
+              ;; --force: the issue its agent holds (claimed, as bd refuses
+              ;; otherwise): you merged it.
+              project nil (list "close" id "--force" "--reason" (format "Merged %s into %s" branch main))
+              (lambda (result)
+                (pcase result
+                  (`(0 . ,_) (closed id))
+                  ;; Stopped, maybe after its write: asked what it is now.
+                  (`(timeout . ,_)
+                   (agent-workspace--bd-ask
+                    project nil (list "show" id "--json")
+                    (lambda (shown)
+                      (if (equal (alist-get 'status (agent-workspace--bd-issue shown)) "closed")
+                          (closed id)
+                        (failed id result)))))
+                  (_ (failed id result)))))))))))))
 
 (defun agent-workspace--merge-in (project branch)
   "BRANCH merged into PROJECT's main checkout.
@@ -1333,9 +1354,9 @@ the merged tip (`agent-workspace-rest'): if it's on it, only while it
 isn't working and its worktree has nothing uncommitted, else left for
 later (M again), said.  agent/NAME itself (work from before) isn't
 deleted: it rests there.  AGENT is told (if its session runs).  The
-issue it's for closed (see MERGED, ITS ISSUE CLOSED).  A merge stopped
-on conflicts is left to you, in the main checkout.  Return non-nil if it
-merged."
+issue it's for closed, in the background (see MERGED, ITS ISSUE CLOSED).
+A merge stopped on conflicts is left to you, in the main checkout.
+Return non-nil if it merged."
   (interactive (let ((agent (agent-workspace-read-agent "Merge the branch of: ")))
                  (list agent (agent-workspace-read-branch agent "Merge %s's branch: "))))
   (agent-workspace--branch-sync agent)
@@ -1348,8 +1369,8 @@ merged."
          (on (and dir (equal (agent-workspace--worktree-head dir) branch)))
          (default-directory project))
     (when (agent-workspace--merge-in project branch)
-      (let ((closed (agent-workspace--merged-close project branch main agent))
-            (why (and on (if (memq (agent-workspace-agent-state agent) '(working hand))
+      (agent-workspace--merged-close project branch main agent)
+      (let ((why (and on (if (memq (agent-workspace-agent-state agent) '(working hand))
                              (format "%s is working" name)
                            (agent-workspace-branch-blocker agent)))))
         (cond
@@ -1380,10 +1401,7 @@ next work gets a branch of its own." rest main))
                             (gone " and deleted it.")
                             (t ".")))
              :submit t :no-branch t))
-          (message "Merged %s into %s%s%s" branch main closed
-                   (if (and (string-prefix-p ": " said) (not (string-empty-p closed)))
-                       (concat "; " (substring said 2))
-                     said))
+          (message "Merged %s into %s%s" branch main said)
           t)))))
 
 (defun agent-workspace-merge-kept (project branch)
@@ -1391,15 +1409,15 @@ next work gets a branch of its own." rest main))
 
 Merge PROJECT's BRANCH, kept from an agent no longer in the crew, into
 the main checkout's branch as `agent-workspace-merge' does (--no-ff, a
-merge commit naming it), no agent told.  Merged, it's deleted (unless a
-worktree has it: a forgotten agent's kept).  A merge stopped on conflicts
-is left to you.  Return non-nil if it merged."
+merge commit naming it, its issue closed), no agent told.  Merged, it's
+deleted (unless a worktree has it: a forgotten agent's kept).  A merge
+stopped on conflicts is left to you.  Return non-nil if it merged."
   (let ((main (agent-workspace-main-branch project)))
     (when (agent-workspace--merge-in project branch)
-      (let ((closed (agent-workspace--merged-close project branch main))
-            (gone (agent-workspace--branch-drop project branch)))
-        (message "Merged %s into %s%s%s" branch main closed (if gone (format "; %s deleted" branch) ""))
-        t))))
+      (agent-workspace--merged-close project branch main)
+      (message "Merged %s into %s%s" branch main
+               (if (agent-workspace--branch-drop project branch) (format ": %s deleted" branch) ""))
+      t)))
 
 (provide 'agent-workspace-worktree)
 

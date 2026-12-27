@@ -1658,7 +1658,7 @@ a branch of no issue, an issue closed already, with
         (let ((branch (agent-workspace-test-loops--worked ada "lexer")))
           (should (string-prefix-p (concat "fix/" one) branch))
           (should (agent-workspace-merge ada))
-          (should (equal (agent-workspace-test-loops--status project one) "closed"))
+          (agent-workspace-test-loops--closing project one)
           (should (equal (funcall reason one) (format "Merged %s into main" branch)))
           (should (member (cons "note" (format "merged %s into main: %s closed" branch one))
                           (agent-workspace-test-loops--room project "ada"))))
@@ -1667,7 +1667,8 @@ a branch of no issue, an issue closed already, with
           (agent-workspace-give-issue ken two "the parser" "task")
           (agent-workspace-test-loops--worked ken "parser")
           (let ((agent-workspace-close-on-merge nil))
-            (should (agent-workspace-merge ken))))
+            (should (agent-workspace-merge ken))
+            (agent-workspace-test-loops--bd-over)))
         (should (equal (agent-workspace-test-loops--status project two) "in_progress"))
         ;; Closed already: nothing more.
         (let* ((liz (agent-workspace-test-loops--create "liz"))
@@ -1676,20 +1677,131 @@ a branch of no issue, an issue closed already, with
           (let ((default-directory project))
             (agent-workspace-test-loops--run "bd" "close" three "--force" "--reason" "by hand"))
           (should (agent-workspace-merge liz))
+          (agent-workspace-test-loops--bd-over)
           (should (equal (funcall reason three) "by hand"))
-          (should-not (agent-workspace--branch-issue project "fix-the-parser"))
-          (should-not (agent-workspace--branch-issue project "agent/ada"))
-          (should (equal (car (agent-workspace--branch-issue project branch)) three)))))))
+          (should-not (agent-workspace-test-loops--room-said project "liz" "closed"))
+          (cl-flet ((issue (branch)
+                      (let ((answer nil))
+                        (agent-workspace--branch-issue project branch (lambda (&rest said) (setq answer said)))
+                        (should (agent-workspace-test-loops--wait (lambda () answer)))
+                        answer)))
+            (dolist (none '("fix-the-parser" "agent/ada" "fix/the-parser" "fix/the-old-parser"))
+              (should (equal (issue none) '(nil nil))))
+            (should (equal (issue branch) (list (cons three "closed") nil)))))))))
+
+(defun agent-workspace-test-loops--room-said (project name text)
+  "Non-nil if PROJECT's room said something of the agent NAME with TEXT in it."
+  (seq-some (lambda (entry) (string-search text (cdr entry))) (agent-workspace-test-loops--room project name)))
+
+(defun agent-workspace-test-loops--bd-over ()
+  "Wait for the bd commands run in the background to have answered."
+  (should (agent-workspace-test-loops--wait
+           (lambda () (not (seq-some (lambda (process) (string-prefix-p "agent-workspace-bd-ask" (process-name process)))
+                                     (process-list)))))))
+
+(defun agent-workspace-test-loops--closing (project id)
+  "Wait for issue ID of PROJECT, its branch merged, to be closed, and said."
+  (agent-workspace-test-loops--bd-over)
+  (should (equal (agent-workspace-test-loops--status project id) "closed")))
+
+(ert-deftest agent-workspace-loops/merging-waits-for-no-bd ()
+  "A merge with a bd that takes a second to answer: none waited for, the
+merge said at once, its issue not closed yet; closed then, said in the room
+and as a message, the window you're in, its cursor and what you type
+there as they are.  A forgotten agent's kept branch the same."
+  (agent-workspace-test-loops--with-crew "merge-waits-not"
+    (agent-workspace-test-loops--git-user
+      (let* ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1 "bug"))
+             (two (agent-workspace-test-loops--issue project "the parser" "build" 1 "bug"))
+             (ada (agent-workspace-test-loops--create "ada"))
+             (ken (agent-workspace-test-loops--create "ken"))
+             (said nil))
+        (agent-workspace-give-issue ada one "the lexer" "bug")
+        (agent-workspace-give-issue ken two "the parser" "bug")
+        ;; Its turn over: at rest once merged, its branch deleted.
+        (should (agent-workspace-test-loops--wait (lambda () (agent-workspace-test-loops--prompts "ada")) 20))
+        (agent-workspace-interrupt ada)
+        (should (agent-workspace-test-loops--wait (lambda () (memq (agent-workspace-agent-state ada) '(desk done))) 20))
+        (let ((lexer (agent-workspace-test-loops--worked ada "lexer"))
+              (parser (agent-workspace-test-loops--worked ken "parser")))
+          (agent-workspace-forget ken 'keep)
+          (agent-workspace-open t)
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "typed after")
+            (goto-char 6)
+            (let ((window (selected-window))
+                  (buffer (current-buffer)))
+              (cl-letf (((symbol-function 'message)
+                         (lambda (format &rest args) (when format (push (apply #'format format args) said)))))
+                (agent-workspace-test-loops--second
+                  (pcase-dolist (`(,id ,branch ,merge ,text)
+                                 (list (list one lexer (lambda () (agent-workspace-merge ada))
+                                             (format "Merged %s into main: %s deleted, ada rests on agent/ada" lexer lexer))
+                                       ;; Its worktree, kept, has its branch.
+                                       (list two parser (lambda () (agent-workspace-merge-kept project parser))
+                                             (format "Merged %s into main" parser))))
+                    (setq said nil)
+                    (should (funcall merge))
+                    (should-not waited)
+                    (should (member text said))
+                    (should-not (equal (agent-workspace-test-loops--status project id) "closed"))
+                    (insert "X")
+                    (agent-workspace-test-loops--closing project id)
+                    (should-not waited)
+                    (should (member (format "Merged %s into main: %s closed" branch id) said))
+                    (should (eq (selected-window) window))
+                    (should (eq (window-buffer window) buffer))
+                    (should (eq (current-buffer) buffer))
+                    (should (= (point) (window-point window))))))
+              (should (= (point) 8))
+              (should (equal (buffer-string) "typedXX after"))))
+          (should (member (cons "note" (format "merged %s into main: %s closed" lexer one))
+                          (agent-workspace-test-loops--room project "ada"))))))))
+
+(ert-deftest agent-workspace-loops/merging-says-why-bd-closes-nothing ()
+  "A merge whose issue bd doesn't close: it stands, and why is said, as a
+message and in the room: bd refusing the close, failing or not answering as
+it's asked of the issue.  A close bd made, then didn't end: closed."
+  (agent-workspace-test-loops--with-crew "merge-bd-fails"
+    (let* ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1))
+           (branch (format "task/%s-lexer" one))
+           (ada (agent-workspace--make-agent :name "ada" :role "builder" :project project))
+           (ask (symbol-function 'agent-workspace--bd-ask))
+           (made nil)
+           (said nil))
+      (pcase-dolist (`(,command ,result ,text)
+                     `(("close" (1 . "Error: disk full\nmore") ,(format "; %s not closed: Error: disk full" one))
+                       ("close" (timeout . "") ,(format "; %s not closed: bd didn't answer in 10s" one))
+                       ("show" (1 . "Error: no beads database found") "; its issue not closed: Error: no beads database found")
+                       ("show" (timeout . "") "; its issue not closed: bd didn't answer in 10s")
+                       ("close" made ,(format ": %s closed" one))))
+        (setq said nil)
+        (cl-letf (((symbol-function 'agent-workspace--bd-ask)
+                   (lambda (project actor args callback)
+                     (cond ((not (equal (car args) command)) (funcall ask project actor args callback))
+                           ((eq result 'made)
+                            (setq made t)
+                            (funcall ask project actor args (lambda (_) (funcall callback '(timeout . "")))))
+                           (t (funcall callback result)))))
+                  ((symbol-function 'message)
+                   (lambda (format &rest args) (when format (push (apply #'format format args) said)))))
+          (agent-workspace--merged-close project branch "main" ada)
+          (agent-workspace-test-loops--bd-over))
+        (should (equal said (list (format "Merged %s into main%s" branch text))))
+        (should (equal (car (last (agent-workspace-test-loops--room project "ada")))
+                       (cons "note" (format "merged %s into main%s" branch text))))
+        (should (equal (agent-workspace-test-loops--status project one) (if made "closed" "open")))))))
 
 (ert-deftest agent-workspace-loops/merging-closes-without-bd-s-backup ()
   "A merged branch's issue closed, bd backing its database up before it exits
-after that write: closed without it, Emacs not waiting for it."
+after that write: closed without it, said at once."
   (agent-workspace-test-loops--with-crew "merge-no-backup"
     (let ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1)))
       (agent-workspace-test-loops--slow "backup"
         (let ((start (float-time)))
-          (should (equal (agent-workspace--merged-close project (format "task/%s-lexer" one) "main")
-                         (format ": %s closed" one)))
+          (agent-workspace--merged-close project (format "task/%s-lexer" one) "main")
+          (agent-workspace-test-loops--bd-over)
           (should (< (- (float-time) start) 4))))
       (should (equal (agent-workspace-test-loops--status project one) "closed")))))
 
@@ -1706,7 +1818,7 @@ a merge stopped on conflicts closes nothing."
         (let ((branch (agent-workspace-test-loops--worked ada "lexer")))
           (agent-workspace-forget ada 'keep)
           (should (agent-workspace-merge-kept project branch))
-          (should (equal (agent-workspace-test-loops--status project one) "closed")))
+          (agent-workspace-test-loops--closing project one))
         ;; Conflicts: README changed on both sides.
         (agent-workspace-give-issue ken two "the parser" "bug")
         (let ((default-directory (agent-workspace-agent-worktree ken)))
@@ -1716,6 +1828,7 @@ a merge stopped on conflicts closes nothing."
           (write-region "yours\n" nil "README")
           (agent-workspace-test-loops--run "git" "commit" "-q" "-am" "your README"))
         (should-not (agent-workspace-merge ken))
+        (agent-workspace-test-loops--bd-over)
         (let ((default-directory project))
           (agent-workspace-test-loops--run "git" "merge" "--abort"))
         (should (equal (agent-workspace-test-loops--status project two) "in_progress"))))))

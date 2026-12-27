@@ -318,8 +318,10 @@ Nothing is merged or pushed in those repositories: that's yours, or its role's.
 - While the agent works, or has uncommitted changes, the branch stays for now, and you're told: `M` again later.
 - A merge that conflicts stops in your checkout, for you to resolve.
 - Merging an issue's branch (`fix/demo-a1b-…`) closes the issue, its reason naming the branch, and the Activity panel
-  says so: `merged fix/demo-a1b-… into main: demo-a1b closed`. It doesn't close an issue closed already, a branch of no
-  issue, or a merge stopped on conflicts (close the issue once you've finished it).
+  says so: `merged fix/demo-a1b-… into main: demo-a1b closed`. That's done in the background: you're told of the merge
+  at once, and of the issue once `bd` has answered. If `bd` fails, the merge stands and you're told why. It doesn't
+  close an issue closed already, a branch of no issue, or a merge stopped on conflicts (close the issue once you've
+  finished it).
 - A reviewer closes the issue of each branch it merges.
 
 | Option | Default | What it does |

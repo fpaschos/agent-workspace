@@ -146,7 +146,7 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | Function | What it does |
 |---|---|
 | `(agent-workspace-review AGENT &optional BRANCH)` | Shows what BRANCH (default: the one it's on) changed since it left the main checkout's branch: in Magit, else as a diff. A command. |
-| `(agent-workspace-merge AGENT &optional BRANCH)` | Merges BRANCH (default: the one it's on) into the main checkout's branch, always with a merge commit; the branch deleted, AGENT back at rest, its issue closed (`agent-workspace-close-on-merge`). A command. |
+| `(agent-workspace-merge AGENT &optional BRANCH)` | Merges BRANCH (default: the one it's on) into the main checkout's branch, always with a merge commit; the branch deleted, AGENT back at rest, its issue closed in the background (`agent-workspace-close-on-merge`). A command. |
 | `(agent-workspace-agent-branches AGENT)` | Its branches: the one it's on, `agent/NAME`, and those of its work. |
 | `(agent-workspace-branches-to-merge PROJECT &optional MAIN)` | The branches waiting to be merged into MAIN (default: the main checkout's branch), as the branches' view lists them. |
 | `(agent-workspace-issue-branch ISSUE &optional TYPE TITLE)` | The branch made for ISSUE: `"fix/demo-a1b-lexer-escapes"`. |
