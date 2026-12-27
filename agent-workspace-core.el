@@ -1131,6 +1131,16 @@ is still waiting on AGENT's canvas, unanswered."
        (member (cons (plist-get ask :canvas) (plist-get ask :id))
                (agent-ui-waiting (agent-workspace-agent-buffer agent)))))
 
+(defun agent-workspace--tool-call-description (tool-call)
+  "What TOOL-CALL does, in its agent's own words, or nil if it says none.
+Claude Code's commands have one, in their input: \"Run the unit tests\".
+Nil too if it's only the call's title again."
+  (when-let* ((description (seq-find (lambda (text) (and (stringp text) (not (string-blank-p text))))
+                                     (list (alist-get :description tool-call)
+                                           (alist-get 'description (alist-get :raw-input tool-call)))))
+              ((not (equal description (alist-get :title tool-call)))))
+    (string-trim description)))
+
 (defun agent-workspace--permission-questions (agent tool-call)
   "The questions AGENT asks as a permission, TOOL-CALL's, or nil.
 Where its kind asks so (its :question-permission in
@@ -1247,10 +1257,12 @@ AGENT's session emitted EVENT (agent-shell's: an alist with :event and
                                    (alist-get 'question (car questions)))
                           :questions questions
                           :request-id (alist-get :request-id data))
-                  (list :kind 'permission
-                        :title (alist-get :title tool-call)
-                        :tool-kind (alist-get :kind tool-call)
-                        :request-id (alist-get :request-id data))))))
+                  (append (list :kind 'permission
+                                :title (alist-get :title tool-call)
+                                :tool-kind (alist-get :kind tool-call)
+                                :request-id (alist-get :request-id data))
+                          (when-let* ((description (agent-workspace--tool-call-description tool-call)))
+                            (list :description description)))))))
       ('elicitation-request
        (agent-workspace--self-turn-asked agent)
        (agent-workspace--raise-hand

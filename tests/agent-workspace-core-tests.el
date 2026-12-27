@@ -599,6 +599,24 @@ own too."
           (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state agent) 'done)) 5)))
       (agent-workspace--self-turn-stop agent))))
 
+(ert-deftest agent-workspace/a-permission-s-step-in-its-agent-s-words ()
+  "A permission's description, its agent's own words, while its hand is
+raised: `agent-shell''s, else its input's; none, blank or its title again,
+nil."
+  (let ((agent (agent-workspace-test-core--agent :state 'working)))
+    (pcase-dolist (`(,more . ,said)
+                   '((((:description . "Run the unit tests\n")) . "Run the unit tests")
+                     (((:raw-input . ((command . "make test") (description . "Run them")))) . "Run them")
+                     (((:description . " ")))
+                     (((:description . "make test")))
+                     (())))
+      (agent-workspace-test-core--emit agent 'permission-request
+                       `((:request-id . 7) (:tool-call . ((:title . "make test") (:kind . "execute") ,@more))))
+      (should (equal (agent-workspace-hand-description agent) said))
+      (should (equal (agent-workspace-state-text agent) "wants to run make test"))
+      (agent-workspace-test-core--emit agent 'permission-response)
+      (should-not (agent-workspace-hand-description agent)))))
+
 (ert-deftest agent-workspace/a-question-on-its-canvas-through-a-turn-it-started ()
   "Its hand raised for a question on its canvas (asked at its turn's end),
 then woken by a background task: its updates don't lower it (its answer

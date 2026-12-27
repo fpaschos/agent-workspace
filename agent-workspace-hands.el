@@ -399,6 +399,14 @@ A string no other hand has, as \"18c2f1a3b4c5d.12\": given to
   (when (eq (agent-workspace-agent-state agent) 'hand)
     (agent-workspace--ask-key (agent-workspace-agent-ask agent))))
 
+(defun agent-workspace-hand-description (agent)
+  "What the step AGENT's raised hand asks about does, in AGENT's own words.
+Its description of the command it wants to run, as \"Run the unit
+tests\": what it says, not what runs.  Nil if it gave none, or its hand
+isn't raised for a permission."
+  (when (eq (agent-workspace-agent-state agent) 'hand)
+    (plist-get (agent-workspace-agent-ask agent) :description)))
+
 (defun agent-workspace--recommended-p (label)
   "Non-nil if an option's LABEL says it's the one recommended.
 As Claude Code's AskUserQuestion says it: \"Rebuild (Recommended)\"."
