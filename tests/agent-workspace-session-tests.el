@@ -259,6 +259,58 @@ nothing sent: neither the issue's prompt nor one given in its place."
               (should (agent-workspace-test-session--wait (lambda () (agent-workspace-test-session--prompts name))))
               (should (equal (agent-workspace-test-session--prompts name) '("hi"))))))))))
 
+(ert-deftest agent-workspace-session/forgotten-while-its-old-worktree-is-moved ()
+  "An agent's worktree, kept as it was forgotten, taken by one of its name
+\(moved: another role; or where it is), forgotten before that's done: what
+the worktree holds and nobody was shown is still there after, and said.
+Work shown, its removal chosen: gone."
+  (agent-workspace-test-session--with-crew "forgotten-moving"
+    ;; One that stays: a crew's last agent forgotten, crew.json keeps it.
+    (agent-workspace-test-session--create "lea")
+    (let ((kept nil)
+          (asked nil))
+      (cl-letf (((symbol-function 'agent-workspace-room-post)
+                 (lambda (_project &rest entry)
+                   (when (string-prefix-p "its worktree is kept" (plist-get entry :text))
+                     (push (plist-get entry :text) kept))))
+                ((symbol-function 'agent-workspace--ask-about-work) (lambda (&rest _) (setq asked t) 'remove)))
+        (cl-flet* ((commit (dir)
+                     (let ((default-directory dir))
+                       (agent-workspace-test-session--git "add" ".")
+                       (agent-workspace-test-session--git "-c" "user.name=Test" "-c" "user.email=test@example.com"
+                                                          "commit" "-q" "-m" "work")))
+                   (taken (name role work)
+                     ;; Its worktree with WORK in it, kept, taken, forgotten.
+                     (let* ((old (agent-workspace-test-session--create name))
+                            (dir (agent-workspace-agent-worktree old)))
+                       (write-region "mine\n" nil (expand-file-name "work" dir) nil 'silent)
+                       (when (eq work 'committed) (commit dir))
+                       (agent-workspace-forget old 'keep)
+                       (setq kept nil asked nil)
+                       (pcase-let ((`(,new . ,said) (agent-workspace-test-session--making name :role role)))
+                         (agent-workspace-forget new)
+                         (should-not (funcall said))
+                         (expand-file-name "work" (agent-workspace-worktree-directory project name role))))))
+          (pcase-dolist (`(,name ,role ,work) '(("ada" "tester" changed) ("ken" "tester" committed)
+                                                ("sam" "builder" changed)))
+            (let ((file (taken name role work)))
+              (should-not asked)
+              (should (file-exists-p file))
+              (should (agent-workspace--name-left-p project name))
+              (should (= (length kept) 1))
+              (should (string-match-p (format "\\`its worktree is kept, .*%s-%s: " role name)
+                                      (car kept)))))
+          ;; Its branch there, its worktree not: shown.
+          (let ((default-directory project))
+            (agent-workspace-test-session--git "branch" "agent/liz" "agent/ken"))
+          (setq kept nil)
+          (pcase-let ((`(,liz . ,said) (agent-workspace-test-session--making "liz")))
+            (agent-workspace-forget liz)
+            (should asked)
+            (should-not (funcall said))
+            (should-not kept)
+            (should-not (agent-workspace--name-left-p project "liz"))))))))
+
 (ert-deftest agent-workspace-session/closed-while-its-worktree-is-made ()
   "Its crew closed while its worktree is made: no session starts.  Its crew
 started again at once: that worktree waited for, whole."

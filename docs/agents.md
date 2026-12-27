@@ -68,7 +68,8 @@ issue of its role.
   - Until then, giving it an issue, writing to it, renaming it and changing its role are refused, saying why.
   - Put to sleep or killed, it stays so, its worktree there once it's made. Killed, it gives back the issue it was made
     for: woken again, it starts without it.
-  - Forgotten, it leaves at once, and its worktree goes once it's made.
+  - Forgotten, it leaves at once, and its worktree goes once it's made. If that worktree then turns out to hold work you
+    weren't shown (one an agent of its name left, moved for it), it's kept, and the Activity panel says so.
 - If its worktree can't be made, the agent goes again, and the echo area and the Activity panel say why. If its session
   doesn't start, it's stuck, saying why.
 - Made while the crew isn't running (no app open), it's added to the [saved crew](#the-saved-crew), and the others

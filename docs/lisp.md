@@ -88,7 +88,7 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-restart AGENT &optional WHY)` | Starts it again, with a fresh session: its buffer, or nil if it didn't start. WHY is said with it in the Activity panel: `ada started again, fresh: 10m idle` |
 | `(agent-workspace-sleep AGENT)` | Puts it to sleep: its session stopped, it stays in the crew. |
 | `(agent-workspace-wake AGENT)` | Wakes it (asleep, gone home or stuck): a fresh session. A user error if it's awake, or its role has no room. |
-| `(agent-workspace-forget AGENT &optional WORKTREE)` | Takes it out of its crew. Its worktree and branches: WORKTREE `keep`, `remove`, or `tidy` (the worktree removed, the branches with work not merged kept); nil: removed when they hold nothing the main checkout hasn't, else you're asked. |
+| `(agent-workspace-forget AGENT &optional WORKTREE)` | Takes it out of its crew. Its worktree and branches: WORKTREE `keep`, `remove`, or `tidy` (the worktree removed, the branches with work not merged kept); nil: removed when they hold nothing the main checkout hasn't, else you're asked. While its worktree is still being made, it goes once it's there, or is kept, and said, if it then holds work that wasn't known (one it had before, moved). |
 | `(agent-workspace-recolour AGENT COLOUR)` | Gives it COLOUR, one of `agent-workspace-colours`. |
 | `(agent-workspace-colour-face COLOUR)` | COLOUR's face, its foreground the colour: `agent-workspace-colour-orange` for one of the agent workspace's own, else the theme's ANSI face (`ansi-color-blue`). `(agent-workspace-agent-face AGENT)`: an agent's. |
 | `(agent-workspace-rename AGENT NAME)` | Renames it: its session, its worktree and its rest branch too. Not while it works. |

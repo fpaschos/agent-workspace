@@ -1157,12 +1157,13 @@ hold nothing the main branch hasn't are deleted, the others stay."
     (dolist (branch branches)
       (agent-workspace--branch-drop project branch))))
 
-(defun agent-workspace-worktree-fate (agent &optional how)
+(defun agent-workspace-worktree-fate (agent &optional how work)
   "What becomes of AGENT's worktree as AGENT is forgotten:
 HOW (`keep', `remove' or `tidy'), or if nil, `remove' when it holds nothing the
-main checkout hasn't, else what you choose, shown what it holds."
+main checkout hasn't, else what you choose, shown what it holds: WORK
+\(`agent-workspace-worktree-work'), if known."
   (or how
-      (let ((work (agent-workspace-worktree-work agent)))
+      (let ((work (or work (agent-workspace-worktree-work agent))))
         (if (or (plist-get work :changes) (plist-get work :commits))
             (agent-workspace--ask-about-work agent work)
           'remove))))
