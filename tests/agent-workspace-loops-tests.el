@@ -1790,7 +1790,9 @@ it's asked of the issue.  A close bd made, then didn't end: closed."
                    (lambda (format &rest args) (when format (push (apply #'format format args) said)))))
           (agent-workspace--merged-close project branch "main" ada)
           (agent-workspace-test-loops--bd-over))
-        (should (equal said (list (format "Merged %s into main%s" branch text))))
+        ;; Not what bd, still running for the test before, says.
+        (should (equal (seq-filter (lambda (text) (string-prefix-p "Merged " text)) said)
+                       (list (format "Merged %s into main%s" branch text))))
         (should (equal (car (last (agent-workspace-test-loops--room project "ada")))
                        (cons "note" (format "merged %s into main%s" branch text))))
         (should (equal (agent-workspace-test-loops--status project one) (if made "closed" "open")))))))
