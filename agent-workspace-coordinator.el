@@ -183,8 +183,8 @@ nil too if that role has no labels: no issue is at a step of it."
 (defun agent-workspace--coordinator-place (project issue events &optional by)
   "Where ISSUE of PROJECT is, by its labels and EVENTS: (FLOW JOB STEPS).
 FLOW: its flow, or the one in memory; STEPS: those it did.  In no flow, it's
-at the step of BY's role, if BY holds it.  A user error if it's closed, or
-at no step that's known."
+at the step of BY's role, if BY holds it (BY nil: whoever has it in
+progress).  A user error if it's closed, or at no step that's known."
   (let ((id (plist-get issue :id))
         (labels (plist-get issue :labels)))
     (when (eq (plist-get issue :status) 'closed)
@@ -205,7 +205,8 @@ at no step that's known."
                     (user-error "%s is at none of its flow's steps: %s" id (plist-get at :off)))
                 steps)
         (list (agent-workspace--coordinator-flow project)
-              (or (agent-workspace--coordinator-holder-role project issue by)
+              (or (agent-workspace--coordinator-holder-role
+                   project issue (or by (and (eq (plist-get issue :status) 'in_progress) (plist-get issue :assignee))))
                   (agent-workspace--issue-role project labels)
                   (user-error "%s is in no flow, and none of its labels is a role's" id))
               ;; By roles alone, its steps name no job: here, their role is.

@@ -351,7 +351,11 @@ agent's step, and neither role's label stays."
     (agent-workspace-test-coordinator--file "build" "tom")
     (let ((move (agent-workspace-test-coordinator--out project "done" :by "tom")))
       (should (equal (agent-workspace-test-coordinator--of move :from :to :add :remove)
-                     '("tester" "reviewer" ("review") ("build")))))))
+                     '("tester" "reviewer" ("review") ("build")))))
+    ;; Moved by you, it's at its holder's step all the same.
+    (agent-workspace-test-coordinator--bd "tom" "update" "demo-1" "--claim")
+    (let ((move (agent-workspace-test-coordinator--out project "done")))
+      (should (equal (agent-workspace-test-coordinator--of move :from :to) '("tester" "reviewer"))))))
 
 (ert-deftest agent-workspace-coordinator/refused ()
   "No such outcome: those it has named; a flow that can't be followed, one
