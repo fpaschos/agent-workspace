@@ -1252,12 +1252,15 @@ there, the system's not asked one by one while Emacs waits.")
 
 (defun agent-workspace--processes-then (function)
   "Call FUNCTION with each pid's children's, listed in the background.
-nil when they aren't known: no ps, or it printed nothing."
-  (if (executable-find (car agent-workspace--background-ps))
-      (agent-workspace--background-list
-       (lambda (_process children)
-         (funcall function (and children (not (hash-table-empty-p children)) children))))
-    (funcall function nil)))
+nil when they aren't known: no ps, not started, or it printed nothing."
+  (unless (and (executable-find (car agent-workspace--background-ps))
+               (condition-case nil
+                   (agent-workspace--background-list
+                    (lambda (_process children)
+                      ;; Out of the sentinel: an error there holds Emacs 2 s.
+                      (run-at-time 0 nil function (and children (not (hash-table-empty-p children)) children))))
+                 (error nil)))
+    (run-at-time 0 nil function nil)))
 
 (defun agent-workspace--session-processes (pid &optional table)
   "PID, a session's process, and what runs under it: (PID . START) each.

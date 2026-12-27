@@ -26,6 +26,8 @@
 
 ;; ====== HELPERS ======
 
+(defvar agent-workspace--background-ps)
+
 (defvar agent-workspace-test-loops--log nil "The stand-in's log file, this test's.")
 
 (defvar agent-workspace-test-loops--template nil
@@ -390,6 +392,42 @@ outside its process group."
                       (agent-workspace--note-issue ada nil)
                       (ignore-errors (delete-file agent-workspace-test-loops--log))))))))
         (agent-workspace--close-app project)))))
+
+(ert-deftest agent-workspace-loops/a-message-while-its-processes-are-listed ()
+  "A message sent to ada, looping, once her issue's branch is open but her
+session's processes still being listed: worked on in a branch of its own,
+the issue not hers meanwhile, then taken on its branch."
+  (agent-workspace-test-loops--with-crew "take-listed"
+    (let* ((ada (agent-workspace-test-loops--create "ada"))
+           (id nil) (listing nil)
+           (then (symbol-function 'agent-workspace--processes-then)))
+      ;; A turn had, for her session to be started again; still at rest.
+      (agent-workspace-branch-quiet ada "slow")
+      (agent-workspace-send ada "slow" :submit t)
+      (agent-workspace-interrupt ada)
+      (should (agent-workspace-test-loops--wait
+               (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
+      (should (equal (agent-workspace-agent-branch ada) "agent/ada"))
+      (setq id (agent-workspace-test-loops--issue project "hold: it" "build" 1))
+      (cl-letf (((symbol-function 'agent-workspace--processes-then)
+                 (lambda (function)
+                   (setq listing t)
+                   (let ((agent-workspace--background-ps
+                          '("sh" "-c" "sleep 1; ps -A -o pid= -o ppid=")))
+                     (funcall then function)))))
+        (agent-workspace-loop-set ada t)
+        (should (agent-workspace-test-loops--wait (lambda () listing)))
+        (should (agent-workspace--issue-branch-p
+                 (agent-workspace--worktree-head (agent-workspace-agent-worktree ada)) id))
+        (agent-workspace-send ada "look around" :submit t)
+        (should-not (agent-workspace-agent-issue ada))
+        (should (string-prefix-p "look" (agent-workspace--worktree-head (agent-workspace-agent-worktree ada))))
+        (should (string-prefix-p "look" (agent-workspace-agent-branch ada)))
+        (should (agent-workspace-test-loops--wait
+                 (lambda () (and (equal (agent-workspace-agent-issue ada) id)
+                                 (eq (agent-workspace-agent-state ada) 'working)))
+                 30)))
+      (should (agent-workspace--issue-branch-p (agent-workspace-agent-branch ada) id)))))
 
 (ert-deftest agent-workspace-loops/two-never-take-the-same-issue ()
   "Two looping builders on five ready issues: each issue claimed by one of

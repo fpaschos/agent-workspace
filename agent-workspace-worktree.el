@@ -1049,13 +1049,17 @@ changed.  TYPE, TITLE and LABELS: ISSUE's."
       (progn (iter-yield-from (agent-workspace--issue-branch-open-steps agent issue type title))
              nil)))
 
-(cl-defun agent-workspace--issue-branch-then (agent issue type title then &key take known)
+(cl-defun agent-workspace--issue-branch-then (agent issue type title then &key take known before)
   "`agent-workspace-issue-branch-open' in the background, for AGENT.
 ISSUE, TYPE and TITLE: as it takes them, ISSUE's labels known
 \(`agent-workspace--issue-known').  THEN is called with WHY, nil or why it
 couldn't be, and HELD, nil unless TAKE: why another agent uses the branch
 still, nothing changed then (TAKE: (LABELS), ISSUE's, its loop taking it).
-KNOWN: what git said of the project (`agent-workspace--git-known')."
+KNOWN: what git said of the project (`agent-workspace--git-known').
+BEFORE: called with a function of no argument once the branch is open, not
+when it couldn't be; THEN is called once BEFORE calls that one, which it
+always does, in the background or not.  Until then the branch is still
+changing for a turn that starts: it goes back to the one AGENT was on."
   (if-let* ((why (condition-case err
                      (progn (agent-workspace--repositories-given agent issue) nil)
                    (error (error-message-string err)))))
@@ -1070,9 +1074,13 @@ KNOWN: what git said of the project (`agent-workspace--git-known')."
           (agent-workspace--issue-branch-open-steps agent issue type title))
         (agent-workspace-agent-project agent)
         (lambda (why held)
-          (agent-workspace--opening-put agent nil)
-          (agent-workspace--repositories-late agent)
-          (agent-workspace--opening-after (lambda () (funcall then why (and take held)))))
+          (let ((end (lambda ()
+                       (agent-workspace--opening-put agent nil)
+                       (agent-workspace--repositories-late agent)
+                       (agent-workspace--opening-after (lambda () (funcall then why (and take held)))))))
+            (if (and before (not why) (not (and take held)))
+                (funcall before end)
+              (funcall end))))
         known)))))
 
 (defun agent-workspace--opening-soon (agent function)
