@@ -77,7 +77,7 @@ package's it names, bound."
          (usage (funcall help agent-workspace-command "--help"))
          (operations (agent-workspace-test-skill--all "\\(?:^\\|`\\)agent-workspace \\([a-z-]+\\)" text))
          (bd (agent-workspace-test-skill--all "\\(?:^\\|[`(]\\)bd \\([a-z]+\\(?: add\\)?\\)" text)))
-    (dolist (operation '("status" "flows" "send" "monitor" "monitors" "give" "crew" "done"))
+    (dolist (operation '("status" "flows" "send" "monitor" "monitors" "give" "move" "crew" "done"))
       (should (member operation operations)))
     (dolist (operation operations)
       (ert-info (operation)

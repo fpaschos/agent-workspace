@@ -42,6 +42,7 @@ agent-workspace monitor add --name wait-ken --when "agent-rest ken" --send "ken 
 agent-workspace monitor remove wait-ken             # a temporary monitor removed before its end
 agent-workspace give demo-a1b --to grace            # as t: claimed as grace, sent now or after her turn
 agent-workspace finish --outcome done --notes "..." # from an agent's session: its issue moved on
+agent-workspace move demo-a1b --outcome approved    # as x: an issue nobody works on, moved on
 agent-workspace sleep linus                         # as Z on an awake agent
 agent-workspace wake linus                          # as Z on an agent asleep or gone home
 agent-workspace loop linus on                       # as L; off turns it off
@@ -63,6 +64,7 @@ agent-workspace suite --name "make test"            # in a script, before its te
 | `monitor remove` | `NAME` | Removes a temporary monitor before its end |
 | `give` | `ISSUE --to NAME` | Gives the issue to the agent, as `t` does |
 | `finish` | `[ISSUE] --outcome NAME [--to STEP] [--notes TEXT \| --notes-file FILE\|-] [--filed ID]...` | From an agent's session: [its part of its issue is over](#finish), and the issue goes where that outcome leads |
+| `move` | `ISSUE --outcome NAME [--to STEP] [--notes TEXT \| --notes-file FILE\|-] [--filed ID]...` | [Moves an issue nobody works on](#move) where that outcome of its step leads, as `x` does |
 | `wake` | `NAME` | Wakes the agent (asleep, gone home or stuck): a fresh session |
 | `sleep` | `NAME` | Puts the agent to sleep, as `Z` does |
 | `loop` | `NAME on\|off` | Turns its loop on or off, as `L` does. `on` starts a stuck agent again |
@@ -534,8 +536,8 @@ the command of each outcome ([Flows](working-together.md#flows)). In no flow, th
 
 It's refused, changing nothing, and the error says what to do instead:
 
-- from anyone but an agent of the crew. An issue at a step of yours is yours to move with
-  [`x`](the-app.md#moving-an-issue-on-from-a-step-of-yours);
+- from anyone but an agent of the crew. An issue at a step of yours is yours to move, with
+  [`x`](the-app.md#moving-an-issue-on-from-a-step-of-yours) or [`move`](#move);
 - for an issue that isn't the agent's, in progress. The same command run twice does nothing the second time, and says
   where the issue is;
 - for an outcome its step doesn't have: the error lists them;
@@ -547,6 +549,22 @@ same command run again goes on from there. Each move is said in the Activity pan
 [the crew's log](the-app.md#the-crews-log).
 
 Every role's agents run it without asking for your OK: it changes only the issue they hold.
+
+## move
+
+```sh
+agent-workspace move demo-a1b --outcome approved
+agent-workspace move demo-a1b --outcome changes --notes "The error should name the file"
+```
+
+Moves an issue that nobody works on where that outcome of its step leads, as
+[`x`](the-app.md#moving-an-issue-on-from-a-step-of-yours) does, asking nothing. From your shell it's moved as you, from
+a [lead](working-together.md#the-lead)'s session as the lead; no other agent may.
+
+- The issue may be at a step of yours, or wait in the queue of an agent's step, in a flow or in none.
+- Its arguments, but for the issue, which it needs, and its reply are [`finish`](#finish)'s.
+- It's refused, changing nothing, for an issue in progress (the agent that has it moves it, with `finish`) or closed,
+  and for an outcome its step doesn't have: the error lists them.
 
 ## wake, sleep
 

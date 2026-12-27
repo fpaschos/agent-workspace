@@ -167,6 +167,15 @@
 #                                its step hasn't (the error lists them);
 #                                changes not committed in its worktrees for
 #                                the issue (the error names the files)
+#   agent-workspace move ISSUE --outcome NAME [--to STEP]
+#           [--notes TEXT | --notes-file FILE|-] [--filed ID]...
+#                                from a lead's session or your shell: ISSUE,
+#                                which nobody works on, moved as x does, at an
+#                                agent's step too: where NAME, one of its
+#                                step's outcomes, leads. The arguments and the
+#                                reply are finish's. Refused, nothing changed:
+#                                an issue in progress or closed; an outcome
+#                                its step hasn't (the error lists them)
 #   agent-workspace wake NAME    the agent NAME woken (asleep, gone home or stuck)
 #   agent-workspace sleep NAME   the agent NAME put to sleep, as Z does
 #                                -> {"ok": true, "name", ..., "state"}
@@ -637,8 +646,10 @@ case "$op" in
     payload=$(printf '{"issue":%s,"to":%s,"agent":%s}' \
                      "$(json_string "$issue")" "$(json_string "$to")" \
                      "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
-  finish)
-    finish_usage='agent-workspace finish [ID] --outcome NAME [--to STEP] [--notes TEXT | --notes-file FILE|-] [--filed ID]...'
+  finish|move)
+    which='[ID]'
+    [ "$op" = move ] && which=ISSUE
+    finish_usage="agent-workspace $op $which --outcome NAME [--to STEP] [--notes TEXT | --notes-file FILE|-] [--filed ID]..."
     issue="" outcome="" to="" notes="" have_notes="" filed=""
     while [ $# -gt 0 ]; do
       # --NAME=VALUE is --NAME VALUE.
@@ -658,7 +669,7 @@ case "$op" in
               filed="$filed${filed:+,}$(json_string "$2")" ;;
             --project) project_is "$2" ;;
             *)
-              [ -n "$have_notes" ] && fail 2 "finish: --notes or --notes-file, once"
+              [ -n "$have_notes" ] && fail 2 "$op: --notes or --notes-file, once"
               have_notes=1
               if [ "$1" = --notes ]; then
                 notes=$2
@@ -669,14 +680,17 @@ case "$op" in
               fi ;;
           esac
           shift 2 ;;
-        -*) fail 2 "finish: unknown argument \"$1\"; $finish_usage" ;;
+        -*) fail 2 "$op: unknown argument \"$1\"; $finish_usage" ;;
         *)
-          [ -n "$issue" ] && fail 2 "finish: unknown argument \"$1\"; $finish_usage"
+          [ -n "$issue" ] && fail 2 "$op: unknown argument \"$1\"; $finish_usage"
           issue=$1; shift ;;
       esac
     done
-    [ -z "$outcome" ] && fail 2 "finish: which outcome? $finish_usage"
-    payload=$(printf '{"id":%s,"outcome":%s,"to":%s,"notes":%s,"filed":[%s],"agent":%s}' \
+    [ "$op" = move ] && [ -z "$issue" ] && fail 2 "move: which issue? $finish_usage"
+    [ -z "$outcome" ] && fail 2 "$op: which outcome? $finish_usage"
+    key=id
+    [ "$op" = move ] && key=issue
+    payload=$(printf '{"%s":%s,"outcome":%s,"to":%s,"notes":%s,"filed":[%s],"agent":%s}' "$key" \
                      "$(json_or_null "$issue" "$issue")" "$(json_string "$outcome")" "$(json_or_null "$to" "$to")" \
                      "$(json_string "$notes")" "$filed" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
   wake|sleep)
@@ -725,7 +739,7 @@ case "$op" in
     project=${project:-${AGENT_WORKSPACE_PROJECT:-}}
     payload='{}' ;;
   *)
-    fail 2 "unknown operation \"$op\"; operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, wake, sleep, loop, pin, pause, resume, suite" ;;
+    fail 2 "unknown operation \"$op\"; operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, move, wake, sleep, loop, pin, pause, resume, suite" ;;
 esac
 # --project's folder as is: Emacs reads it from this folder, ~ too.
 if [ -n "$project" ]; then
@@ -764,7 +778,7 @@ ask_emacs() {  # the request answered by Emacs, in $dir/reply; what emacsclient 
 out=$(ask_emacs)
 status=$?
 
-# Its reply comes later (new, crew, give, finish, resume: Emacs runs git and bd in the
+# Its reply comes later (new, crew, give, finish, move, resume: Emacs runs git and bd in the
 # background), once it's done: waited for, bd's own time limits a few times
 # over.
 if [ "$out" = later ]; then

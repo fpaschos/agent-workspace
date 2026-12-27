@@ -531,6 +531,7 @@ they don't fit either.
 - Work sent back goes to any free agent of that step's role. You're asked for a note saying what it needs; leave it empty for none. An outcome that reruns your own step keeps the issue there, and its note says so
   even if you write nothing: `Again at approve`.
 - An outcome that ends the flow closes the issue, with a reason you're asked for.
+- From a shell, or for the lead when you ask it: [`agent-workspace move`](command-line.md#move).
 - Where the next role has several labels and the issue has none of them, you pick one.
 - An issue that another open one blocks moves too, and the message says what still blocks it.
 

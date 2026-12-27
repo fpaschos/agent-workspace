@@ -295,6 +295,68 @@ don't count."
               (should (eq (plist-get (agent-workspace-test-finish--run ken "done" :notes "Built") :ok) t))))))
       (should (equal (agent-workspace-test-finish--now) '("open" nil ("flow:ticket" "lib" "review" "step:review") "Built"))))))
 
+;; ====== MOVED FOR YOU ======
+
+(defun agent-workspace-test-finish--move (id outcome &rest keys)
+  "The reply to ID moved by OUTCOME, KEYS as `agent-workspace-move' takes them."
+  (let ((reply nil) (text-quoting-style 'grave)
+        (process-environment (cons (agent-workspace-test-finish--clock) process-environment)))
+    (apply #'agent-workspace-move default-directory id outcome (lambda (got) (setq reply got)) keys)
+    (agent-workspace-test-wait-for (lambda () reply))
+    (should (json-serialize reply))
+    reply))
+
+(ert-deftest agent-workspace-finish/moved-for-you ()
+  "An issue nobody works on, moved by an outcome: from an agent's step, from
+one of yours, and back, nobody's; by you or by the lead, said as theirs.
+While agents may not talk too: it's your word."
+  (dolist (by '(nil "max"))
+    (agent-workspace-test-finish agent-workspace-test-flows--data nil
+      (let ((agent-workspace-agents-talk nil)
+            (who (or by "you")))
+        (agent-workspace-test-finish--file "flow:ticket,build" "ken")
+        (agent-workspace-test-finish--bd "ken" "update" "demo-1" "--status" "open")
+        ;; Assigned to ken, open: he isn't on it.
+        (let ((reply (agent-workspace-test-finish--move "demo-1" "done" :by by :notes "Skip it")))
+          (should (equal (agent-workspace-test-finish--of reply :ok :state :from :to :assignee)
+                         '(t "moved" "build" "review" :null)))
+          (should (equal (agent-workspace-test-finish--now) '("open" nil ("flow:ticket" "review" "step:review") "Skip it"))))
+        (should (equal (plist-get (agent-workspace-test-finish--move "demo-1" "done" :by by) :to) "approve"))
+        (should (equal (seq-take (agent-workspace-test-finish--now) 2) '("blocked" nil)))
+        (should (equal (plist-get (agent-workspace-test-finish--move "demo-1" "approved" :by by) :to) "publish"))
+        (should (equal (agent-workspace-test-finish--of (agent-workspace-test-finish--move "demo-1" "red" :by by) :to :assignee)
+                       '("build" :null)))
+        (should (equal (seq-take (agent-workspace-test-finish--now) 3) '("open" nil ("build" "flow:ticket"))))
+        (should (equal (mapcar (lambda (post) (plist-get post :agent)) agent-workspace-test-finish--posts)
+                       (make-list 4 who)))
+        (should (string-prefix-p "sent demo-1 back to the builders: " (plist-get (car agent-workspace-test-finish--posts) :text)))))))
+
+(ert-deftest agent-workspace-finish/moved-for-you-in-no-flow ()
+  "In no flow, by its role's keys: back to its returns-to, nobody's."
+  (agent-workspace-test-finish nil '(("builder" :labels ("build") :hands-to ("reviewer"))
+                                     ("reviewer" :labels ("review") :returns-to ("builder")))
+    (agent-workspace-test-finish--file "review")
+    (should (equal (plist-get (agent-workspace-test-finish--move "demo-1" "changes" :notes "Slow.") :role) "builder"))
+    (should (equal (agent-workspace-test-finish--now) '("open" nil ("build") "Slow.")))))
+
+(ert-deftest agent-workspace-finish/not-moved-for-you ()
+  "One an agent works on, one closed, an outcome its step hasn't (they're
+listed), none of that id: refused, nothing changed."
+  (agent-workspace-test-finish agent-workspace-test-flows--data nil
+    (agent-workspace-test-finish--file "flow:ticket,build" "ken")
+    (let ((before (agent-workspace-test-finish--now)))
+      (should (equal (plist-get (agent-workspace-test-finish--move "demo-1" "done") :error)
+                     "demo-1 is in progress, ken's: who has it moves it, as its step ends. Nothing changed"))
+      (should (equal (agent-workspace-test-finish--now) before)))
+    (agent-workspace-test-finish--bd "ken" "update" "demo-1" "--status" "open" "--assignee" "")
+    (should (string-search "demo-1 has no outcome nope at build: it has done"
+                           (plist-get (agent-workspace-test-finish--move "demo-1" "nope") :error)))
+    (should (equal (seq-take (agent-workspace-test-finish--now) 2) '("open" nil)))
+    (agent-workspace-test-finish--bd "ken" "close" "demo-1" "--reason" "x")
+    (should (string-search "closed already" (plist-get (agent-workspace-test-finish--move "demo-1" "done") :error)))
+    (should (string-search "demo-9 can't be read" (plist-get (agent-workspace-test-finish--move "demo-9" "done") :error)))
+    (should-not agent-workspace-test-finish--posts)))
+
 ;; ====== WHILE AGENTS MAY NOT TALK ======
 
 (ert-deftest agent-workspace-finish/agents-may-not-talk ()

@@ -290,6 +290,7 @@ again.
 | `(agent-workspace-coordinator-make MOVE CALLBACK &optional ASK)` | Makes MOVE in one `bd` command, as who reports it, in the background: only if the issue is still at that step, with the same assignee. Calls CALLBACK with a plist: `:state` (`moved`; `changed`, someone else moved it; `failed`; `halfway`, some of the issues it goes on as were changed and it isn't closed: make it again; `unknown`, `bd` took too long), `:move`, the one made, and `:why` it isn't. One that leads to another flow puts the issues filed for it there first; a user error without them. ASK runs `bd` in place of the default: `(PROJECT ACTOR ARGS CALLBACK)`. |
 | `(agent-workspace-coordinator-say MOVE)` | Says MOVE, made, in the Activity panel and in the crew's log, with why. |
 | `(agent-workspace-finish AGENT OUTCOME ANSWER &key id notes to filed)` | AGENT's part of its issue is over, with OUTCOME, as [`finish`](command-line.md#finish) does: worked out, made and said. ANSWER is called with the reply, a plist. |
+| `(agent-workspace-move PROJECT ID OUTCOME ANSWER &key by notes to filed)` | The issue ID, which nobody works on, moved by OUTCOME of its step, as [`move`](command-line.md#move) does. BY: the lead that does it, nil for you. |
 
 A move, a plist:
 

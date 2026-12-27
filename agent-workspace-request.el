@@ -124,6 +124,9 @@
 ;;        "command", "next"}: the issue the agent that asks holds, moved by
 ;;        its step's outcome (finish.el), its reply once bd has answered.
 ;;        From an agent only, its own issue only
+;;   move {"issue": "proj-a1b", "outcome": "approved", "notes", "to",
+;;        "filed"} -> as finish: an issue nobody works on, moved as x does,
+;;        by its step's outcome (`agent-workspace-move')
 ;;   wake {"name": "linus"}, sleep {"name": "linus"} -> {"ok": true, "name",
 ;;        ...}: as Z does
 ;;   loop {"name": "linus", "on": true} -> {"ok": true, "name", ..., "loop"}:
@@ -145,7 +148,7 @@
 ;; the project it used, "project", after "ok".  A folder whose project can
 ;; have no crew: "No crew here (/home/you/notes): not a git repository...".
 ;;
-;; give, wake, sleep, loop, pin, pause and resume come with "agent" too: from
+;; give, move, wake, sleep, loop, pin, pause and resume come with "agent" too: from
 ;; an agent's shell (AGENT_WORKSPACE_AGENT), its name, and they're refused unless its role
 ;; leads (leads: true, roles.el); from yours or a script's, none, and they
 ;; all work.  Each said in the room, by who did it: "linus woke ken", "shell
@@ -202,6 +205,7 @@
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
 (declare-function agent-workspace-give-issue "agent-workspace-issues")
 (declare-function agent-workspace-finish "agent-workspace-finish")
+(declare-function agent-workspace-move "agent-workspace-finish")
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
 (declare-function agent-workspace-pin "agent-workspace-pins")
 (declare-function agent-workspace-pinned-p "agent-workspace-pins")
@@ -886,13 +890,32 @@ ANSWER is called with the reply, a plist, once the issue has moved, or not
                     (agent-workspace--request-project directory)))
          (agent (or (agent-workspace--request-maker project payload)
                     (user-error "%s" "finish: only an agent of the crew reports an outcome, of the issue it holds. \
-Yours to move: x on it in the app, or bd")))
+Yours to move: x on it in the app, or move ISSUE --outcome NAME")))
          (outcome (plist-get payload :outcome)))
     (unless (and (stringp outcome) (not (string-empty-p outcome)))
       (user-error "finish: Which outcome? finish --outcome NAME"))
     (agent-workspace-finish agent outcome answer
                             :id (plist-get payload :id) :notes (plist-get payload :notes)
                             :to (plist-get payload :to) :filed (plist-get payload :filed))
+    'later))
+
+(defun agent-workspace--request-move (directory payload answer)
+  "Move an issue of DIRECTORY's project, as PAYLOAD (a plist) says.
+By its step's outcome, as x does (`agent-workspace-move').  From a lead's
+session or your shell.  ANSWER is called with the reply, a plist, once it
+has moved, or not.  Return `later'."
+  (let* ((project (agent-workspace--request-project directory))
+         (agent (progn (agent-workspace--request-actor project payload)
+                       (agent-workspace--request-asker project payload)))
+         (id (plist-get payload :issue))
+         (outcome (plist-get payload :outcome)))
+    (unless (and (stringp id) (not (string-empty-p id)))
+      (user-error "move: Which issue? move ISSUE --outcome NAME"))
+    (unless (and (stringp outcome) (not (string-empty-p outcome)))
+      (user-error "move: Which outcome? move ISSUE --outcome NAME"))
+    (agent-workspace-move project id outcome answer
+                          :by (and agent (agent-workspace-agent-name agent)) :notes (plist-get payload :notes)
+                          :to (plist-get payload :to) :filed (plist-get payload :filed))
     'later))
 
 (defun agent-workspace--request-wake (directory payload)
@@ -999,8 +1022,8 @@ it goes on, or not.  Return `later'."
 (defun agent-workspace-request (dir)
   "Answer bin/agent-workspace's request in DIR (see the top of this file):
 its reply written to DIR/reply.  Return t, or `later': its reply comes once
-bd or git is done, in the background (new, crew, give, finish, resume), the
-script waiting for it."
+bd or git is done, in the background (new, crew, give, finish, move,
+resume), the script waiting for it."
   (let* ((lines (split-string (with-temp-buffer
                                 (insert-file-contents (expand-file-name "request" dir))
                                 (buffer-string))
@@ -1058,6 +1081,7 @@ script waiting for it."
                                (_ (user-error "%s" "monitor: add or remove"))))
                   ("give" (agent-workspace--request-give directory payload write))
                   ("finish" (agent-workspace--request-finish directory payload write))
+                  ("move" (agent-workspace--request-move directory payload write))
                   ("wake" (agent-workspace--request-wake directory payload))
                   ("sleep" (agent-workspace--request-sleep directory payload))
                   ("loop" (agent-workspace--request-loop directory payload))
@@ -1067,7 +1091,7 @@ script waiting for it."
                   ("suite" (agent-workspace--request-suite directory))
                   (_ (list :ok :false
                            :error (format "unknown operation %S; operations: %s" op
-                                          "new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, wake, sleep, loop, pin, pause, resume, suite")))))
+                                          "new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, move, wake, sleep, loop, pin, pause, resume, suite")))))
             (json-parse-error (list :ok :false :error (format "not JSON: %s" (error-message-string err))))
             (error (list :ok :false :error (error-message-string err))))))
     (if (eq reply 'later)

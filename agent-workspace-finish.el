@@ -256,6 +256,65 @@ NOTES: those the issue has: written once.  Then ANSWER with the reply."
                                  :error (format "The notes weren't written on %s: %s. Run it again, or tell the user"
                                                 id (agent-workspace--coordinator-failed result))))))))))
 
+;; ====== ITS OUTCOME FOLLOWED ======
+
+(cl-defun agent-workspace--outcome-follow (project by id outcome answer refusal &key notes to filed checked instead)
+  "Issue ID of PROJECT moved where its step's OUTCOME leads, as BY says.
+BY: an agent's name, or nil for you.  NOTES, TO and FILED: as
+`agent-workspace-coordinator-work-out' takes them.  In the background:
+ANSWER is called with the reply, a plist.
+
+REFUSAL: called with the issue, a plist: why it isn't BY's to move, or nil.
+CHECKED: called with it, a function that refuses it, given why, and one
+that goes on; nil: nothing more to look at.  INSTEAD: called with the move
+and the notes the issue has; non-nil: it answers itself, nothing is moved."
+  (cl-labels
+      ((refuse (why) (funcall answer (list :ok :false :error why)))
+       (ask (args callback) (agent-workspace--bd-ask project by args callback))
+       (safely (function)
+         ;; Run by bd's sentinel: an error there would leave its script
+         ;; waiting, and say nothing.
+         (condition-case err (funcall function)
+           (error (refuse (error-message-string err)))))
+       (read-history (issue had)
+         (ask (list "history" (plist-get issue :id) "--events" "--json")
+              (lambda (result) (safely (lambda () (move issue had result))))))
+       (move (issue had result)
+         (let* ((history (agent-workspace--flow-bd-read result))
+                (move (condition-case err
+                          (agent-workspace-coordinator-work-out
+                           project issue outcome :events (and (consp history) history)
+                           :notes notes :by by :to to :filed filed)
+                        (user-error (agent-workspace--finish-misfit err)))))
+           (cond
+            ((stringp move) (refuse move))
+            ;; The label it had at the step it goes back to is in its history.
+            ((and (eq (plist-get move :does) 'back) (not (consp history)))
+             (refuse (format "%s's history can't be read: %s. Nothing changed: run it again" (plist-get issue :id)
+                             (agent-workspace--coordinator-failed result))))
+            ((and (eq (plist-get move :does) 'flow) (not filed))
+             (refuse (format "%s. File it first (bd create, with no label of a role or a flow), then run it again with \
+--filed ID, one for each. Nothing changed" (plist-get move :why))))
+            ((and instead (funcall instead move had)))
+            (t (agent-workspace-coordinator-make
+                move (lambda (made) (safely (lambda () (agent-workspace--finish-made made answer))))))))))
+    (safely
+     (lambda ()
+       (ask (list "show" id "--json")
+            (lambda (shown)
+              (safely
+               (lambda ()
+                 (if-let* ((alist (agent-workspace--bd-issue shown)))
+                     (let ((issue (agent-workspace--issue alist))
+                           (had (alist-get 'notes alist)))
+                       (if-let* ((why (funcall refusal issue)))
+                           (refuse why)
+                         (if checked
+                             (funcall checked issue #'refuse (lambda () (safely (lambda () (read-history issue had)))))
+                           (read-history issue had))))
+                   (refuse (format "%s can't be read: %s. Nothing changed" id
+                                   (agent-workspace--coordinator-failed shown))))))))))))
+
 ;; ====== FINISHED ======
 
 (cl-defun agent-workspace-finish (agent outcome answer &key id notes to filed)
@@ -272,60 +331,50 @@ issue that isn't AGENT's, in progress, one with changes not committed in
 AGENT's worktrees for it, and an OUTCOME its step hasn't."
   (let ((project (agent-workspace-agent-project agent))
         (name (agent-workspace-agent-name agent)))
-    (cl-labels
-        ((refuse (why) (funcall answer (list :ok :false :error why)))
-         (ask (args callback) (agent-workspace--bd-ask project name args callback))
-         (safely (function)
-           ;; Run by bd's sentinel: an error there would leave its script
-           ;; waiting, and say nothing.
-           (condition-case err (funcall function)
-             (error (refuse (error-message-string err)))))
-         (show (id why)
-           (if (not id)
-               (refuse why)
-             (ask (list "show" id "--json")
-                  (lambda (shown)
-                    (safely
-                     (lambda ()
-                       (if-let* ((alist (agent-workspace--bd-issue shown)))
-                           (let ((issue (agent-workspace--issue alist)))
-                             (if-let* ((why (agent-workspace--finish-refusal project issue name)))
-                                 (refuse why)
-                               (committed issue (alist-get 'notes alist))))
-                         (refuse (format "%s can't be read: %s. Nothing changed" id
-                                         (agent-workspace--coordinator-failed shown))))))))))
-         (committed (issue had)
-           (let ((id (plist-get issue :id)))
-             (agent-workspace--issue-changes-then
-              agent id
-              (lambda (why changes)
-                (safely
-                 (lambda ()
-                   (if-let* ((why (agent-workspace--finish-uncommitted id why changes)))
-                       (refuse why)
-                     (ask (list "history" id "--events" "--json")
-                          (lambda (result) (safely (lambda () (move issue had result))))))))))))
-         (move (issue had result)
-           (let* ((history (agent-workspace--flow-bd-read result))
-                  (move (condition-case err
-                            (agent-workspace-coordinator-work-out
-                             project issue outcome :events (and (consp history) history)
-                             :notes notes :by name :to to :filed filed)
-                          (user-error (agent-workspace--finish-misfit err)))))
-             (cond
-              ((stringp move) (refuse move))
-              ;; The label it had at the step it goes back to is in its history.
-              ((and (eq (plist-get move :does) 'back) (not (consp history)))
-               (refuse (format "%s's history can't be read: %s. Nothing changed: run it again" (plist-get issue :id)
-                               (agent-workspace--coordinator-failed result))))
-              ((and (eq (plist-get move :does) 'flow) (not filed))
-               (refuse (format "%s. File it first (bd create, with no label of a role or a flow), then run it again with \
---filed ID, one for each. Nothing changed" (plist-get move :why))))
-              ((and (not agent-workspace-agents-talk) (agent-workspace--finish-theirs-p move))
-               (agent-workspace--finish-record move had answer))
-              (t (agent-workspace-coordinator-make
-                  move (lambda (made) (safely (lambda () (agent-workspace--finish-made made answer))))))))))
-      (agent-workspace--finish-id agent id (lambda (id &optional why) (safely (lambda () (show id why))))))))
+    (agent-workspace--finish-id
+     agent id
+     (lambda (id &optional why)
+       (if (not id)
+           (funcall answer (list :ok :false :error why))
+         (agent-workspace--outcome-follow
+          project name id outcome answer
+          (lambda (issue) (agent-workspace--finish-refusal project issue name))
+          :notes notes :to to :filed filed
+          :checked (lambda (issue refuse go-on)
+                     (let ((id (plist-get issue :id)))
+                       (agent-workspace--issue-changes-then
+                        agent id
+                        (lambda (why changes)
+                          (if-let* ((why (agent-workspace--finish-uncommitted id why changes)))
+                              (funcall refuse why)
+                            (funcall go-on))))))
+          :instead (lambda (move had)
+                     (when (and (not agent-workspace-agents-talk) (agent-workspace--finish-theirs-p move))
+                       (agent-workspace--finish-record move had answer)
+                       t))))))))
+
+;; ====== MOVED FOR YOU ======
+
+(defun agent-workspace--move-refusal (issue)
+  "Why ISSUE isn't to be moved but by who has it, or nil."
+  (let ((id (plist-get issue :id))
+        (assignee (or (plist-get issue :assignee) "")))
+    (pcase (plist-get issue :status)
+      ('closed (format "%s is closed already. Nothing changed" id))
+      ('in_progress
+       (format "%s is in progress%s: who has it moves it, as its step ends. Nothing changed" id
+               (if (string-empty-p assignee) "" (concat ", " assignee "'s")))))))
+
+(cl-defun agent-workspace-move (project id outcome answer &key by notes to filed)
+  "Issue ID of PROJECT, which nobody works on, moved for you by OUTCOME.
+As x moves one on from a step of yours, nothing asked, and from an agent's
+step too: where its step's OUTCOME leads, by the coordinator.  BY: the lead
+that does it at your word, its name; nil: you.  NOTES, TO and FILED: as
+`agent-workspace-finish' takes them.  In the background: ANSWER is called
+with a reply as that one's.  Refused, nothing changed: an issue in progress
+or closed, and an OUTCOME its step hasn't."
+  (agent-workspace--outcome-follow project by id outcome answer #'agent-workspace--move-refusal
+                                   :notes notes :to to :filed filed))
 
 (provide 'agent-workspace-finish)
 

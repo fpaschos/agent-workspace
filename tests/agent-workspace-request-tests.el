@@ -917,6 +917,7 @@ to sleep."
     (should (plist-get (agent-workspace-role max) :leads))
     (should-not (plist-get (agent-workspace-role ada) :leads))
     (dolist (case '(("give" "{\"issue\":\"demo-1\",\"to\":\"max\",\"agent\":\"ada\"}")
+                    ("move" "{\"issue\":\"demo-1\",\"outcome\":\"done\",\"agent\":\"ada\"}")
                     ("wake" "{\"name\":\"max\",\"agent\":\"ada\"}")
                     ("sleep" "{\"name\":\"max\",\"agent\":\"ada\"}")
                     ("loop" "{\"name\":\"ada\",\"on\":true,\"agent\":\"ada\"}")
@@ -1206,6 +1207,34 @@ nothing changed; a wrong use, exit 2."
                 (should (string-search "it has moved" (plist-get (cdr run) :error))))
               (should (equal (now) (list "open" nil '("review") notes))))))))))
 
+(ert-deftest agent-workspace-request/move-from-a-lead-or-your-shell ()
+  "An issue nobody works on, moved by the script: from the lead's session as
+the lead, back from the reviewers to the builders, nobody's; from your shell
+as you."
+  (agent-workspace-test-request "move" t (("max" "lead") ("ada" "builder") ("rex" "reviewer"))
+    (let ((id (agent-workspace-test-request--issue project "Lexer"))
+          (agent-workspace-test-request--session-pid nil))
+      (cl-flet ((now () (let ((issue (agent-workspace-test-request--bd-issue project id)))
+                          (list (alist-get 'status issue) (alist-get 'assignee issue) (alist-get 'labels issue)
+                                (alist-get 'notes issue)))))
+        (agent-workspace-test--call "bd" "update" id "--remove-label" "build" "--add-label" "review")
+        (cl-letf* ((pid (symbol-function 'agent-workspace--agent-pid))
+                   ((symbol-function 'agent-workspace--agent-pid)
+                    (lambda (agent) (if (eq agent max) agent-workspace-test-request--session-pid (funcall pid agent)))))
+          (agent-workspace-test-request--with-server
+            (let ((run (agent-workspace-test-request--run-from 'agent-workspace-test-request--session-pid
+                                                               "move" id "--outcome" "changes" "--notes" "It's \"slow\"")))
+              (should (= (car run) 0))
+              (should (equal (plist-get (json-parse-string (cdr run) :object-type 'plist) :role) "builder")))
+            (should (equal (now) (list "open" nil '("build") "It's \"slow\"")))
+            (setq agent-workspace-test-request--session-pid nil)
+            (should (= (car (agent-workspace-test-request--run "move" id "--outcome=done")) 0))
+            (should (equal (seq-take (now) 3) (list "open" nil '("review")))))))
+      (should (equal (mapcar #'car (seq-filter (lambda (entry) (string-match-p (format "\\`\\(?:sent\\|handed\\) %s " id)
+                                                                                 (or (nth 3 entry) "")))
+                                               (agent-workspace-test-request--room project)))
+                     '("max" "you"))))))
+
 (ert-deftest agent-workspace-request/who-asks-is-where-it-comes-from ()
   "A command ada's session runs is hers, whatever its shell says: its
 AGENT_WORKSPACE_AGENT unset, or the lead's name, give, wake, sleep, loop,
@@ -1221,6 +1250,7 @@ too (your terminal there isn't her session) (doom-pbk.148)."
           (dolist (env '(nil "AGENT_WORKSPACE_AGENT=max" "AGENT_WORKSPACE_AGENT="))
             (let ((process-environment (cons (or env "AGENT_WORKSPACE_AGENT") process-environment)))
               (dolist (args '(("sleep" "ken") ("wake" "ken") ("loop" "ken" "on") ("give" "demo-1" "--to" "ken")
+                              ("move" "demo-1" "--outcome" "done")
                               ("new" "--role" "builder") ("crew" "pair")))
                 (let ((run (apply #'agent-workspace-test-request--run-from 'agent-workspace-test-request--session-pid args)))
                   (should (= (car run) 1))
@@ -1268,6 +1298,9 @@ too (your terminal there isn't her session) (doom-pbk.148)."
                     (("give" "demo-1" "--to") "--to: give it a value")
                     (("give" "demo-1" "demo-2" "--to" "ada") "give: unknown argument \\\"demo-2\\\"")
                     (("give" "demo-1" "--for" "ada") "give: unknown argument \\\"--for\\\"")
+                    (("move") "move: which issue? agent-workspace move ISSUE --outcome NAME")
+                    (("move" "demo-1") "move: which outcome? agent-workspace move ISSUE --outcome NAME")
+                    (("move" "demo-1" "demo-2" "--outcome" "done") "move: unknown argument \\\"demo-2\\\"")
                     (("wake") "wake: whom? agent-workspace wake NAME")
                     (("sleep" "ada" "ken") "sleep: unknown argument \\\"ken\\\"; agent-workspace sleep NAME")
                     (("sleep" "--all") "sleep: unknown argument \\\"--all\\\"")
@@ -1294,7 +1327,7 @@ too (your terminal there isn't her session) (doom-pbk.148)."
                     (("monitor" "add" "--when" "stuck" "--soon") "monitor add: unknown argument \\\"--soon\\\"")
                     (("monitor" "remove") "monitor remove: which one? agent-workspace monitor remove NAME")
                     (("monitor" "remove" "a" "b") "monitor remove: unknown argument \\\"b\\\"")
-                    (("fly") "operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, wake, sleep, loop, pin, pause, resume, suite")
+                    (("fly") "operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, move, wake, sleep, loop, pin, pause, resume, suite")
                     (("suite" "make") "suite: unknown argument \\\"make\\\"; agent-workspace suite [--name NAME] [--no-wait]")
                     (("suite" "--name") "--name: give it a value")))
       (let ((run (apply #'agent-workspace-test-request--run (car case))))

@@ -491,15 +491,17 @@ The lead answers your questions about the crew, and runs it when you tell it to.
 - It never hands work to another agent by itself: an issue given, a message, a wake, a loop, an agent added or its
   first prompt, or an issue written for another role (whose looping agents would take it) only on your word. A change
   you give it is that word for one of the crew who's free, not for an agent added.
-- When you ask, it moves an issue on or back, changing its labels from one role's to another's.
+- When you ask, it moves an issue on or back with [`agent-workspace move`](command-line.md#move): by an outcome of the
+  step it's at, as `x` does, not by changing its labels. One sent back is any free agent's of that step's role. If no
+  outcome leads where you want it, it tells you which there are.
 - With [agent-workflow](https://github.com/smyrgeorge/agent-workflow) loaded, it answers about the project's workflow
   runs from `agent-workflow status` and `logs`, and runs them on your word: it starts one, sends one back, answers what
   one asks, continues, cancels or pauses them. Its role allows the command (`Bash({agent-workflow}:*)`, its path filled
   in), so none of these asks you first.
 - It can't put itself to sleep.
 
-Its role has `leads: true`: from an agent's session, `bin/agent-workspace give`, `wake`, `sleep`, `loop`, `pause`,
-`resume`, `new` and `crew` work only for an agent whose role leads (`new --once` too for one whose role
+Its role has `leads: true`: from an agent's session, `bin/agent-workspace give`, `move`, `wake`, `sleep`, `loop`,
+`pause`, `resume`, `new` and `crew` work only for an agent whose role leads (`new --once` too for one whose role
 [names that role](#an-agent-for-one-job)). Another agent gets `only a lead runs the crew`
 ([The command line](command-line.md#from-an-agents-session)).
 
