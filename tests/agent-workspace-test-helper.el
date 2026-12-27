@@ -535,6 +535,17 @@ The roles and crews read anew."
          (agent-workspace--crew-specs-cache (make-hash-table :test #'equal)))
      ,@body))
 
+(defun agent-workspace-test-warned (function)
+  "What `*Warnings*' shows of calling FUNCTION, its lines.
+Emacs's own warnings with them, one about a warning's level say."
+  (when (get-buffer "*Warnings*") (kill-buffer "*Warnings*"))
+  (let ((inhibit-message t))
+    (funcall function))
+  (when (get-buffer "*Warnings*")
+    (with-current-buffer "*Warnings*"
+      (prog1 (split-string (buffer-string) "\n" t)
+        (kill-buffer)))))
+
 (provide 'agent-workspace-test-helper)
 
 ;;; agent-workspace-test-helper.el ends here

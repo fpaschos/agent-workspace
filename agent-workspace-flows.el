@@ -93,6 +93,7 @@
 (declare-function agent-workspace--reader-by-time "agent-workspace-reader")
 (declare-function agent-workspace--reader-notes-diff "agent-workspace-reader")
 (declare-function agent-workspace--reader-time "agent-workspace-reader")
+(declare-function agent-workspace--problem-warn "agent-workspace-roles")
 (declare-function agent-workspace--role-labels "agent-workspace-handover")
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (defvar agent-workspace--roles-checked)
@@ -245,7 +246,7 @@ a second at most (`agent-workspace--roles-checked')."
           (unless agent-workspace--roles-quiet
             (dolist (problem (cdr read))
               (unless (member problem (cdr (nth 1 cached)))
-                (display-warning 'agent-workspace (cadr problem) (car problem)))))
+                (agent-workspace--problem-warn problem))))
           (puthash project (list (cons roles stamp) read (float-time) findings) agent-workspace--flows-cache)
           read)))))
 

@@ -561,6 +561,22 @@ name; one with errors is left out, warned about once."
         (should (member "broken" (mapcar #'car (agent-workspace-roles project))))
         (should-not (agent-workspace-role-problems project))))))
 
+(ert-deftest agent-workspace-roles/a-problem-is-one-warning ()
+  "A role file's warning and its error: a line each in *Warnings*, none of
+Emacs's about their levels, which stay as they are in the problems."
+  (agent-workspace-test-with-four-starters
+    (let* ((project (agent-workspace-test-roles--dir "one-warning"))
+           (dir (expand-file-name ".agent-workspace/roles/" project)))
+      (agent-workspace-test-roles--file dir "broken.md" "---\nmax: lots\ndescription: broken\n---\nBreak.\n")
+      (agent-workspace-test-roles--file
+       dir "lister.md" "---\ndescription: lists\ntools: Bash(ls {nothing:here})\n---\nList.\n")
+      (pcase (agent-workspace-test-warned (lambda () (agent-workspace-roles project)))
+        (`(,broken ,lister)
+         (should (string-match-p "\\`Error (agent-workspace): .*broken\\.md:2: max lots" broken))
+         (should (string-match-p "\\`Warning (agent-workspace): .*lister\\.md:3: tools " lister)))
+        (lines (ert-fail lines)))
+      (should (equal (mapcar #'car (agent-workspace-role-problems project)) '(error warning))))))
+
 (ert-deftest agent-workspace-roles/checked-once-a-second-while-drawn ()
   "Each role asked lists the role folders and reads every file's time: while
 lines are drawn, once a second at most; while redisplay makes one, never,

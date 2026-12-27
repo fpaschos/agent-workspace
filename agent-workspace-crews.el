@@ -83,6 +83,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--front-matter-read "agent-workspace-roles")
 (declare-function agent-workspace--roles-read "agent-workspace-roles")
+(declare-function agent-workspace--problem-warn "agent-workspace-roles")
 (declare-function agent-workspace--flow-names "agent-workspace-flow-starters")
 (declare-function agent-workspace--flows-reader-p "agent-workspace-flows")
 (defvar agent-workspace--roles-quiet)
@@ -273,7 +274,7 @@ problems are shown as warnings."
         (unless agent-workspace--roles-quiet
           (dolist (problem problems)
             (unless (member problem (cdr (cadr cached)))
-              (display-warning 'agent-workspace (cadr problem) (car problem)))))
+              (agent-workspace--problem-warn problem))))
         (let ((value (cons crews problems)))
           (puthash key (list (cons roles stamp) value (nreverse left-out)) agent-workspace--crew-specs-cache)
           value)))))

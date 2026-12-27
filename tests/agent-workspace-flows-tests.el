@@ -469,6 +469,24 @@ their problems listed with the roles'."
    (with-current-buffer "*agent-workspace roles*"
      (should (string-search ".agent-workspace/flows/broken.yml:4: error: role painter" (buffer-string))))))
 
+(ert-deftest agent-workspace-flows/a-problem-is-one-warning ()
+  "With Agent workflow itself: a flow file's warning and its error, a line
+each in *Warnings*, none of Emacs's about their levels, which stay as they
+are in the problems."
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
+  (agent-workspace-test-with-four-starters
+    (let ((project (file-name-as-directory
+                    (file-truename (make-temp-file (agent-workspace-test-tmp-file "flows-") t))))
+          (agent-workspace--flows-cache (make-hash-table :test #'equal)))
+      (agent-workspace-test-flows--write project "broken" "description: Broken.\njobs:\n  paint:\n    role: painter\n")
+      (agent-workspace-test-flows--write project "words" "description: Words.\njobs:\n  write:\n    role: scribe\n")
+      (pcase (agent-workspace-test-warned (lambda () (agent-workspace-flows project)))
+        (`(,broken ,words)
+         (should (string-match-p "\\`Error (agent-workspace): .*broken\\.yml:4: role painter" broken))
+         (should (string-match-p "\\`Warning (agent-workspace): .*words\\.yml:[0-9]+: step write: its role" words)))
+        (lines (ert-fail lines)))
+      (should (equal (mapcar #'car (agent-workspace-flow-problems project)) '(error warning))))))
+
 (ert-deftest agent-workspace-flows/a-role-without-labels ()
   "With Agent workflow itself: a step whose role has no labels, a warning
 with its line, its flow kept; none for a step of the user's, a workflow's

@@ -593,6 +593,12 @@ same name before it): ((ORIGIN . FILE)...)."
                                       (directory-files (cdr place) t "\\`[^.].*\\.md\\'")))))
               (agent-workspace--role-places project)))
 
+(defun agent-workspace--problem-warn (problem)
+  "Show PROBLEM, of a role, flow or crew file, as a warning.
+PROBLEM is (LEVEL MESSAGE...), LEVEL `warning' or `error': shown as
+`:warning' or `:error', as Emacs warns about a level that's no keyword."
+  (display-warning 'agent-workspace (cadr problem) (if (eq (car problem) 'error) :error :warning)))
+
 (defun agent-workspace--roles-read (project)
   "PROJECT's roles and their problems, read again if a file changed:
 \(ROLES . PROBLEMS), ROLES an alist of a name and its role, in order (the
@@ -669,7 +675,7 @@ files checked: read again if one changed."
         (unless agent-workspace--roles-quiet
           (dolist (problem problems)
             (unless (member problem (cdr (cadr cached)))
-              (display-warning 'agent-workspace (cadr problem) (car problem)))))
+              (agent-workspace--problem-warn problem))))
         (let ((value (cons roles problems)))
           (puthash key (list stamp value (nreverse left-out) (float-time)) agent-workspace--roles-cache)
           value)))))

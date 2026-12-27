@@ -235,6 +235,20 @@ role does (a role gone: its crews left out); their warnings shown once."
                        '(("review" starter "line 3: agents builder 2: more than the role allows (max: 1)")
                          ("review" local "line 3: agents wizard: no such role (builder, investigator, reviewer, scribe)"))))))))
 
+(ert-deftest agent-workspace-crews/a-problem-is-one-warning ()
+  "A crew file's warning and its error: a line each in *Warnings*, none of
+Emacs's about their levels, which stay as they are in the problems."
+  (agent-workspace-test-crews "one-warning"
+    (let ((own (expand-file-name ".agent-workspace/crews/" project)))
+      (agent-workspace-test-crews--file own "broken.md" "---\ndescription: broken\nagents: wizard\n---\n")
+      (agent-workspace-test-crews--file own "solo.md" "---\ndescription: solo\nagents: builder\nshape: round\n---\n")
+      (pcase (agent-workspace-test-warned (lambda () (agent-workspace-crew-specs project)))
+        (`(,broken ,solo)
+         (should (string-match-p "\\`Error (agent-workspace): .*broken\\.md:3: agents wizard" broken))
+         (should (string-match-p "\\`Warning (agent-workspace): .*solo\\.md:4: unknown key shape" solo)))
+        (lines (ert-fail lines)))
+      (should (equal (mapcar #'car (agent-workspace-crew-spec-problems project)) '(error warning))))))
+
 ;; ====== WHAT A CREW LACKS ======
 
 (ert-deftest agent-workspace-crews/what-a-crew-lacks ()
