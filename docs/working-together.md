@@ -279,10 +279,10 @@ step of yours that no agent holds.
 A step can be a merge or a command, that no agent does: `uses: merge`, with the `suite` that tests the merge, or
 `run: scripts/publish.sh`. [Agent workflow's
 docs](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/workflows.md#a-step-that-code-does) say how to write
-one. For now it's read, checked and shown, and nothing does it by itself:
+one. The crew's coordinator does [a merge](#a-merge) itself. Nothing runs a command yet: an issue waits there for you.
 
-- An issue that comes to one is open and nobody's, with its `step:` label. The agent that brought it there tells you that
-  it waits for that merge or that command.
+- An issue that comes to one is open and nobody's, with its `step:` label. The agent that brought it there tells you what
+  it waits for.
 - The flow's pane and the reader show the issue there, with `uses merge` or `run scripts/publish.sh` in a role's place.
 - No issue starts there: `agent-workspace flows` gives its `start` as null.
 
@@ -295,6 +295,53 @@ followed without it. It has an error, so it's left out, and its issues
 |---|---|
 | Agent workflow alone | `job merge: uses: a step that code does: the package that reads this flow (agent-workspace, say) is too old to follow it; update it` |
 | Agent workspace alone | `uses: not in a flow, which nothing runs: ...` |
+
+### A merge
+
+The coordinator is code of the crew's, not an agent. An issue at a `uses: merge` step, open and nobody's, is merged like
+this:
+
+1. The coordinator claims it: in Beads it's in progress, and `coordinator`'s.
+2. It merges the issue's branch with
+   [`agent-workflow-merge-branch`](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/lisp.md): the merge is
+   made in a worktree of its own, the step's `suite` runs there, and your branch moves to it once that passes. Nothing is
+   pushed.
+3. The issue moves on by the step's outcome. After `done` that ends its flow, the issue is closed, its reason what was
+   merged, and its branch deleted. An agent whose worktree is on that branch rests first, once its turn is over. A branch
+   with commits your branch hasn't is kept.
+
+It does one issue at a time, in `bd ready`'s order, and claims the next once it's done with one. An issue that you move to
+such a step by hand is done too. One with no branch, or whose branch adds nothing, passes: there's nothing to merge. The
+branches it has in [other repositories](agents.md#its-worktrees-of-other-repositories) aren't merged.
+
+What it does shows in the Activity panel as it starts and as it ends, on a line under the minimap's lanes, and under
+`coordinator` in the issue list. The [crew's log](the-app.md#the-crews-log) keeps it.
+
+**When it fails**, on a conflict or a `suite` that fails or takes too long, nothing is merged. The issue goes where the
+step's `failed` leads, open and nobody's. Its notes say why: the files in conflict, or the suite's exit status, the end of
+its output and its log's path.
+
+**You're asked** in the Activity panel when the flow alone can't say what's next:
+
+| When | The answers |
+|---|---|
+| The step fails a third time for an issue: only two failures return it | `Try again`, `Return it anyway`, `Leave it to me` |
+| It fails, and the step has no `failed` | `Try again`, `Leave it to me` |
+| Files you changed in your checkout are in the merge's way | `Try again`, `Leave it to me` |
+| The branch changes `.agent-workflow/`, what your project's workflows run | `Merge it`, `Send it back`, `Leave it to me` |
+| The flow's file isn't trusted, so its `suite` doesn't run. The question shows the command | `Run it`, `Leave it to me` |
+| The merge couldn't be tried at all | `Try again`, `Leave it to me` |
+
+- The issue stays the coordinator's until you answer, and the next issue's merge goes on. Only a conflict or a failing
+  suite counts as a failure. They're counted from the issue's history in Beads.
+- `Merge it` is for the branch as it is then. With a commit more, you're asked again.
+- `Run it` trusts the flow's file as it is, as for [the monitors](monitors.md#trusting-a-monitor). Changed, you're asked again. To
+  trust all of a project, use `M-x agent-ui-trust-project`.
+- `Leave it to me` makes the issue `blocked` and nobody's. Set it `open`, and its merge is tried again: merged by you
+  meanwhile, it passes.
+
+While [the crew is paused](#pausing-the-crew), no merge starts, and the one going ends. Emacs stopped in the middle of
+one: it's done again from its start as the crew starts, and what was merged already isn't merged twice.
 
 ### No outcome reported
 
@@ -380,7 +427,7 @@ The agent reports nothing: Emacs sees its commands as they run, and never stops,
 flow's pane names the one an issue is in beside its agent. How to write them, and what's an error:
 [Agent workflow's flows](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/workflows.md#flows).
 
-Nothing runs a flow: agents take their issues as they do without one. `M-x agent-workspace-check-roles` lists the flow
+Agents take their issues in a flow as they do without one. `M-x agent-workspace-check-roles` lists the flow
 files' problems, with the roles'; a flow with an error is [left out](#a-flow-that-cant-be-followed). From Lisp, see
 [Flows](lisp.md#flows).
 
@@ -560,6 +607,7 @@ A pause stops the whole crew at once, and Resume sets it going as it was. No age
 While the crew is paused:
 
 - No loop takes an issue, and scaling adds, wakes and removes nobody.
+- The coordinator starts no [merge](#a-merge). The one going ends.
 - [Monitors](monitors.md#pausing) fire nothing, and don't make up for it at Resume.
 - Messages between agents, and events from outside, wait until Resume ([the inbox](#the-inbox)). Only the result of an
   [agent made for one job](#an-agent-for-one-job) still reaches its maker, which can't finish without it.

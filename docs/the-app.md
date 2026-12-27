@@ -53,8 +53,9 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
 - **In progress:** grouped by the role of the agent on it, which says the step the issue is at. Each role's heading has
   its icon and how many of its issues are there, as under Ready, in the same order. Each issue has its agent's avatar on
   the left; the agent's state is in the [minimap](#the-minimap). An issue of somebody not in the crew has no avatar and
-  their name on the right, under the role its labels are for. Those of no role come last, under `no role`. With nothing
-  on its right, a title runs to the list's edge, a blank kept there.
+  their name on the right, under the role its labels are for. One the coordinator [merges](working-together.md#a-merge)
+  is under `coordinator`. Those of no role come last, under `no role`. With
+  nothing on its right, a title runs to the list's edge, a blank kept there.
 - **Ready:** grouped by the role they're for (a role whose labels they have), then by epic. A role nobody in the crew
   has is flagged. Each epic's heading says how many of its issues are there, and its issues are under it. A subtask
   goes under its nearest epic, and issues of no epic come last.
@@ -389,7 +390,8 @@ machine:
   how long, for [its stalls](#stalls); each one that's [a part of its step](working-together.md#whats-inside-a-step),
   whatever its time, with the part and whether it failed; each issue moved with
   [`finish`](command-line.md#finish) or [`x`](#moving-an-issue-on-from-a-step-of-yours): its outcome, the steps it went
-  from and to, and why, which the pulse leaves out; what [scaling](agents.md#in-the-crews-log) did, and why,
+  from and to, and why, which the pulse leaves out; each [merge](working-together.md#a-merge) of the coordinator's, as it
+  starts and as it ends, and why, which the pulse leaves out too; what [scaling](agents.md#in-the-crews-log) did, and why,
   which the pulse leaves out.
 - Closed time: when Emacs stopped without closing the crew (it crashed, it was killed), the crew counts as closed from
   the log's last line before it opened again. Closed time is its own colour in the hours, never idle, and a hand open
@@ -890,6 +892,8 @@ order.
   lane shows it at once.
 - A `➀` in the `↻`'s place: the agent was [made for one job](agents.md#made-for-one-job), as on its bar. Hover it for
   who made it and the job's first line.
+- While the coordinator does [a merge](working-together.md#a-merge), a line under the lanes says which:
+  `▸ coordinator: demo-1 at merge`.
 - While [the crew is paused](working-together.md#pausing-the-crew), its header says so in place of `15 minutes` and
   `where now`: `CREW ⏸ pausing: 2 finishing`, then `CREW ⏸ paused 12m`. Hover it for since when and who still finishes;
   a click resumes the crew, asking first.

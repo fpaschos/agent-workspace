@@ -150,10 +150,17 @@ and the functions with KEY read or answer that one. Without KEY, it's the latest
    (agent-workspace-hand-key ada)))
 ```
 
+### The step the coordinator does
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-steps-going PROJECT)` | The issue whose [merge](working-together.md#a-merge) the coordinator does now, or nil: a plist, its `:id`, its `:title`, the step's name, `:job`, and `:since`, when it began. |
+
 ### The crew's questions to you
 
 The coordinator asks you what to do when it can't tell: an agent that [reports no
-outcome](working-together.md#no-outcome-reported). Each question is in the Activity panel, with a button for each answer.
+outcome](working-together.md#no-outcome-reported), or [a merge](working-together.md#a-merge) that waits for you or failed
+too often. Each question is in the Activity panel, with a button for each answer.
 `agent-workspace-question-functions` ([Hooks](#hooks)) says when one opens and closes, to show it elsewhere. They
 aren't saved: after a restart, those that still hold are asked again.
 

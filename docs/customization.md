@@ -74,6 +74,18 @@ hands, usage and commands' times, for [the pulse](the-app.md#the-pulse), and wha
 | `agent-workspace-message-limit` | `10` | At most this many messages an hour from one agent. |
 | `agent-workspace-spawn-limit` | `2` | At most this many agents [made for one job](working-together.md#an-agent-for-one-job) by one agent run at once, a lead's too. Yours aren't counted. |
 
+## Steps that code does
+
+There's no option for them. The crew's coordinator does [a merge](working-together.md#a-merge) by itself, once a flow of
+the project has a step with `uses: merge`:
+
+- What tests the merge is the step's `suite`, in the flow's file. It runs only if you trust that file, or its project.
+- It's stopped after `agent-workflow-script-timeout` seconds, Agent workflow's option (30 minutes).
+- Two failures of the step return an issue to the step its `failed` leads to. At the third, you're asked.
+- No agent can be named `coordinator`: that's who has the issue in Beads meanwhile.
+
+To merge by hand, or by an agent, give the step a role in place of `uses: merge`.
+
 ## Loops
 
 | Option | Default | What it does |

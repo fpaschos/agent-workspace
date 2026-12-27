@@ -100,10 +100,16 @@ jobs:
 
 - `uses` takes only `merge`, and its `with` only `suite`, the command that tests the merge. Without it, no tests run.
 - `run` is one command, on one line, for the project's main checkout.
-- Its outcomes are `done` and `failed`, no others. Left out, `done` continues, and `failed` goes to the user.
+- Its outcomes are `done` and `failed`, no others. Left out, `done` continues, and the user is asked when it fails.
 - It needs a job before it: no issue is filed at one, and `agent-workspace flows` gives its `start` as null.
-- **Nothing does these steps yet.** They're read, checked and shown, and an issue there waits for the user. Tell them so
-  before you write one.
+- **The crew's coordinator does the merge**, in code: it claims the issue as `coordinator`, merges its branch once
+  `suite` passes on the merge, and moves the issue on. Never merge that branch yourself. When `done` ends the flow, the
+  issue is closed and its branch deleted.
+- A conflict, or a `suite` that fails, sends the issue where `failed` leads, open and nobody's, why in its notes. Only two
+  failures of the step return an issue: at the third, the user is asked. So give `failed` a step that can fix it
+  (`rerun build`).
+- The `suite` runs only if the user trusts the flow's file. Changed, the file waits for their yes again: tell them.
+- **Nothing runs a `run` step yet.** An issue there waits for the user. Tell them so before you write one.
 - Both packages must know them. An error `uses: not in a flow` means that agent-workflow is too old, and `too old to
   follow it` that agent-workspace is: ask the user to update both.
 
@@ -119,7 +125,7 @@ Before you write one:
    `problems`: no agent takes an issue at that step.
    Two more warnings there: a step with `needs` that no other step's outcome leads to, and one whose every way goes
    round a loop, so its work never ends. Give the loop an outcome out of it.
-3. Take no `approve`, `if` or `steps` from a workflow: nothing runs a flow, so they're errors.
+3. Take no `approve`, `if` or `steps` from a workflow: a flow has none of them, so they're errors.
 4. Once it's saved, `agent-workspace flows NAME` gives its steps, and where an issue may start. A mistake is in
    `problems`, with its file and line. An error leaves the flow out: the agents of its issues then ask the user where
    each goes next, and merge, close and hand on nothing before.

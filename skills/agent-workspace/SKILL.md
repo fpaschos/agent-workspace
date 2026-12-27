@@ -77,7 +77,7 @@ where it is:
 
 At a step of the user's, an issue is `blocked`, nobody's, until they act on it: they move it to the next step (`x` on it
 in the app). An agent they give it to there keeps it, asks them, and runs `finish` with the outcome they choose. A
-workflow's step is the user's to run, and so is code's: nothing does it by itself yet. A step whose role the crew has no
+workflow's step is the user's to run, and so is a `run`; the crew does a `merge` itself. A step whose role the crew has no
 agent of isn't skipped: the issue waits there, and the agent tells the user.
 
 When an issue's labels name a flow or a step there isn't, or several, or its flow's file has errors, the agent asks the
