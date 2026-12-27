@@ -697,10 +697,10 @@ kept, only sent it."
 (defun agent-workspace--loop-give-due (agent)
   "AGENT, given an issue while it wasn't at rest: started again for it if it is.
 Out of its crew, asleep (the issue given back), gone home, or the issue no
-longer its (given back, closed): no more.  Working, its hand raised, waiting on its
-background work: its next state looks again.  At rest, but text typed at
-its prompt or a prompt queued: looked at again in a few seconds.  What its
-prompt says of the issue is asked of bd first, in the background."
+longer its (given back, closed): no more.  Working, its hand raised, waiting
+on its background work: its next state looks again.  At rest, but text typed
+at its prompt or a prompt queued: looked at again in a few seconds.  What
+its prompt says of the issue is asked of bd first, in the background."
   (pcase-let ((`(,id ,title ,timer ,asking ,keep) (gethash agent agent-workspace--loop-given)))
     (when timer
       (cancel-timer timer))
