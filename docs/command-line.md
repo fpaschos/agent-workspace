@@ -41,6 +41,7 @@ agent-workspace monitors                            # the crew's monitors, their
 agent-workspace monitor add --name wait-ken --when "agent-rest ken" --send "ken is free" --to ada --once
 agent-workspace monitor remove wait-ken             # a temporary monitor removed before its end
 agent-workspace give demo-a1b --to grace            # as t: claimed as grace, sent now or after her turn
+agent-workspace finish --outcome done --notes "..." # from an agent's session: its issue moved on
 agent-workspace sleep linus                         # as Z on an awake agent
 agent-workspace wake linus                          # as Z on an agent asleep or gone home
 agent-workspace loop linus on                       # as L; off turns it off
@@ -61,6 +62,7 @@ agent-workspace suite --name "make test"            # in a script, before its te
 | `monitor add` | `--name NAME --when EVENT (--send TEXT [--to NAME\|#ROLE] \| --tell-user TEXT) (--once \| --for MINUTES \| --until WHEN)` | Makes a [temporary monitor](monitors.md#temporary-monitors): Emacs waits for EVENT, sends TEXT or tells the user, and it ends |
 | `monitor remove` | `NAME` | Removes a temporary monitor before its end |
 | `give` | `ISSUE --to NAME` | Gives the issue to the agent, as `t` does |
+| `finish` | `[ISSUE] --outcome NAME [--to STEP] [--notes TEXT \| --notes-file FILE\|-] [--filed ID]...` | From an agent's session: [its part of its issue is over](#finish), and the issue goes where that outcome leads |
 | `wake` | `NAME` | Wakes the agent (asleep, gone home or stuck): a fresh session |
 | `sleep` | `NAME` | Puts the agent to sleep, as `Z` does |
 | `loop` | `NAME on\|off` | Turns its loop on or off, as `L` does. `on` starts a stuck agent again |
@@ -487,6 +489,58 @@ is an issue being given already, and an agent being given another one.
 
 Emacs asks `bd` in the background, and the command waits: it prints its reply once the issue is given, or refused.
 
+## finish
+
+```sh
+agent-workspace finish --outcome done --notes "Built on feat/demo-a1b-lexer, its tests pass"
+agent-workspace finish demo-a1b --outcome changes --notes-file /tmp/review.md
+agent-workspace finish --outcome fix --filed demo-c3d --notes "The buffer is copied twice"
+agent-workspace finish --outcome hand-back --notes "Needs the staging database, which I can't reach"
+```
+
+From an agent's session: its part of the issue it holds is over, with that outcome. The issue goes where the outcome
+leads: its labels, its status, its assignee and its notes are changed in `bd`, as the agent. Its first message gives it
+the command of each outcome ([Flows](working-together.md#flows)). In no flow, the outcomes come from its role's file:
+`done`, `changes`, or, with `hands-to: any`, a role's name.
+
+| Argument | What |
+|---|---|
+| `ISSUE` | Its issue. Left out: the one it holds |
+| `--outcome NAME` | How its step ended: one of the step's outcomes, or `hand-back`, which every step has: it can't go on, and the issue is in its step's queue again, open and unassigned |
+| `--to STEP` | Which step, for an outcome that leads to several |
+| `--notes TEXT`, `--notes-file FILE` | What the next one needs, added to the issue's notes, or why it's closed. `-` reads stdin |
+| `--filed ID` | An issue filed for an outcome that leads to another flow, once for each. Filed with no label of a role or a flow: it gets its labels, its status and its link here, then the agent's own issue is closed |
+
+```json
+{"ok": true, "issue": "demo-a1b", "outcome": "done", "state": "moved", "flow": "change", "from": "build",
+ "to": "review", "role": "reviewer", "assignee": null, "in_crew": true,
+ "why": "done at build, of the flow change, leads on to review, for the reviewers", "filed": [], "command": null,
+ "next": "Tell the user what you did and where the issue went, and end your turn."}
+```
+
+| Key | What |
+|---|---|
+| `state` | `moved`, or `recorded`: agents hand nothing on here (`agent-workspace-agents-talk` nil), so the notes are written and the issue stays. `command` then has what moves it, for you |
+| `flow`, `from`, `to` | Its flow, null in none, and its steps; in no flow, roles. `to` is null once it's closed |
+| `role`, `assignee` | Whose the step is, and the agent it's assigned to: who did that step, for work sent back |
+| `in_crew` | Whether the crew has an agent of that role. Null when no agent is to take it: your step, a workflow's, an issue closed |
+| `why`, `next` | Why it went there, and what the agent does now |
+| `filed` | The issues it goes on as: each one's `issue`, `flow`, `step`, `role` and `in_crew` |
+
+It's refused, changing nothing, and the error says what to do instead:
+
+- from anyone but an agent of the crew. An issue at a step of yours is yours to move with
+  [`x`](the-app.md#moving-an-issue-on-from-a-step-of-yours);
+- for an issue that isn't the agent's, in progress. The same command run twice does nothing the second time, and says
+  where the issue is;
+- for an outcome its step doesn't have: the error lists them.
+
+With `--filed`, one of the issues may fail (`bd` doesn't answer, say). The agent's own issue is then still open, and the
+same command run again goes on from there. Each move is said in the Activity panel, with why, and kept in
+[the crew's log](the-app.md#the-crews-log).
+
+Every role's agents run it without asking for your OK: it changes only the issue they hold.
+
 ## wake, sleep
 
 ```sh
@@ -583,6 +637,8 @@ agent's worktree), that variable's word is taken. Such an agent:
 
 - may run `status`, `flows`, `monitors` and `suite`, `send` (its own message), and `monitor add` and `monitor remove`
   (its own temporary monitors; one with a check, or another's, only if its role leads);
+- may run `finish` for the issue it holds, and no other. Nobody else runs it: your issues move with
+  [`x`](the-app.md#moving-an-issue-on-from-a-step-of-yours), or `bd`;
 - may run `done` if it was made for one job, and only then. Its processes alone say so, never `AGENT_WORKSPACE_AGENT`;
 - may run `new --once` for a role its own names (`spawns: tester`), within its limits ([new](#new));
 - is refused `new` and `crew` if it was made for one job, whatever its role: `sam was made for one job: it can't make an

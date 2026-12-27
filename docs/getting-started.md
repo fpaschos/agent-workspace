@@ -214,8 +214,8 @@ A crew's agent is told, in its system prompt, after agent-shell's (`agent-shell-
   one; its `bd` commands run as itself (`BEADS_ACTOR`);
 - that it holds one issue at a time: the one the crew gave it (its loop, or you with `t` or `give`). It never claims
   another itself (`bd update --claim`, `bd ready --claim`) while it holds one. When another must come first, it says
-  so, in its answer or with its hand raised: it finishes the one it holds or hands it back, and the crew gives it the
-  next, in a fresh session on a branch of its own. The Activity panel says it when an agent holds two anyway;
+  so, in its answer or with its hand raised: it finishes the one it holds or hands it back
+  ([`finish --outcome hand-back`](command-line.md#finish)), and the crew gives it the next, in a fresh session on a branch of its own. The Activity panel says it when an agent holds two anyway;
 - the project's roles and the labels of the issues each is for;
 - where [the agent-workspace skill](#the-skill) is, and to read its part on issues before it files one;
 - how it hands an issue on, if its role does ([Work handed on through issues](working-together.md#work-handed-on-through-issues)),

@@ -513,11 +513,14 @@ skill."
                               '("skills" "docs" "starters"))))))
 
 (defun agent-workspace--every-role-tools ()
-  "What every role may do without asking, as rules: it all only reads.
-The command's flows, a new issue's labels for whoever files one, and the
-skill (`agent-workspace--skill-tools')."
-  (cons (format "Bash(%s flows:*)" (agent-workspace--shell-quote agent-workspace-command))
-        (agent-workspace--skill-tools)))
+  "What every role may do without asking, as rules.
+The command's flows, a new issue's labels for whoever files one, its
+finish, which moves the caller's own issue alone, and the skill, read
+\(`agent-workspace--skill-tools')."
+  (append (mapcar (lambda (operation)
+                    (format "Bash(%s %s:*)" (agent-workspace--shell-quote agent-workspace-command) operation))
+                  '("flows" "finish"))
+          (agent-workspace--skill-tools)))
 
 (defun agent-workspace--session-rules (role)
   "ROLE's rules, filled in, as its sessions hold them: (:tools T :deny D).
@@ -908,11 +911,13 @@ agents or wait for them.")
                ;; A lead takes no issues.
                (if (plist-get role :leads)
                    ""
-                 " You hold one issue at a time: the one the crew gave you (your loop, or the \
+                 (format " You hold one issue at a time: the one the crew gave you (your loop, or the \
 user with t or give). While you hold it, never claim another yourself (bd update \
 --claim, bd ready --claim). When another must come first, say so, in your answer or \
-with your hand raised: finish the one you hold or hand it back, and the crew gives you \
-the next, in a fresh session, on a branch of its own."))
+with your hand raised: finish the one you hold or hand it back (%s finish --outcome hand-back \
+--notes \"why\"), and the crew gives you the next, in a fresh session, on a branch \
+of its own."
+                         (agent-workspace--shell-quote agent-workspace-command))))
        (mapconcat (lambda (more) (concat "\n\n" more))
                   (delq nil (mapcar (lambda (function) (funcall function agent))
                                     (append agent-workspace--context-handlers

@@ -74,6 +74,7 @@
   (require 'agent-workspace-flow-draft)
   (require 'agent-workspace-flow-prompt)
   (require 'agent-workspace-coordinator)
+  (require 'agent-workspace-finish)
   (require 'agent-workspace-flow-move)
   (require 'agent-workspace-stalls)
   (require 'agent-workspace-pulse)

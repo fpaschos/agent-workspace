@@ -1140,6 +1140,51 @@ to as it starts. (STATUS . OUTPUT)."
 
 (defvar agent-workspace-test-request--session-pid nil "The id of the process standing for ada's session.")
 
+(ert-deftest agent-workspace-request/finish-from-its-session ()
+  "An outcome from ada's session, by the script: her issue moved, its notes
+as typed, from a file or stdin; the user's shell and another's issue refused,
+nothing changed; a wrong use, exit 2."
+  (agent-workspace-test-request "finish" t (("ada" "builder") ("rex" "reviewer"))
+    (let ((id (agent-workspace-test-request--issue project "Lexer"))
+          (agent-workspace-test-request--session-pid nil)
+          (notes "It's \"built\": $HOME `id`\n\nSee it; and 'that'.")
+          (file (make-temp-file (agent-workspace-test-tmp-file "awq-notes-"))))
+      (cl-flet ((bd (actor &rest args)
+                  (let ((process-environment (cons (concat "BEADS_ACTOR=" actor) process-environment)))
+                    (apply #'agent-workspace-test--call "bd" args)))
+                (now () (let ((issue (agent-workspace-test-request--bd-issue project id)))
+                          (list (alist-get 'status issue) (alist-get 'assignee issue) (alist-get 'labels issue)
+                                (alist-get 'notes issue)))))
+        (write-region notes nil file)
+        (bd "ada" "update" id "--claim")
+        (cl-letf* ((pid (symbol-function 'agent-workspace--agent-pid))
+                   ((symbol-function 'agent-workspace--agent-pid)
+                    (lambda (agent) (if (eq agent ada) agent-workspace-test-request--session-pid (funcall pid agent)))))
+          (agent-workspace-test-request--with-server
+            ;; Not an agent's.
+            (let ((run (agent-workspace-test-request--run "finish" id "--outcome" "done")))
+              (should (= (car run) 1))
+              (should (string-search "only an agent of the crew reports an outcome" (cdr run))))
+            (dolist (wrong '(("finish") ("finish" "--outcome") ("finish" "a" "b" "--outcome" "done")
+                             ("finish" "--outcome" "done" "--nope")
+                             ("finish" "--outcome" "done" "--notes" "a" "--notes-file" "b")
+                             ("finish" "--outcome" "done" "--notes-file" "/nowhere/at-all")))
+              (should (= 2 (car (apply #'agent-workspace-test-request--run wrong)))))
+            (should (equal (seq-take (now) 2) '("in_progress" "ada")))
+            (cl-flet ((finish (&rest args)
+                        (let ((run (apply #'agent-workspace-test-request--run-from 'agent-workspace-test-request--session-pid
+                                          "finish" args)))
+                          (cons (car run) (json-parse-string (cdr run) :object-type 'plist)))))
+              (let ((run (finish "--outcome=done" "--notes-file" file)))
+                (should (= (car run) 0))
+                (should (equal (list (plist-get (cdr run) :issue) (plist-get (cdr run) :role)) (list id "reviewer"))))
+              (should (equal (now) (list "open" nil '("review") notes)))
+              ;; Gone: the same again changes nothing.
+              (let ((run (finish id "--outcome" "done" "--notes" "Again")))
+                (should (= (car run) 1))
+                (should (string-search "it has moved" (plist-get (cdr run) :error))))
+              (should (equal (now) (list "open" nil '("review") notes))))))))))
+
 (ert-deftest agent-workspace-request/who-asks-is-where-it-comes-from ()
   "A command ada's session runs is hers, whatever its shell says: its
 AGENT_WORKSPACE_AGENT unset, or the lead's name, give, wake, sleep, loop,
@@ -1228,7 +1273,7 @@ too (your terminal there isn't her session) (doom-pbk.148)."
                     (("monitor" "add" "--when" "stuck" "--soon") "monitor add: unknown argument \\\"--soon\\\"")
                     (("monitor" "remove") "monitor remove: which one? agent-workspace monitor remove NAME")
                     (("monitor" "remove" "a" "b") "monitor remove: unknown argument \\\"b\\\"")
-                    (("fly") "operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, pin, pause, resume, suite")
+                    (("fly") "operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, wake, sleep, loop, pin, pause, resume, suite")
                     (("suite" "make") "suite: unknown argument \\\"make\\\"; agent-workspace suite [--name NAME] [--no-wait]")
                     (("suite" "--name") "--name: give it a value")))
       (let ((run (apply #'agent-workspace-test-request--run (car case))))

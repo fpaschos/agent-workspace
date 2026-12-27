@@ -154,7 +154,7 @@ issues; nothing, and no rule to read it, in a package without it."
     (let ((agent-workspace-skill "/nowhere/skills/agent-workspace/SKILL.md"))
       (should-not (agent-workspace--skill-context agent))
       (should-not (string-search "SKILL.md" (agent-workspace-agent-context)))
-      (should (equal (length (agent-workspace--every-role-tools)) 1)))))
+      (should (equal (length (agent-workspace--every-role-tools)) 2)))))
 
 (ert-deftest agent-workspace-skill/read-without-asking ()
   "Every role may read the skill, the docs and the starters, where they are

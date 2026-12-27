@@ -140,6 +140,29 @@
 #                                in a fresh session if its own had a turn
 #                                -> {"ok": true, "name", ..., "issue",
 #                                "prompt": "sent"|"queued"}
+#   agent-workspace finish [ID] --outcome NAME [--to STEP]
+#           [--notes TEXT | --notes-file FILE|-] [--filed ID]...
+#                                from an agent's session: its part of the
+#                                issue it holds (ID left out: that one) ended
+#                                so, NAME one of its step's outcomes, or
+#                                hand-back: it can't go on. The issue is moved
+#                                where that leads, with the notes: its labels,
+#                                its status, its assignee. --filed: an issue
+#                                filed for an outcome that leads to another
+#                                flow, each one; they're put there first.
+#                                --to: which step, for an outcome that leads
+#                                to several -> {"ok": true, "issue",
+#                                "outcome", "state": "moved"|"recorded" (the
+#                                notes alone: agents hand nothing on here),
+#                                "flow", "from", "to" (null: closed), "role",
+#                                "assignee", "in_crew" (the crew has an agent
+#                                of that role; null: none is needed), "why",
+#                                "filed": [{"issue", "flow", "step", "role",
+#                                "in_crew"}...], "command" (recorded: what
+#                                moves it, for the user), "next" (what to do
+#                                now)}. Refused, nothing changed: an issue
+#                                that isn't its own, in progress; an outcome
+#                                its step hasn't (the error lists them)
 #   agent-workspace wake NAME    the agent NAME woken (asleep, gone home or stuck)
 #   agent-workspace sleep NAME   the agent NAME put to sleep, as Z does
 #                                -> {"ok": true, "name", ..., "state"}
@@ -181,6 +204,9 @@
 # this folder) instead of this folder's, for a script, a cron job or a CI
 # relay run elsewhere. Its reply then says the project it used: {"ok":
 # true, "project", ...}.
+#
+# finish is an agent's alone, on its own issue. Each move is said in the
+# Activity panel, with why.
 #
 # give, wake, sleep, loop, pin, pause and resume are said in the Activity
 # panel, with who did them (the agent, or shell). From an agent's session they're refused unless
@@ -607,6 +633,48 @@ case "$op" in
     payload=$(printf '{"issue":%s,"to":%s,"agent":%s}' \
                      "$(json_string "$issue")" "$(json_string "$to")" \
                      "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
+  finish)
+    finish_usage='agent-workspace finish [ID] --outcome NAME [--to STEP] [--notes TEXT | --notes-file FILE|-] [--filed ID]...'
+    issue="" outcome="" to="" notes="" have_notes="" filed=""
+    while [ $# -gt 0 ]; do
+      # --NAME=VALUE is --NAME VALUE.
+      case "$1" in
+        --outcome=*|--to=*|--notes=*|--notes-file=*|--filed=*|--project=*)
+          option=${1%%=*} value=${1#*=}; shift
+          set -- "$option" "$value" "$@" ;;
+      esac
+      case "$1" in
+        --outcome|--to|--notes|--notes-file|--filed|--project)
+          [ $# -lt 2 ] && fail 2 "$1: give it a value"
+          case "$1" in
+            --outcome) outcome=$2 ;;
+            --to) to=$2 ;;
+            --filed)
+              [ -z "$2" ] && fail 2 "--filed: give it an issue's id"
+              filed="$filed${filed:+,}$(json_string "$2")" ;;
+            --project) project_is "$2" ;;
+            *)
+              [ -n "$have_notes" ] && fail 2 "finish: --notes or --notes-file, once"
+              have_notes=1
+              if [ "$1" = --notes ]; then
+                notes=$2
+              elif [ "$2" = - ]; then
+                notes=$(cat)
+              else
+                notes=$(cat -- "$2" 2>/dev/null) || fail 2 "--notes-file: can't read $2"
+              fi ;;
+          esac
+          shift 2 ;;
+        -*) fail 2 "finish: unknown argument \"$1\"; $finish_usage" ;;
+        *)
+          [ -n "$issue" ] && fail 2 "finish: unknown argument \"$1\"; $finish_usage"
+          issue=$1; shift ;;
+      esac
+    done
+    [ -z "$outcome" ] && fail 2 "finish: which outcome? $finish_usage"
+    payload=$(printf '{"id":%s,"outcome":%s,"to":%s,"notes":%s,"filed":[%s],"agent":%s}' \
+                     "$(json_or_null "$issue" "$issue")" "$(json_string "$outcome")" "$(json_or_null "$to" "$to")" \
+                     "$(json_string "$notes")" "$filed" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
   wake|sleep)
     [ $# -eq 0 ] && fail 2 "$op: whom? agent-workspace $op NAME"
     case "$1" in -*) fail 2 "$op: unknown argument \"$1\"; agent-workspace $op NAME" ;; esac
@@ -653,7 +721,7 @@ case "$op" in
     project=${project:-${AGENT_WORKSPACE_PROJECT:-}}
     payload='{}' ;;
   *)
-    fail 2 "unknown operation \"$op\"; operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, pin, pause, resume, suite" ;;
+    fail 2 "unknown operation \"$op\"; operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, wake, sleep, loop, pin, pause, resume, suite" ;;
 esac
 # --project's folder as is: Emacs reads it from this folder, ~ too.
 if [ -n "$project" ]; then
@@ -692,7 +760,7 @@ ask_emacs() {  # the request answered by Emacs, in $dir/reply; what emacsclient 
 out=$(ask_emacs)
 status=$?
 
-# Its reply comes later (new, crew, give, resume: Emacs runs git and bd in the
+# Its reply comes later (new, crew, give, finish, resume: Emacs runs git and bd in the
 # background), once it's done: waited for, bd's own time limits a few times
 # over.
 if [ "$out" = later ]; then
