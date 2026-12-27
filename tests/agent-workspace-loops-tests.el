@@ -2641,8 +2641,10 @@ sent; its worktree there, on its own branch, or nothing of it, forgotten."
         (should-not (agent-workspace-test-loops--prompts name))
         (unless (equal name "bob")
           (should (equal (agent-workspace-agent-branch agent) (concat "agent/" name))))))
-    (should (equal (agent-workspace-test-loops--worktrees project) '("builder-ada" "builder-ken" "builder-liz")))
-    (should-not (agent-workspace--name-left-p project "bob"))))
+    ;; What's his goes in the background: git may still be at it once bd has
+    ;; given his issue back (a busy machine).
+    (should (agent-workspace-test-loops--wait (lambda () (not (agent-workspace--name-left-p project "bob"))) 20))
+    (should (equal (agent-workspace-test-loops--worktrees project) '("builder-ada" "builder-ken" "builder-liz")))))
 
 (ert-deftest agent-workspace-loops/unblocked-a-crew ()
   "A crew file's agents: all in the crew at once, in order, each started once
