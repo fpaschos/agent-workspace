@@ -1192,8 +1192,46 @@ a list of alists, each as
               ((and (sequencep questions) (not (stringp questions)) (> (length questions) 0))))
     (append questions nil)))
 
-(defun agent-workspace--session-question (agent)
+(defun agent-workspace--ask-key (ask)
+  "A raised hand's ASK, as the room's entry for it remembers it:
+its own key (`agent-workspace--raise-hand')."
+  (or (plist-get ask :key)
+      (plist-get ask :request-id)
+      (and (plist-get ask :id) (format "%s/%s" (plist-get ask :id) (plist-get ask :title)))
+      (plist-get ask :title)))
+
+(defun agent-workspace-hand-ask (agent &optional key)
+  "What AGENT's raised hand asks, a plist, or nil if its hand isn't raised.
+
+What AGENT's raised hand asks: (:kind permission :title \"npm install\"
+:tool-kind \"execute\"...), or :kind question.  It may ask several things
+at once, each waiting: the latest, or with KEY, the one KEY names
+\(`agent-workspace-hand-keys'), nil if that one no longer waits."
+  (when (eq (agent-workspace-agent-state agent) 'hand)
+    (let* ((latest (agent-workspace-agent-ask agent))
+           (ask latest))
+      (when key
+        (while (and ask (not (equal (agent-workspace--ask-key ask) key)))
+          (setq ask (plist-get ask :under))))
+      (and ask
+           (or (eq ask latest) (agent-workspace--ask-waits-p agent ask))
+           ask))))
+
+(defun agent-workspace-hand-keys (agent)
+  "The keys of all AGENT's raised hand asks that wait, the oldest first.
+Nil if its hand isn't raised."
+  (let ((ask (agent-workspace-hand-ask agent))
+        keys)
+    (while ask
+      (let ((key (agent-workspace--ask-key ask)))
+        (when (agent-workspace-hand-ask agent key)
+          (push key keys)))
+      (setq ask (plist-get ask :under)))
+    keys))
+
+(defun agent-workspace--session-question (agent &optional key)
   "AGENT's raised hand's question in its session, if it still waits.
+KEY: what its hand KEY names asks (`agent-workspace-hand-ask').
 
 AGENT's raised hand's question in its session (agent-shell's form, an
 elicitation: Claude Code's AskUserQuestion's, an MCP server's), if it
@@ -1206,8 +1244,8 @@ variable `agent-shell--state', ELICITATION agent-shell's alist, as
 
 Else nil: its hand down, raised for something else, or the form
 answered."
-  (when (eq (agent-workspace-agent-state agent) 'hand)
-    (agent-workspace--ask-form agent (agent-workspace-agent-ask agent))))
+  (when-let* ((ask (agent-workspace-hand-ask agent key)))
+    (agent-workspace--ask-form agent ask)))
 
 (defun agent-workspace--ask-form (agent ask)
   "The form in AGENT's session ASK (a raised hand's) is for, if it waits.
@@ -1223,38 +1261,47 @@ answered."
                     ((eq (alist-get :status elicitation) 'pending)))
           (list state elicitation))))))
 
-(defun agent-workspace--ask-permission-p (agent ask)
-  "Non-nil if ASK, a hand of AGENT's raised for a permission, still waits.
-A permission, or questions asked as one.  Its tool call in AGENT's
-session keeps its :permission-request-id until it's answered or
-cancelled."
+(defun agent-workspace--ask-tool-call (agent ask)
+  "The id of the tool call ASK, a hand of AGENT's, asks a permission for.
+A permission, or questions asked as one.  Nil if it no longer waits: its
+tool call in AGENT's session keeps its :permission-request-id until it's
+answered or cancelled."
   (when-let* (((or (eq (plist-get ask :kind) 'permission) (plist-get ask :questions)))
               (id (plist-get ask :request-id))
               (buffer (agent-workspace-agent-buffer agent))
               ((buffer-live-p buffer))
               ((local-variable-p 'agent-shell--state buffer)))
-    (seq-some (lambda (tool-call) (equal (alist-get :permission-request-id (cdr tool-call)) id))
-              (alist-get :tool-calls (buffer-local-value 'agent-shell--state buffer)))))
+    (car (seq-find (lambda (tool-call) (equal (alist-get :permission-request-id (cdr tool-call)) id))
+                   (alist-get :tool-calls (buffer-local-value 'agent-shell--state buffer))))))
 
 (defun agent-workspace--ask-waits-p (agent ask)
   "Non-nil if ASK, a hand of AGENT's, still waits for you in its session:
 its permission or its form there, not answered."
-  (or (agent-workspace--ask-permission-p agent ask)
+  (or (agent-workspace--ask-tool-call agent ask)
       (agent-workspace--ask-form agent ask)))
+
+(defun agent-workspace--ask-left (agent ask)
+  "What still waits of ASK, a hand of AGENT's, and of those under it.
+ASK itself if all do, else one without those answered; nil if none."
+  (when ask
+    (let* ((under (plist-get ask :under))
+           (left (agent-workspace--ask-left agent under)))
+      (cond ((not (agent-workspace--ask-waits-p agent ask)) left)
+            ((eq left under) ask)
+            (t (plist-put (copy-sequence ask) :under left))))))
 
 (defun agent-workspace--hand-still-asks-p (agent)
   "Non-nil if AGENT's raised hand still waits for you in its session.
-What it asks answered, but not what it asked before that (its :under):
-its hand is raised for that one again, its key the one it had."
+Of all it asks (each under the one asked after it, its :under), those
+answered go, said (`agent-workspace-change-functions'): the others wait
+on, their keys the ones they had."
   (when (eq (agent-workspace-agent-state agent) 'hand)
     (let* ((asked (agent-workspace-agent-ask agent))
-           (ask asked))
-      (while (and ask (not (agent-workspace--ask-waits-p agent ask)))
-        (setq ask (plist-get ask :under)))
-      (when (and ask (not (eq ask asked)))
-        (setf (agent-workspace-agent-ask agent) ask)
+           (left (agent-workspace--ask-left agent asked)))
+      (when (and left (not (eq left asked)))
+        (setf (agent-workspace-agent-ask agent) left)
         (agent-workspace--changed agent 'state))
-      ask)))
+      left)))
 
 ;; ====== EVENTS ======
 ;; agent-shell's events (session.el subscribes to them all) move an agent
@@ -1375,7 +1422,7 @@ itself, as it asked): kept."
 ASK says what for, given a :key of its own (no other hand's, in this
 session or any before: a request's id is counted per connection).  What
 its hand was raised for already and still waits in its session is kept
-under it (its :under), asked again once ASK is answered."
+under it (its :under), each answered by its own key."
   (let ((since (agent-workspace-agent-since agent))
         (under (and (agent-workspace--hand-still-asks-p agent) (agent-workspace-agent-ask agent))))
     (setf (agent-workspace-agent-ask agent)

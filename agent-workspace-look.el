@@ -67,7 +67,6 @@
 (declare-function agent-ui-background "agent-ui-core")
 (declare-function agent-workspace-agent-panels "agent-workspace-panels")
 (declare-function agent-workspace--tab-name "agent-workspace-stage")
-(declare-function agent-workspace--ask-key "agent-workspace-hands")
 (declare-function agent-workspace--background-words "agent-workspace-background")
 (declare-function agent-workspace--favourite-mark "agent-workspace-favourites")
 (declare-function agent-workspace--held "agent-workspace-worktree")

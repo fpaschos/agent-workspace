@@ -950,7 +950,7 @@ answered, its buttons gone, the cursor on the hand's line, not at the top."
   (agent-workspace-test-room "buttons"
     (let ((ada (agent-workspace-create :role "builder" :name "ada")))
       (cl-letf (((symbol-function 'agent-workspace-hand-options)
-                 (lambda (agent) (and (eq (agent-workspace-agent-state agent) 'hand)
+                 (lambda (agent &optional _key) (and (eq (agent-workspace-agent-state agent) 'hand)
                                       '(("Yes" . ignore) ("No" . ignore))))))
         (agent-workspace-test-room--notes project 1 20)
         (agent-workspace--raise-hand ada '(:kind question :title "restore or rebuild?"))

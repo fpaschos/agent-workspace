@@ -1005,6 +1005,9 @@ the Activity panel's feed, on its agent's bar and on its pane's header line.
 - From elsewhere (a chat on your phone, your own command), a hand's questions, one or several, each with its options,
   are read with `agent-workspace-hand-questions`, answered at once with `agent-workspace-hand-answer-questions`, or
   declined with `agent-workspace-hand-decline-questions` ([Lisp](lisp.md#raised-hands)).
+- An agent that runs several commands at once may ask for several permissions. Each has its own line and buttons in the
+  feed, and a button answers its own request, in any order. The bar, the header line and `A` have the latest one's. The
+  hand stays raised until all are answered. Rejecting one interrupts the agent's turn, which refuses the others too.
 - When you answer from the feed, it says what you picked: "→ Allow (you)".
 - A hand answered in its session leaves the feed.
 - While its question or its permission in its session waits, the agent's hand stays raised, even if it goes on with

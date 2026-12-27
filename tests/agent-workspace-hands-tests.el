@@ -147,16 +147,25 @@ from; a hand's buttons on its agent's bar."
         (agent-workspace-answer)))
     (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))))
 
+(defun agent-workspace-test-hands--answer-in-session (agent tool-call option)
+  "AGENT's permission for TOOL-CALL answered OPTION in its own session."
+  (with-current-buffer (agent-workspace-agent-buffer agent)
+    (agent-shell--send-permission-response
+     :client (map-elt agent-shell--state :client)
+     :request-id (map-nested-elt agent-shell--state (list :tool-calls tool-call :permission-request-id))
+     :option-id option :state agent-shell--state :tool-call-id tool-call)))
+
 (ert-deftest agent-workspace-hands/A-answers-only-what-it-showed ()
-  "A's prompt open on ada's request, another asked meanwhile (output read
-as it waits): what you picked answers nothing, said; the new one still
-waits (doom-pbk.150: it got your answer)."
+  "A's prompt open on ada's request, that one answered in its session and
+another asked meanwhile (output read as it waits): what you picked answers
+nothing, said; the new one still waits."
   (agent-workspace-test-hands "A-changed"
     (agent-workspace-send ada "permission please" :submit t)
     (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state ada) 'hand))))
     (agent-workspace-select ada)
     (cl-letf (((symbol-function 'completing-read)
                (lambda (_prompt options &rest _)
+                 (agent-workspace-test-hands--answer-in-session ada "t1" "allow")
                  (agent-workspace--raise-hand ada (list :kind 'permission :title "rm -rf build"
                                                         :tool-kind "execute" :request-id 99))
                  (car options))))
@@ -173,11 +182,7 @@ said answered from here)."
     (agent-workspace-send ada "permission please" :submit t)
     (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state ada) 'hand))))
     (should (string-search "[Allow" (agent-workspace-test-hands--feed project)))
-    (with-current-buffer (agent-workspace-agent-buffer ada)
-      (agent-shell--send-permission-response
-       :client (map-elt agent-shell--state :client)
-       :request-id (plist-get (agent-workspace-agent-ask ada) :request-id)
-       :option-id "allow" :state agent-shell--state :tool-call-id "t1"))
+    (agent-workspace-test-hands--answer-in-session ada "t1" "allow")
     (should (agent-workspace-test-hands--wait (lambda () (not (eq (agent-workspace-agent-state ada) 'hand)))))
     (should-not (string-search "[Allow" (agent-workspace-test-hands--feed project)))
     (should-not (string-search "(you)" (agent-workspace-test-hands--feed project)))))
@@ -211,6 +216,86 @@ Each request got its own answer."
     (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
     (with-current-buffer (agent-workspace-agent-buffer ada)
       (should (string-search "t1: allow-t1" (buffer-string))))))
+
+(defun agent-workspace-test-hands--said-p (agent text)
+  "Non-nil if AGENT's session shows TEXT."
+  (with-current-buffer (agent-workspace-agent-buffer agent)
+    (string-search text (buffer-string))))
+
+(defun agent-workspace-test-hands--rows-swapped (agent)
+  "AGENT's two rows of buttons in its session in the other order:
+its first permission's (t1) now the last."
+  (with-current-buffer (agent-workspace-agent-buffer agent)
+    (let ((inhibit-read-only t)
+          (row (lambda (id)
+                 (goto-char (point-min))
+                 (text-property-search-forward
+                  'agent-shell-ui-state id
+                  (lambda (id state)
+                    (string-suffix-p (concat "-permission-" id) (or (map-elt state :qualified-id) "")))))))
+      (save-excursion
+        (let* ((first (funcall row "t1"))
+               (from (prop-match-beginning first))
+               (text (buffer-substring from (prop-match-end first))))
+          (delete-region from (prop-match-end first))
+          (goto-char (prop-match-end (funcall row "t2")))
+          (insert "\n" text))))
+    (should (equal (cadar (agent-ui-permission-buttons (current-buffer)))
+                   (cadar (agent-ui-permission-buttons (current-buffer) "t1"))))))
+
+(ert-deftest agent-workspace-hands/two-permissions-answered-in-either-order ()
+  "ada asks for two permissions: the room has both's buttons, each key its
+own request.  The first answered while the second waits, then the second,
+the rows of buttons in the order drawn or in the other: each its own
+answer; its hand stays raised, its latest request kept, until both are
+answered; one answered isn't answered again."
+  (dolist (swapped '(nil t))
+    (agent-workspace-test-hands (if swapped "either-order-swapped" "either-order")
+      (agent-workspace-test-hands--two-permissions ada)
+      (when swapped
+        (agent-workspace-test-hands--rows-swapped ada))
+      (pcase-let ((`(,first ,second) (agent-workspace-hand-keys ada))
+                  (feed (agent-workspace-test-hands--feed project)))
+        (should (equal second (agent-workspace-hand-key ada)))
+        (should (equal (agent-workspace-hand-text ada first) "wants to run npm install"))
+        (should (equal (agent-workspace-hand-text ada second) "wants to run npm test"))
+        (should (= (length (split-string feed "\\[Allow")) 3))
+        (let ((allow (caar (agent-workspace-hand-options ada first)))
+              ;; Drawn before the other is answered, pressed after.
+              (press (cdar (agent-workspace-hand-options ada second)))
+              (changes nil))
+          (let ((agent-workspace-change-functions
+                 (list (lambda (_agent what) (push what changes)))))
+            (agent-workspace-hand-answer ada allow first)
+            (should (memq 'state changes)))
+          (should (eq (agent-workspace-agent-state ada) 'hand))
+          (should (equal (agent-workspace-hand-keys ada) (list second)))
+          (should (agent-workspace-test-hands--wait
+                   (lambda () (agent-workspace-test-hands--said-p ada "t1: allow-t1"))))
+          (should-not (agent-workspace-test-hands--said-p ada "t2: "))
+          (should (agent-workspace-test-hands--wait
+                   (lambda () (= (length (split-string (agent-workspace-test-hands--feed project) "\\[Allow")) 2))))
+          (should (string-match-p "→ Allow[^\n]* (you)" (agent-workspace-test-hands--feed project)))
+          (should-error (agent-workspace-hand-answer ada allow first) :type 'user-error)
+          (should (eq (agent-workspace-agent-state ada) 'hand))
+          (funcall press)
+          (should (agent-workspace-test-hands--wait
+                   (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
+          (should (agent-workspace-test-hands--said-p ada "t2: allow-t2"))
+          (should-error (funcall press) :type 'user-error))))))
+
+(ert-deftest agent-workspace-hands/two-permissions-one-answered-in-its-session ()
+  "ada's first of two permissions answered in its session: its buttons
+leave the room, the second's stay, its hand raised."
+  (agent-workspace-test-hands "two-permissions-in-session"
+    (agent-workspace-test-hands--two-permissions ada)
+    (let ((second (agent-workspace-hand-key ada)))
+      (agent-workspace-test-hands--answer-in-session ada "t1" "allow-t1")
+      (should (eq (agent-workspace-agent-state ada) 'hand))
+      (should (equal (agent-workspace-hand-keys ada) (list second)))
+      (should (agent-workspace-test-hands--wait
+               (lambda () (= (length (split-string (agent-workspace-test-hands--feed project) "\\[Allow")) 2))))
+      (should-not (string-search "(you)" (agent-workspace-test-hands--feed project))))))
 
 (ert-deftest agent-workspace-hands/two-permissions-one-rejected ()
   "ada's second permission rejected: agent-shell interrupts its turn, the
@@ -283,7 +368,7 @@ gone, and a button of the first pressed still says so and answers nothing
   (agent-workspace-test-hands "own"
     (let ((pressed nil))
       (cl-letf (((symbol-function 'agent-workspace--go-to-hand)
-                 (lambda (agent) (push (plist-get (agent-workspace-agent-ask agent) :title) pressed))))
+                 (lambda (agent &optional _key) (push (plist-get (agent-workspace-agent-ask agent) :title) pressed))))
         (cl-flet ((count (text) (with-temp-buffer
                                   (insert (agent-workspace-test-hands--feed project))
                                   (count-matches (regexp-quote text) (point-min) (point-max)))))

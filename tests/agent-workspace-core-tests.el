@@ -502,8 +502,9 @@ answered, it works, its time from its turn's start."
 
 (ert-deftest agent-workspace/its-hand-kept-for-its-other-permission ()
   "Two permissions waiting: the later one answered, its hand is raised for
-the first again, its key the one it had, said as a change; the first
-answered first, it's still raised for the later one.  Both: it works."
+the first again, its key the one it had; the first answered first, it's
+still raised for the later one.  Either way said as a change, the one
+answered no longer among its keys.  Both: it works."
   (agent-workspace-test-core--with-permissions
     (dolist (first '("t1" "t2"))
       (agent-workspace-test-core--ask-permission agent "t1" 7 "npm install")
@@ -516,10 +517,11 @@ answered first, it's still raised for the later one.  Both: it works."
           (should-not (equal (plist-get one :key) (plist-get two :key)))
           (agent-workspace-test-core--permission-over agent first (if (equal first "t1") 7 8))
           (should (eq (agent-workspace-agent-state agent) 'hand))
-          (should (eq (agent-workspace-agent-ask agent) left))
-          (should (= changes (if (eq left one) 1 0)))
+          (should (equal (agent-workspace-hand-key agent) (plist-get left :key)))
+          (should (equal (agent-workspace-hand-keys agent) (list (plist-get left :key))))
+          (should (= changes 1))
           (agent-workspace-test-core--tool agent "t3" "completed")
-          (should (eq (agent-workspace-agent-ask agent) left))))
+          (should (equal (agent-workspace-hand-keys agent) (list (plist-get left :key))))))
       (if (equal first "t1")
           (agent-workspace-test-core--permission-over agent "t2" 8)
         (agent-workspace-test-core--permission-over agent "t1" 7))

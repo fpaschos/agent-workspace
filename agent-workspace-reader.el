@@ -84,7 +84,6 @@
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 (declare-function agent-workspace-activity-where "agent-workspace-activity")
 (declare-function agent-workspace--hand-buttons "agent-workspace-hands")
-(declare-function agent-workspace--ask-key "agent-workspace-hands")
 (declare-function agent-workspace-room-compose "agent-workspace-room")
 (declare-function agent-workspace--minimap-window "agent-workspace-minimap")
 (declare-function agent-workspace--minimap-size "agent-workspace-minimap")

@@ -781,6 +781,9 @@ Made again once it changes (`agent-workspace--room-header-stale')."
     (when (memq what '(role forgotten))
       (agent-workspace--room-role-note agent))
     (pcase what
+      ;; One of what its hand asks answered: that one's buttons go.
+      ('state (when (and (eq (agent-workspace-agent-state agent) 'hand) (agent-workspace--app project))
+                (agent-workspace--room-redraw-soon project)))
       ('created
        (agent-workspace-room-post project :kind 'joined :agent name
                                   :again (and (bound-and-true-p agent-workspace--crew-loading) t)
@@ -824,15 +827,13 @@ Made again once it changes (`agent-workspace--room-header-stale')."
 
 (defun agent-workspace--room-hand-h (agent)
   "AGENT raised its hand (a request, a second one too):
-said, a line of its own, its buttons under it while it's the one waiting
-\(a hand before it, its buttons gone).  In
+said, a line of its own, its buttons under it while it waits.  In
 `agent-workspace-hand-functions'."
   (let ((project (agent-workspace-agent-project agent)))
     (agent-workspace-room-post project
                                :kind 'hand :agent (agent-workspace-agent-name agent)
                                :text (agent-workspace-state-text agent)
-                               :ask (and (fboundp 'agent-workspace--ask-key)
-                                         (agent-workspace--ask-key (agent-workspace-agent-ask agent))))
+                               :ask (agent-workspace--ask-key (agent-workspace-agent-ask agent)))
     (agent-workspace--room-redraw-soon project)))
 
 

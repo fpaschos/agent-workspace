@@ -111,17 +111,23 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 
 ### Raised hands
 
+A raised hand may ask several things at once: two permissions, for commands the agent runs side by side. Each has a key,
+and the functions with KEY read or answer that one. Without KEY, it's the latest.
+
 | Function | What it does |
 |---|---|
-| `(agent-workspace-hand-options AGENT)` | Its raised hand's options: `((LABEL . PRESS)...)`, PRESS a function of no argument answering it so; nil if its hand isn't raised. |
-| `(agent-workspace-hand-answer AGENT LABEL &optional KEY)` | Answers its raised hand with its option LABEL, said in the Activity panel. KEY: only if it's still that hand, else a user error. |
+| `(agent-workspace-hand-options AGENT &optional KEY)` | Its raised hand's options: `((LABEL . PRESS)...)`, PRESS a function of no argument answering it so; nil if its hand isn't raised. |
+| `(agent-workspace-hand-answer AGENT LABEL &optional KEY)` | Answers its raised hand with its option LABEL, said in the Activity panel. KEY: that one's, a user error if it no longer waits. |
 | `(agent-workspace-hand-answer-text AGENT TEXT &optional KEY)` | Answers its question in its session with TEXT, as its free answer (its "Other"), submitted and said in the Activity panel; or its one question asked as a permission (Qwen Code's). A user error, nothing answered, if it takes none: a permission, a question on its canvas, several questions, a select with no free answer. |
-| `(agent-workspace-hand-takes-text-p AGENT)` | Non-nil if its raised hand takes your own words, as `agent-workspace-hand-answer-text` gives them. |
-| `(agent-workspace-hand-key AGENT)` | Its raised hand's key, a string no other hand has; nil if its hand isn't raised. Given to the functions above and below as KEY, they answer only that hand. |
-| `(agent-workspace-hand-description AGENT)` | What the step its raised hand asks about does, in the agent's own words ("Run the unit tests"): what it says, not what runs. nil if it gave none, or its hand isn't raised for a permission. |
-| `(agent-workspace-hand-questions AGENT)` | Its raised hand's questions, one or several: its question in its session (agent-shell's form), or its questions asked as a permission (Qwen Code's). A plist each: `:key`, `:title` (its header), `:question`, `:type` (`single-select`, `multi-select`, `string`, `number`, `integer`, `boolean`), `:options` (each `:label`, `:value`, `:description`, `:recommended`), `:multiple` (several options picked) and `:free` (your own words taken). nil if it asks none. |
-| `(agent-workspace-hand-answer-questions AGENT ANSWERS &optional KEY)` | Answers its raised hand's questions all at once, submitted as its form's Submit does, said in the Activity panel. ANSWERS: `((KEY . ANSWER)...)`, a question's `:key` and an option's label or value, else your own words; for a multi-select, a list of them. A user error, nothing answered, if a question is left unanswered, an answer isn't one it takes, or with KEY, if it's no longer that hand. |
-| `(agent-workspace-hand-decline-questions AGENT &optional KEY)` | Declines its raised hand's questions, answering none: its form's Decline pressed (questions asked as a permission: its Cancel), said in the Activity panel. A user error, nothing sent, if it asks none, or with KEY, if it's no longer that hand. |
+| `(agent-workspace-hand-takes-text-p AGENT &optional KEY)` | Non-nil if its raised hand takes your own words, as `agent-workspace-hand-answer-text` gives them. |
+| `(agent-workspace-hand-key AGENT)` | Its raised hand's key (the latest thing it asks), a string no other has; nil if its hand isn't raised. Given to the functions above and below as KEY, they answer only that. |
+| `(agent-workspace-hand-keys AGENT)` | The keys of all it asks that still waits, the oldest first. |
+| `(agent-workspace-hand-ask AGENT &optional KEY)` | What it asks, a plist: `:kind` (`permission` or `question`), `:title`, `:tool-kind`...; nil if it doesn't wait. |
+| `(agent-workspace-hand-text AGENT &optional KEY)` | What it wants, in words: `"wants to run npm install"`. |
+| `(agent-workspace-hand-description AGENT &optional KEY)` | What the step its raised hand asks about does, in the agent's own words ("Run the unit tests"): what it says, not what runs. nil if it gave none, or its hand isn't raised for a permission. |
+| `(agent-workspace-hand-questions AGENT &optional KEY)` | Its raised hand's questions, one or several: its question in its session (agent-shell's form), or its questions asked as a permission (Qwen Code's). A plist each: `:key`, `:title` (its header), `:question`, `:type` (`single-select`, `multi-select`, `string`, `number`, `integer`, `boolean`), `:options` (each `:label`, `:value`, `:description`, `:recommended`), `:multiple` (several options picked) and `:free` (your own words taken). nil if it asks none. |
+| `(agent-workspace-hand-answer-questions AGENT ANSWERS &optional KEY)` | Answers its raised hand's questions all at once, submitted as its form's Submit does, said in the Activity panel. ANSWERS: `((KEY . ANSWER)...)`, a question's `:key` and an option's label or value, else your own words; for a multi-select, a list of them. A user error, nothing answered, if a question is left unanswered, an answer isn't one it takes, or with KEY, if that one no longer waits. |
+| `(agent-workspace-hand-decline-questions AGENT &optional KEY)` | Declines its raised hand's questions, answering none: its form's Decline pressed (questions asked as a permission: its Cancel), said in the Activity panel. A user error, nothing sent, if it asks none, or with KEY, if that one no longer waits. |
 
 ```elisp
 ;; Allow what sam asks, from anywhere.
