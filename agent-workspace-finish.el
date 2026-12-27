@@ -32,7 +32,9 @@
 ;;
 ;; The agent's own issue only, in progress and assigned to it, as bd says now:
 ;; a finish that comes twice finds it gone, changes nothing, and says where it
-;; is.  Any refusal says what to do instead, and nothing changed.
+;; is.  Nor while its worktrees for the issue have changes not committed: its
+;; branch then holds everything, for whoever takes it next.  Any refusal says
+;; what to do instead, and nothing changed.
 ;;
 ;; While agents may not talk (`agent-workspace-agents-talk'), an outcome that
 ;; hands the issue to another agent is the user's to follow: the notes are
@@ -58,6 +60,8 @@
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-own-told "agent-workspace-flows")
 (declare-function agent-workspace--issue "agent-workspace-issues")
+(declare-function agent-workspace--issue-changes-text "agent-workspace-repositories")
+(declare-function agent-workspace--issue-changes-then "agent-workspace-repositories")
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
@@ -115,6 +119,16 @@ and end your turn"))
   "What an agent is told of ERR, a user error: its outcome can't be followed."
   (format "%s. Nothing changed: run it again with what it names, or, if none fits, tell the user \
 and ask them where the issue goes next" (error-message-string err)))
+
+(defun agent-workspace--finish-uncommitted (id why changes)
+  "Why issue ID isn't finished for what its agent hasn't committed, or nil.
+WHY and CHANGES: as `agent-workspace--issue-changes-then' says them."
+  (cond
+   (why (format "Whether everything of %s is committed can't be told: %s. Nothing changed: put that right and run it again, \
+or tell the user" id why))
+   (changes (format "%s has changes not committed: %s. Whoever takes it next gets its branch alone. Nothing changed: commit \
+what's part of it, drop what isn't, then run the same command again"
+                    id (agent-workspace--issue-changes-text changes)))))
 
 ;; ====== WHAT CAME OF IT ======
 
@@ -254,7 +268,8 @@ step, of an OUTCOME that leads to several.
 In the background: ANSWER is called with a plist, bin/agent-workspace's
 reply: (:ok t :issue ID :state \"moved\" :to \"review\" ...), or (:ok :false
 :error WHY), WHY saying what to do instead.  Refused, nothing changed: an
-issue that isn't AGENT's, in progress, and an OUTCOME its step hasn't."
+issue that isn't AGENT's, in progress, one with changes not committed in
+AGENT's worktrees for it, and an OUTCOME its step hasn't."
   (let ((project (agent-workspace-agent-project agent))
         (name (agent-workspace-agent-name agent)))
     (cl-labels
@@ -276,11 +291,20 @@ issue that isn't AGENT's, in progress, and an OUTCOME its step hasn't."
                            (let ((issue (agent-workspace--issue alist)))
                              (if-let* ((why (agent-workspace--finish-refusal project issue name)))
                                  (refuse why)
-                               (ask (list "history" id "--events" "--json")
-                                    (lambda (result)
-                                      (safely (lambda () (move issue (alist-get 'notes alist) result)))))))
+                               (committed issue (alist-get 'notes alist))))
                          (refuse (format "%s can't be read: %s. Nothing changed" id
                                          (agent-workspace--coordinator-failed shown))))))))))
+         (committed (issue had)
+           (let ((id (plist-get issue :id)))
+             (agent-workspace--issue-changes-then
+              agent id
+              (lambda (why changes)
+                (safely
+                 (lambda ()
+                   (if-let* ((why (agent-workspace--finish-uncommitted id why changes)))
+                       (refuse why)
+                     (ask (list "history" id "--events" "--json")
+                          (lambda (result) (safely (lambda () (move issue had result))))))))))))
          (move (issue had result)
            (let* ((history (agent-workspace--flow-bd-read result))
                   (move (condition-case err
@@ -290,7 +314,7 @@ issue that isn't AGENT's, in progress, and an OUTCOME its step hasn't."
                           (user-error (agent-workspace--finish-misfit err)))))
              (cond
               ((stringp move) (refuse move))
-              ;; Who did the step it goes back to is in its history.
+              ;; The label it had at the step it goes back to is in its history.
               ((and (eq (plist-get move :does) 'back) (not (consp history)))
                (refuse (format "%s's history can't be read: %s. Nothing changed: run it again" (plist-get issue :id)
                                (agent-workspace--coordinator-failed result))))

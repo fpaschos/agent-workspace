@@ -164,7 +164,9 @@
 #                                moves it, for the user), "next" (what to do
 #                                now)}. Refused, nothing changed: an issue
 #                                that isn't its own, in progress; an outcome
-#                                its step hasn't (the error lists them)
+#                                its step hasn't (the error lists them);
+#                                changes not committed in its worktrees for
+#                                the issue (the error names the files)
 #   agent-workspace wake NAME    the agent NAME woken (asleep, gone home or stuck)
 #   agent-workspace sleep NAME   the agent NAME put to sleep, as Z does
 #                                -> {"ok": true, "name", ..., "state"}

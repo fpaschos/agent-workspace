@@ -47,7 +47,8 @@ between them: an agent finishes its part, hands the issue to the next role, and 
 An agent that can't go on with its issue hands it back, `finish --outcome hand-back`: open and nobody's, at the step it
 was at, its notes saying why.
 
-An issue assigned to an agent (by the user) goes to that agent alone.
+`finish` is refused while the agent's worktrees for the issue have changes not committed: it names them; commit what's
+part of the issue, drop the rest, run it again. An issue assigned to an agent (by the user) goes to that agent alone.
 
 With the starters and no flow: investigator → builder → tester → documenter → reviewer → merged. A role the crew has no
 agent of is skipped. The tester and the reviewer send work back to the builders.

@@ -856,6 +856,56 @@ ken isn't taken by bob, though it's more urgent."
         (should (equal (agent-workspace-test-loops--status project his) "open"))
         (should-not (agent-workspace--loop-get bob :failures))))))
 
+(ert-deftest agent-workspace-loops/one-left-with-changes-not-committed ()
+  "ada's issue leaves her, given back or moved while she works, with changes
+not committed: said once, the files named, as she rests; it's given to no
+other agent, by a loop or by you; ada takes it herself, before a more urgent
+one, her changes there still."
+  (dolist (how '(given-back moved))
+    (agent-workspace-test-loops--with-crew (format "left-%s" how)
+      (let* ((issue (agent-workspace-test-loops--issue project "hold: the lexer" "build" 2))
+             (ada (agent-workspace-test-loops--create "ada"))
+             (bob (agent-workspace-test-loops--create "bob"))
+             (said (lambda () (seq-filter (lambda (text) (string-prefix-p (format "left %s " issue) text))
+                                          (mapcar #'cdr (agent-workspace-test-loops--room project "ada")))))
+             (wip nil))
+        (agent-workspace-test-loops--bd-as "ada" project "update" issue "--claim")
+        (agent-workspace-give ada issue "hold: the lexer" "task")
+        (setq wip (expand-file-name "wip" (agent-workspace-agent-worktree ada)))
+        (write-region "half\n" nil wip)
+        (if (eq how 'given-back)
+            (agent-workspace--give-back ada)
+          (agent-workspace-send ada "hold, please" :submit t)
+          (agent-workspace-test-loops--all-in (list ada) 'working)
+          (agent-workspace-test-loops--bd-as "sam" project "update" issue "--status" "open" "--assignee" "")
+          (agent-workspace--note-issue ada nil)
+          (agent-workspace-test-loops--sleep 0.3)
+          ;; She may commit them yet.
+          (should-not (funcall said))
+          (agent-workspace-interrupt ada))
+        (should (agent-workspace-test-loops--wait said 20))
+        (should (string-prefix-p (format "left %s with changes not committed (wip in " issue) (car (funcall said))))
+        (should (agent-workspace-test-loops--wait
+                 (lambda () (equal (agent-workspace-test-loops--status project issue) "open")) 20))
+        (agent-workspace-loop-set bob t)
+        (should (agent-workspace-test-loops--wait (lambda () (agent-workspace-test-loops--left project "bob" issue)) 20))
+        (should (string-search "ada has changes not committed" (car (agent-workspace-test-loops--left project "bob" issue))))
+        (agent-workspace-test-loops--quiet bob)
+        (should-not (agent-workspace-test-loops--prompts "bob"))
+        (agent-workspace-loop-set bob nil)
+        (should (string-search "ada has changes not committed"
+                               (cadr (should-error (agent-workspace-give-issue bob issue "hold: the lexer" "task")
+                                                   :type 'user-error))))
+        (should (agent-workspace-test-loops--wait
+                 (lambda () (equal (agent-workspace-test-loops--status project issue) "open")) 20))
+        (let ((urgent (agent-workspace-test-loops--issue project "hold: urgent" "build" 0)))
+          (agent-workspace-loop-set ada t)
+          (should (agent-workspace-test-loops--wait (lambda () (equal (agent-workspace-agent-issue ada) issue)) 20))
+          (should (file-exists-p wip))
+          (should (equal (agent-workspace-test-loops--status project urgent) "open"))
+          (should (= (length (funcall said)) 1))
+          (should-not (agent-workspace--loop-get ada :failures)))))))
+
 (ert-deftest agent-workspace-loops/one-assigned-first ()
   "An issue you assigned to a looping builder (open) is the one he takes,
 before a higher priority one nobody has; then that one (doom-pbk.58)."

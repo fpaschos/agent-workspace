@@ -16,7 +16,8 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
 
 - The Activity panel says so as a looping agent joins. Its bar and its [minimap](the-app.md#the-minimap) lane show `↻`
   while it loops.
-- Once free, a looping agent takes the next issue: one you gave it first (`t`), then one assigned to it, else the next ready one its role's `labels` say, the
+- Once free, a looping agent takes the next issue: one you gave it first (`t`), then one assigned to it, then one it
+  left with [changes not committed](#changes-not-committed), else the next ready one its role's `labels` say, the
   highest priority first. One sent back is among those, for any free agent of the role. One assigned to another agent
   is that agent's alone.
 - It claims the issue as itself (`bd ready --claim`), so two looping agents never get the same one.
@@ -141,6 +142,19 @@ How an issue is handed on:
 With `agent-workspace-agents-talk` set to nil, nothing is handed on. An agent whose role hands on is told to leave the
 issue as it is and tell you which role is next ("next: the testers"), for you to give it on with `t`. The Activity panel
 still offers a ready issue, for you to give.
+
+### Changes not committed
+
+Whoever takes an issue next gets its branch, so what isn't committed there would be missing:
+
+- `finish` is refused while the agent's worktrees for the issue (its own, and those of the role's other repositories)
+  have changes not committed. The error names the files.
+- An issue may leave its agent another way: you give it back, or move it in Beads. With changes not committed on its
+  branch, no other agent gets it, by a loop or from you. You're told once, as the agent rests, in the Activity panel and
+  the echo area: `left demo-3 with changes not committed (lexer.el in ~/dev/demo/.agent-shell/worktrees/builder-ken): no
+  other agent gets it until they're committed there, or dropped`.
+- That agent's loop takes it again before others. Or commit or drop the changes there yourself: then any agent can take
+  it.
 
 ## Flows
 

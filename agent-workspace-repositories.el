@@ -654,13 +654,102 @@ it's in no turn."
     (agent-workspace--repositories-tidy agent (eq how 'all))))
 
 (defun agent-workspace--repositories-state-h (agent old new)
-  "AGENT went from OLD to NEW: its turn over, its tidy put off done.
-In `agent-workspace-state-change-functions'."
+  "AGENT went from OLD to NEW: its turn over, what was put off done.
+Its tidy, and the look at the issue it left.  In
+`agent-workspace-state-change-functions'."
   (when (and (memq old '(working hand))
-             (not (memq new '(working hand)))
-             (gethash agent agent-workspace--repositories-later))
-    (remhash agent agent-workspace--repositories-later)
-    (agent-workspace--repositories-tidy agent)))
+             (not (memq new '(working hand))))
+    (when (gethash agent agent-workspace--repositories-later)
+      (remhash agent agent-workspace--repositories-later)
+      (agent-workspace--repositories-tidy agent))
+    (agent-workspace--issue-left-look agent)))
+
+;; ====== CHANGES NOT COMMITTED ======
+;; What an agent hasn't committed is in its worktrees alone: another given its
+;; issue, on its branch, wouldn't have it.  So its part of an issue isn't over
+;; while there are some (finish.el).  An issue that leaves it another way
+;; (given back, killed, moved by you) with some on its branch goes to no other
+;; agent: git has the branch in its worktree, which isn't taken from it
+;; (`agent-workspace--branch-held-steps', `agent-workspace--repository-held').
+;; It's said once, as it leaves it, or as its turn ends; its loop takes that
+;; issue first, if it's still for its role (loops.el).
+
+(defvar agent-workspace--issues-left (make-hash-table :test #'eq :weakness 'key)
+  "The issue each agent had last, no longer its: (ISSUE . CHANGES).
+CHANGES: non-nil once it's known to have left changes not committed.")
+
+(iter-defun agent-workspace--issue-changes-steps (agent issue &optional holds)
+  "The steps finding what AGENT hasn't committed on ISSUE's branch.
+In its worktree, then in those of other repositories: (DIR . FILES) for each
+that has some, FILES as git names them.  HOLDS: AGENT has ISSUE, so its own
+worktree counts whatever its branch, as those of others on none."
+  (let ((on-p (lambda (branch) (and branch (agent-workspace--issue-branch-p branch issue))))
+        (own (agent-workspace--worktree-live agent))
+        (dirs nil))
+    (when (and own (or holds (funcall on-p (agent-workspace--worktree-head own))))
+      (push own dirs))
+    (dolist (worktree (agent-workspace-agent-repositories agent))
+      (let ((branch (plist-get worktree :branch)))
+        (when (or (funcall on-p branch) (and holds (not branch)))
+          (push (plist-get worktree :worktree) dirs))))
+    (let ((found nil))
+      (dolist (dir (nreverse dirs))
+        (when-let* ((lines (iter-yield-from (agent-workspace--changes-steps dir))))
+          ;; " M lexer.el", the first without its space; "?? notes/".
+          (push (cons dir (mapcar (lambda (line) (replace-regexp-in-string "\\`[ MTADRCU?!]\\{1,2\\} +" "" line)) lines))
+                found)))
+      (nreverse found))))
+
+(defun agent-workspace--issue-changes-text (changes)
+  "CHANGES, `agent-workspace--issue-changes-steps's, in words.
+\"lexer.el, notes/ in ~/p/.agent-shell/worktrees/builder-ada\"."
+  (mapconcat (pcase-lambda (`(,dir . ,files))
+               (format "%s%s in %s" (string-join (seq-take files 10) ", ")
+                       (if (nthcdr 10 files) (format " and %d more" (- (length files) 10)) "")
+                       (abbreviate-file-name (directory-file-name dir))))
+             changes "; "))
+
+(defun agent-workspace--issue-changes-then (agent issue then)
+  "THEN called with what AGENT, who has ISSUE, hasn't committed of it.
+In the background: with WHY, nil or why git can't say, and the changes
+\(`agent-workspace--issue-changes-steps')."
+  (agent-workspace--git-go
+   (agent-workspace--issue-changes-steps agent issue (member (agent-workspace-agent-issue agent) (list nil issue)))
+   (agent-workspace-agent-project agent) then))
+
+(defun agent-workspace--issue-left-id (agent)
+  "The issue AGENT left with changes not committed on its branch, or nil."
+  (pcase (gethash agent agent-workspace--issues-left)
+    (`(,id . ,(pred identity)) id)))
+
+(defun agent-workspace--issue-left (agent issue)
+  "AGENT no longer has ISSUE (nil: it had none).
+Looked at for changes not committed, once its turn is over."
+  (if (not issue)
+      (remhash agent agent-workspace--issues-left)
+    (puthash agent (list issue) agent-workspace--issues-left)
+    (unless (agent-workspace--in-turn-p agent)
+      (agent-workspace--issue-left-look agent))))
+
+(defun agent-workspace--issue-left-look (agent)
+  "Look whether AGENT left its last issue with changes not committed.
+In the background; if so, that's said, once: nobody else gets that issue."
+  (pcase (gethash agent agent-workspace--issues-left)
+    ((and entry `(,issue))
+     (agent-workspace--git-go
+      (agent-workspace--issue-changes-steps agent issue) (agent-workspace-agent-project agent)
+      (lambda (_why changes)
+        (when (and changes
+                   ;; Not one it has again, or another left since; nor one
+                   ;; that left the crew, which is asked about.
+                   (eq entry (gethash agent agent-workspace--issues-left))
+                   (not (cdr entry))
+                   (not (equal (agent-workspace-agent-issue agent) issue))
+                   (memq agent (agent-workspace-agents (agent-workspace-agent-project agent))))
+          (setcdr entry t)
+          (agent-workspace--branch-say
+           agent (format "left %s with changes not committed (%s): no other agent gets it until they're committed there, \
+or dropped" issue (agent-workspace--issue-changes-text changes)))))))))
 
 ;; ====== RENAMED, ANOTHER ROLE ======
 

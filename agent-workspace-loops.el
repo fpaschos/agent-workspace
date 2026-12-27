@@ -75,7 +75,9 @@
 ;; given back and left for later, said once, and it takes the next ready one.
 ;; Each look after (.beads changing, an agent's turn or background work
 ;; ending, every few minutes) asks again whether it's free, without claiming
-;; it; with none but such issues left, it doesn't nap.  Its give-back
+;; it; with none but such issues left, it doesn't nap.  An agent that left an
+;; issue with changes not committed on its branch takes that one first, if it's
+;; still ready for it (`agent-workspace--issue-left').  A give-back
 ;; failing (bd's error, or no answer in time) is said in the room and tried
 ;; again until it's made (issues.el, `agent-workspace--give-back-failed'):
 ;; the issue isn't taken for one it works on meanwhile.
@@ -119,6 +121,7 @@
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace--issues-held-then "agent-workspace-worktree")
+(declare-function agent-workspace--issue-left-id "agent-workspace-repositories")
 (declare-function agent-workspace--issue-branch-then "agent-workspace-worktree")
 (declare-function agent-workspace--issue-branch-undo "agent-workspace-worktree")
 (declare-function agent-workspace-room-post "agent-workspace-room")
@@ -453,7 +456,9 @@ background, then THEN called."
 
 (defun agent-workspace--loop-next (agent issues)
   "The first of ISSUES, ready (bd's), AGENT can claim, none left for later.
-One handed back to it first, else one nobody has.  Those left for later
+One assigned to it first, then the one it left with changes not committed
+\(`agent-workspace--issue-left-id'), which its worktree is on still: it can
+take no other; else one nobody has.  Those left for later
 that are no longer ready (closed, taken) are forgotten; not one whose
 give-back bd hasn't made yet."
   (let* ((held (seq-filter (lambda (held)
@@ -462,19 +467,23 @@ give-back bd hasn't made yet."
                            (agent-workspace--loop-get agent :held)))
          (free (seq-remove (lambda (issue) (assoc (alist-get 'id issue) held)) issues)))
     (agent-workspace--loop-put agent :held held)
-    (or (seq-find (lambda (issue) (equal (alist-get 'assignee issue) (agent-workspace-agent-name agent))) free)
-        (seq-find (lambda (issue) (member (alist-get 'assignee issue) '(nil ""))) free))))
+    (let ((left (agent-workspace--issue-left-id agent))
+          (nobodys (seq-filter (lambda (issue) (member (alist-get 'assignee issue) '(nil ""))) free)))
+      (or (seq-find (lambda (issue) (equal (alist-get 'assignee issue) (agent-workspace-agent-name agent))) free)
+          (seq-find (lambda (issue) (equal (alist-get 'id issue) left)) nobodys)
+          (car nobodys)))))
 
 (defun agent-workspace--loop-claim (agent)
   "AGENT, free, claims the next ready issue of its role's labels.
 
 AGENT, free, claims the next ready issue of its role's labels (bd, as
-itself): one handed back to it first (open, assigned to it: bd ready
+itself): one you assigned to it first (open: bd ready
 --claim skips those), else the first nobody has; takes it, or naps if
 there's none.  With issues left for later, those whose branch is free
 forgotten first (`agent-workspace--loop-held-then'), the ready ones listed
 and the first other claimed by its id: bd ready --claim can't leave one
-out.  Its worktree with changes not committed (no branch for an issue
+out.  The same with one it left with changes not committed: that one
+first.  Its worktree with changes not committed (no branch for an issue
 there): found as it takes one (its branch not
 opened), the issue given back, a failure; not before each look (git
 status for every napping agent at each change)."
@@ -499,7 +508,7 @@ status for every napping agent at each change)."
 (defun agent-workspace--loop-claim-next (agent labels)
   "AGENT, free, claims the next ready issue of LABELS, none left for later.
 See `agent-workspace--loop-claim'."
-  (let* ((held (agent-workspace--loop-get agent :held))
+  (let* ((listed (or (agent-workspace--loop-get agent :held) (agent-workspace--issue-left-id agent)))
          (filters (list "--label-any" (string-join labels ",") "--exclude-type" "epic" "--json"))
          (taking nil)
          (claimed
@@ -516,7 +525,7 @@ See `agent-workspace--loop-claim'."
                        ;; it given back.
                        (when issue (agent-workspace--bd-give-back agent (alist-get 'id issue))))
                       ;; Listed, then claimed by another first: the next.
-                      ((and held (eq (car answer) 'error) (string-search "already claimed" (cdr answer)))
+                      ((and listed (eq (car answer) 'error) (string-search "already claimed" (cdr answer)))
                        (agent-workspace--loop-put agent :again t))
                       ((eq (car answer) 'error) (agent-workspace--loop-failed agent (cdr answer)))
                       (issue (agent-workspace--loop-take agent issue)
@@ -527,21 +536,21 @@ See `agent-workspace--loop-claim'."
                 (agent-workspace--loop-answered agent))))))
     (agent-workspace--loop-put agent :busy t)
     (agent-workspace--loop-bd
-     agent (append (if held
+     agent (append (if listed
                        (list "ready" "--limit" "0")
                      (list "ready" "--assignee" (agent-workspace-agent-name agent)))
                    filters)
      (lambda (answer)
        (let ((next (and (eq (car answer) 'ok)
-                        (if held (agent-workspace--loop-next agent (cdr answer)) (cadr answer)))))
+                        (if listed (agent-workspace--loop-next agent (cdr answer)) (cadr answer)))))
          (condition-case err
              (cond
               ((eq (car answer) 'error) (funcall claimed answer))
-              ;; Handed back to it, or the first not left for later:
+              ;; Assigned to it, or the first of those listed:
               ;; claimed (in progress, its).
               (next (agent-workspace--loop-bd
                      agent (list "update" (alist-get 'id next) "--claim" "--json") claimed))
-              (held (funcall claimed '(ok)))
+              (listed (funcall claimed '(ok)))
               (t (agent-workspace--loop-bd agent (append (list "ready" "--claim") filters) claimed)))
            (error (funcall claimed (cons 'error (error-message-string err))))))))))
 

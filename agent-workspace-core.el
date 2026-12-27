@@ -58,6 +58,7 @@
 (declare-function agent-workspace-crew-members "agent-workspace-saved")
 (declare-function agent-workspace-crew-saved "agent-workspace-saved")
 (declare-function agent-workspace--bd-give-back "agent-workspace-issues")
+(declare-function agent-workspace--issue-left "agent-workspace-repositories")
 (declare-function agent-workspace--bd-claim "agent-workspace-issues")
 (declare-function agent-workspace--bd-claim-then "agent-workspace-issues")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
@@ -2015,11 +2016,16 @@ a fetch of the issues started before it may not have its claim yet.")
 
 (defun agent-workspace--note-issue (agent issue &optional title)
   "Note that AGENT works on ISSUE (its TITLE): what its state says.  nil:
-none.  Its branch as it is (an issue it claimed itself: loops.el)."
-  (setf (agent-workspace-agent-issue agent) issue
-        (agent-workspace-agent-issue-title agent) (and issue title))
-  (puthash agent (float-time) agent-workspace--issue-noted)
-  (agent-workspace--changed agent 'issue))
+none.  Its branch as it is (an issue it claimed itself: loops.el).  The one
+it had, if it left it with changes not committed, waits for it
+\(`agent-workspace--issue-left')."
+  (let ((had (agent-workspace-agent-issue agent)))
+    (setf (agent-workspace-agent-issue agent) issue
+          (agent-workspace-agent-issue-title agent) (and issue title))
+    (puthash agent (float-time) agent-workspace--issue-noted)
+    (agent-workspace--changed agent 'issue)
+    (unless (equal had issue)
+      (agent-workspace--issue-left agent had))))
 
 (defun agent-workspace--give-back (agent)
   "The issue AGENT had, if it's still in progress and assigned to AGENT:

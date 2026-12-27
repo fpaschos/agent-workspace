@@ -250,6 +250,51 @@ each with what to do, nothing changed. Twice: the second changes nothing."
           (should (string-prefix-p "demo-1 is bob's now. Someone else changed it meanwhile" (plist-get reply :error))))))
     (should-not agent-workspace-test-finish--moves)))
 
+(ert-deftest agent-workspace-finish/changes-not-committed ()
+  "Changes not committed in its worktree for the issue, or in that of another
+repository: refused whatever the outcome, each file named with its folder,
+nothing changed; committed, it moves.  Those of another issue's branch
+don't count."
+  (let* ((lib (file-name-as-directory (file-truename (make-temp-file (agent-workspace-test-tmp-file "finish-lib-") t))))
+         (roles `(("builder" :labels ("build") :repositories ((:label "lib" :name ,(file-name-nondirectory (directory-file-name lib))
+                                                                      :path ,lib)))
+                  ("reviewer" :labels ("review")))))
+    (agent-workspace-test-finish agent-workspace-test-flows--data roles
+      (dolist (default-directory (list lib project))
+        (agent-workspace-test--call "git" "init" "-q" "-b" "main")
+        (agent-workspace-test-git-user)
+        (write-region "one\n" nil "lexer.el")
+        (agent-workspace-test--call "git" "add" "lexer.el")
+        (agent-workspace-test--call "git" "commit" "-q" "-m" "first"))
+      (agent-workspace-test-finish--file "flow:ticket,build,lib" "ken")
+      (let ((own (agent-workspace-worktree-ensure ken)))
+        (agent-workspace-give ken "demo-1" "Lexer" "feature")
+        (let ((other (agent-workspace-repository-worktree ken (file-name-nondirectory (directory-file-name lib)))))
+          (cl-flet ((refused (outcome)
+                      (let ((before (agent-workspace-test-finish--now))
+                            (reply (agent-workspace-test-finish--run ken outcome :notes "Built")))
+                        (should (eq (plist-get reply :ok) :false))
+                        (should (equal (agent-workspace-test-finish--now) before))
+                        (plist-get reply :error)))
+                    (in (dir) (abbreviate-file-name (directory-file-name dir))))
+            (write-region "two\n" nil (expand-file-name "lexer.el" own))
+            (write-region "new\n" nil (expand-file-name "a new one" own))
+            (write-region "two\n" nil (expand-file-name "lexer.el" other))
+            (dolist (outcome '("done" "hand-back"))
+              (let ((why (refused outcome)))
+                (should (string-prefix-p "demo-1 has changes not committed: lexer.el, " why))
+                (should (string-search (format "a new one\" in %s; lexer.el in %s. " (in own) (in other)) why))
+                (should (string-search "Nothing changed: commit" why))))
+            (let ((default-directory own))
+              (agent-workspace-test--call "git" "add" ".")
+              (agent-workspace-test--call "git" "commit" "-q" "-m" "own"))
+            ;; The other repository's alone.
+            (should (string-prefix-p (format "demo-1 has changes not committed: lexer.el in %s. " (in other)) (refused "done")))
+            (let ((default-directory other))
+              (agent-workspace-test--call "git" "switch" "-q" "-c" "feat/demo-2-parser")
+              (should (eq (plist-get (agent-workspace-test-finish--run ken "done" :notes "Built") :ok) t))))))
+      (should (equal (agent-workspace-test-finish--now) '("open" nil ("flow:ticket" "lib" "review" "step:review") "Built"))))))
+
 ;; ====== WHILE AGENTS MAY NOT TALK ======
 
 (ert-deftest agent-workspace-finish/agents-may-not-talk ()

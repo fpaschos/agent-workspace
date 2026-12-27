@@ -527,7 +527,7 @@ the command of each outcome ([Flows](working-together.md#flows)). In no flow, th
 |---|---|
 | `state` | `moved`, or `recorded`: agents hand nothing on here (`agent-workspace-agents-talk` nil), so the notes are written and the issue stays. `command` then has what moves it, for you |
 | `flow`, `from`, `to` | Its flow, null in none, and its steps; in no flow, roles. `to` is null once it's closed |
-| `role`, `assignee` | Whose the step is, and the agent it's assigned to: who did that step, for work sent back |
+| `role`, `assignee` | Whose the step is, and the agent it's assigned to: the same one, when its own role has the next step; null for nobody |
 | `in_crew` | Whether the crew has an agent of that role. Null when no agent is to take it: your step, a workflow's or code's, an issue closed |
 | `why`, `next` | Why it went there, and what the agent does now |
 | `filed` | The issues it goes on as: each one's `issue`, `flow`, `step`, `role` and `in_crew` |
@@ -538,7 +538,9 @@ It's refused, changing nothing, and the error says what to do instead:
   [`x`](the-app.md#moving-an-issue-on-from-a-step-of-yours);
 - for an issue that isn't the agent's, in progress. The same command run twice does nothing the second time, and says
   where the issue is;
-- for an outcome its step doesn't have: the error lists them.
+- for an outcome its step doesn't have: the error lists them;
+- while the agent's worktrees for the issue have
+  [changes not committed](working-together.md#changes-not-committed): the error names the files, and where.
 
 With `--filed`, one of the issues may fail (`bd` doesn't answer, say). The agent's own issue is then still open, and the
 same command run again goes on from there. Each move is said in the Activity panel, with why, and kept in
