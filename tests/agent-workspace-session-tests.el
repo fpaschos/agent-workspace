@@ -1631,14 +1631,16 @@ takes its updates for a turn of its own."
         (agent-workspace-quiet-turn 60))
     (agent-workspace-test-session--with-crew "sub-agents"
       (let ((ada (agent-workspace-test-session--create "ada" :kind 'mock-sub))
-            (ken (agent-workspace-test-session--create "ken")))
-        (agent-workspace-send ada "sub-agent" :submit t)
+            (ken (agent-workspace-test-session--create "ken"))
+            (over (make-temp-name (agent-workspace-test-tmp-file "sub-agent-over-"))))
+        ;; Its sub-agent works until told: this Emacs, kept from running a
+        ;; few seconds (a busy machine), would miss it waiting.
+        (agent-workspace-send ada (concat "sub-agent " over) :submit t)
         (agent-workspace-send ken "sub-agent" :submit t)
-        ;; As long as the other waits on the stand-in (20 seconds): in a
-        ;; busy machine (the tests side by side, melpazoid), 10 missed.
         (should (agent-workspace-test-session--state ada 'waiting))
         (should (equal (agent-workspace-state-text ada) "waiting on 1 sub-agent"))
         (should (agent-workspace-test-session--state ken 'working))
+        (write-region "" nil over nil 'quiet)
         (should (agent-workspace-test-session--wait
                  (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
         (should (eq (agent-workspace-agent-state ken) 'working))))))

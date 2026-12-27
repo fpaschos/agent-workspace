@@ -1607,7 +1607,9 @@ refused, the room says why.  Its session starts again for it meanwhile."
             (should (eq (window-buffer window) buffer))
             (over)
             (should (equal (agent-workspace-agent-issue ada) one))
-            (should (= (length (agent-workspace-test-loops--sessions "ada")) 2))
+            ;; Its new session's process may be slow to start (a busy machine).
+            (should (agent-workspace-test-loops--wait
+                     (lambda () (= (length (agent-workspace-test-loops--sessions "ada")) 2)) 30))
             (funcall stays)
             ;; Refused: another has it.
             (agent-workspace-test-loops--stop-turn ada)

@@ -47,6 +47,8 @@
 ;;                 tool call's updates naming it as claude-agent-acp does
 ;;                 (_meta's claudeCode.parentToolUseId), its step a second
 ;;                 long, then a second later its Task tool call completes
+;;   "sub-agent FILE"  the same, its Task completing once FILE is there too
+;;                 (60 seconds at most)
 ;;   "slow"        says so, works a second and a half, ends its turn
 ;;   "until FILE"  (at its start) says so, works until FILE is there (a
 ;;                 minute at most), ends its turn: a turn a test ends, however
@@ -265,7 +267,7 @@ batch (the stand-in would exit)."
                                                        (shell-quote-argument file))))
         (mock-acp--say session "running it in the background")
         (mock-acp--result id '(:stopReason "end_turn"))))
-     ((string-match-p "\\`sub-agent" text)
+     ((string-match "\\`sub-agent\\(?: \\(.+\\)\\)?" text)
       (mock-acp--update session '(:sessionUpdate "tool_call" :toolCallId "task1" :title "Task"
                                   :kind "think" :status "in_progress"))
       (mock-acp--say session "a sub-agent is on it")
@@ -281,6 +283,10 @@ batch (the stand-in would exit)."
                                   :_meta (:claudeCode (:parentToolUseId "task1"))))
       (send-string-to-terminal "")
       (sleep-for 1)
+      (when-let* ((file (match-string 1 text)))
+        (let ((end (+ (float-time) 60)))
+          (while (and (not (file-exists-p file)) (< (float-time) end))
+            (sleep-for 0.05))))
       (mock-acp--update session '(:sessionUpdate "tool_call_update" :toolCallId "task1" :status "completed")))
      ((string-match "\\`until \\(.+\\)" text)
       (let ((file (expand-file-name (string-trim (match-string 1 text))))
