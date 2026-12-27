@@ -108,6 +108,11 @@ A lead, lea, alone in its crew.  Its looks and its loops' only when called
   "One look at PROJECT's queues, now."
   (agent-workspace--scaling-look (agent-workspace--root project)))
 
+(defun agent-workspace-test-act--made (project)
+  "Wait until no worktree of PROJECT's agents is being made."
+  (agent-workspace-test-act--wait
+   (lambda () (not (seq-some #'agent-workspace--making-p (agent-workspace-agents project))))))
+
 (defun agent-workspace-test-act--crew (project)
   "PROJECT's agents but its lead."
   (seq-remove (lambda (agent) (equal (agent-workspace-agent-role agent) "lead")) (agent-workspace-agents project)))
@@ -467,6 +472,51 @@ its crew without an agent: why, each role still said, its min and max too."
         (should (= (plist-get builder :max) 3)))
       (should-not (plist-get (agent-workspace-test-act--status project "lead") :scales)))))
 
+(ert-deftest agent-workspace-scaling-act/emacs-never-waits-for-its-worktree ()
+  "A worktree that takes a second to make: a look adding an agent waits for
+none of it, and the looks meanwhile add no other.  Failing, then made, you
+writing to another agent meanwhile: the pane you're in, its cursor and
+what you typed stay as they are."
+  (agent-workspace-test-act "never-waits"
+    (agent-workspace-test-act--issue project "hold: one" "build")
+    (agent-workspace-test-act--fetch project)
+    (let* ((lea (agent-workspace-agent "lea" project))
+           (buffer (agent-workspace-agent-buffer lea)))
+      (agent-workspace-select lea t)
+      (select-window (get-buffer-window buffer))
+      (set-buffer buffer)
+      (goto-char (point-max))
+      (insert "half a thought")
+      (backward-char 4)
+      (dolist (fails '(t nil))
+        (agent-workspace-test-with-slow-git 1
+          (let ((at (point))
+                (start (float-time)))
+            (cl-flet ((undisturbed ()
+                        (should (eq (window-buffer (selected-window)) buffer))
+                        (should (= (window-point (selected-window)) at))
+                        (should (string-suffix-p "half a thought" (with-current-buffer buffer (buffer-string))))))
+              (dotimes (_ 3) (agent-workspace-test-act--look project))
+              (should (= (length (agent-workspace-test-act--crew project)) 1))
+              (should (= (waited "worktree") 0))
+              (let* ((ada (car (agent-workspace-test-act--crew project)))
+                     ;; Its branch's name taken, by a folder of branches.
+                     (taken (concat "agent/" (agent-workspace-agent-name ada) "/x")))
+                (should (agent-workspace--making-p ada))
+                (undisturbed)
+                (when fails (agent-workspace-test-act--run git "branch" taken))
+                (agent-workspace-test-act--made project)
+                (should (>= (- (float-time) start) 1))
+                (undisturbed)
+                (if fails
+                    (agent-workspace-test-act--run git "branch" "-D" taken)
+                  (agent-workspace-test-act--wait (lambda () (agent-workspace-agent-issue ada)))
+                  (undisturbed))
+                (should (= (length (agent-workspace-test-act--crew project)) (if fails 0 1)))
+                (should (= (length (agent-workspace-test-act--said project "no builder added: ")) 1))
+                (should (= (length (agent-workspace-test-act--said project "added by scaling: ")) (if fails 0 1)))
+                (agent-workspace--scaling-role-put project :tries "builder" nil)))))))))
+
 ;; ====== FAILURES ======
 
 (ert-deftest agent-workspace-scaling-act/one-that-doesn-t-start ()
@@ -517,14 +567,22 @@ too, and the same one started again."
   (agent-workspace-test-act "not-made"
     (agent-workspace-test-act--issue project "hold: one" "build")
     (agent-workspace-test-act--fetch project)
-    (cl-letf (((symbol-function 'agent-workspace-worktree-ensure) (lambda (&rest _) (error "Disk full"))))
-      (dotimes (_ 3) (agent-workspace-test-act--look project)))
+    (cl-letf (((symbol-function 'agent-workspace--worktree-steps) (lambda (&rest _) (error "Disk full"))))
+      (should-error (agent-workspace-create :role "builder" :name "zed") :type 'user-error))
+    ;; Where its worktree goes, a file.
+    (let ((worktrees (expand-file-name ".agent-shell/full" project)))
+      (write-region "" nil worktrees nil 'silent)
+      (let ((agent-workspace-worktrees-directory ".agent-shell/full"))
+        (dotimes (_ 3)
+          (agent-workspace-test-act--look project)
+          (agent-workspace-test-act--made project))))
     (should-not (agent-workspace-test-act--crew project))
-    (should (= (length (agent-workspace-test-act--said project "Disk full; scaling tries again in 10m")) 1))
+    (should (= (length (agent-workspace-test-act--said project "/full; scaling tries again in 10m")) 1))
     (should (equal (agent-workspace-test-act--logged project)
                    `(("failed" "builder" nil ,(car (agent-workspace-test-act--said project "no builder added: "))))))
     (agent-workspace--scaling-role-put project :tries "builder" nil)
     (agent-workspace-test-act--look project)
+    (agent-workspace-test-act--made project)
     (let ((ada (car (agent-workspace-test-act--crew project))))
       (agent-workspace--stop ada 'home)
       (dotimes (_ 2) (agent-workspace-test-act--look project))
@@ -836,6 +894,7 @@ long, they stay, the one above it goes.  A limit that stops it: said once."
       (should (equal (agent-workspace-test-act--said project "scaling adds no")
                      '("scaling adds no builder: the crew has 1 builder, and its min in roles is 2, but the crew has 2 agents, and max_agents is 2"))))
     (dotimes (_ 3) (agent-workspace-test-act--look project))
+    (agent-workspace-test-act--made project)
     (should (equal (agent-workspace-test-act--said project "by scaling")
                    '("added by scaling: the crew has no builder, and its min in roles is 2"
                      "added by scaling: the crew has 1 builder, and its min in roles is 2")))

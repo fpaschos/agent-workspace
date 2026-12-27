@@ -629,7 +629,7 @@ C-u, its model, mode and colour too."
             (agent-workspace-test-new--answering
                 (append '("For one job" "investigator" "") (and more '("opus" "plan" "blue"))
                         '(" " "Why is the lexer slow?"))
-              (let ((agent (agent-workspace-new more)))
+              (let ((agent (agent-workspace-test-new--made (agent-workspace-new more))))
                 (should (equal (agent-workspace-agent-role agent) "investigator"))
                 (should (agent-workspace-once-p agent))
                 (should-not (agent-workspace-once-maker-name agent))
@@ -695,12 +695,35 @@ wrote.  Not offered while no agent runs, nor for an issue."
     (agent-workspace-test-new--answering '(" linus ")
       (should (equal (agent-workspace-read-name project "builder") "linus")))))
 
+(defun agent-workspace-test-new--made (agent)
+  "Wait for AGENT's worktree, made in the background.  AGENT."
+  (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace--making-p agent))) 20))
+  agent)
+
+(ert-deftest agent-workspace-new/not-made-said ()
+  "Its worktree not made: it's gone, why said in the echo area and its room."
+  (agent-workspace-test-new "not-made"
+    (let ((agent-workspace-worktrees-directory ".agent-shell/full")
+          (said nil)
+          (posted nil))
+      (make-directory (expand-file-name ".agent-shell" project) t)
+      (write-region "" nil (expand-file-name ".agent-shell/full" project) nil 'silent)
+      (cl-letf (((symbol-function 'agent-workspace-room-post) (lambda (_project &rest entry) (push entry posted)))
+                ((symbol-function 'message) (lambda (format &rest args) (push (apply #'format-message format args) said))))
+        (agent-workspace-test-new--answering '("builder" "")
+          (agent-workspace-test-new--made (agent-workspace-new)))
+        (should-not (agent-workspace-agents project))
+        (should-not started)
+        (let ((why (seq-find (lambda (text) (string-prefix-p (format-message "ada's worktree: ") text)) said)))
+          (should why)
+          (should (member (list :kind 'note :agent "ada" :text why) posted)))))))
+
 (ert-deftest agent-workspace-new/made-from-what-you-answer ()
   "Its role and name asked, then made: its worktree, in the crew, started;
 with C-u its model, mode and colour asked too (its role's by default)."
   (agent-workspace-test-new "new"
     (agent-workspace-test-new--answering '("investigator" "")
-      (let ((agent (agent-workspace-new)))
+      (let ((agent (agent-workspace-test-new--made (agent-workspace-new))))
         (should (equal (agent-workspace-agent-name agent) "ada"))
         (should (equal (agent-workspace-agent-role agent) "investigator"))
         (should (equal (agent-workspace-agent-colour agent) "magenta"))
@@ -724,7 +747,8 @@ title), the issue its first
 message, noted as its."
   (agent-workspace-test-new "issue"
     (agent-workspace-test-new--answering '("builder" "")
-      (let ((agent (agent-workspace-new nil "builder" "proj-a1b" "Fix the thing" "bug")))
+      (let ((agent (agent-workspace-test-new--made
+                    (agent-workspace-new nil "builder" "proj-a1b" "Fix the thing" "bug"))))
         (should (equal (agent-workspace-agent-issue agent) "proj-a1b"))
         (should (equal (agent-workspace-agent-issue-title agent) "Fix the thing"))
         (should (equal (agent-workspace-agent-branch agent) "fix/proj-a1b-fix-thing"))

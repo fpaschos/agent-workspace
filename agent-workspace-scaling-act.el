@@ -36,7 +36,8 @@
 ;; background, only those not read yet, its app shown or not.
 ;;
 ;; ONE AT A TIME
-;; A look starts one agent at most, then looks again.  It counts from then
+;; A look starts one agent at most, its worktree made in the background, then
+;; looks again.  It counts from then
 ;; on: starting, free, or on the issue it took, even while the issue list is
 ;; from before that.  So does one started again from crew.json, which is
 ;; written as soon as one is added: an issue waiting never starts two, Emacs
@@ -212,12 +213,15 @@ ended: failed.  Else it's still to be seen."
 
 ;; ====== ONE MORE ======
 
-(defun agent-workspace--scaling-make (project role)
-  "A new agent of ROLE in PROJECT's crew, marked as scaling's, its loop on."
+(defun agent-workspace--scaling-make (project role then)
+  "A new agent of ROLE in PROJECT's crew, marked as scaling's, its loop on.
+Its worktree made in the background: THEN called with it and why it wasn't,
+or nil (`agent-workspace-create')."
   (let* ((agent-workspace--scaling-adding t)
          (agent-workspace-loop t)
          (agent (agent-workspace-create :project project :role role
-                                        :name (agent-workspace-pool-name project role))))
+                                        :name (agent-workspace-pool-name project role)
+                                        :then then)))
     ;; Emacs stopped right after: it's in the crew as it starts again.
     (agent-workspace-crew-save project)
     agent))
@@ -236,22 +240,30 @@ Its loop on, holding no issue."
 (defun agent-workspace--scaling-start (project decision now)
   "The agent DECISION, one of PROJECT's roles', asks for, started at NOW; said.
 wake: the one it names started again; add: a new one, or one that scaling
-added whose session ended.  Not made: a failure."
-  (let ((role (plist-get decision :role)))
+added whose session ended.  Not made: a failure, said once it's known,
+as one added is once its worktree is there."
+  (let ((role (plist-get decision :role))
+        (why (plist-get decision :why)))
     (agent-workspace--scaling-role-put project :said role nil)
     (condition-case err
         (let* ((there (if (eq (plist-get decision :action) 'wake)
                           (agent-workspace-agent (plist-get decision :agent) project)
                         (agent-workspace--scaling-ended project role)))
                (asleep (and there (eq (agent-workspace-agent-state there) 'asleep)))
-               (agent (or there (agent-workspace--scaling-make project role))))
+               (agent (or there
+                          (agent-workspace--scaling-make
+                           project role
+                           (lambda (agent failed)
+                             (if failed
+                                 (agent-workspace--scaling-failed project role nil failed (float-time))
+                               (agent-workspace--scaling-did project 'added role (agent-workspace-agent-name agent)
+                                                             why)))))))
           ;; Its failures kept, till it's seen to work.
           (agent-workspace--scaling-role-put
            project :tries role
            (list :agent agent :failures (plist-get (agent-workspace--scaling-try project role) :failures)))
-          (agent-workspace--scaling-did project (cond (asleep 'woken) (there 'started) (t 'added))
-                                        role (agent-workspace-agent-name agent) (plist-get decision :why))
           (when there
+            (agent-workspace--scaling-did project (if asleep 'woken 'started) role (agent-workspace-agent-name agent) why)
             (agent-workspace--start there)))
       (error (agent-workspace--scaling-failed project role nil (error-message-string err) now)))))
 

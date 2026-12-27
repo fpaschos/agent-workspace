@@ -41,6 +41,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'generator)
 (require 'seq)
 (require 'subr-x)
 (require 'ucs-normalize)
@@ -154,18 +155,82 @@ its output, or a user error with what git said."
     (when (eql 0 (apply #'process-file "git" nil '(t nil) nil args))
       (split-string (buffer-string) "\n" t))))
 
+;; GIT, WAITED FOR OR NOT
+;; What takes several git commands, each by what the last one said, is
+;; written once, as steps: a generator that yields a command's arguments and
+;; gets what it did, (STATUS . OUTPUT). `agent-workspace--git-run' runs them
+;; while Emacs waits; `agent-workspace--git-go' in the background.
+
+(iter-defun agent-workspace--git-step (&rest args)
+  "A step: git run with ARGS, its output; a user error with what it said."
+  (pcase-let ((`(,status . ,output) (iter-yield args)))
+    (unless (eql status 0)
+      (user-error "Git %s: %s" (car args) output))
+    output))
+
+(defun agent-workspace--git-run (steps project)
+  "Run STEPS in PROJECT, Emacs waiting for each: what they return."
+  (let ((default-directory project)
+        (result nil))
+    (condition-case end
+        (while t
+          (let ((args (iter-next steps result)))
+            (setq result (with-temp-buffer
+                           (let ((status (apply #'process-file "git" nil t nil args)))
+                             (cons status (string-trim (buffer-string))))))))
+      (iter-end-of-sequence (cdr end)))))
+
+(defun agent-workspace--git-go (steps project then)
+  "Run STEPS in PROJECT in the background, Emacs waiting for none.
+THEN called at their end with WHY, nil or what failed, and what they
+return."
+  (cl-labels
+      ((on (result)
+         (condition-case end
+             (run (iter-next steps result))
+           (iter-end-of-sequence (funcall then nil (cdr end)))
+           (error (funcall then (error-message-string end) nil))))
+       (run (args)
+         (let* ((default-directory project)
+                (output (generate-new-buffer " *agent-workspace-git*" t))
+                (process
+                 (condition-case err
+                     (make-process :name "agent-workspace-git" :buffer output :command (cons "git" args)
+                                   :connection-type 'pipe :noquery t :file-handler t
+                                   :sentinel (lambda (process _event)
+                                               (unless (process-live-p process)
+                                                 (ended process output))))
+                   (error (kill-buffer output)
+                          (signal (car err) (cdr err))))))
+           ;; Nothing to read, as when it's waited for.  Ended already: no
+           ;; pipe to close.
+           (condition-case nil (process-send-eof process) (error nil))))
+       (ended (process output)
+         (when (buffer-live-p output)
+           (let ((result (cons (process-exit-status process)
+                               (with-current-buffer output (string-trim (buffer-string))))))
+             (kill-buffer output)
+             ;; Out of the sentinel: an error there holds Emacs 2 s.
+             (run-at-time 0 nil #'on result)))))
+    ;; Never THEN before this returns.
+    (run-at-time 0 nil #'on nil)))
+
+(iter-defun agent-workspace--keep-out-of-git-steps ()
+  "The steps of `agent-workspace--keep-out-of-git'."
+  (unless (eql 0 (car (iter-yield '("check-ignore" "-q" ".agent-shell/worktrees"))))
+    (let ((exclude (expand-file-name
+                    "info/exclude"
+                    (iter-yield-from
+                     (agent-workspace--git-step "rev-parse" "--path-format=absolute" "--git-common-dir")))))
+      (make-directory (file-name-directory exclude) t)
+      (write-region "\n# Agents' worktrees, transcripts (agent-shell)\n/.agent-shell/\n"
+                    nil exclude t 'silent))))
+
 (defun agent-workspace--keep-out-of-git (project)
   "PROJECT's .agent-shell/ kept out of git, if it isn't:
 in the repository's info/exclude (every worktree shares it), so neither
 the project nor an agent's branch gets a changed .gitignore."
-  (let ((default-directory project))
-    (unless (eql 0 (process-file "git" nil nil nil "check-ignore" "-q" ".agent-shell/worktrees"))
-      (let ((exclude (expand-file-name
-                      "info/exclude"
-                      (agent-workspace--git "rev-parse" "--path-format=absolute" "--git-common-dir"))))
-        (make-directory (file-name-directory exclude) t)
-        (write-region "\n# Agents' worktrees, transcripts (agent-shell)\n/.agent-shell/\n"
-                      nil exclude t 'silent)))))
+  (agent-workspace--git-run (agent-workspace--keep-out-of-git-steps) project))
 
 (defun agent-workspace-no-crew-reason (&optional directory)
   "Why DIRECTORY's project (default: `default-directory''s)
@@ -188,10 +253,19 @@ branched from a commit."
 
 (defun agent-workspace--worktrees (project)
   "PROJECT's worktrees as git lists them:
-a plist each (:dir, :branch, :locked: its reason, or t)."
-  (let ((default-directory project)
-        worktrees current)
-    (dolist (line (split-string (agent-workspace--git "worktree" "list" "--porcelain") "\n"))
+a plist each (:dir, :branch, :locked: its reason, or t).  Asked once
+while an agent is made (`agent-workspace--git-known')."
+  (or (agent-workspace--git-said project :worktrees)
+      (agent-workspace--git-know
+       project :worktrees
+       (let ((default-directory project))
+         (agent-workspace--worktrees-read (agent-workspace--git "worktree" "list" "--porcelain"))))))
+
+(defun agent-workspace--worktrees-read (text)
+  "The worktrees TEXT, git worktree list --porcelain's, lists.
+As `agent-workspace--worktrees' has them."
+  (let (worktrees current)
+    (dolist (line (split-string text "\n"))
       (cond ((string-prefix-p "worktree " line)
              (when current (push current worktrees))
              (setq current (list :dir (file-name-as-directory (substring line 9)))))
@@ -215,7 +289,7 @@ AGENT's worktree locked with its reason (`agent-workspace-worktree-reason'),
 if it isn't: `git worktree prune' and `remove' leave it alone."
   (let ((default-directory (agent-workspace-agent-project agent))
         (dir (agent-workspace-agent-worktree agent)))
-    (unless (plist-get (agent-workspace--worktree-entry default-directory dir) :locked)
+    (unless (agent-workspace--worktree-file dir "locked")
       (agent-workspace--git "worktree" "lock" "--reason" (agent-workspace-worktree-reason agent)
                             (directory-file-name dir)))))
 
@@ -225,11 +299,12 @@ if it isn't: `git worktree prune' and `remove' leave it alone."
     (let ((default-directory project))
       (agent-workspace--git "worktree" "unlock" (directory-file-name dir)))))
 
-(defun agent-workspace--agent-worktrees (project name)
+(defun agent-workspace--agent-worktrees (project name worktrees)
   "PROJECT's worktrees in its agents' folder.
 Those of `agent-workspace-worktrees-directory' (never its main checkout,
 nor one of yours elsewhere) that are the agent NAME's: on its branch
-agent/NAME, or locked with its name.  Their folders."
+agent/NAME, or locked with its name.  Their folders.  WORKTREES: PROJECT's
+\(`agent-workspace--worktrees')."
   (let ((under (file-name-as-directory
                 (file-truename (expand-file-name agent-workspace-worktrees-directory project))))
         (branch (agent-workspace-branch name))
@@ -240,7 +315,81 @@ agent/NAME, or locked with its name.  Their folders."
                                (or (equal (plist-get worktree :branch) branch)
                                    (and (stringp locked) (string-prefix-p reason locked)))
                                (plist-get worktree :dir))))
-                      (agent-workspace--worktrees project)))))
+                      worktrees))))
+
+;; One made while Emacs waits (`agent-workspace-worktree-ensure'), or in the
+;; background (`agent-workspace--worktree-make': an agent scaling adds, or
+;; c), a checkout taking a second or more in a big repository. Meanwhile its
+;; agent has none (its slot nil), waking.
+
+(iter-defun agent-workspace--worktree-steps (agent)
+  "The steps making AGENT's worktree (`agent-workspace-worktree-ensure').
+They return what git said of the project (`agent-workspace--git-known'),
+nil if the worktree was there."
+  (let* ((project (agent-workspace-agent-project agent))
+         (name (agent-workspace-agent-name agent))
+         (dir (agent-workspace-worktree-directory project name (agent-workspace-agent-role agent)))
+         (folder (directory-file-name dir))
+         (made (not (file-exists-p (expand-file-name ".git" dir))))
+         worktrees main)
+    (when made
+      (unless (and (file-exists-p (expand-file-name ".git" project))
+                   (eql 0 (car (iter-yield '("rev-parse" "--verify" "--quiet" "HEAD")))))
+        (user-error "%s: %s" (file-name-nondirectory (directory-file-name project))
+                    (or (agent-workspace-no-crew-reason project) "git doesn't read its last commit")))
+      (iter-yield-from (agent-workspace--keep-out-of-git-steps))
+      (setq main (iter-yield-from (agent-workspace--git-step "branch" "--show-current")))
+      (when (string-empty-p main)
+        (setq main (iter-yield-from (agent-workspace--git-step "rev-parse" "HEAD"))))
+      (setq worktrees (agent-workspace--worktrees-read
+                       (iter-yield-from (agent-workspace--git-step "worktree" "list" "--porcelain"))))
+      (let* ((here (file-name-as-directory (file-truename dir)))
+             (others (remove here (agent-workspace--agent-worktrees project name worktrees)))
+             (old (seq-find #'file-directory-p others)))
+        ;; The agents' folder first: git finds a worktree by its path's
+        ;; parent.
+        (make-directory (file-name-directory folder) t)
+        ;; Its folder went (deleted by hand, the agents' folder with it)
+        ;; while git still lists it: locked, it's never pruned.  Its
+        ;; worktree elsewhere: git won't move a locked one.
+        (dolist (worktree worktrees)
+          (when (and (plist-get worktree :locked)
+                     (let ((its (plist-get worktree :dir)))
+                       (or (member its (list here old))
+                           (and (member its others) (not (file-directory-p its))))))
+            (iter-yield-from
+             (agent-workspace--git-step "worktree" "unlock" (directory-file-name (plist-get worktree :dir))))))
+        (iter-yield-from (agent-workspace--git-step "worktree" "prune"))
+        (if old
+            ;; Named otherwise (as before, or for its role before): moved
+            ;; here, its work with it.
+            (iter-yield-from (agent-workspace--git-step "worktree" "move" (directory-file-name old) folder))
+          (iter-yield-from (agent-workspace--worktree-add-steps folder (agent-workspace-branch name))))
+        (setq worktrees (cons (list :dir here :branch (agent-workspace--worktree-head dir) :locked t)
+                              (seq-remove (lambda (worktree) (member (plist-get worktree :dir) (cons here others)))
+                                          worktrees)))))
+    (unless (agent-workspace--worktree-file dir "locked")
+      (iter-yield-from (agent-workspace--git-step "worktree" "lock" "--reason" (agent-workspace-worktree-reason agent)
+                                                  folder)))
+    (setf (agent-workspace-agent-worktree agent) dir
+          (agent-workspace-agent-branch agent) (agent-workspace--worktree-head dir))
+    (when made
+      (list :main main :worktrees worktrees))))
+
+(iter-defun agent-workspace--worktree-add-steps (folder branch)
+  "The steps adding a worktree, FOLDER, on BRANCH, made from HEAD if need be.
+Failing (its checkout, a hook), nothing of it is left: FOLDER removed,
+BRANCH deleted if it was made for it."
+  (let* ((there (eql 0 (car (iter-yield (list "rev-parse" "--verify" "--quiet" (concat "refs/heads/" branch))))))
+         (added (iter-yield (if there
+                                (list "worktree" "add" folder branch)
+                              (list "worktree" "add" "-b" branch folder "HEAD")))))
+    (unless (eql 0 (car added))
+      (when (file-exists-p (expand-file-name ".git" folder))
+        (iter-yield (list "worktree" "remove" "--force" folder)))
+      (unless there
+        (iter-yield (list "branch" "-D" branch)))
+      (user-error "Git worktree: %s" (cdr added)))))
 
 (defun agent-workspace-worktree-ensure (agent)
   "AGENT's worktree, made if it isn't there yet.
@@ -248,40 +397,27 @@ agent/NAME, or locked with its name.  Their folders."
 AGENT's worktree, made if it isn't there yet (on agent/NAME, made from the
 project's HEAD if there's none), else reused as it is, on the branch it's
 on (moved to its folder if it's elsewhere in its agents' folder); locked
-with AGENT's name.  Its folder and branch are set in AGENT."
+with AGENT's name.  Its folder and branch are set in AGENT.  Emacs waits
+for it; for the one being made there in the background, if any."
   (let* ((project (agent-workspace-agent-project agent))
-         (name (agent-workspace-agent-name agent))
-         (dir (agent-workspace-worktree-directory project name (agent-workspace-agent-role agent)))
-         (branch (agent-workspace-branch name))
-         (default-directory project))
-    (unless (file-exists-p (expand-file-name ".git" dir))
-      (when-let* ((reason (agent-workspace-no-crew-reason project)))
-        (user-error "%s: %s" (file-name-nondirectory (directory-file-name project)) reason))
-      (agent-workspace--keep-out-of-git project)
-      (let* ((here (file-name-as-directory (file-truename dir)))
-             (others (remove here (agent-workspace--agent-worktrees project name)))
-             (old (seq-find #'file-directory-p others)))
-        ;; Its folder went (deleted by hand, the agents' folder with it)
-        ;; while git still lists it: locked, it's never pruned. The agents'
-        ;; folder made first: git finds a worktree by its path's parent.
-        (make-directory (file-name-directory (directory-file-name dir)) t)
-        (agent-workspace--worktree-unlock project dir)
-        (dolist (gone (seq-remove #'file-directory-p others))
-          (agent-workspace--worktree-unlock project gone))
-        (agent-workspace--git "worktree" "prune")
-        (cond
-         ;; Its worktree, named otherwise (as before, or for its role before):
-         ;; moved here, its work with it. git won't move a locked one.
-         (old
-          (agent-workspace--worktree-unlock project old)
-          (agent-workspace--git "worktree" "move" (directory-file-name old) (directory-file-name dir)))
-         ((agent-workspace--branch-p branch)
-          (agent-workspace--git "worktree" "add" (directory-file-name dir) branch))
-         (t (agent-workspace--git "worktree" "add" "-b" branch (directory-file-name dir) "HEAD")))))
-    (setf (agent-workspace-agent-worktree agent) dir
-          (agent-workspace-agent-branch agent) (agent-workspace--worktree-head dir))
-    (agent-workspace--worktree-lock agent)
+         (dir (agent-workspace-worktree-directory project (agent-workspace-agent-name agent)
+                                                  (agent-workspace-agent-role agent))))
+    (while (agent-workspace--making-in dir)
+      (accept-process-output nil 0.05))
+    (cl-loop for (key value) on (agent-workspace--git-run (agent-workspace--worktree-steps agent) project) by #'cddr
+             do (agent-workspace--git-know project key value))
     dir))
+
+(defun agent-workspace--worktree-make (agent then)
+  "AGENT's worktree made in the background (`agent-workspace-worktree-ensure').
+THEN called at its end with WHY, nil or what failed, and what git said of
+the project (`agent-workspace--git-known'): AGENT's is noted as being made
+until THEN says it no longer is (`agent-workspace--making-put')."
+  (let ((project (agent-workspace-agent-project agent)))
+    (agent-workspace--making-put
+     agent (agent-workspace-worktree-directory project (agent-workspace-agent-name agent)
+                                               (agent-workspace-agent-role agent)))
+    (agent-workspace--git-go (agent-workspace--worktree-steps agent) project then)))
 
 (defun agent-workspace--branch-p (branch)
   "Non-nil if BRANCH is a branch of `default-directory''s repository."
@@ -555,6 +691,8 @@ agent/NAME).  Its branch slot set, said."
             (t (agent-workspace--git "switch" "--quiet" "-c" branch))))
     (unless (equal branch rest)
       (agent-workspace--branch-note project branch name))
+    ;; Which worktree has which branch: asked again.
+    (agent-workspace--git-know project :worktrees nil)
     (when (and old (not (member old (list branch rest))))
       (agent-workspace--branch-drop project old))
     (agent-workspace--branch-sync agent branch)))
@@ -914,10 +1052,14 @@ PROMPT's quiet mark taken."
 ;; ====== ITS WORK ======
 
 (defun agent-workspace-main-branch (project)
-  "The branch PROJECT's main checkout is on (\"main\"), or its commit."
-  (let ((default-directory project))
-    (or (agent-workspace--git-line "branch" "--show-current")
-        (agent-workspace--git "rev-parse" "HEAD"))))
+  "The branch PROJECT's main checkout is on (\"main\"), or its commit.
+Asked once while an agent is made (`agent-workspace--git-known')."
+  (or (agent-workspace--git-said project :main)
+      (agent-workspace--git-know
+       project :main
+       (let ((default-directory project))
+         (or (agent-workspace--git-line "branch" "--show-current")
+             (agent-workspace--git "rev-parse" "HEAD"))))))
 
 (defun agent-workspace-worktree-work (agent)
   "What AGENT's worktree holds that the main checkout hasn't:
@@ -970,7 +1112,12 @@ Ask whether to keep AGENT's worktree, which holds WORK (see
         (erase-buffer)
         (insert (format "%s's worktree, %s, on %s, holds work the main checkout hasn't.\n"
                         (agent-workspace-agent-name agent)
-                        (abbreviate-file-name (agent-workspace-agent-worktree agent))
+                        (abbreviate-file-name
+                         ;; Being made still: none yet, its branch there before.
+                         (or (agent-workspace-agent-worktree agent)
+                             (agent-workspace-worktree-directory (agent-workspace-agent-project agent)
+                                                                 (agent-workspace-agent-name agent)
+                                                                 (agent-workspace-agent-role agent))))
                         (or (agent-workspace-agent-branch agent) "no branch")))
         (when-let* ((changes (plist-get work :changes)))
           (insert "\nNot committed:\n" (mapconcat (lambda (line) (concat "  " line)) changes "\n") "\n"))

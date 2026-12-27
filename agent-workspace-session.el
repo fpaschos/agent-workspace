@@ -160,7 +160,17 @@ its buffer, not shown.  At rest, its worktree is brought to the main
 branch's tip first (see AT REST, AT MAIN'S TIP), as a turn starts: the
 session reads its instructions from there.  If it can't start, AGENT is
 stuck, saying why; a session `agent-shell' made before the failure (a
-hook failing after) stopped, its processes with it."
+hook failing after) stopped, its processes with it.  Its worktree being
+made in the background: `waking', nil, its session started once it's
+there (`agent-workspace--create-made')."
+  (if (not (agent-workspace--making-p agent))
+      (agent-workspace--with-git-known (agent-workspace-agent-project agent)
+        (agent-workspace--start-1 agent))
+    (agent-workspace--set-state agent 'waking)
+    nil))
+
+(defun agent-workspace--start-1 (agent)
+  "`agent-workspace--start' AGENT's session, its worktree not being made."
   (require 'agent-shell)
   (when (buffer-live-p (agent-workspace-agent-buffer agent))
     (agent-workspace--stop agent 'waking))

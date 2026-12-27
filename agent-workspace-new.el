@@ -58,6 +58,7 @@
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 (declare-function agent-workspace--worktree-agent-name "agent-workspace-worktree")
 (declare-function agent-workspace-branch "agent-workspace-worktree")
+(declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-crew-agents-text "agent-workspace-crews")
 (declare-function agent-workspace--crew-flows-offer "agent-workspace-flow-starters")
 (declare-function agent-workspace--crew-spec "agent-workspace-crews")
@@ -116,7 +117,12 @@ checked against; \"inherit\": your default. Another agent's: its kind's
   "Non-nil if a forgotten agent NAME left its worktree or branch in PROJECT."
   (let ((default-directory project)
         (worktrees (expand-file-name agent-workspace-worktrees-directory project)))
-    (or (agent-workspace--branch-p (agent-workspace-branch name))
+    (or ;; Being made still, to be removed then.
+        (cl-loop for agent being the hash-keys of agent-workspace--making
+                 thereis (and (equal (agent-workspace-agent-name agent) name)
+                              (equal (agent-workspace-agent-project agent) (agent-workspace--root project))
+                              (not (memq agent (agent-workspace-agents project)))))
+        (agent-workspace--branch-p (agent-workspace-branch name))
         ;; Its folder: NAME, as they were named before, or ROLE-NAME (one
         ;; whose lock or branch says another name isn't its: ROLE-mary-NAME).
         (seq-some (lambda (folder)
@@ -648,13 +654,22 @@ its agent's (an agent there already), else its role's."
           :mode mode
           :colour colour)))
 
+(defun agent-workspace--new-made (agent why)
+  "AGENT, asked for with c, has its worktree, or not, WHY: said then.
+In the echo area and its room: you may look elsewhere by then."
+  (when why
+    (message "%s" why)
+    (agent-workspace-room-post (agent-workspace-agent-project agent)
+                               :kind 'note :agent (agent-workspace-agent-name agent) :text why)))
+
 (defun agent-workspace-new (&optional more role issue title type)
   "Make a new agent in this project's crew:
 you're asked its role (or a crew), then its name (left empty, one is
 made for it); MORE (a prefix argument): its model, permission mode and
 colour too.  ROLE is offered first.  ISSUE (with its TITLE, TYPE): the
 issue it's for, its first message (no crews offered).  It gets its
-worktree, its session starts, then it waits for you.  Return it.  For one
+worktree, made in the background, its session starts, then it waits for
+you.  Return it (its worktree not made, said, and it's gone).  For one
 job picked: its role is asked, its name, then its job, its first message;
 it leaves once that's done (once.el).  A crew picked: the agents the crew
 lacks of it made (`agent-workspace-crew-make'), then the flows it works by
@@ -683,7 +698,7 @@ picked: the crew as it is saved in .agent-workspace/crew.json
                (job (and once (agent-workspace--read-job name))))
           (apply #'agent-workspace-create
                  :project project :role role :name name :issue issue :issue-title title :issue-type type
-                 :once once :prompt job
+                 :once once :prompt job :then #'agent-workspace--new-made
                  more)))))))
 
 (provide 'agent-workspace-new)

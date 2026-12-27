@@ -77,6 +77,8 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--not-sent-by-app "agent-workspace-session")
+(declare-function agent-workspace-branch "agent-workspace-worktree")
+(declare-function agent-workspace-worktree-directory "agent-workspace-worktree")
 (declare-function agent-workspace-send "agent-workspace-session")
 (declare-function agent-workspace--activity-pane-header "agent-workspace-activity-pane")
 (declare-function agent-workspace--activity-pane-killed "agent-workspace-activity-pane")
@@ -788,9 +790,16 @@ Made again once it changes (`agent-workspace--room-header-stale')."
                                                   (if (bound-and-true-p agent-workspace--crew-loading)
                                                       "back, fresh" "joined")
                                                   (directory-file-name
-                                                   (file-relative-name (or (agent-workspace-agent-worktree agent) project)
-                                                                       project))
-                                                  (or (agent-workspace-agent-branch agent) ""))))
+                                                   (file-relative-name
+                                                    ;; Being made still: where it will be.
+                                                    (or (agent-workspace-agent-worktree agent)
+                                                        (agent-workspace-worktree-directory
+                                                         project name (agent-workspace-agent-role agent)))
+                                                    project))
+                                                  (or (agent-workspace-agent-branch agent)
+                                                      (if (agent-workspace--making-p agent)
+                                                          (agent-workspace-branch name)
+                                                        "")))))
        (agent-workspace--compose-prompt-draw project))
       ('renamed (agent-workspace-room-post project :kind 'renamed :agent name :text (format "now %s" name)))
       ;; Before once.el forgets its job (its handler comes after).

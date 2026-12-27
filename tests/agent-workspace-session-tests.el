@@ -121,6 +121,177 @@ builder, the stand-in)."
              ((symbol-function 'yes-or-no-p) (lambda (&rest args) (error "Asked: %S" args))))
      ,@body))
 
+;; ====== MADE IN THE BACKGROUND ======
+
+(defun agent-workspace-test-session--making (name &rest args)
+  "An agent NAME whose worktree is being made in the background.
+ARGS: `agent-workspace-create''s.  (AGENT . SAID), SAID a function: what
+its THEN was called with, once it's no longer being made."
+  (let* ((said nil)
+         (agent (apply #'agent-workspace-create :role "builder" :name name :kind 'mock
+                       :then (lambda (_agent why) (push why said)) args)))
+    (should (agent-workspace--making-p agent))
+    (should (eq (agent-workspace-agent-state agent) 'waking))
+    (should-not (agent-workspace-agent-worktree agent))
+    (should-not said)
+    (cons agent (lambda ()
+                  (should (agent-workspace-test-session--wait (lambda () (not (agent-workspace--making-p agent)))))
+                  said))))
+
+(defun agent-workspace-test-session--worktrees (project)
+  "The names of the folders of PROJECT's worktrees, its own checkout's not."
+  (mapcar (lambda (worktree) (file-name-nondirectory (directory-file-name (plist-get worktree :dir))))
+          (cdr (agent-workspace--worktrees project))))
+
+(ert-deftest agent-workspace-session/made-in-the-background ()
+  "Its worktree a second to make: Emacs waits for none of it, the agent in
+the crew, waking, its line saying what it waits for once it's long; then
+its session starts and it gets its first message.  Another of its name is
+refused meanwhile; so are an issue, a message, a new name and a new role."
+  (agent-workspace-test-session--with-crew "background"
+    (agent-workspace-test-with-slow-git 1
+      (pcase-let* ((agent-workspace--giving-slow 0.2)
+                   (`(,ada . ,said) (agent-workspace-test-session--making "ada" :prompt "hi")))
+        (should (equal (agent-workspace-agents project) (list ada)))
+        (should (equal (agent-workspace-state-text ada) "waking up"))
+        (cl-flet ((refused (function &rest args) (cadr (should-error (apply function args) :type 'user-error))))
+          (should (equal (refused #'agent-workspace-create :role "builder" :name "ada" :then #'ignore)
+                         (format-message "There's an agent named ada already")))
+          (should (equal (refused #'agent-workspace-give-issue ada "demo-1" "it") "ada is waking up"))
+          (should (equal (refused #'agent-workspace-send ada "you" :submit t) "ada is waking up"))
+          (dolist (change (list (list #'agent-workspace-rename ada "zoe") (list #'agent-workspace-set-role ada "tester")))
+            (should (equal (apply #'refused change) (format-message "ada's worktree is being made: try again in a moment")))))
+        (should (agent-workspace-test-session--wait
+                 (lambda () (equal (agent-workspace-state-text ada) "waking up: making its worktree"))))
+        (should (equal (funcall said) '(nil)))
+        (should (= (waited "worktree add") 0))
+        (should (= (asked "worktree add") 1))
+        (should (agent-workspace-test-session--wait
+                 (lambda () (equal (agent-workspace-test-session--prompts "ada") '("hi")))))
+        (should (equal (agent-workspace-agent-worktree ada)
+                       (expand-file-name ".agent-shell/worktrees/builder-ada/" project)))
+        (should (equal (agent-workspace-test-session--worktrees project) '("builder-ada")))
+        (should (stringp (plist-get (cadr (agent-workspace--worktrees project)) :locked)))))))
+
+(ert-deftest agent-workspace-session/git-asked-once-as-it-s-made ()
+  "Git lists the worktrees once at most, and says the main branch once at
+most, before its session starts: waited for, in the background, its role
+naming the main branch, and for an issue."
+  (agent-workspace-test-session--with-crew "asked-once"
+    (let ((roles agent-workspace-role-function))
+      (cl-letf (((symbol-function 'agent-workspace--bd-claim) #'ignore)
+                (agent-workspace-role-function
+                 (lambda (&rest args)
+                   (append '(:instructions "Merge into {main-branch}.") (apply roles args)))))
+        (pcase-dolist (`(,name . ,args) '(("ada") ("ken" :then ignore)
+                                          ("liz" :issue "demo-1" :issue-title "Lexer" :issue-type "bug")
+                                          ("sam" :issue "demo-2" :issue-title "Parser" :issue-type "bug" :then ignore)))
+          (agent-workspace-test-with-slow-git 0
+            (let ((agent (apply #'agent-workspace-create :role "builder" :name name :kind 'mock args)))
+              (should (agent-workspace-test-session--wait (lambda () (agent-workspace-agent-buffer agent))))
+              (should (= (asked "worktree add") 1))
+              (should (= (asked "worktree list") 1))
+              (should (= (asked "branch --show-current") 1))
+              (when (plist-get args :issue)
+                (should (string-match-p "\\`fix/demo-[12]-" (agent-workspace-agent-branch agent)))))))))))
+
+(ert-deftest agent-workspace-session/left-while-its-worktree-is-made ()
+  "Put to sleep or killed while its worktree is made: so at once, the
+worktree whole after, no session.  Woken again meanwhile: its session
+starts once it's there.  Forgotten: out of the crew at once, nothing of
+it left after, THEN not called; its name refused until then."
+  (agent-workspace-test-session--with-crew "left"
+    (agent-workspace-test-with-slow-git 0.5
+      (pcase-dolist (`(,name ,leave ,state) `(("ada" agent-workspace-sleep asleep) ("ken" agent-workspace-kill home)))
+        (pcase-let ((`(,agent . ,said) (agent-workspace-test-session--making name)))
+          (funcall leave agent)
+          (should (eq (agent-workspace-agent-state agent) state))
+          (should (equal (funcall said) '(nil)))
+          (should (eq (agent-workspace-agent-state agent) state))
+          (should-not (agent-workspace-agent-buffer agent))
+          (should (file-exists-p (expand-file-name "README" (agent-workspace-agent-worktree agent))))))
+      (pcase-let ((`(,liz . ,said) (agent-workspace-test-session--making "liz" :prompt "hi")))
+        (agent-workspace-sleep liz)
+        (should-not (agent-workspace-wake liz))
+        (should (equal (funcall said) '(nil)))
+        (should (agent-workspace-test-session--wait
+                 (lambda () (equal (agent-workspace-test-session--prompts "liz") '("hi"))))))
+      (pcase-dolist (`(,name . ,how) '(("bob" . tidy) ("eve" . keep)))
+        (pcase-let ((`(,agent . ,said) (agent-workspace-test-session--making name)))
+          (agent-workspace-forget agent how)
+          (should-not (funcall said))
+          (should (eq (agent-workspace--name-left-p project name) (and (eq how 'keep) t)))))
+      (pcase-let ((`(,sam . ,said) (agent-workspace-test-session--making "sam")))
+        (agent-workspace-forget sam)
+        (should-not (agent-workspace-agent "sam" project))
+        (should (agent-workspace--name-left-p project "sam"))
+        (should (string-match-p "\\`sam.s worktree is being made for one that left"
+                                (cadr (should-error (agent-workspace-create :role "builder" :name "sam" :then #'ignore)
+                                                    :type 'user-error))))
+        (should-not (funcall said))
+        (should-not (agent-workspace--name-left-p project "sam"))
+        (should (equal (sort (agent-workspace-test-session--worktrees project) #'string<)
+                       '("builder-ada" "builder-eve" "builder-ken" "builder-liz")))))))
+
+(ert-deftest agent-workspace-session/closed-while-its-worktree-is-made ()
+  "Its crew closed while its worktree is made: no session starts.  Its crew
+started again at once: that worktree waited for, whole."
+  (agent-workspace-test-session--with-crew "closed-making"
+    (agent-workspace-test-with-slow-git 0.5
+      (pcase-let ((`(,ada . ,said) (agent-workspace-test-session--making "ada")))
+        (agent-workspace-close project)
+        (should (agent-workspace--crew-start project))
+        (let ((again (agent-workspace-agent "ada" project)))
+          (should-not (eq again ada))
+          (should (agent-workspace-test-session--state again 'desk))
+          (should-not (funcall said))
+          (should-not (agent-workspace-agent-buffer ada))
+          (should (file-exists-p (expand-file-name "README" (agent-workspace-agent-worktree again))))
+          (should (= (asked "worktree add") 1)))))))
+
+(ert-deftest agent-workspace-session/its-issue-s-branch-in-use ()
+  "Made for an issue whose branch you have checked out: its worktree made in
+the background, then the branch refused: no agent, no worktree, no branch
+of its own, the issue given back, and why."
+  (agent-workspace-test-session--with-crew "branch-in-use"
+    (agent-workspace-test-session--git "switch" "-q" "-c" "fix/demo-1-lexer")
+    (let ((back nil))
+      (cl-letf (((symbol-function 'agent-workspace--bd-claim) #'ignore)
+                ((symbol-function 'agent-workspace--bd-give-back) (lambda (_agent id &rest _) (push id back))))
+        (let ((said (funcall (cdr (agent-workspace-test-session--making
+                                   "ada" :issue "demo-1" :issue-title "Lexer" :issue-type "bug")))))
+          (should (= (length said) 1))
+          (should (string-match-p "\\`ada.s worktree: fix/demo-1-lexer is checked out in " (car said)))))
+      (should (equal back '("demo-1")))
+      (should-not (agent-workspace-agents project))
+      (should-not (agent-workspace-test-session--worktrees project))
+      (should-not (agent-workspace--name-left-p project "ada")))))
+
+(ert-deftest agent-workspace-session/its-worktree-failing-leaves-nothing ()
+  "A checkout failing at its end (a hook), waited for or not: no agent, no
+worktree, no branch, and it says why.  Its issue is given back."
+  (agent-workspace-test-session--with-crew "failing-worktree"
+    (let ((hook (expand-file-name ".git/hooks/post-checkout" project))
+          (back nil))
+      (make-directory (file-name-directory hook) t)
+      (write-region "#!/bin/sh\necho 'no room' >&2\nexit 1\n" nil hook nil 'silent)
+      (set-file-modes hook #o755)
+      (cl-flet ((nothing-left ()
+                  (should-not (agent-workspace-agents project))
+                  (should-not (agent-workspace-test-session--worktrees project))
+                  (should-not (agent-workspace--name-left-p project "ada"))))
+        (should (string-match-p "\\`ada.s worktree: Git worktree: \\(?:.\\|\n\\)*no room"
+                                (cadr (should-error (agent-workspace-create :role "builder" :name "ada" :kind 'mock)
+                                                    :type 'user-error))))
+        (nothing-left)
+        (cl-letf (((symbol-function 'agent-workspace--bd-claim) #'ignore)
+                  ((symbol-function 'agent-workspace--bd-give-back) (lambda (_agent id &rest _) (push id back))))
+          (let ((said (funcall (cdr (agent-workspace-test-session--making "ada" :issue "demo-1" :issue-title "it")))))
+            (should (= (length said) 1))
+            (should (string-match-p "\\`ada.s worktree: Git worktree: \\(?:.\\|\n\\)*no room" (car said)))))
+        (should (equal back '("demo-1")))
+        (nothing-left)))))
+
 ;; ====== STARTING ======
 
 (ert-deftest agent-workspace-session/starts-in-its-worktree ()

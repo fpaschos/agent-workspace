@@ -302,6 +302,36 @@ An error with its output if it fails."
       (unless (eql status 0)
         (error "%s %s: %s" program (string-join args " ") (string-trim (buffer-string)))))))
 
+;; ====== A SLOW GIT ======
+
+(defmacro agent-workspace-test-with-slow-git (seconds &rest body)
+  "BODY with a git whose `worktree add' waits SECONDS first.
+\(waited REGEXP), (asked REGEXP): how many of the git commands Emacs waited
+for, and of all it ran, start with REGEXP (\"worktree add\")."
+  (declare (indent 1) (debug t))
+  `(let* ((git (executable-find "git"))
+          (bin (make-temp-file (agent-workspace-test-tmp-file "slow-git-") t))
+          (log (expand-file-name "log" bin))
+          (waiting nil)
+          (run (symbol-function 'process-file)))
+     (write-region (format "#!/bin/sh\necho \"$*\" >>'%s'\ncase \"$1 $2\" in 'worktree add') sleep %s;; esac\nexec '%s' \"$@\"\n"
+                           log ,seconds git)
+                   nil (expand-file-name "git" bin) nil 'silent)
+     (write-region "" nil log nil 'silent)
+     (set-file-modes (expand-file-name "git" bin) #o755)
+     (let ((exec-path (cons bin exec-path)))
+       (cl-letf (((symbol-function 'process-file)
+                  (lambda (program &optional infile buffer display &rest args)
+                    (when (equal program "git") (push (string-join args " ") waiting))
+                    (apply run program infile buffer display args))))
+         (cl-flet ((waited (regexp) (seq-count (lambda (line) (string-match-p (concat "\\`" regexp) line)) waiting))
+                   (asked (regexp)
+                     (with-temp-buffer
+                       (insert-file-contents log)
+                       (how-many (concat "^" regexp) (point-min)))))
+           (ignore #'waited #'asked)
+           ,@body)))))
+
 (defun agent-workspace-test-git-user ()
   "`default-directory', a git repository, commits as a test user.
 In its own config: its copies too, and git run by the code under test."

@@ -63,8 +63,13 @@ issue of its role.
 - With `C-u`, it also asks for the agent's model, permission mode and colour. Its role's are the defaults (its mode is
   auto, unless its role says).
 - A crew picked asks nothing more: see [Crews](roles.md#crews).
-- If its worktree can't be made, nothing is made, and you're told why. If its session doesn't start, it's stuck, saying
-  why.
+- Its worktree is made in the background: Emacs goes on meanwhile, and the agent is in the crew at once, waking up. After
+  a few seconds its line says `waking up: making its worktree`. Your cursor stays where it is once it's made.
+  - Until then, giving it an issue, writing to it, renaming it and changing its role are refused, saying why.
+  - Put to sleep or killed, it stays so, its worktree there once it's made. Forgotten, it leaves at once, and its
+    worktree goes once it's made.
+- If its worktree can't be made, the agent goes again, and the echo area and the Activity panel say why. If its session
+  doesn't start, it's stuck, saying why.
 - Made while the crew isn't running (no app open), it's added to the [saved crew](#the-saved-crew), and the others
   start beside it when the app opens.
 
@@ -140,7 +145,7 @@ Each agent has its own session, permission mode, worktree, colour and name.
 
 | State | Means |
 |---|---|
-| waking up | its session is starting |
+| waking up | its session is starting; with ": making its worktree", its worktree is still being made |
 | at the desk | it waits for you |
 | working | its turn runs, timed from its start; its bar shows its role's icon and its issue, `⚙ demo-a1b`; messages, errors and the Activity panel say "working on demo-a1b" |
 | hand raised | it waits for a permission or an answer: "wants to run npm install" |
@@ -541,7 +546,8 @@ While [the crew is paused](working-together.md#pausing-the-crew), it adds, wakes
 - **When it looks:** a moment after the issues or the crew change, and every minute, while the crew runs here with its
   app open (shown or not). It starts one agent at a time, then looks again.
 - **A new agent** has a name of its own, its role's settings, and its loop on, whatever `agent-workspace-loop` says: it
-  takes the issue by itself. The agent you're looking at stays the one selected.
+  takes the issue by itself. The agent you're looking at stays the one selected. Its worktree is made in the
+  background, as [one you make](#making-one)'s is: it's said as added once that's there.
 - **One issue never starts two:** an agent that starts, or is free, counts as there to take it, and an issue an agent
   has just taken isn't waiting any more. The new agent is written to `crew.json` at once, so it's counted after a
   restart of Emacs too.

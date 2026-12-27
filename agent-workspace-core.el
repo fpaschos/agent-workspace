@@ -45,6 +45,8 @@
 
 ;; worktree.el and session.el, loaded after.
 (declare-function agent-workspace-worktree-ensure "agent-workspace-worktree")
+(declare-function agent-workspace--worktree-make "agent-workspace-worktree")
+(declare-function agent-workspace-worktree-directory "agent-workspace-worktree")
 (declare-function agent-workspace-worktree-move "agent-workspace-worktree")
 (declare-function agent-workspace-worktree-move-blocker "agent-workspace-worktree")
 (declare-function agent-workspace--name-left-p "agent-workspace-new")
@@ -735,6 +737,71 @@ waiting for bd\"."
   (pcase (gethash agent agent-workspace--giving)
     (`(,id ,_ ,slow) (format (if slow "being given %s: waiting for bd" "being given %s") id))))
 
+;; WHILE ITS WORKTREE IS MADE
+;; An agent whose worktree is made in the background (`agent-workspace-create'
+;; with THEN) is in the crew, waking, without a worktree nor a session.
+;; Meanwhile: given an issue, sent something, renamed, its role changed:
+;; refused, saying why.  Put to sleep or killed: so at once, its worktree
+;; there once made, no session started; woken again, its session starts then.
+;; Forgotten: out of the crew at once, its worktree gone once it's made (git
+;; stopped midway would leave half of one).
+
+(defvar agent-workspace--making (make-hash-table :test #'eq)
+  "An agent to its worktree being made in the background, a plist.
+:dir, its folder; :timer, its line says so once `agent-workspace--giving-slow'
+seconds passed; :slow, they have; :forget, what becomes of it once made
+\(`remove', `tidy' or `keep'), its agent forgotten meanwhile.")
+
+(defun agent-workspace--making-p (agent)
+  "Non-nil if AGENT's worktree is being made in the background."
+  (and (gethash agent agent-workspace--making) t))
+
+(defun agent-workspace--making-in (dir)
+  "The agent whose worktree is being made in the background in DIR, or nil."
+  (cl-loop for agent being the hash-keys of agent-workspace--making using (hash-values making)
+           when (equal (plist-get making :dir) dir) return agent))
+
+(defun agent-workspace--making-put (agent dir)
+  "Note that AGENT's worktree is being made in DIR; nil: no longer."
+  (when-let* ((was (gethash agent agent-workspace--making)))
+    (cancel-timer (plist-get was :timer)))
+  (if (not dir)
+      (remhash agent agent-workspace--making)
+    (let ((making (list :dir dir :timer nil :slow nil :forget nil)))
+      (puthash agent making agent-workspace--making)
+      (plist-put making :timer
+                 (run-at-time agent-workspace--giving-slow nil
+                              (lambda ()
+                                (when (eq making (gethash agent agent-workspace--making))
+                                  (plist-put making :slow t)
+                                  (agent-workspace--changed agent 'making))))))))
+
+(defvar agent-workspace--git-known nil
+  "What git said of a project while an agent of it is made or started.
+\(:project PROJECT :main BRANCH :worktrees WORKTREES), asked once then:
+`agent-workspace-main-branch', `agent-workspace--worktrees'.")
+
+(defmacro agent-workspace--with-git-known (project &rest body)
+  "BODY, git asked once in it for PROJECT's main branch and its worktrees."
+  (declare (indent 1) (debug t))
+  (let ((root (make-symbol "root")))
+    `(let* ((,root (file-name-as-directory ,project))
+            (agent-workspace--git-known (if (equal (plist-get agent-workspace--git-known :project) ,root)
+                                            agent-workspace--git-known
+                                          (list :project ,root))))
+       ,@body)))
+
+(defun agent-workspace--git-said (project key)
+  "What git said of PROJECT for KEY (`agent-workspace--git-known')."
+  (and (equal (plist-get agent-workspace--git-known :project) (file-name-as-directory project))
+       (plist-get agent-workspace--git-known key)))
+
+(defun agent-workspace--git-know (project key value)
+  "VALUE, what git said of PROJECT for KEY, kept while it's of use.  VALUE."
+  (when (equal (plist-get agent-workspace--git-known :project) (file-name-as-directory project))
+    (plist-put agent-workspace--git-known key value))
+  value)
+
 (defun agent-workspace-state-text (agent)
   "What AGENT's state says, in words:
 \"working on proj-a1b\", \"wants to run npm install\", \"at the desk\",
@@ -750,7 +817,9 @@ being given it: \"being given proj-a1b\" at rest, else after its state's
 (defun agent-workspace--state-text (agent)
   "What AGENT's state alone says, in words (`agent-workspace-state-text')."
   (pcase (agent-workspace-agent-state agent)
-    ('waking "waking up")
+    ('waking (if (plist-get (gethash agent agent-workspace--making) :slow)
+                 "waking up: making its worktree"
+               "waking up"))
     ('desk "at the desk")
     ('working (if-let* ((issue (agent-workspace-agent-issue agent)))
                   (format "working on %s" issue)
@@ -1224,7 +1293,7 @@ first of `agent-workspace-colours'; all in use, the one fewest have."
                           #'< agent-workspace-colours)))))
 
 (cl-defun agent-workspace-create (&key role name colour model mode prompt issue issue-title
-                                       issue-type project kind once maker)
+                                       issue-type project kind once maker then)
   "Make an agent in PROJECT's crew (default: the current project's)
 and start it: ROLE (its name, required), NAME (required), COLOUR
 \(default: its role's while free, else a free one), MODEL and MODE
@@ -1238,6 +1307,12 @@ PROMPT, \"Work on ID: TITLE\", claimed in bd as it first (as t does: no
 looping agent takes it meanwhile).  ONCE: it's made for one job, PROMPT
 \(required), by MAKER (an agent of the crew; nil: you), and leaves once
 it's done (once.el).  Return the agent.
+
+THEN, a function: its worktree is made in the background, Emacs not
+waiting for it, the agent in the crew at once, `waking' (see WHILE ITS
+WORKTREE IS MADE).  THEN is called with it and WHY: nil once its worktree
+is there, just before its session starts; or why it wasn't made, the
+agent out of the crew again.  Not called if it left the crew meanwhile.
 
 A step failing says which: the issue claimed by another, or its worktree
 \(or its issue's branch) not made, nothing is (the claim given back); its
@@ -1253,6 +1328,9 @@ session not started, it's stuck saying why, in the crew."
       (agent-workspace--once-recover project))
     (agent-workspace--check-role project role)
     (agent-workspace--check-name name project)
+    (when (and then (agent-workspace--making-in
+                     (agent-workspace-worktree-directory (agent-workspace--root project) name role)))
+      (user-error "%s's worktree is being made for one that left: try again in a moment" name))
     ;; Its first agent here: not if the crew runs in another Emacs.
     (unless (agent-workspace-agents project)
       (agent-workspace--crew-lock-check project))
@@ -1271,31 +1349,90 @@ session not started, it's stuck saying why, in the crew."
                   :project (agent-workspace--root project))))
       (when-let* ((why (and issue (agent-workspace--bd-claim agent issue))))
         (user-error "%s not given to %s: %s" issue name why))
-      (condition-case err
-          (progn
-            (agent-workspace-worktree-ensure agent)
-            (when issue
-              (agent-workspace-issue-branch-open agent issue issue-type issue-title)))
-        (error
-         (when issue (agent-workspace--bd-give-back agent issue))
-         (user-error "%s's worktree: %s" name (error-message-string err))))
-      (let ((key (agent-workspace--root project)))
-        (puthash key (append (gethash key agent-workspace--crews) (list agent))
-                 agent-workspace--crews)
-        (agent-workspace--crew-lock-take key))
-      (when once
-        (agent-workspace--once-register agent maker prompt))
-      (when issue
-        (agent-workspace-give agent issue issue-title issue-type))
-      (agent-workspace--changed agent 'created)
-      (agent-workspace--start-then
-       agent (and (or prompt issue)
-                  (lambda (agent)
-                    (agent-workspace-send agent (or prompt (agent-workspace--issue-prompt-to agent issue issue-title))
-                                          :submit t)))
-       ;; PROMPT sent in its place doesn't say its issue's flow.
-       (and issue (not prompt)))
+      (agent-workspace--with-git-known (agent-workspace-agent-project agent)
+        (unless then
+          (condition-case err
+              (progn
+                (agent-workspace-worktree-ensure agent)
+                (when issue
+                  (agent-workspace-issue-branch-open agent issue issue-type issue-title)))
+            (error
+             (when issue (agent-workspace--bd-give-back agent issue))
+             (user-error "%s's worktree: %s" name (error-message-string err)))))
+        (let ((key (agent-workspace--root project)))
+          (puthash key (append (gethash key agent-workspace--crews) (list agent))
+                   agent-workspace--crews)
+          (agent-workspace--crew-lock-take key))
+        (when once
+          (agent-workspace--once-register agent maker prompt))
+        (cond ((not issue))
+              ;; Its branch once its worktree is there.
+              (then (agent-workspace--note-issue agent issue issue-title))
+              (t (agent-workspace-give agent issue issue-title issue-type)))
+        (if (not then)
+            (progn (agent-workspace--changed agent 'created)
+                   (agent-workspace--create-start agent prompt issue issue-title))
+          ;; Its handlers find it being made.
+          (agent-workspace--worktree-make
+           agent (lambda (why known)
+                   (agent-workspace--create-made agent why known then prompt issue issue-title issue-type)))
+          (agent-workspace--changed agent 'created)))
       agent)))
+
+(defun agent-workspace--create-start (agent prompt issue title)
+  "AGENT, just made, started: sent PROMPT, or its ISSUE's (its TITLE), if any."
+  (agent-workspace--start-then
+   agent (and (or prompt issue)
+              (lambda (agent)
+                (agent-workspace-send agent (or prompt (agent-workspace--issue-prompt-to agent issue title))
+                                      :submit t)))
+   ;; PROMPT sent in its place doesn't say its issue's flow.
+   (and issue (not prompt))))
+
+(defun agent-workspace--create-made (agent why known then prompt issue title type)
+  "AGENT's worktree made in the background, or not, WHY: it goes on.
+KNOWN: what git said of its project.  THEN, PROMPT, ISSUE, TITLE and TYPE:
+`agent-workspace-create''s.  Not made: out of the crew.  Asleep or gone
+home since: no session.  Forgotten: its worktree gone too."
+  (let ((project (agent-workspace-agent-project agent))
+        (name (agent-workspace-agent-name agent))
+        (forget (plist-get (gethash agent agent-workspace--making) :forget)))
+    (agent-workspace--making-put agent nil)
+    (agent-workspace--with-git-known project
+      (cl-loop for (key value) on known by #'cddr
+               do (agent-workspace--git-know project key value))
+      (if (not (memq agent (agent-workspace-agents project)))
+          ;; Its crew closed: its worktree kept, for when it opens again.
+          (when forget
+            (agent-workspace--create-tidy agent forget))
+        ;; Killed since, its issue was given back.
+        (when (and issue (not why) (equal (agent-workspace-agent-issue agent) issue))
+          (condition-case err
+              (agent-workspace-give agent issue title type)
+            (error (setq why (error-message-string err))
+                   (agent-workspace--create-tidy agent 'tidy))))
+        (if why
+            (progn (agent-workspace--create-undo agent)
+                   (funcall then agent (format-message "%s's worktree: %s" name why)))
+          (funcall then agent nil)
+          (when (eq (agent-workspace-agent-state agent) 'waking)
+            (agent-workspace--create-start agent prompt issue title)))))))
+
+(defun agent-workspace--create-undo (agent)
+  "AGENT, its worktree not made, out of its crew again, its issue given back."
+  (agent-workspace--give-back agent)
+  (agent-workspace--leave-crew agent)
+  ;; Not gone home, which would be said: it never came.
+  (setf (agent-workspace-agent-state agent) 'home)
+  (agent-workspace--changed agent 'forgotten))
+
+(defun agent-workspace--create-tidy (agent how)
+  "AGENT's worktree, made in the background and not needed, gone as HOW says.
+HOW: as `agent-workspace-forget' has it.  Failing, said, never signalled:
+nobody waits for it."
+  (condition-case err
+      (agent-workspace--worktree-drop agent how)
+    (error (message "%s's worktree stays: %s" (agent-workspace-agent-name agent) (error-message-string err)))))
 
 (defvar agent-workspace--issue-prompt-follows nil
   "Non-nil while a session starts that's sent its issue's prompt next.
@@ -1417,18 +1554,31 @@ issue you gave it goes back, as when it's killed
   (let ((how (agent-workspace-worktree-fate agent worktree)))
     (agent-workspace--stop agent 'home)
     (agent-workspace--give-back agent)
-    (let ((key (agent-workspace-agent-project agent)))
-      (puthash key (remq agent (gethash key agent-workspace--crews)) agent-workspace--crews)
-      (unless (gethash key agent-workspace--crews)
-        (remhash key agent-workspace--crews)
-        (agent-workspace--crew-lock-release key)))
+    (agent-workspace--leave-crew agent)
     ;; Out of the crew, said so whatever its worktree's removal does (its
     ;; bar, crew.json): that failing is said after.
     (unwind-protect
-        (pcase how
-          ('remove (agent-workspace-worktree-remove agent))
-          ('tidy (agent-workspace--worktree-tidy agent)))
+        (if-let* ((making (gethash agent agent-workspace--making)))
+            (plist-put making :forget how)
+          (agent-workspace--worktree-drop agent how))
       (agent-workspace--changed agent 'forgotten))))
+
+(defun agent-workspace--leave-crew (agent)
+  "AGENT taken out of its crew, and the crew's lock released if it was the last."
+  (let ((key (agent-workspace-agent-project agent)))
+    (puthash key (remq agent (gethash key agent-workspace--crews)) agent-workspace--crews)
+    (unless (gethash key agent-workspace--crews)
+      (remhash key agent-workspace--crews)
+      (agent-workspace--crew-lock-release key))))
+
+(defun agent-workspace--worktree-drop (agent how)
+  "AGENT's worktree and branches gone, or kept, as HOW says.
+HOW: `keep', `remove' or `tidy' (`agent-workspace-forget')."
+  ;; What git said as it was made: not so once it's removed.
+  (let ((agent-workspace--git-known nil))
+    (pcase how
+      ('remove (agent-workspace-worktree-remove agent))
+      ('tidy (agent-workspace--worktree-tidy agent)))))
 
 (defun agent-workspace-recolour (agent colour)
   "Give AGENT COLOUR, one of `agent-workspace-colours'."
@@ -1470,6 +1620,8 @@ again.  Refused before anything changes if its worktree can't move
 was (its name, its worktree, locked, its branch; its session started
 again, what was open there opened again: changed `unmoved'), a user
 error saying why."
+  (when (agent-workspace--making-p agent)
+    (user-error "%s's worktree is being made: try again in a moment" (agent-workspace-agent-name agent)))
   (when-let* ((why (agent-workspace-worktree-move-blocker agent name role)))
     (user-error "%s" why))
   (let ((live (agent-workspace-live-p agent))
