@@ -54,8 +54,6 @@
 (declare-function agent-workspace--bd-issue "agent-workspace-issues")
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
 (declare-function agent-workspace--repositories-given "agent-workspace-repositories")
-(declare-function agent-workspace--repositories-gone-steps "agent-workspace-repositories")
-(declare-function agent-workspace--repositories-tidy-steps "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-move "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-move-blocker "agent-workspace-repositories")
 (defvar agent-workspace-claim-timeout)
@@ -64,9 +62,11 @@
 (declare-function agent-workspace--issue-branch-p "agent-workspace-repositories")
 ;; Steps (iter-defun), no defun to find.
 (declare-function agent-workspace--repositories-check "agent-workspace-repositories" t t)
+(declare-function agent-workspace--repositories-gone-steps "agent-workspace-repositories" t t)
 (declare-function agent-workspace--repositories-held "agent-workspace-repositories" t t)
 (declare-function agent-workspace--repositories-open "agent-workspace-repositories" t t)
 (declare-function agent-workspace--repositories-plan-go "agent-workspace-repositories" t t)
+(declare-function agent-workspace--repositories-tidy-steps "agent-workspace-repositories" t t)
 
 ;; ====== VARIABLES ======
 

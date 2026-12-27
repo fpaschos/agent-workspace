@@ -43,7 +43,8 @@
 (declare-function agent-workspace--worktree-tidy "agent-workspace-worktree")
 (declare-function agent-workspace--branch-say "agent-workspace-worktree")
 (declare-function agent-workspace--git-go "agent-workspace-worktree")
-(declare-function agent-workspace--worktree-leave-steps "agent-workspace-worktree")
+;; Steps (iter-defun), no defun to find.
+(declare-function agent-workspace--worktree-leave-steps "agent-workspace-worktree" t t)
 (declare-function agent-workspace--worktree-live "agent-workspace-worktree")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 
