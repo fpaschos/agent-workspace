@@ -68,7 +68,7 @@ Write the tests first, then run them.
 | `max` | How many of it may run at once. None: as many as you add | Not a whole number above 0: an error |
 | `talks-to` | The roles it may [message](working-together.md#agents-asking-each-other) without your OK while the crew asks | Naming no role of the project's, or its own: a warning |
 | `spawns` | The roles it may make agents of, each [for one job](working-together.md#an-agent-for-one-job) (`spawns: investigator, tester`). None: it makes none. A lead needs none. No starter has it: a project adds it in its own copy | The same |
-| `hands-to` | Where its finished issues [go](working-together.md#work-handed-on-through-issues): roles in order, the first the crew has an agent of; `any`: every role with labels, the agent choosing. An issue in a [flow](working-together.md#flows) follows its flow instead | The same |
+| `hands-to` | Where its finished issues [go](working-together.md#work-handed-on-through-issues): roles in order, the first the crew has an agent of; `any`: every role with labels, the agent choosing, or a flow's step, or closed as a duplicate. An issue in a [flow](working-together.md#flows) follows its flow instead | The same |
 | `returns-to` | Where work goes back (changes asked, a test failing), to any agent of that role. In a flow, its flow says | The same |
 | `leads` | `true`: its agents run the crew from their shell ([The lead](working-together.md#the-lead)). Default `false` | Neither `true` nor `false`: an error |
 | `repositories` | Other repositories its work changes, each `LABEL: PATH`: an issue labelled LABEL gets its agent a worktree of PATH ([Other repositories](#other-repositories)). A comma-separated line, or a YAML list | An item not `LABEL: PATH`, or two in folders of the same name: an error |
@@ -96,9 +96,10 @@ the front matter, are added to its agents' system prompt, after what every crew'
 
 They're filled in shell-quoted, so a rule names the exact command, as the reviewer's do:
 `Bash(git -C {main} merge --no-ff *)`. The lead's `Bash({command}:*)` lets it run the crew's command without asking,
-and its `Bash({agent-workflow}:*)` agent-workflow's. Every role's agents may run `{command} flows` and `{command} finish` so, whatever
-their `tools`: [the first](command-line.md#flows) only reads, [the second](command-line.md#finish) changes only the
-issue they hold. They may read [the agent-workspace
+and its `Bash({agent-workflow}:*)` agent-workflow's. Every role's agents may run four of its operations so, whatever their `tools`:
+`{command} flows` [only reads](command-line.md#flows); `{command} finish` and `{command} repository` change only the
+issue they hold ([finish](command-line.md#finish), [repository](command-line.md#repository)); `{command} take` gives
+them [one you asked them to work on](command-line.md#take). They may read [the agent-workspace
 skill](getting-started.md#the-skill) too, with the docs and starters it points to.
 
 A placeholder with no value, `{agent-workflow}` without agent-workflow, leaves out a `tools` or `deny` entry naming

@@ -43,6 +43,8 @@ agent-workspace monitor remove wait-ken             # a temporary monitor remove
 agent-workspace give demo-a1b --to grace            # as t: claimed as grace, sent now or after her turn
 agent-workspace finish --outcome done --notes "..." # from an agent's session: its issue moved on
 agent-workspace move demo-a1b --outcome approved    # as x: an issue nobody works on, moved on
+agent-workspace take demo-a1b                       # from an agent's session: the issue you asked it to work on
+agent-workspace repository agent-ui                 # from an agent's session: its issue changes that repository too
 agent-workspace sleep linus                         # as Z on an awake agent
 agent-workspace wake linus                          # as Z on an agent asleep or gone home
 agent-workspace loop linus on                       # as L; off turns it off
@@ -65,6 +67,8 @@ agent-workspace suite --name "make test"            # in a script, before its te
 | `give` | `ISSUE --to NAME` | Gives the issue to the agent, as `t` does |
 | `finish` | `[ISSUE] --outcome NAME [--to STEP] [--notes TEXT \| --notes-file FILE\|-] [--filed ID]...` | From an agent's session: [its part of its issue is over](#finish), and the issue goes where that outcome leads |
 | `move` | `ISSUE --outcome NAME [--to STEP] [--notes TEXT \| --notes-file FILE\|-] [--filed ID]...` | [Moves an issue nobody works on](#move) where that outcome of its step leads, as `x` does |
+| `take` | `ISSUE` | From an agent's session: [the issue you asked it to work on](#take), given to it as `give` does |
+| `repository` | `NAME` | From an agent's session: [its issue changes that repository too](#repository). The repository's label goes on the issue, and the agent gets its worktree |
 | `wake` | `NAME` | Wakes the agent (asleep, gone home or stuck): a fresh session |
 | `sleep` | `NAME` | Puts the agent to sleep, as `Z` does |
 | `loop` | `NAME on\|off` | Turns its loop on or off, as `L` does. `on` starts a stuck agent again |
@@ -503,12 +507,20 @@ agent-workspace finish --outcome done --notes "Built on feat/demo-a1b-lexer, its
 agent-workspace finish demo-a1b --outcome changes --notes-file /tmp/review.md
 agent-workspace finish --outcome fix --filed demo-c3d --notes "The buffer is copied twice"
 agent-workspace finish --outcome hand-back --notes "Needs the staging database, which I can't reach"
+agent-workspace finish --outcome ticket/build --notes "A bug, clear as it is"        # a triager's: into a flow
+agent-workspace finish --outcome duplicate --filed demo-b2c --notes "The same crash" # closed: demo-b2c stays open
 ```
 
 From an agent's session: its part of the issue it holds is over, with that outcome. The issue goes where the outcome
 leads: its labels, its status, its assignee and its notes are changed in `bd`, as the agent. Its first message gives it
 the command of each outcome ([Flows](working-together.md#flows)). In no flow, the outcomes come from its role's file:
-`done`, `changes`, or, with `hands-to: any`, a role's name.
+`done`, `changes`, or, with `hands-to: any`, where the agent sends it:
+
+| Outcome | What happens |
+|---|---|
+| A role's name | The issue goes to that role, if the crew has an agent of it |
+| `FLOW/STEP` | It's put in that flow at that step, one where an issue may start ([`flows`](#flows): its `start` isn't null). It gets the step's labels and status, whether the crew has an agent for it or not. A step of the agent's own role: the agent keeps it |
+| `duplicate` | It's closed, and linked to the issue that `--filed` names, which stays open. That one is named once, and nothing else about it changes |
 
 | Argument | What |
 |---|---|
@@ -516,7 +528,7 @@ the command of each outcome ([Flows](working-together.md#flows)). In no flow, th
 | `--outcome NAME` | How its step ended: one of the step's outcomes, or `hand-back`, which every step has: it can't go on, and the issue is in its step's queue again, open and unassigned |
 | `--to STEP` | Which step, for an outcome that leads to several |
 | `--notes TEXT`, `--notes-file FILE` | What the next one needs, added to the issue's notes, or why it's closed. `-` reads stdin |
-| `--filed ID` | An issue filed for an outcome that leads to another flow, once for each. Filed with no label of a role or a flow: it gets its labels, its status and its link here, then the agent's own issue is closed |
+| `--filed ID` | An issue filed for an outcome that leads to another flow, once for each. Filed with no label of a role or a flow: it gets its labels, its status and its link here, then the agent's own issue is closed. For `duplicate`: the issue that stays open |
 
 ```json
 {"ok": true, "issue": "demo-a1b", "outcome": "done", "state": "moved", "flow": "change", "from": "build",
@@ -565,6 +577,56 @@ a [lead](working-together.md#the-lead)'s session as the lead; no other agent may
 - Its arguments, but for the issue, which it needs, and its reply are [`finish`](#finish)'s.
 - It's refused, changing nothing, for an issue in progress (the agent that has it moves it, with `finish`) or closed,
   and for an outcome its step doesn't have: the error lists them.
+- An issue in no flow, waiting for a role with `hands-to: any` (a triager), has [its outcomes](#finish) here too:
+  `FLOW/STEP`, and `duplicate`.
+
+## take
+
+```sh
+agent-workspace take demo-a1b
+```
+
+From an agent's session, when you asked it there to work on an issue: it's given the issue as
+[`give`](#give) does. The issue is claimed at once. It comes as the agent's next message, once its turn is over, on the
+issue's branch, in a fresh session if this one had a turn. Agents are told to run it only when you ask.
+
+```json
+{"ok": true, "issue": "demo-a1b", "title": "Lexer: string escapes", "prompt": "queued",
+ "next": "demo-a1b is yours. End your turn now, and start nothing on it before: ..."}
+```
+
+It's refused, changing nothing, and the error says why:
+
+- when the agent holds another issue: it finishes that one or hands it back first;
+- when another agent has the issue, or it's assigned to anyone else;
+- when `give` would refuse it: it's closed, an epic, or the agent's worktree has changes not committed;
+- from your shell: that's `give`.
+
+## repository
+
+```sh
+agent-workspace repository agent-ui
+```
+
+From an agent's session, when the issue it holds turns out to change another repository too. NAME is the folder's name
+of a repository that a role of the project lists ([Other repositories](roles.md#other-repositories)). That repository's
+label is added to the issue, which stays the agent's. If the agent's own role lists the repository, its
+[worktree of it](agents.md#its-worktrees-of-other-repositories) is made at once, on the issue's branch.
+
+```json
+{"ok": true, "issue": "demo-a1b", "repository": "agent-ui", "label": "agent-ui",
+ "worktree": "/home/you/src/demo/.agent-shell/repositories/builder-ada/agent-ui", "branch": "feat/demo-a1b-lexer",
+ "why": null, "next": "Its changes go in your worktree of it, on its branch: ..."}
+```
+
+| Key | What |
+|---|---|
+| `label` | The label the issue has now. Run again, the command changes nothing and answers the same |
+| `worktree`, `branch` | The agent's worktree of it, and its branch. Null when it gets none: its role doesn't list the repository, or it can't edit |
+| `why` | Why it has no worktree yet, when it's to have one: the issue's branch is checked out elsewhere, say. The label is there, and it gets the worktree once that changes |
+
+It's refused, changing nothing, for a name no role lists (the error names those there are), and for an agent that holds
+no issue or several.
 
 ## wake, sleep
 
@@ -653,6 +715,7 @@ in seconds. The places are files in `.agent-shell/agent-workspace/suites/`, in t
 
 `give`, `wake`, `sleep`, `loop`, `pin`, `pause` and `resume` are said in the Activity panel, with who did them: the agent
 that ran them, or `shell` for yours and your scripts'. `shell gave demo-a1b to grace`, `max woke linus`, `max turned linus's loop on`.
+So are `finish`, `take` and `repository`: `ada took demo-a1b, as you asked it to`, `ada added the label agent-ui to demo-a1b`.
 
 ## From an agent's session
 
@@ -664,6 +727,8 @@ agent's worktree), that variable's word is taken. Such an agent:
   (its own temporary monitors; one with a check, or another's, only if its role leads);
 - may run `finish` for the issue it holds, and no other. Nobody else runs it: your issues move with
   [`x`](the-app.md#moving-an-issue-on-from-a-step-of-yours), or `bd`;
+- may run `take`, for an issue you asked it to work on, while it holds none, and `repository`, for the issue it holds.
+  Nobody else runs them. Every role's agents run them without asking for your OK, as they do `finish`;
 - may run `done` if it was made for one job, and only then. Its processes alone say so, never `AGENT_WORKSPACE_AGENT`;
 - may run `new --once` for a role its own names (`spawns: tester`), within its limits ([new](#new));
 - is refused `new` and `crew` if it was made for one job, whatever its role: `sam was made for one job: it can't make an

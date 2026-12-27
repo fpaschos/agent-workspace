@@ -292,6 +292,9 @@ a worktree of that repository too, as it has its own:
   process whose folder is in it, or a shell's command that names it; not a terminal's idle shell. When the system
   doesn't list its processes, the branch stays where it is for now.
 - An agent that can't edit gets one only where the issue's branch is there already.
+- An agent whose issue turns out to change another repository adds it with
+  [`agent-workspace repository NAME`](command-line.md#repository): the label goes on the issue, its worktree is made at
+  once, and the command says where.
 - A label added later to the issue it holds, naming another of its role's repositories, brings that worktree too, when
   the app's issue list next fetches the issues (after an agent's `bd` command, or `.beads` changing), while the agent
   works too. The Activity panel says so, and the agent is told where (after its turn, if it's in one):

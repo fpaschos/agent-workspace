@@ -364,6 +364,19 @@ While agents may not talk too: it's your word."
     (should (equal (plist-get (agent-workspace-test-finish--move "demo-1" "changes" :notes "Slow.") :role) "builder"))
     (should (equal (agent-workspace-test-finish--now) '("open" nil ("build") "Slow.")))))
 
+(ert-deftest agent-workspace-finish/moved-for-you-from-a-router-s-queue ()
+  "Waiting for a role that hands to any: into a flow's step; closed, a
+duplicate."
+  (agent-workspace-test-finish agent-workspace-test-flows--data
+      '(("builder" :labels ("build")) ("investigator" :labels ("investigation") :hands-to ("any")))
+    (dolist (_ '(1 2))
+      (agent-workspace-test-finish--bd "sam" "create" "--title" "Lexer" "--labels" "investigation"))
+    (should (equal (agent-workspace-test-finish--of (agent-workspace-test-finish--move "demo-1" "ticket/build") :state :flow :to)
+                   '("moved" "ticket" "build")))
+    (should (equal (seq-take (agent-workspace-test-finish--now) 3) '("open" nil ("build" "flow:ticket"))))
+    (should (equal (plist-get (agent-workspace-test-finish--move "demo-2" "duplicate" :filed '("demo-1")) :state) "moved"))
+    (should (equal (car (agent-workspace-test-finish--now "demo-2")) "closed"))))
+
 (ert-deftest agent-workspace-finish/not-moved-for-you ()
   "One an agent works on, one closed, an outcome its step hasn't (they're
 listed), none of that id: refused, nothing changed."

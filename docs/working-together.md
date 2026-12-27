@@ -96,7 +96,7 @@ A role's file says where its work goes ([A role file](roles.md#a-role-file)):
 - `hands-to:` names where its finished issues go: roles in order. The first one the crew has an agent of (awake or
   asleep) takes them, so a crew missing a role skips it. With none of them, the agent tells you it's done.
 - `hands-to: any` is for a role that routes issues, such as a triager or a planner. It picks among the roles with
-  labels the crew has.
+  labels the crew has. It may also put an issue in a flow, at a step where one may start, or close it as a duplicate.
 - `returns-to:` says where work goes back (changes asked, a test failing): to any agent of that role.
 - Every agent is told the project's roles and their labels. An agent checks the crew as it hands an issue on
   (`bin/agent-workspace status`), so agents made or forgotten while it works count.
@@ -105,7 +105,8 @@ How an issue is handed on:
 
 - The agent says how its part ended, with one command:
   [`agent-workspace finish --outcome done --notes "..."`](command-line.md#finish). `done` hands it on, `changes` gives
-  it back, and with `hands-to: any` the outcome is the role's name. The notes are what the next one needs.
+  it back, and with `hands-to: any` the outcome is the role's name, `FLOW/STEP`, or `duplicate`, with the issue that
+  stays open (`--filed demo-b2c`). The notes are what the next one needs.
 - The issue's labels are then changed from its role's (all of them) to the next role's. It's open and unassigned,
   handed on or sent back. The agent changes none of this itself, and is told where the issue went.
 - An agent that can't go on hands the issue back, `--outcome hand-back`: it's open and unassigned in the same queue, with
@@ -119,6 +120,8 @@ How an issue is handed on:
 - Two agents claiming one issue at once never both get it: bd's claim is atomic.
 - An issue you give (`t`, `[Give it to ken]`) is claimed for its agent at once, so no loop takes it while that agent
   finishes its turn. An issue another agent already has isn't given.
+  - Asked in its conversation to work on an issue, an agent that holds none takes it itself, with
+    [`agent-workspace take`](command-line.md#take): it's given it the same way.
   - `bd` is asked in the background: Emacs goes on meanwhile, and the agent's line says `being given demo-3`, then
     `being given demo-3: waiting for bd` after a few seconds. Your cursor stays where it is once it's given.
   - Its branch, and its worktrees of the role's other repositories, are opened in the background too: the line says

@@ -99,7 +99,15 @@ Look for one filed already first: `bd search "string escapes"`.
 
 ## Routing one filed already
 
-A triager's issue, or one marked as in no flow, gets the labels it would have had:
+The issue you hold, in no flow, and your role's `hands-to` is `any`: say where it goes, and change no label.
+
+```sh
+agent-workspace finish --outcome ticket/build --notes "..."                    # into a flow, at a step whose start isn't null
+agent-workspace finish --outcome builder --notes "..."                         # to a role, in no flow
+agent-workspace finish --outcome duplicate --filed demo-b2c --notes "..."      # closed: demo-b2c, the same, stays open
+```
+
+One you don't hold, or one marked as in no flow, gets the labels it would have had:
 
 ```sh
 bd update demo-a1b --remove-label triage --add-label build --add-label flow:ticket --status open --assignee ""

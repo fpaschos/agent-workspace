@@ -29,7 +29,9 @@ between them: an agent finishes its part, hands the issue to the next role, and 
 2. **It's ready** once it's open, nobody's, and what it depends on is closed.
 3. **It's taken.** A looping agent of the role, once free, claims the highest priority one ready: in progress, assigned
    to it. The user can give one to an agent too, and so can the lead when they ask. Either way the agent starts on it in
-   a fresh session, on the issue's branch (`feat/demo-a1b-lexer-escapes`), and holds no other meanwhile.
+   a fresh session, on the issue's branch (`feat/demo-a1b-lexer-escapes`), and holds no other meanwhile. Asked by
+   the user to work on one, an agent that holds none runs `agent-workspace take ID`, only then, and ends its turn: it's
+   its next message.
 4. **It's handed on.** Its part done, the agent runs `agent-workspace finish --outcome NAME --notes "..."`. That moves
    the issue to the next role: its role's labels off, the next role's on, status `open`, no assignee, and its notes
    saying what the next one needs. The agent changes no label itself. The next role is:
@@ -37,7 +39,9 @@ between them: an agent finishes its part, hands the issue to the next role, and 
      it the issue says each outcome, with its command (its system prompt does, if its session started again since). At a
      step of the user's it waits for them, `blocked`, nobody's ([A flow](#a-flow));
    - in no flow: the first role of its `hands-to` that the crew has an agent of (the outcome `done`). None: it's refused,
-     and the agent leaves the issue as it is and tells the user.
+     and the agent leaves the issue as it is and tells the user;
+   - in no flow, `hands-to: any` (a triager): the outcome is a role, a flow's step (`FLOW/STEP`), or `duplicate`
+     (closed, `--filed` the one that stays open).
 5. **It's sent back** the same way when something must change: open and unassigned, by the flow's `rerun`, which gives it
    back the label it had there, or the role's `returns-to` (the outcome `changes`). Any free agent of that role takes it,
    on its branch, with its commits: the notes must say all it needs. Once fixed, it's handed on as in 4.
@@ -106,6 +110,8 @@ Any agent may run:
 agent-workspace status              # the crew now: each agent's role, state, loop, issue, branch; its scaling
 agent-workspace suite --name "make test"   # only in a project's script, before the tests it runs: a place for them
 agent-workspace finish --outcome done --notes "..."   # from its session: its part of its issue is over
+agent-workspace take demo-a1b       # holding none: one the user asked it to work on
+agent-workspace repository agent-ui # its issue changes that repository too
 agent-workspace flows               # the project's flows, and a new issue's labels and status in each
 agent-workspace flows ticket        # one of them
 agent-workspace flows draft         # first flows for a crew that has none, from its roles; writes no file
