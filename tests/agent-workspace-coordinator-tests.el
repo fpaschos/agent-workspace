@@ -174,7 +174,7 @@ names it; a workflow's step is still named as one."
                  '(("flow:shipped,review" "approved" "publish" ("step:publish") ("review")
                     "the command scripts/publish.sh, which no agent runs")
                    ("flow:shipped,step:publish" "done" "merge" ("step:merge") ("step:publish")
-                    "the merge, which no agent does")
+                    "the merge, which the coordinator does")
                    ("flow:scanned,build" "done" "scan" ("step:scan") ("build")
                     "the workflow scan, which no agent takes")))
     (agent-workspace-test-coordinator

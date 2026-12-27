@@ -42,17 +42,18 @@
 ;; `agent-workspace-minimap-words-width' columns left: the crew under
 ;; treemacs): none, on hover only, more minutes in their place, every lane
 ;; as many, its state's glyph at the window's edge.  A file two agents
-;; change on a line of its own (⚠ ada + ken: FILE).  One column a cell on
-;; the screen: a nerd icon in a graphical frame, drawn as large as fits a
-;; column; a glyph drawn wider (a font lacking it draws it from another)
-;; replaced by its fallback, measured once a frame; the │ at its column
-;; whatever comes before it; every line evened and cut to its window's
+;; change on a line of its own (⚠ ada + ken: FILE).  The step the coordinator
+;; does itself (steps.el), while it does, on a line under the lanes.  One
+;; column a cell on the screen: a nerd icon in a graphical frame, drawn as
+;; large as fits a column; a glyph drawn wider (a font lacking it draws it from
+;; another) replaced by its fallback, measured once a frame; the │ at its
+;; column whatever comes before it; every line evened and cut to its window's
 ;; pixels, never past its edge.  Faces only.  As tall as its lines: a lane
-;; each, growing as agents come, at most `agent-workspace-minimap-lines'
-;; (then the lanes scroll, j/k or the wheel: only the lanes shown are
-;; drawn, the window never scrolls); half a line of padding above them and
-;; half a line under them (in a terminal, where a line can't be halved, a
-;; blank line under them).
+;; each, growing as agents come, at most `agent-workspace-minimap-lines' (then
+;; the lanes scroll, j/k or the wheel: only the lanes shown are drawn, the
+;; window never scrolls); half a line of padding above them and half a line
+;; under them (in a terminal, where a line can't be halved, a blank line under
+;; them).
 ;;
 ;; Drawn again as the agents do things and as a loop turns on or off, a few
 ;; times a second at most, and once a minute (its cells move on) while a lane
@@ -62,6 +63,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'map)
 (require 'seq)
 (require 'subr-x)
 (require 'agent-workspace)
@@ -81,6 +83,7 @@
 (declare-function agent-workspace-review "agent-workspace-worktree")
 (declare-function agent-workspace--pause-text "agent-workspace-pause")
 (declare-function agent-workspace--scaling-text "agent-workspace-scaling-act")
+(declare-function agent-workspace-steps-going "agent-workspace-steps")
 (defvar agent-workspace-activity-minutes)
 
 (declare-function agent-ui-even-glyphs "agent-ui-core")
@@ -183,10 +186,12 @@ lanes.")
   "How many lanes PROJECT's crew shows at once:
 an agent's each, a conflict's each, at most
 `agent-workspace-minimap-lines' (then they scroll:
-`agent-workspace--lanes-draw'); one line with no agents."
-  (max 1 (min agent-workspace-minimap-lines
-              (+ (length (agent-workspace-agents project))
-                 (length (agent-workspace-conflicts project))))))
+`agent-workspace--lanes-draw'); one line with no agents.  One more while the
+coordinator does a step."
+  (+ (max 1 (min agent-workspace-minimap-lines
+                 (+ (length (agent-workspace-agents project))
+                    (length (agent-workspace-conflicts project)))))
+     (if (agent-workspace-steps-going project) 1 0)))
 
 (defun agent-workspace--lanes-rows (lines)
   "The rows of a lanes' window LINES tall:
@@ -674,6 +679,17 @@ WIDTH wide."
     width)
    'agent-workspace-minimap-conflict conflict))
 
+(defun agent-workspace--minimap-step (step width)
+  "STEP, one the coordinator does (`agent-workspace-steps-going'): its line.
+WIDTH wide: \"▸ coordinator: demo-1 at merge\", the issue's title on hover."
+  (pcase-let (((map :id :title :job) step))
+    (propertize
+     (agent-workspace--minimap-fit
+      (concat " " (propertize "▸" 'face 'shadow) " " (propertize agent-workspace-coordinator-name 'face 'bold)
+              (propertize ": " 'face 'shadow) (format "%s at %s" id job))
+      width)
+     'help-echo (format "The coordinator does the step %s of %s" job title))))
+
 (defun agent-workspace--minimap-header ()
   "The minimap's header line: its lanes' minutes, where now over their words.
 Too narrow for their words, the minutes they show instead, no where now
@@ -704,15 +720,18 @@ all, where now goes, then the minutes (the pause's own words, paused)."
 (defun agent-workspace--minimap-parts (project width &optional now)
   "PROJECT's minimap, WIDTH columns, up to NOW:
 \(LANES . UNDER), its lanes (an agent's, a conflict's) and the lines
-under them: none, a line saying so with no agents."
+under them: one saying so with no agents, and one for the step the
+coordinator does itself, while it does (`agent-workspace--minimap-step')."
   (let ((agents (agent-workspace--stage-ordered project))
         (conflicts (agent-workspace-conflicts project)))
     ;; Every agent a lane, in the stage's order (its favourites first), its
     ;; cells (a quiet one's all ·).
     (cons (append (mapcar (lambda (agent) (agent-workspace--minimap-lane agent width now)) agents)
                   (mapcar (lambda (conflict) (agent-workspace--minimap-conflict conflict width)) conflicts))
-          (unless agents
-            (list (propertize "  No agents yet." 'face 'shadow))))))
+          (append (unless agents
+                    (list (propertize "  No agents yet." 'face 'shadow)))
+                  (when-let* ((step (agent-workspace-steps-going project)))
+                    (list (agent-workspace--minimap-step step width)))))))
 
 (defun agent-workspace-minimap-text (project width &optional now)
   "PROJECT's minimap, WIDTH columns, up to NOW:

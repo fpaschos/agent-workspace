@@ -37,7 +37,8 @@
 ;;                    interrupted told to go on with their issue.  One that
 ;;                    slept before stays asleep.
 ;;
-;; While paused, no loop takes an issue (loops.el), scaling does nothing
+;; While paused, no loop takes an issue (loops.el), the coordinator starts no
+;; step of a flow that code does (steps.el), scaling does nothing
 ;; (scaling-act.el), no monitor fires (monitors.el), and the messages
 ;; between agents and the events from outside wait (inbox.el): each asks
 ;; `agent-workspace-paused-p'.  No switch of theirs is changed, so Resume
@@ -98,6 +99,7 @@
 (declare-function agent-workspace--scaling-cursor-p "agent-workspace-scaling-remove")
 (declare-function agent-workspace--scaling-soon "agent-workspace-scaling-act")
 (declare-function agent-workspace--start-asked-texts "agent-workspace-session")
+(declare-function agent-workspace--steps-soon "agent-workspace-steps")
 (declare-function agent-workspace--stop "agent-workspace-session")
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-room-post "agent-workspace-room")
@@ -705,6 +707,7 @@ what bd said of those of the agents interrupted, ((NAME . KNOWN)...)."
       (agent-workspace--inbox-deliver project)
       (agent-workspace--scaling-soon project)
       (agent-workspace--monitors-soon project)
+      (agent-workspace--steps-soon project)
       (agent-workspace--pause-show project)
       (mapcar (lambda (entry) (plist-get entry :name)) woken))))
 

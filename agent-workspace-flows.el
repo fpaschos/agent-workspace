@@ -30,14 +30,14 @@
 ;; of Agent workflow (https://github.com/smyrgeorge/agent-workflow), which
 ;; reads and checks it (`agent-workflow-flows').  Without that package, or
 ;; without the folder, a project has no flows and nothing here changes how
-;; its crew works.  Nothing runs a flow: the agents take their issues as
-;; ever, and it says where one goes.  Some ship with the package, to add to a
-;; project (flow-starters.el).
+;; its crew works.  The agents take their issues as ever, and it says where one
+;; goes.  Some ship with the package, to add to a project (flow-starters.el).
 ;;
 ;; A step is a role's, the user's or a workflow's, or one that code does
-;; (uses: merge, run: COMMAND): read and shown here, done by nothing yet.  An
-;; issue waits there as at a workflow's.  Agent workflow gives those only to
-;; a reader that says it knows them (`agent-workspace--flows-parsed').
+;; (uses: merge, run: COMMAND).  The coordinator does a merge (steps.el);
+;; nothing runs a command yet, and an issue waits there as at a workflow's.
+;; Agent workflow gives those only to a reader that says it knows them
+;; (`agent-workspace--flows-parsed').
 ;;
 ;; Whoever files an issue asks which labels it gets, and its status, at each
 ;; step where one may start (`agent-workspace-flow-starts'; from a shell,
@@ -319,10 +319,10 @@ a long command cut."
         ((eq (plist-get spec :kind) 'run) (concat "run " (truncate-string-to-width (plist-get spec :command) 40 nil nil t)))))
 
 (defun agent-workspace--flow-own-told (spec)
-  "SPEC, a flow's job no role has, in a sentence: (WHAT . WHY-NO-AGENT).
+  "SPEC, a flow's job no role has, in a sentence: (WHAT . WHO-DOES-IT).
 \(\"the workflow scan\" . \"which no agent takes\")."
   (pcase (plist-get spec :kind)
-    ('merge (cons "the merge" "which no agent does"))
+    ('merge (cons "the merge" "which the coordinator does"))
     ('run (cons (format "the command %s" (plist-get spec :command)) "which no agent runs"))
     (_ (cons (format "the workflow %s" (plist-get spec :workflow)) "which no agent takes"))))
 

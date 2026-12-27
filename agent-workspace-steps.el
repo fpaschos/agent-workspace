@@ -1,0 +1,840 @@
+;;; agent-workspace-steps.el --- A flow's steps that code does, done  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Yorgos S.
+
+;; Author: Yorgos S.  <https://github.com/smyrgeorge>
+;; Assisted-by: Claude:claude-opus-5-6
+;; URL: https://github.com/smyrgeorge/agent-workspace
+
+;; This file is not part of GNU Emacs.
+
+;; This program is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; A step of a flow that no role has, and code does (uses: merge): the
+;; coordinator does it itself.  It looks for an issue that waits at one, open
+;; and nobody's, claims it as `agent-workspace-coordinator-name', does the
+;; step, and moves the issue on by its outcome, done or failed.  Which steps
+;; it can do is `agent-workspace--steps-doer': a merge, by Agent workflow
+;; (`agent-workflow-merge-branch').  An issue at another (run:) waits.
+;;
+;; One step at a time in a project; the next issue is claimed only once the
+;; one before is over, so in Beads in progress means at work, or waiting for
+;; you.  Bd ready's order.  It looks as the crew starts, as .beads changes
+;; (loops.el's watch), as an issue is moved, as a step ends, as the crew
+;; resumes.  Paused, it starts none; the one going ends.
+;;
+;; Beads is the only record.  Emacs stopped in the middle of a step: the issue
+;; is still the coordinator's, in progress, and the step runs again from its
+;; start.  A merge made already then has nothing to merge, and passes.
+;;
+;; A step that fails sends its issue where failed leads, nobody's, why in its
+;; notes.  How many times it failed before is counted in the issue's history;
+;; after `agent-workspace--steps-returns' of them you're asked instead
+;; (questions.el).  You're asked too when a merge waits for you: your changed
+;; files in its way, files that need your go, its suite's file not trusted
+;; yet.  None of those is a failure.  Meanwhile the issue stays the
+;; coordinator's, and the next one's step goes on.  A question isn't kept:
+;; after a restart the step runs again, and asks again.
+;;
+;; "Leave it to me" makes the issue blocked and nobody's: the coordinator
+;; doesn't look at it until you set it open again.
+;;
+;; An issue closed by its merge has no more use of its branch: deleted, once
+;; no agent works on it, unless it has commits the main branch hasn't.
+
+;;; Code:
+
+(require 'ansi-color)
+(require 'cl-lib)
+(require 'generator)
+(require 'map)
+(require 'seq)
+(require 'subr-x)
+(require 'agent-workspace)
+(require 'agent-workspace-core)
+(require 'agent-workspace-worktree)
+(require 'agent-workspace-coordinator)
+(require 'agent-workspace-questions)
+
+;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--app "agent-workspace-app")
+(declare-function agent-workspace--bd-ask "agent-workspace-issues")
+(declare-function agent-workspace--bd-issue "agent-workspace-issues")
+(declare-function agent-workspace--flow-bd-read "agent-workspace-flow-prompt")
+(declare-function agent-workspace--flow-job "agent-workspace-flows")
+(declare-function agent-workspace--flow-move-choices "agent-workspace-flow-move")
+(declare-function agent-workspace--flow-of "agent-workspace-flows")
+(declare-function agent-workspace--flow-place "agent-workspace-flows")
+(declare-function agent-workspace--issue "agent-workspace-issues")
+(declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
+(declare-function agent-workspace--log-write "agent-workspace-log")
+(declare-function agent-workspace--loop-watch-update "agent-workspace-loops")
+(declare-function agent-workspace--minimap-soon "agent-workspace-minimap")
+(declare-function agent-workspace--unfinished-title "agent-workspace-unfinished")
+(declare-function agent-workspace-flows "agent-workspace-flows")
+(declare-function agent-workspace-issue-flow "agent-workspace-flows")
+(declare-function agent-workspace-paused-p "agent-workspace-pause")
+(declare-function agent-workspace-room-moved "agent-workspace-room")
+(declare-function agent-workspace-room-post "agent-workspace-room")
+
+;; Agent UI's and Agent workflow's.
+(declare-function agent-ui-dashboard-trust "agent-ui-dashboards" (file &optional hash))
+(declare-function agent-ui-dashboard-trusted-p "agent-ui-dashboards" (file &optional hash))
+(declare-function agent-workflow-merge-branch "ext:agent-workflow-merge" (project branch callback &rest keys))
+(declare-function agent-workflow-merge-stop "ext:agent-workflow-merge" (merging))
+
+(defconst agent-workspace--steps-returns 2
+  "How many failures of one step return its issue: at the next, you're asked.")
+
+(defconst agent-workspace--steps-debounce 0.3
+  "Seconds after which the coordinator looks: a burst of changes, once.")
+
+(defconst agent-workspace--steps-retry 30
+  "Seconds after which bd is asked again, when it failed.")
+
+(defconst agent-workspace--steps-tries 3
+  "How many times a move bd fails to make is tried before you're asked.")
+
+(defconst agent-workspace--steps-output 30
+  "How many lines of a failed suite's output, its last, go in the notes.")
+
+(defvar agent-workspace--steps (make-hash-table :test #'equal)
+  "What the coordinator does in each project, by its root: a plist.
+:timer and :due, its next look; :work, what it does now, or nil: a plist,
+with :project, then, once it has an issue, :id, :job, :title and :since, and
+:stop, a function that stops it; :again, non-nil if something changed
+meanwhile: it looks again after;
+:go, the branches you agreed to merge though they change .agent-workflow/:
+\(ID . COMMIT) each; :trust, the questions about a suite's file not trusted:
+\(QUESTION FILE HASH) each; :left, merged branches an agent still has.")
+
+(defun agent-workspace--steps-get (project key)
+  "KEY of what the coordinator does in PROJECT."
+  (plist-get (gethash (agent-workspace--root project) agent-workspace--steps) key))
+
+(defun agent-workspace--steps-put (project key value)
+  "KEY of what the coordinator does in PROJECT set to VALUE."
+  (let ((root (agent-workspace--root project)))
+    (puthash root (plist-put (gethash root agent-workspace--steps) key value) agent-workspace--steps)))
+
+;; ====== THE STEPS IT DOES ======
+
+(defun agent-workspace--steps-doer (spec)
+  "The function that does SPEC, a flow's job, or nil: nothing here does it.
+Called with the work at hand and its issue.  A merge needs an Agent workflow
+that merges a branch out of a run."
+  (when (and (eq (plist-get spec :kind) 'merge)
+             (or (fboundp 'agent-workflow-merge-branch)
+                 (progn (require 'agent-workflow nil t) (fboundp 'agent-workflow-merge-branch))))
+    #'agent-workspace--steps-merge))
+
+(defun agent-workspace--steps-p (project)
+  "Non-nil if a flow of PROJECT has a step the coordinator does."
+  (seq-some (lambda (flow) (seq-some (lambda (job) (agent-workspace--steps-doer (cdr job))) (plist-get (cdr flow) :jobs)))
+            (agent-workspace-flows project)))
+
+(defun agent-workspace--steps-at (project issue)
+  "The step of ISSUE of PROJECT, if the coordinator does it: (FLOW . JOB).
+nil if it's at another, or at none; `unknown' if its flow can't be
+followed, its file having errors, say."
+  (pcase-let ((`(,flow . ,problem) (agent-workspace--flow-of project (plist-get issue :labels))))
+    (if problem 'unknown
+      (when-let* ((flow)
+                  (job (plist-get (agent-workspace--flow-place project flow (plist-get issue :labels)) :job))
+                  ((agent-workspace--steps-doer (agent-workspace--flow-job flow job))))
+        (cons flow job)))))
+
+(defun agent-workspace--steps-mine-p (issue)
+  "Non-nil if ISSUE is in progress and the coordinator's."
+  (and (eq (plist-get issue :status) 'in_progress)
+       (equal (plist-get issue :assignee) agent-workspace-coordinator-name)))
+
+(defun agent-workspace--steps-free-p (issue)
+  "Non-nil if ISSUE is open and nobody's."
+  (and (eq (plist-get issue :status) 'open) (string-empty-p (or (plist-get issue :assignee) ""))))
+
+(defun agent-workspace--steps-stands-p (project issue job)
+  "Non-nil if ISSUE of PROJECT is the coordinator's still, at its step JOB."
+  (and issue (agent-workspace--steps-mine-p issue)
+       (equal job (cdr-safe (agent-workspace--steps-at project issue)))))
+
+(defun agent-workspace-steps-going (project)
+  "The issue whose step the coordinator does now in PROJECT, or nil.
+A plist: its :id, its :title, the step's name, :job, and :since, when it
+began, a `float-time'."
+  (when-let* ((work (agent-workspace--steps-get project :work))
+              ((plist-get work :id)))
+    (cl-loop for key in '(:id :title :job :since) append (list key (plist-get work key)))))
+
+;; ====== WHEN IT LOOKS ======
+
+(defun agent-workspace--steps-soon (project &optional seconds)
+  "The coordinator looks for a step to do in PROJECT soon.
+In SECONDS (default `agent-workspace--steps-debounce'), or at the look
+already due, the first of the two.  Nothing if no flow has such a step."
+  (when (and (or (agent-workspace-agents project) (agent-workspace--app project))
+             (agent-workspace--steps-p project))
+    (let* ((seconds (or seconds agent-workspace--steps-debounce))
+           (due (+ (float-time) seconds))
+           (timer (agent-workspace--steps-get project :timer)))
+      (when (or (not timer) (< due (agent-workspace--steps-get project :due)))
+        (when timer (cancel-timer timer))
+        (agent-workspace--steps-put project :due due)
+        (agent-workspace--steps-put
+         project :timer (run-at-time seconds nil #'agent-workspace--steps-look (agent-workspace--root project)))))))
+
+(defun agent-workspace--steps-changed-h (agent what)
+  "AGENT's WHAT changed: made, or started again with its crew.
+The issues its project's steps wait with are looked for, and watched.  In
+`agent-workspace-change-functions'."
+  (when (eq what 'created)
+    (let ((project (agent-workspace-agent-project agent)))
+      (when (agent-workspace--steps-p project)
+        (agent-workspace--steps-soon project)
+        (agent-workspace--loop-watch-update project)))))
+
+(defun agent-workspace--steps-closing-h (project)
+  "PROJECT's crew closing: the step it does is stopped.
+Its issue stays the coordinator's, in progress: done again as the crew
+starts.  In `agent-workspace-closing-functions'."
+  (when-let* ((timer (agent-workspace--steps-get project :timer)))
+    (cancel-timer timer))
+  (let ((stop (plist-get (agent-workspace--steps-get project :work) :stop)))
+    ;; Forgotten first: what stopping it says is of no work any more.
+    (remhash (agent-workspace--root project) agent-workspace--steps)
+    (when stop (funcall stop)))
+  (dolist (question (agent-workspace--steps-questions project))
+    (agent-workspace--question-close question)))
+
+;; ====== THE WORK AT HAND ======
+
+(defun agent-workspace--steps-call (work function &rest args)
+  "FUNCTION called with ARGS for WORK, unless WORK is over.
+Called by processes' sentinels: an error there would leave WORK going, and
+the project's other issues waiting.  So it ends it."
+  (when (eq work (agent-workspace--steps-get (plist-get work :project) :work))
+    (condition-case err
+        (apply function args)
+      (error
+       (let ((why (error-message-string err)))
+         (message "The coordinator, on %s: %s" (or (plist-get work :id) "its next step") why)
+         (condition-case nil
+             (if (plist-get work :id)
+                 (agent-workspace--steps-broken work why)
+               (agent-workspace--steps-over work agent-workspace--steps-retry))
+           (error (agent-workspace--steps-over work agent-workspace--steps-retry))))))))
+
+(defun agent-workspace--steps-bd (work args then)
+  "Bd run with ARGS for WORK, as the coordinator, in the background.
+THEN called with its result (`agent-workspace--bd-ask')."
+  (agent-workspace--bd-ask (plist-get work :project) agent-workspace-coordinator-name args
+                           (lambda (result) (agent-workspace--steps-call work then result))))
+
+(defun agent-workspace--steps-over (work &optional seconds)
+  "WORK is over: the next is looked for, in SECONDS (default: soon).
+SECONDS `none': once something changes."
+  (let ((project (plist-get work :project)))
+    (when (eq work (agent-workspace--steps-get project :work))
+      (let ((again (agent-workspace--steps-get project :again)))
+        (agent-workspace--steps-put project :work nil)
+        (agent-workspace--steps-put project :again nil)
+        (when (plist-get work :id) (agent-workspace--steps-drawn project))
+        (cond ((or again (null seconds)) (agent-workspace--steps-soon project))
+              ((numberp seconds) (agent-workspace--steps-soon project seconds)))))))
+
+(defun agent-workspace--steps-drawn (project)
+  "PROJECT's step at work changed: its issue list and its minimap drawn again."
+  (agent-workspace--issues-refresh-soon project nil 0)
+  (agent-workspace--minimap-soon project))
+
+(defun agent-workspace--steps-say (project id job state text)
+  "Say TEXT, of issue ID of PROJECT at its step JOB, in the room and the log.
+STATE: started, done, failed or asked."
+  ;; What it asks is a line of the room's already, with its answers.
+  (unless (equal state "asked")
+    (agent-workspace-room-post project :kind 'issue :agent agent-workspace-coordinator-name :issue-id id :text text))
+  (agent-workspace--log-write project (list :kind 'step :agent agent-workspace-coordinator-name :issue id
+                                            :step job :state state :why text)))
+
+;; ====== THE NEXT ONE ======
+
+(defun agent-workspace--steps-look (project)
+  "Look for the next issue of PROJECT at a step the coordinator does.
+Its own first (Emacs stopped in the middle, or you answered), then the
+first ready one.  Doing one already: once that's over."
+  (agent-workspace--steps-put project :timer nil)
+  (cond
+   ((agent-workspace--steps-get project :work) (agent-workspace--steps-put project :again t))
+   ((and (or (agent-workspace-agents project) (agent-workspace--app project))
+         (not (agent-workspace-paused-p project))
+         (agent-workspace--steps-p project)
+         ;; Its crew runs in another Emacs: that one's coordinator does it.
+         (not (agent-workspace--crew-lock-holder project)))
+    (let ((work (list :project project)))
+      (agent-workspace--steps-put project :work work)
+      (agent-workspace--steps-put project :again nil)
+      (agent-workspace--steps-bd work '("list" "--json" "--limit" "0")
+                                 (lambda (result) (agent-workspace--steps-found work result)))))))
+
+(defun agent-workspace--steps-found (work result)
+  "The issues bd's RESULT lists: the next step of WORK's project begun."
+  (let ((read (agent-workspace--flow-bd-read result))
+        (project (plist-get work :project)))
+    (cond
+     ((null result) (agent-workspace--steps-over work 'none))
+     ((eq read 'error) (agent-workspace--steps-over work agent-workspace--steps-retry))
+     (t
+      (let* ((issues (mapcar #'agent-workspace--issue read))
+             (asked (progn (agent-workspace--steps-questions-look project issues)
+                           (mapcar (lambda (question) (plist-get question :issue))
+                                   (agent-workspace--steps-questions project))))
+             (mine (seq-filter (lambda (issue) (and (agent-workspace--steps-mine-p issue)
+                                                    (not (member (plist-get issue :id) asked))))
+                               issues))
+             ;; Moved by hand to a step it doesn't do: whoever does takes it.
+             (moved (seq-find (lambda (issue) (null (agent-workspace--steps-at project issue))) mine))
+             (own (seq-find (lambda (issue) (consp (agent-workspace--steps-at project issue))) mine)))
+        (cond
+         (moved
+          (agent-workspace-coordinator-give-back
+           project agent-workspace-coordinator-name (plist-get moved :id)
+           (lambda (given)
+             (agent-workspace--steps-call
+              work (lambda () (agent-workspace--steps-over
+                               work (if (memql (car-safe given) '(0 13)) nil agent-workspace--steps-retry)))))))
+         (own (agent-workspace--steps-begin work own))
+         ((seq-some (lambda (issue) (and (agent-workspace--steps-free-p issue)
+                                         (consp (agent-workspace--steps-at project issue))))
+                    issues)
+          (agent-workspace--steps-bd work '("ready" "--json" "--limit" "0")
+                                     (lambda (ready) (agent-workspace--steps-claim work ready))))
+         (t (agent-workspace--steps-over work 'none))))))))
+
+(defun agent-workspace--steps-claim (work result)
+  "The first of bd's ready issues, RESULT, at a step of the coordinator's claimed.
+Then its step, for WORK.  One that another issue blocks isn't ready: it
+waits."
+  (let* ((read (agent-workspace--flow-bd-read result))
+         (project (plist-get work :project))
+         (issue (and (consp read)
+                     (seq-find (lambda (issue) (and (agent-workspace--steps-free-p issue)
+                                                    (consp (agent-workspace--steps-at project issue))))
+                               (mapcar #'agent-workspace--issue read)))))
+    (cond
+     ((eq read 'error) (agent-workspace--steps-over work agent-workspace--steps-retry))
+     ((not issue) (agent-workspace--steps-over work 'none))
+     ;; Paused while bd was asked.
+     ((agent-workspace-paused-p project) (agent-workspace--steps-over work 'none))
+     (t
+      (agent-workspace-coordinator-claim
+       project (plist-get issue :id)
+       (lambda (claimed)
+         (agent-workspace--steps-call
+          work (lambda ()
+                 (pcase claimed
+                   (`(0 . ,_) (agent-workspace--steps-begin work issue))
+                   ;; Another's since: the next one.
+                   (`(13 . ,_) (agent-workspace--steps-over work))
+                   (_ (agent-workspace--steps-over work agent-workspace--steps-retry)))))))))))
+
+(defun agent-workspace--steps-begin (work issue)
+  "ISSUE, the coordinator's, read again, then its step done, for WORK.
+Its labels may have changed since it was listed: bd's guards don't cover
+them."
+  (agent-workspace--steps-bd
+   work (list "show" (plist-get issue :id) "--json")
+   (lambda (result)
+     (let* ((project (plist-get work :project))
+            (alist (agent-workspace--bd-issue result))
+            (issue (and alist (agent-workspace--issue alist)))
+            (at (and issue (agent-workspace--steps-mine-p issue) (agent-workspace--steps-at project issue))))
+       (cond
+        ((not issue) (agent-workspace--steps-over work agent-workspace--steps-retry))
+        ((not (consp at)) (agent-workspace--steps-over work))
+        (t
+         (cl-loop for (key value) on (list :id (plist-get issue :id) :job (cdr at) :since (float-time)
+                                           :title (agent-workspace--unfinished-title issue))
+                  by #'cddr do (plist-put work key value))
+         (agent-workspace--steps-drawn project)
+         (funcall (agent-workspace--steps-doer (agent-workspace--flow-job (car at) (cdr at)))
+                  work issue)))))))
+
+;; ====== ITS OUTCOME ======
+
+(defun agent-workspace--steps-read (project id job then)
+  "Issue ID of PROJECT, at its step JOB, read from bd with its history.
+THEN called with STATE, ISSUE and EVENTS.  STATE: ok; changed, it isn't the
+coordinator's at JOB any more; or failed, ISSUE then why."
+  (cl-labels ((ask (args next) (agent-workspace--bd-ask project agent-workspace-coordinator-name args next)))
+    (ask (list "show" id "--json")
+         (lambda (shown)
+           (let* ((alist (agent-workspace--bd-issue shown))
+                  (issue (and alist (agent-workspace--issue alist))))
+             (cond
+              ((not issue) (funcall then 'failed (agent-workspace--coordinator-failed shown) nil))
+              ((not (agent-workspace--steps-stands-p project issue job)) (funcall then 'changed issue nil))
+              (t (ask (list "history" id "--events" "--json")
+                      (lambda (history)
+                        (let ((events (agent-workspace--flow-bd-read history)))
+                          (if (consp events)
+                              (funcall then 'ok issue events)
+                            (funcall then 'failed (agent-workspace--coordinator-failed history) nil))))))))))))
+
+(defun agent-workspace--steps-failures (project issue events job)
+  "How many times JOB failed for ISSUE of PROJECT before now, by EVENTS."
+  (seq-count (lambda (step)
+               (let ((outcomes (plist-get step :outcomes)))
+                 ;; Leading where done does too, it isn't told from it.
+                 (and (equal (plist-get step :job) job) (member "failed" outcomes) (not (member "done" outcomes)))))
+             (plist-get (agent-workspace-issue-flow project issue :events events) :steps)))
+
+(defun agent-workspace--steps-choices (project issue job outcome)
+  "Where OUTCOME of ISSUE of PROJECT at its step JOB may lead.
+Those of `agent-workspace--flow-move-choices' the coordinator can follow:
+not one to another flow, which needs an issue filed."
+  (seq-filter (lambda (choice) (and (equal (plist-get choice :outcome) outcome)
+                                    (memq (plist-get choice :does) '(on back end))))
+              (agent-workspace--flow-move-choices (car (agent-workspace--steps-at project issue)) job)))
+
+(defun agent-workspace--steps-to (choice)
+  "The step CHOICE leads to, nil if it closes the issue."
+  (and (memq (plist-get choice :does) '(on back)) (plist-get choice :to)))
+
+(defun agent-workspace--steps-make (project issue events outcome to notes then)
+  "ISSUE of PROJECT, with EVENTS, moved on by OUTCOME of its step, to TO.
+Why in NOTES.  Said once it's moved; THEN called with what became of it, as
+`agent-workspace-coordinator-make' gives it."
+  (agent-workspace-coordinator-make
+   (agent-workspace-coordinator-work-out project issue outcome :to to :notes notes :events events
+                                         :by agent-workspace-coordinator-name)
+   (lambda (made)
+     (when (eq (plist-get made :state) 'moved)
+       (agent-workspace-coordinator-say (plist-get made :move)))
+     (funcall then made))))
+
+(defun agent-workspace--steps-end (work outcome notes &optional branch tries)
+  "WORK's step ended with OUTCOME, done or failed; NOTES say what it did.
+Its issue moves on; you're asked when the flow alone doesn't say where, or
+it failed too often.  BRANCH, merged, is removed if that closed the issue.
+TRIES: how many are left, bd failing."
+  (pcase-let* (((map :project :id :job) work)
+               (tries (or tries agent-workspace--steps-tries))
+               (again (lambda (why)
+                        (if (> tries 1)
+                            (run-at-time agent-workspace--steps-retry nil #'agent-workspace--steps-call work
+                                         #'agent-workspace--steps-end work outcome notes branch (1- tries))
+                          (agent-workspace--steps-broken
+                           work (format "its step's outcome is %s, but %s can't be moved on: %s" outcome id why))))))
+    (agent-workspace--steps-read
+     project id job
+     (lambda (state issue events)
+       (agent-workspace--steps-call
+        work
+        (lambda ()
+          (pcase state
+            ('failed (funcall again issue))
+            ;; Someone else moved it: their change counts.
+            ('changed (agent-workspace--steps-over work))
+            (_
+             (let ((choices (agent-workspace--steps-choices project issue job outcome))
+                   (failures (if (equal outcome "failed")
+                                 (agent-workspace--steps-failures project issue events job)
+                               0)))
+               (if (or (/= (length choices) 1) (>= failures agent-workspace--steps-returns))
+                   (agent-workspace--steps-which work outcome notes choices (1+ failures) branch)
+                 (agent-workspace--steps-make
+                  project issue events outcome (agent-workspace--steps-to (car choices)) notes
+                  (lambda (made)
+                    (agent-workspace--steps-call
+                     work
+                     (lambda ()
+                       (pcase (plist-get made :state)
+                         ('moved (agent-workspace--steps-merged project (plist-get made :move) branch)
+                                 (agent-workspace--steps-over work))
+                         ('changed (agent-workspace--steps-over work))
+                         (_ (funcall again (plist-get made :why))))))))))))))))))
+
+(defun agent-workspace--steps-which (work outcome notes choices times branch)
+  "Ask you where WORK's issue goes: its step ended with OUTCOME, as NOTES say.
+CHOICES: where OUTCOME may lead.  TIMES: which failure of the step it is.
+BRANCH: as `agent-workspace--steps-end' takes it."
+  (pcase-let* (((map :project :id :job :title) work)
+               (failed (equal outcome "failed")))
+    (agent-workspace--steps-ask
+     work
+     (concat (format "%s, at %s: " title job)
+             (if (and failed (> times agent-workspace--steps-returns))
+                 (format "it failed %d times. " times)
+               "")
+             notes
+             (cond ((null choices) (format "\n\nIts flow says no step it goes to when it's %s." outcome))
+                   ((and (cdr choices) (<= times agent-workspace--steps-returns))
+                    (format "\n\nIts flow gives several steps for %s." outcome)))
+             "\n\nWhat now?")
+     (append
+      (when failed (list (agent-workspace--steps-again-answer project)))
+      (mapcar
+       (lambda (choice)
+         (let ((to (agent-workspace--steps-to choice)))
+           (list :label (cond ((not to) "Close it")
+                              ((cdr choices) (format "%s to %s" (if failed "Return it" "On") to))
+                              (failed "Return it anyway")
+                              (t (format "On to %s" to)))
+                 :help (if to (format "%s goes to %s, as %s leads there" id to outcome)
+                         (format "%s is closed, as %s leads there" id outcome))
+                 :do (lambda (end) (agent-workspace--steps-follow project id job outcome to notes branch end)))))
+       choices)
+      (list (agent-workspace--steps-leave-answer project id job notes))))))
+
+(defun agent-workspace--steps-follow (project id job outcome to notes branch end)
+  "Issue ID of PROJECT moved on from its step JOB by OUTCOME, to TO: your answer.
+NOTES and BRANCH: as `agent-workspace--steps-end' takes them.  END called
+with nil, or with why it wasn't moved."
+  (cl-flet ((safely (function)
+              ;; Run by bd's sentinel: an error would leave it answering.
+              (condition-case err (funcall function)
+                (error (funcall end (error-message-string err))))))
+    (agent-workspace--steps-read
+     project id job
+     (lambda (state issue events)
+       (safely
+        (lambda ()
+          (pcase state
+            ('failed (funcall end issue))
+            ('changed (agent-workspace--issues-refresh-soon project nil 0)
+                      (funcall end (format "%s isn't as it was when this was asked: it moved meanwhile" id)))
+            (_ (agent-workspace--steps-make
+                project issue events outcome to notes
+                (lambda (made)
+                  (safely
+                   (lambda ()
+                     (agent-workspace--issues-refresh-soon project nil 0)
+                     (when (eq (plist-get made :state) 'moved)
+                       (agent-workspace--steps-merged project (plist-get made :move) branch))
+                     (funcall end (plist-get made :why))))))))))))))
+
+;; ====== YOU'RE ASKED ======
+
+(defun agent-workspace--steps-questions (project)
+  "The coordinator's questions to you about PROJECT's steps, open."
+  (seq-filter (lambda (question) (equal (plist-get question :agent) agent-workspace-coordinator-name))
+              (agent-workspace-questions project)))
+
+(defun agent-workspace--steps-questions-look (project issues)
+  "PROJECT's steps' questions that no longer hold, by ISSUES, closed.
+The issue moved, or its suite's file is trusted now: its step runs."
+  (let ((trust nil))
+    (dolist (question (agent-workspace--steps-questions project))
+      (let ((asked (assq question (agent-workspace--steps-get project :trust)))
+            (issue (seq-find (lambda (issue) (equal (plist-get issue :id) (plist-get question :issue))) issues)))
+        (cond ((plist-get question :answering))
+              ((or (not (funcall (plist-get question :stands) issue))
+                   (and asked (agent-ui-dashboard-trusted-p (nth 1 asked) (nth 2 asked))))
+               (agent-workspace--question-close question)
+               (setq asked nil)))
+        (when asked (push asked trust))))
+    (agent-workspace--steps-put project :trust trust)))
+
+(defun agent-workspace--steps-ask (work text answers)
+  "Ask you TEXT, with ANSWERS, of WORK's issue: WORK is over till you answer.
+The issue stays the coordinator's meanwhile.  Return the question."
+  (pcase-let (((map :project :id :job) work))
+    (agent-workspace--steps-say project id job "asked" text)
+    (prog1 (agent-workspace-question-open
+            project text answers :issue id :agent agent-workspace-coordinator-name
+            :stands (lambda (issue) (agent-workspace--steps-stands-p project issue job)))
+      (agent-workspace--steps-over work))))
+
+(defun agent-workspace--steps-again-answer (project &optional label help before)
+  "The answer that runs the step asked about again, in PROJECT, from its start.
+LABEL and HELP: its own.  BEFORE, a function, is called first: why it
+can't be, or nil."
+  (list :label (or label "Try again") :help (or help "Its step runs again, from its start")
+        :do (lambda (end)
+              (let ((why (and before (funcall before))))
+                (funcall end why)
+                (unless why (agent-workspace--steps-soon project))))))
+
+(defun agent-workspace--steps-leave-answer (project id job why)
+  "The answer that leaves issue ID of PROJECT, at its step JOB, to you.
+Blocked, nobody's, WHY in its notes."
+  (list :label "Leave it to me"
+        :help (format "%s is blocked and nobody's, at %s: set it open, and its step runs again" id job)
+        :do (lambda (end)
+              (agent-workspace-coordinator-give-back
+               project agent-workspace-coordinator-name id
+               (lambda (result)
+                 (pcase result
+                   (`(0 . ,_)
+                    (agent-workspace-room-moved project id :status 'blocked :assignee "")
+                    (agent-workspace--steps-say project id job "left" (format "left %s, at %s, to you" id job))
+                    (agent-workspace--issues-refresh-soon project nil 0)
+                    (funcall end nil)
+                    (agent-workspace--steps-soon project))
+                   (`(13 . ,_) (funcall end (format "%s isn't as it was when this was asked: it moved meanwhile" id)))
+                   (_ (funcall end (agent-workspace--coordinator-failed result)))))
+               "blocked" (format "Left to the user, at %s: %s" job why)))))
+
+(defun agent-workspace--steps-broken (work why)
+  "WORK's step couldn't be done, WHY in words: you're asked, no failure counted."
+  (pcase-let (((map :project :id :job :title) work))
+    (agent-workspace--steps-ask
+     work (format "%s, at %s: %s. What now?" title job (string-trim-right why "[. \n]+"))
+     (list (agent-workspace--steps-again-answer project)
+           (agent-workspace--steps-leave-answer project id job why)))))
+
+;; ====== A SUITE'S TRUST ======
+
+(defun agent-workspace--steps-hash (file)
+  "FILE's content's sha256, as Agent UI's trust has it, or nil."
+  (when (and file (file-readable-p file))
+    (with-temp-buffer
+      (set-buffer-multibyte nil)
+      (insert-file-contents-literally file)
+      (secure-hash 'sha256 (current-buffer)))))
+
+(defun agent-workspace--steps-suite (work issue)
+  "The suite of WORK's step, where ISSUE is: (SUITE FILE HASH TRUSTED).
+FILE: its flow's, HASH its content's.  Hashed before the flow is read: one
+that changes in between isn't the one trusted.  No SUITE: trusted."
+  (pcase-let* ((project (plist-get work :project))
+               (file (plist-get (car (agent-workspace--steps-at project issue)) :file))
+               (hash (agent-workspace--steps-hash file))
+               (`(,flow . ,job) (agent-workspace--steps-at project issue))
+               (suite (plist-get (agent-workspace--flow-job flow job) :suite)))
+    (list suite file hash
+          (or (not suite) (and hash (agent-ui-dashboard-trusted-p file hash) t)))))
+
+(defun agent-workspace--steps-trust-ask (work suite file hash)
+  "Ask you whether SUITE, the command of WORK's step, may run.
+FILE, its flow's, has the content HASH: a yes lets that content run, no
+other."
+  (pcase-let* (((map :project :id :job :title) work)
+               (where (if file (file-relative-name file project) "its flow's file"))
+               (question
+                (agent-workspace--steps-ask
+                 work
+                 (format "%s, at %s: its merge runs a command that you haven't let run yet, from %s:\n\n%s\n\nRun it?"
+                         title job where (string-trim suite))
+                 (list (agent-workspace--steps-again-answer
+                        project "Run it" (format "%s is trusted as it is now; changed, you're asked again" where)
+                        (lambda ()
+                          (if (not (and hash (equal hash (agent-workspace--steps-hash file))))
+                              (format "%s changed since this was asked" where)
+                            (agent-ui-dashboard-trust file hash)
+                            nil)))
+                       (agent-workspace--steps-leave-answer project id job (format "%s isn't trusted" where))))))
+    (when hash
+      (agent-workspace--steps-put project :trust (cons (list question file hash)
+                                                       (agent-workspace--steps-get project :trust))))))
+
+;; ====== A MERGE ======
+
+(iter-defun agent-workspace--steps-branch-steps (project issue)
+  "The steps finding the branch ISSUE of PROJECT has: (BRANCH . COMMIT), or nil."
+  (let* ((branch (iter-yield-from (agent-workspace--issue-branch-there-steps
+                                   project (plist-get issue :id) (plist-get issue :type) (plist-get issue :title))))
+         (commit (iter-yield (list :in project "rev-parse" "--verify" "--quiet" (concat "refs/heads/" branch)))))
+    (when (eql 0 (car commit))
+      (cons branch (cdr commit)))))
+
+(defun agent-workspace--steps-merge (work issue)
+  "Merge ISSUE's branch, for WORK, whose step is a merge.
+Its suite's file not trusted yet: you're asked first.  No branch: nothing
+to merge, done."
+  (pcase-let ((`(,suite ,file ,hash ,trusted) (agent-workspace--steps-suite work issue))
+              ((map :project :id) work))
+    (if (not trusted)
+        (agent-workspace--steps-trust-ask work suite file hash)
+      (agent-workspace--git-go
+       (agent-workspace--steps-branch-steps project issue) project
+       (lambda (why found)
+         (agent-workspace--steps-call
+          work
+          (lambda ()
+            (cond
+             (why (agent-workspace--steps-broken work (format "its branch can't be looked for: %s" why)))
+             ((not found)
+              (agent-workspace--steps-done work (format "%s has no branch: nothing to merge" id)))
+             (t (agent-workspace--steps-merge-go work (car found) (cdr found) suite))))))))))
+
+(defun agent-workspace--steps-merge-go (work branch commit suite)
+  "Merge BRANCH, at COMMIT, for WORK: SUITE, or nil, run on the merge first.
+Your go to what it changes of .agent-workflow/ is of that COMMIT alone."
+  (pcase-let* (((map :project :id :job) work)
+               (go (equal commit (cdr (assoc id (agent-workspace--steps-get project :go)))))
+               (merging nil))
+    (agent-workspace--steps-say project id job "started"
+                                (format "merging %s, for %s%s" branch id
+                                        (if suite (format ", once this passes: %s" (agent-workspace--steps-line suite)) "")))
+    (plist-put work :stop (lambda () (when merging (agent-workflow-merge-stop merging))))
+    (setq merging (agent-workflow-merge-branch
+                   project branch
+                   (lambda (result)
+                     (agent-workspace--steps-call work #'agent-workspace--steps-merge-over work commit suite
+                                                  (append result (list :branch branch))))
+                   :suite suite :name id :go go))))
+
+(defun agent-workspace--steps-merge-over (work commit suite over)
+  "WORK's merge is OVER: its result, as `agent-workflow-merge-branch' has it.
+COMMIT: its branch's; SUITE: its suite, or nil."
+  (pcase-let* (((map :project :id :job :title) work)
+               ((map :result :branch :into :files :why) over)
+               (into (or into "the main branch"))
+               (files (string-join files ", ")))
+    (pcase result
+      ('merged
+       (agent-workspace--steps-done
+        work (format "Merged %s into %s (%s)" branch into
+                     (truncate-string-to-width (or (plist-get over :commit) "") 10))
+        branch))
+      ('nothing (agent-workspace--steps-done work (format "%s has all of %s: nothing to merge" into branch) branch))
+      ('conflict
+       (agent-workspace--steps-failed
+        work (format "%s conflicts with %s in %s" branch into files)
+        (format "%s conflicts with %s in %s. Nothing was merged: merge %s into the branch, and mend them there."
+                branch into files into)))
+      ('suite-failed
+       (pcase-let ((`(,said . ,notes) (agent-workspace--steps-suite-told branch into suite over)))
+         (agent-workspace--steps-failed work said notes)))
+      ('waiting
+       (agent-workspace--steps-ask
+        work (format "%s, at %s: %s can't be merged into %s yet: %s%s. What now?" title job branch into
+                     (string-trim-right (or why "it waits for you") "[. \n]+")
+                     (if (string-empty-p files) "" (format " (%s)" files)))
+        (list (agent-workspace--steps-again-answer project)
+              (agent-workspace--steps-leave-answer project id job (format "%s waits: %s" branch (or why files))))))
+      ('needs-go (agent-workspace--steps-go-ask work branch commit files))
+      (_ (agent-workspace--steps-broken work (format "%s wasn't merged: %s" branch (or why "no reason given")))))))
+
+(defun agent-workspace--steps-go-ask (work branch commit files)
+  "Ask you whether BRANCH, at COMMIT, may change FILES of .agent-workflow/.
+FILES: their names, in a string.  For WORK."
+  (pcase-let* (((map :project :id :job :title) work)
+               (why (format "%s changes what the project's workflows run (%s)" branch files))
+               (notes (format "%s: the user didn't agree to it. Nothing was merged." why)))
+    (agent-workspace--steps-read
+     project id job
+     (lambda (state issue _events)
+       (agent-workspace--steps-call
+        work
+        (lambda ()
+          (agent-workspace--steps-ask
+           work (format "%s, at %s: %s. Merge it?" title job why)
+           (append
+            (list (agent-workspace--steps-again-answer
+                   project "Merge it" (format "%s is merged as it is now; changed, you're asked again" branch)
+                   (lambda ()
+                     (agent-workspace--steps-put
+                      project :go (cons (cons id commit)
+                                        (assoc-delete-all id (agent-workspace--steps-get project :go))))
+                     nil)))
+            (let ((choices (and (eq state 'ok) (agent-workspace--steps-choices project issue job "failed"))))
+              (mapcar (lambda (choice)
+                        (let ((to (agent-workspace--steps-to choice)))
+                          (list :label (if (and to (cdr choices)) (format "Send it back to %s" to) "Send it back")
+                                :help (format "Not merged: %s" (if to (format "%s goes to %s" id to) (format "%s is closed" id)))
+                                :do (lambda (end)
+                                      (agent-workspace--steps-follow project id job "failed" to notes nil end)))))
+                      choices))
+            (list (agent-workspace--steps-leave-answer project id job why))))))))))
+
+(defun agent-workspace--steps-done (work what &optional branch)
+  "WORK's step is done: WHAT it did, said, and its issue moved on.
+BRANCH: merged, or nil."
+  (pcase-let (((map :project :id :job) work))
+    (agent-workspace--steps-say project id job "done" (format "%s, at %s: %s" id job what))
+    (agent-workspace--steps-end work "done" what branch)))
+
+(defun agent-workspace--steps-failed (work why notes)
+  "WORK's step failed, WHY in a line: said, and its issue moved on with NOTES."
+  (pcase-let (((map :project :id :job) work))
+    (agent-workspace--steps-say project id job "failed" (format "%s failed at %s: %s" id job why))
+    (agent-workspace--steps-end work "failed" notes)))
+
+(defun agent-workspace--steps-line (command)
+  "COMMAND, a script, on one line, cut if it's long: for the room."
+  (truncate-string-to-width (string-join (split-string command "\n" t "[ \t]+") "; ") 60 nil nil t))
+
+(defun agent-workspace--steps-suite-told (branch into suite result)
+  "How SUITE failed on the merge of BRANCH into INTO, by RESULT: (SAID . NOTES).
+SAID: a line.  NOTES: its exit status, its output's end and its log."
+  (pcase-let* (((map :status :output :log) result)
+               (end (agent-workspace--steps-output-end output))
+               (said (format "%s merged with %s doesn't pass %s: %s" branch into (agent-workspace--steps-line suite)
+                             (if (eq status 'timeout) "stopped, it took too long" (format "exit status %s" status)))))
+    (cons said
+          (concat said ". Nothing was merged."
+                  (if log (format "\nLog: %s" log) "")
+                  (if (string-empty-p end) "\nIt printed nothing." (format "\nThe end of its output:\n\n%s" end))))))
+
+(defun agent-workspace--steps-output-end (output)
+  "The end of OUTPUT, a command's: its last lines, plain text.
+`agent-workspace--steps-output' of them, 4000 characters at most."
+  (let* ((plain (replace-regexp-in-string "[^[:print:]\n\t]" "" (ansi-color-filter-apply (or output ""))))
+         (end (string-join (last (split-string (string-trim plain "\n+" "[ \t\n]+") "\n") agent-workspace--steps-output) "\n")))
+    (if (> (length end) 4000) (concat "…" (substring end -4000)) end)))
+
+;; ====== ITS BRANCH, MERGED ======
+
+(defun agent-workspace--steps-merged (project move branch)
+  "MOVE, made, left an issue of PROJECT closed: BRANCH, its, merged, is removed.
+Nothing if it isn't closed (a later step may want it), or without BRANCH."
+  (let ((id (plist-get (plist-get move :issue) :id)))
+    (agent-workspace--steps-put project :go (assoc-delete-all id (agent-workspace--steps-get project :go)))
+    (when (and branch (equal (plist-get move :status) "closed"))
+      (agent-workspace--steps-tidy project branch))))
+
+(iter-defun agent-workspace--steps-tidy-steps (project branch)
+  "The steps deleting BRANCH of PROJECT, merged; `later' if an agent uses it.
+The agent whose worktree is on it goes at rest first, its turn waiting for
+that.  Kept if it holds commits the main branch hasn't, or is checked out
+in no agent's worktree."
+  (let* ((holder (iter-yield-from (agent-workspace--branch-holder-steps project branch)))
+         (agent (and holder
+                     (seq-find (lambda (agent)
+                                 (when-let* ((dir (agent-workspace--worktree-live agent)))
+                                   (equal (file-name-as-directory (file-truename dir)) holder)))
+                               (agent-workspace-agents project)))))
+    (cond ((not holder) (iter-yield-from (agent-workspace--branch-drop-steps project branch)) nil)
+          ((not agent) nil)
+          ((iter-yield-from (agent-workspace--branch-held-steps agent branch)) 'later)
+          (t (iter-yield-from (agent-workspace--opening-steps agent (agent-workspace--rest-steps agent))) nil))))
+
+(defun agent-workspace--steps-tidy (project branch)
+  "PROJECT's BRANCH, merged, its issue closed, deleted in the background.
+An agent works on it still, or has changes not committed there: once its
+turn ends (`agent-workspace--steps-state-h')."
+  (agent-workspace--git-go
+   (agent-workspace--steps-tidy-steps project branch) project
+   (lambda (why later)
+     (when why (message "%s, merged, not deleted: %s" branch why))
+     (when (and (eq later 'later) (agent-workspace-agents project))
+       (agent-workspace--steps-put project :left (cons branch (remove branch (agent-workspace--steps-get project :left))))))))
+
+(defun agent-workspace--steps-state-h (agent _old new)
+  "AGENT's state is NEW: at rest, the merged branch it had is removed.
+In `agent-workspace-state-change-functions'."
+  (let ((project (agent-workspace-agent-project agent)))
+    (when-let* (((not (memq new '(working hand))))
+                (left (agent-workspace--steps-get project :left)))
+      (agent-workspace--steps-put project :left nil)
+      (dolist (branch left)
+        (agent-workspace--steps-tidy project branch)))))
+
+(provide 'agent-workspace-steps)
+
+;;; agent-workspace-steps.el ends here

@@ -58,10 +58,11 @@
 ;; hand-back is an outcome of every step: the issue is open again, nobody's,
 ;; at the step it was at, for an agent that can't go on.
 ;;
-;; Three changes come of no outcome (CHANGED BY WHAT BECOMES OF ITS AGENT OR
+;; Four changes come of no outcome (CHANGED BY WHAT BECOMES OF ITS AGENT OR
 ;; ITS BRANCH below): an issue given back, as its agent can't have it now; an
-;; agent's issues made its new name's; a merged branch's issue closed.  Each
-;; is the same guarded command.  What's said of them, and whether one bd
+;; agent's issues made its new name's; a merged branch's issue closed; one
+;; claimed for the coordinator itself, at a step that code does (steps.el).
+;; Each is the same guarded command.  What's said of them, and whether one bd
 ;; failed is tried again, is their callers' (issues.el, worktree.el).
 ;;
 ;; A label of another repository, which an agent adds to the issue it holds
@@ -114,6 +115,7 @@
 (declare-function agent-workspace--log-write "agent-workspace-log")
 (declare-function agent-workspace--questions-moved "agent-workspace-questions")
 (declare-function agent-workspace--role-labels "agent-workspace-handover")
+(declare-function agent-workspace--steps-soon "agent-workspace-steps")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-hands-to "agent-workspace-handover")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
@@ -275,7 +277,8 @@ its history counts the round by, then NOTES."
 
 (defun agent-workspace--coordinator-whose (flow to)
   "Whose FLOW's step TO is, in words.
-\"for the builders\", \"a step of yours\", \"the merge, which no agent does\"."
+\"for the builders\", \"a step of yours\", \"the merge, which the coordinator
+does\"."
   (let ((role (plist-get (agent-workspace--flow-job flow to) :role)))
     (cond ((not role)
            (pcase-let ((`(,what . ,why) (agent-workspace--flow-own-told (agent-workspace--flow-job flow to))))
@@ -802,19 +805,37 @@ ASK runs bd, called as `agent-workspace--bd-ask', the default, is."
 
 ;; ====== CHANGED BY WHAT BECOMES OF ITS AGENT OR ITS BRANCH ======
 
-(defun agent-workspace--coordinator-held-args (id name status assignee)
+(defun agent-workspace--coordinator-held-args (id name status assignee &optional note)
   "Bd's arguments that give issue ID, NAME's in progress, STATUS and ASSIGNEE.
-Nothing written, exit status 13, if it's no longer NAME's in progress."
+NOTE: added to its notes, if any.  Nothing written, exit status 13, if it's
+no longer NAME's in progress."
   (agent-workspace--coordinator-args
-   (list :issue (list :id id :status "in_progress" :assignee name) :status status :assignee assignee)))
+   (list :issue (list :id id :status "in_progress" :assignee name) :status status :assignee assignee :note note)))
 
-(defun agent-workspace-coordinator-give-back (project name id callback)
+(defun agent-workspace-coordinator-give-back (project name id callback &optional status note)
   "Give issue ID of PROJECT, claimed for its agent NAME, back.
-Open again and nobody's, if it's still NAME's in progress.  Run as NAME, in
-the background, once; then CALLBACK with bd's result, (STATUS . OUTPUT), as
-`agent-workspace--bd-ask' has it: 13, no longer NAME's, nothing changed.
-Return a function that stops it, CALLBACK then never called."
-  (agent-workspace--bd-ask project name (agent-workspace--coordinator-held-args id name "open" "") callback))
+Open again (or STATUS) and nobody's, if it's still NAME's in progress, NOTE,
+if any, added to its notes.  Run as NAME, in the background, once; then
+CALLBACK with bd's result, (STATUS . OUTPUT), as `agent-workspace--bd-ask'
+has it: 13, no longer NAME's, nothing changed.  Return a function that
+stops it, CALLBACK then never called."
+  (agent-workspace--bd-ask project name (agent-workspace--coordinator-held-args id name (or status "open") "" note)
+                           callback))
+
+(defun agent-workspace-coordinator-claim (project id callback)
+  "Claim issue ID of PROJECT for the coordinator itself, in bd.
+In progress and its own, if it's open and nobody's: of two that try, one
+gets it.  Not bd's --claim, which the one that has it already gets again.
+In the background, once; then CALLBACK with bd's result: 13, no longer open
+and nobody's, nothing changed."
+  (agent-workspace--bd-ask
+   project agent-workspace-coordinator-name
+   (agent-workspace--coordinator-args (list :issue (list :id id :status "open")
+                                            :status "in_progress" :assignee agent-workspace-coordinator-name))
+   (lambda (result)
+     (when (eql (car-safe result) 0)
+       (agent-workspace-room-moved project id :status 'in_progress :assignee agent-workspace-coordinator-name))
+     (funcall callback result))))
 
 (defun agent-workspace-coordinator-rename (project was name)
   "Make the issues of PROJECT in progress and WAS's NAME's, waiting for bd.
@@ -921,7 +942,8 @@ tried once more.  Then CALLBACK with nil, or with why it wasn't added."
   "Say MOVE, made, in its crew's room and in its log, with why.
 By the one who reported the outcome, or you.  The room doesn't say it again
 once the issues are fetched (`agent-workspace-room-moved').  What you were
-asked of the issue, where it was, is closed."
+asked of the issue, where it was, is closed.  Where it is now may be a step
+the coordinator does itself: it looks (steps.el)."
   (pcase-let* (((map :project :issue :by :outcome :flow :from :to :status :assignee :add :remove :why) move)
                (id (plist-get issue :id))
                (agent (and by (agent-workspace-agent by project))))
@@ -932,7 +954,8 @@ asked of the issue, where it was, is closed."
     (when agent (agent-workspace--log-open project))
     (agent-workspace--log-write project (list :kind 'move :agent (or by "you")
                                               :role (and agent (agent-workspace-agent-role agent))
-                                              :issue id :outcome outcome :flow flow :from from :to to :why why))))
+                                              :issue id :outcome outcome :flow flow :from from :to to :why why))
+    (agent-workspace--steps-soon project)))
 
 (provide 'agent-workspace-coordinator)
 

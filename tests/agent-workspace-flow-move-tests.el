@@ -264,7 +264,7 @@ held by an agent: why, nothing asked."
                 ("merge" :name "merge" :needs ("approve") :kind merge :outcomes (("done" . continue))))))
     (agent-workspace-test-flow-move--file "flow:approved,step:approve")
     (agent-workspace-flow-follow)
-    (should (string-search "Move 1 on to merge, the merge, which no agent does?" (format "%s" asked)))
+    (should (string-search "Move 1 on to merge, the merge, which the coordinator does?" (format "%s" asked)))
     (should (equal (agent-workspace-test-flow-move--issue) '("open" nil ("flow:approved" "step:merge"))))))
 
 (ert-deftest agent-workspace-flow-move/to-another-flow ()

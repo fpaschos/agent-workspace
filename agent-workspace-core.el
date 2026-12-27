@@ -252,7 +252,8 @@ for each request, a second one while the first still waits too.")
     agent-workspace--repositories-changed-h agent-workspace--monitors-changed-h
     agent-workspace--once-changed-h agent-workspace--scaling-changed-h
     agent-workspace--scaling-remove-changed-h agent-workspace--pause-changed-h
-    agent-workspace--questions-changed-h agent-workspace--unfinished-changed-h)
+    agent-workspace--questions-changed-h agent-workspace--unfinished-changed-h
+    agent-workspace--steps-changed-h)
   "Its parts' own handlers:
 called first where `agent-workspace-change-functions' runs.")
 
@@ -260,7 +261,8 @@ called first where `agent-workspace-change-functions' runs.")
   '(agent-workspace--crew-closing-h agent-workspace--monitors-closing-h
     agent-workspace--log-closing-h agent-workspace--loop-closing-h
     agent-workspace--sidebar-closing-h agent-workspace--minimap-cancel
-    agent-workspace--scaling-closing-h agent-workspace--pause-closing-h)
+    agent-workspace--scaling-closing-h agent-workspace--pause-closing-h
+    agent-workspace--steps-closing-h)
   "Its parts' own handlers:
 called first where `agent-workspace-closing-functions' runs.")
 
@@ -279,7 +281,7 @@ called first where `agent-workspace-moving-functions' runs.")
     agent-workspace--pulse-state-h
     agent-workspace--repositories-state-h agent-workspace--monitors-state-h
     agent-workspace--once-state-h agent-workspace--pause-state-h
-    agent-workspace--unfinished-state-h)
+    agent-workspace--unfinished-state-h agent-workspace--steps-state-h)
   "Its parts' own handlers:
 called first where `agent-workspace-state-change-functions' runs.")
 
@@ -1467,11 +1469,17 @@ Waiting, it's at the desk once that's over."
 
 ;; ====== MAKING ONE ======
 
+(defconst agent-workspace-coordinator-name "coordinator"
+  "Who has an issue in Beads while the coordinator does its step itself.
+No agent has that name: its issues would be taken for the coordinator's.")
+
 (defun agent-workspace-name-valid-p (name)
   "Non-nil if NAME can be an agent's:
 typed after # in the room, it's a lowercase letter, then lowercase
-letters, digits or -, at most 20 (it names its branch and folder too)."
+letters, digits or -, at most 20 (it names its branch and folder too).
+Not `agent-workspace-coordinator-name'."
   (and (stringp name)
+       (not (equal name agent-workspace-coordinator-name))
        (let ((case-fold-search nil))
          (string-match-p "\\`[a-z][a-z0-9-]\\{0,19\\}\\'" name))))
 
@@ -1481,6 +1489,8 @@ letters, digits or -, at most 20 (it names its branch and folder too)."
 Signal a user error if NAME can't be an agent's in PROJECT's crew (but
 EXCEPT's, an agent being renamed): taken by one running or one its saved
 crew keeps while it doesn't run (`agent-workspace-crew-members')."
+  (when (equal name agent-workspace-coordinator-name)
+    (user-error "Not a name for an agent: %s is the coordinator's own" name))
   (unless (agent-workspace-name-valid-p name)
     (user-error "Not a name for an agent: %S (a lowercase letter, then lowercase letters, digits or -)" name))
   (when-let* ((other (car (seq-find (lambda (member) (string-equal-ignore-case (car member) name))

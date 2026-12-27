@@ -79,6 +79,7 @@
   (require 'agent-workspace-finish)
   (require 'agent-workspace-take)
   (require 'agent-workspace-flow-move)
+  (require 'agent-workspace-steps)
   (require 'agent-workspace-stalls)
   (require 'agent-workspace-pulse)
   (require 'agent-workspace-monitors)

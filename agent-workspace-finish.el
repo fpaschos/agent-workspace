@@ -194,9 +194,10 @@ code's, an issue closed."
      (missing (format "The crew has no %s now: tell the user what you did and that it waits for one, and end your turn."
                       (string-join missing ", nor ")))
      ((and to (not role))
-      (format "Tell the user what you did and that it waits at %s for %s, and end your turn." to
-              (car (agent-workspace--flow-own-told
-                    (agent-workspace--flow-job (cdr (assoc (plist-get move :flow) (agent-workspace-flows project))) to)))))
+      (pcase-let ((`(,what . ,who) (agent-workspace--flow-own-told
+                                    (agent-workspace--flow-job
+                                     (cdr (assoc (plist-get move :flow) (agent-workspace-flows project))) to))))
+        (format "Tell the user what you did and that it waits at %s for %s, %s, and end your turn." to what who)))
      (t "Tell the user what you did and where the issue went, and end your turn."))))
 
 (defun agent-workspace--finish-reply (move state)

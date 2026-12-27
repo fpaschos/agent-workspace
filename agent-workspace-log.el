@@ -44,6 +44,9 @@
 ;; - move: an issue moved by the coordinator (coordinator.el): who had it
 ;;   moved (an agent, or "you"), the outcome, its flow, the steps from and
 ;;   to (none: closed), and why, in words.
+;; - step: a step of a flow that the coordinator does itself (steps.el): its
+;;   issue, the step, its state (started, done, failed, asked, left: to you)
+;;   and why, in words.
 ;; - scaling: what scaling did (scaling-act.el), its action: added, woken,
 ;;   started (again), removed, failed (one didn't start), held (a limit stops
 ;;   it, said once); with its role, its agent if there's one, and why, in
@@ -203,9 +206,10 @@ written again without them."
 (defun agent-workspace-log-entries (project)
   "PROJECT's log's entries, the newest first: plists.
 Each its :time (seconds) and :kind (open, close, state, renamed, usage,
-command, move, scaling), then its keys: :agent, :role, :state, :issue;
-:from (a name before); a move's :outcome, :flow, :from, :to and :why;
-:tokens, :cost, :currency; :command, :seconds, :part, :ended; scaling's
+command, move, step, scaling), then its keys: :agent, :role, :state, :issue;
+:from (a name before); a move's :outcome, :flow, :from, :to and :why; a
+step's :step and :why; :tokens, :cost, :currency; :command, :seconds,
+:part, :ended; scaling's
 :action (added, woken, started, removed, failed, held) and :why.
 While it's read, those read so far."
   (let ((log (agent-workspace--log-get project)))

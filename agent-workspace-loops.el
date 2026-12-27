@@ -119,6 +119,8 @@
 (declare-function agent-workspace--processes-then "agent-workspace-session")
 (declare-function agent-workspace--roles-checked-now "agent-workspace-roles")
 (declare-function agent-workspace--start "agent-workspace-session")
+(declare-function agent-workspace--steps-p "agent-workspace-steps")
+(declare-function agent-workspace--steps-soon "agent-workspace-steps")
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace--issues-held-then "agent-workspace-worktree")
@@ -918,7 +920,9 @@ this file)."
 
 PROJECT's looping agents at rest look for their next issue (a nap that
 finds nothing says nothing).  POLL: their look every few minutes
-\(`agent-workspace--loop-look')."
+\(`agent-workspace--loop-look').  The coordinator looks for a step it does
+too (steps.el)."
+  (agent-workspace--steps-soon project)
   (dolist (agent (agent-workspace-agents project))
     (when (and (agent-workspace--loop-active-p agent) (agent-workspace--loop-at-rest-p agent))
       (agent-workspace--loop-look agent poll))))
@@ -978,11 +982,14 @@ there; its last-touched: what bd changes), added where missing or gone."
   "PROJECT's .beads watched while needed, looked at every few minutes.
 
 PROJECT's .beads watched while its app is open (its issue list fetched
-again as it changes) or an agent of it loops (its session running), one
-watch for both; looked at every few minutes while one loops.  Neither:
-not watched."
+again as it changes), an agent of it loops (its session running), or one
+of its flows has a step the coordinator does (steps.el), one watch for
+all; looked at every few minutes but for the app alone.  None: not
+watched."
   (let* ((key (agent-workspace--root project))
-         (looping (seq-some #'agent-workspace--loop-active-p (agent-workspace-agents key)))
+         (agents (agent-workspace-agents key))
+         (looping (or (seq-some #'agent-workspace--loop-active-p agents)
+                      (and agents (agent-workspace--steps-p key))))
          (watch (gethash key agent-workspace--loop-watches))
          (timer (plist-get watch :timer)))
     (cond

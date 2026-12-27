@@ -710,11 +710,12 @@ each carrying its issue (and its agent).  IN PROGRESS and READY are
 grouped by role, in the roles' order, each group under its heading
 \(carrying its role): \"⚙ builders  2\"; in progress, the role of the agent
 on the issue, or with nobody of the crew on it, the one its labels are
-for (:role); those of no role last.  In READY, each role group's split by
-epic (`agent-workspace--by-epic'), under their headings (each carrying
-its epic), when it has one.  Ids without DATA's :prefix, the
-project's issue prefix (`agent-workspace--short-id'), each a link
-reading its issue.  Each section's heading carries its section (`doing',
+for (:role), the coordinator's own under its name; those of no role last.
+In READY, each role group's split by epic (`agent-workspace--by-epic'),
+under their headings (each carrying its epic), when it has one.  Ids
+without DATA's :prefix, the project's issue prefix
+\(`agent-workspace--short-id'), each a link reading its issue.
+Each section's heading carries its section (`doing',
 `ready', `blocked', `deferred', `done'), ▾ before it, its count after it:
 \"▾ READY (3)\"; one in FOLDED, its heading alone, ▸ before it, its count
 kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
@@ -758,7 +759,10 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
                                                                    (or (plist-get spec :glyph) "·"))
                                                              'shadow))
                                   "")
-                                (propertize (format "%s  %d" (if role (concat role "s") none) count) 'face 'shadow)
+                                (propertize (format "%s  %d" (cond ((equal role agent-workspace-coordinator-name) role)
+                                                                 (role (concat role "s"))
+                                                                 (t none))
+                                                    count) 'face 'shadow)
                                 (if flag (propertize (concat "  " flag) 'face 'warning) ""))
                         'agent-workspace-role role)
                        lines))
@@ -785,9 +789,13 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
           (when (head 'doing "IN PROGRESS" (length doing))
             (pcase-dolist (`(,role . ,issues)
                            (by-role doing (lambda (issue)
-                                            (if-let* ((agent (agent-workspace--issue-agent project issue)))
-                                                (agent-workspace-agent-role agent)
-                                              (plist-get issue :role)))))
+                                            (cond
+                                             ((when-let* ((agent (agent-workspace--issue-agent project issue)))
+                                                (agent-workspace-agent-role agent)))
+                                             ;; At a step it does itself.
+                                             ((equal (plist-get issue :assignee) agent-workspace-coordinator-name)
+                                              agent-workspace-coordinator-name)
+                                             (t (plist-get issue :role))))))
               (role-head role (length issues) "no role")
               (mapc #'add issues))
             (unless doing (note "nobody on an issue")))
