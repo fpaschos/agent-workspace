@@ -1191,8 +1191,8 @@ answered."
 (defun agent-workspace--ask-permission-p (agent ask)
   "Non-nil if ASK, a hand of AGENT's raised for a permission, still waits.
 A permission, or questions asked as one.  Its tool call in AGENT's
-session keeps its :permission-request-id until agent-shell answers or
-cancels it."
+session keeps its :permission-request-id until it's answered or
+cancelled."
   (when-let* (((or (eq (plist-get ask :kind) 'permission) (plist-get ask :questions)))
               (id (plist-get ask :request-id))
               (buffer (agent-workspace-agent-buffer agent))
