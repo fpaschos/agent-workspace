@@ -205,7 +205,7 @@ The round, that nothing ends, with a warning too."
 (ert-deftest agent-workspace-flow-draft/an-approval-in-prose ()
   "The user's approval only in the reviewer's instructions: the draft says to
 read them, and names the starter flows that move so.  Its step added, as
-moving-to-flows.md says, the reviewer is told to ask before it merges."
+moving-to-flows.md says, the reviewer's review leads to the user, the merge to come after."
   (agent-workspace-test-flow-draft '("builder" "reviewer") agent-workspace-test-flow-draft--asks
     (let ((draft (agent-workspace-flow-draft project)))
       (should-not (plist-get draft :starters))
@@ -220,8 +220,8 @@ moving-to-flows.md says, the reviewer is told to ask before it merges."
       (let ((told (agent-workspace--flow-told
                    (agent-workspace-agent "a2" project)
                    '(:id "p-1" :status in_progress :type "task" :labels ("review" "flow:build" "step:review")) nil)))
-        (should (string-search "\n- ok: on to approve, the user's step, the issue still yours" told))
-        (should (string-search "\n- approved: on to merge, yours too" told))))))
+        (should (string-search "\n- ok: on to approve, the user's step: it waits there for them" told))
+        (should-not (string-search "\n\nmerge, your step" told))))))
 
 (ert-deftest agent-workspace-flow-draft/moved-and-taken-back ()
   "An issue in no flow, in progress or not: told the same before the move,

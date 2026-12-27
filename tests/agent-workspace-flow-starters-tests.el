@@ -175,7 +175,7 @@ checked."
 
 (ert-deftest agent-workspace-flow-starters/a-fix-to-the-build-flow ()
   "Investigate, with any of the three build flows: its fix sent to that one,
-at open, filed blocked there."
+at open, blocked there."
   (dolist (build '("build" "build-with-approval" "build-alone"))
     (ert-info (build)
       (agent-workspace-test-flow-starters '(t t)
@@ -189,7 +189,7 @@ at open, filed blocked there."
         (let ((told (agent-workspace--flow-told
                      (agent-workspace-test-flow-starters--agent project "ivy" "investigator")
                      '(:id "p-1" :status in_progress :type "bug" :labels ("investigation" "flow:investigate")) nil)))
-          (should (string-search (format "--labels flow:%s,step:open --status blocked --deps related:p-1" build) told)))))))
+          (should (string-search (format "an issue at open of the flow %s. Look first" build) told)))))))
 
 (ert-deftest agent-workspace-flow-starters/a-fix-to-one-of-several ()
   "Several build flows: which, asked; one of the project's own too, at its
@@ -275,8 +275,18 @@ Return what it was told."
   (let ((name (agent-workspace-agent-name agent)))
     (agent-workspace-test-flow-starters--bd name "update" id "--claim")
     (let ((told (agent-workspace--issue-prompt-to agent id)))
-      (should (string-match (format "^- %s: .*?: bd \\(\\(?:update\\|close\\) .*\\)$" (regexp-quote outcome)) told))
-      (apply #'agent-workspace-test-flow-starters--bd name (split-string-and-unquote (match-string 1 told)))
+      (should (string-match (format "^- %s: .*agent-workspace finish %s --outcome %s --notes" (regexp-quote outcome) id outcome)
+                            told))
+      (let ((reply nil)
+            (process-environment
+             (cons (format-time-string "STAND_IN_BD_NOW=%FT%TZ"
+                                       (+ (float-time (date-to-time "2026-12-24T09:00:00Z"))
+                                          (* 60 (cl-incf agent-workspace-test-flow-starters--minute)))
+                                       t)
+                   process-environment)))
+        (agent-workspace-finish agent outcome (lambda (got) (setq reply got)) :id id :notes "...")
+        (should (agent-workspace-test-wait-for (lambda () reply)))
+        (should (eq (plist-get reply :ok) t)))
       told)))
 
 (defun agent-workspace-test-flow-starters--issue (id)
@@ -318,17 +328,21 @@ to the merge; it's told to merge nothing before, and its role gives way."
         (agent-workspace-add-flow "build-with-approval" project)
         (agent-workspace-test-flow-starters--bd "sam" "create" "--title" "Lexer" "--labels" "review,flow:build-with-approval,step:review")
         (let ((told (agent-workspace-test-flow-starters--follow ada "demo-1" "ok")))
-          (should (string-search "\n- ok: on to approve, the user's step, the issue still yours" told))
-          (should (string-search "\n\napprove, the user's step: ask them which outcome it is" told))
-          (should (string-search "\n- approved: on to merge, yours too" told))
-          (should (string-search "\n\nmerge, your step then:\n- merged: the issue is finished: bd close demo-1" told))
+          (should (string-search "\n- ok: on to approve, the user's step: it waits there for them, no longer yours" told))
+          (should-not (string-search "\n\nmerge, your step" told))
           (should (string-search "Do only the work of the step it's at: what's a later step's (the merge, say) waits" told))
-          (should (< (string-search "\n- ok: " told) (string-search "\n- merged: " told))))
+          (should-not (string-search "\n- merged: " told)))
         (should (equal (agent-workspace-test-flow-starters--issue "demo-1")
-                       '("in_progress" "ada" ("flow:build-with-approval" "review" "step:approve"))))
-        (agent-workspace-test-flow-starters--follow ada "demo-1" "approved")
+                       '("blocked" nil ("flow:build-with-approval" "review" "step:approve"))))
+        ;; Held at the user's step: their answer, then the merge, its own.
+        (agent-workspace-test-flow-starters--bd "sam" "update" "demo-1" "--status" "open")
+        (let ((told (agent-workspace-test-flow-starters--follow ada "demo-1" "approved")))
+          (should (string-search "\n\napprove, the user's step: ask them which outcome it is" told))
+          (should (string-search "\n\nmerge, your step then:\n- merged: when nothing is left to do" told)))
         (should (equal (agent-workspace-test-flow-starters--issue "demo-1")
                        '("in_progress" "ada" ("flow:build-with-approval" "review" "step:merge"))))
+        (agent-workspace-test-flow-starters--follow ada "demo-1" "merged")
+        (should (equal (car (agent-workspace-test-flow-starters--issue "demo-1")) "closed"))
         (should (string-search "unless your issue's flow has a step before the merge"
                                (plist-get (cdr (assoc "reviewer" (agent-workspace-roles project))) :instructions)))))))
 

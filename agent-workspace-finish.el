@@ -108,6 +108,11 @@ and end your turn"))
                                                     (length ids) (string-join ids ", "))))
                      (t (funcall callback (car ids))))))))))))
 
+(defun agent-workspace--finish-misfit (err)
+  "What an agent is told of ERR, a user error: its outcome can't be followed."
+  (format "%s. Nothing changed: run it again with what it names, or, if none fits, tell the user \
+and ask them where the issue goes next" (error-message-string err)))
+
 ;; ====== WHAT CAME OF IT ======
 
 (defun agent-workspace--finish-kept-p (move)
@@ -276,9 +281,7 @@ issue that isn't AGENT's, in progress, and an OUTCOME its step hasn't."
                             (agent-workspace-coordinator-work-out
                              project issue outcome :events (and (consp history) history)
                              :notes notes :by name :to to :filed filed)
-                          (user-error
-                           (format "%s. Nothing changed: run it again with what it names, or, if none fits, tell the user \
-and ask them where the issue goes next" (error-message-string err))))))
+                          (user-error (agent-workspace--finish-misfit err)))))
              (cond
               ((stringp move) (refuse move))
               ;; Who did the step it goes back to is in its history.
