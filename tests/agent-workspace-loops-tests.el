@@ -2319,11 +2319,60 @@ session starts too. Made for one with a prompt of its own: as it starts."
 ;; Each action that needs bd or a worktree, with a bd and a `git worktree
 ;; add' that take a second: Emacs waits for neither.
 
+(defun agent-workspace-test-loops--waiting (function)
+  "FUNCTION's value, and the seconds Emacs waited in it: (VALUE . SECONDS).
+Waited: slept, for a process's output too, or for a bd or a git worktree run
+in the foreground.  Not how long it took: on a busy machine that's over a
+second with nothing waited for."
+  (let* ((seconds 0)
+         (inside nil)
+         (timed (lambda (wait &rest args)
+                  (if inside (apply wait args)
+                    (let ((start (float-time)))
+                      (setq inside t)
+                      (unwind-protect (apply wait args)
+                        (setq inside nil
+                              seconds (+ seconds (- (float-time) start))))))))
+         (ran (lambda (run program &rest args)
+                (apply (if (or (equal (file-name-nondirectory program) "bd") (member "worktree" args))
+                           (apply-partially timed run)
+                         run)
+                       program args)))
+         (waits '(accept-process-output sleep-for sit-for)))
+    (unwind-protect
+        (progn
+          (dolist (wait waits) (advice-add wait :around timed))
+          (advice-add 'call-process :around ran)
+          (let ((value (funcall function)))
+            (cons value seconds)))
+      (dolist (wait waits) (advice-remove wait timed))
+      (advice-remove 'call-process ran))))
+
+(ert-deftest agent-workspace-loops/unblocked-told-from-a-busy-machine ()
+  "What the tests below measure: a wait for a slow process, in the background
+or the foreground, counted whole; a second of work with no wait, not at all."
+  (cl-flet ((seconds (function) (cdr (agent-workspace-test-loops--waiting function))))
+    (should (< (seconds (lambda () (let ((end (+ (float-time) 1.1))) (while (< (float-time) end))))) 0.1))
+    (should (>= (seconds (lambda ()
+                           (let ((process (make-process :name "slow" :command '("sleep" "1") :connection-type 'pipe
+                                                        :noquery t)))
+                             (while (process-live-p process) (accept-process-output process 0.05)))))
+                0.9))
+    (should (>= (seconds (lambda () (sit-for 1))) 0.9))
+    (let* ((bin (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "waiting-") t)))
+           (exec-path (cons bin exec-path)))
+      (dolist (program '("bd" "git"))
+        (write-region "#!/bin/sh\nsleep 1\n" nil (expand-file-name program bin) nil 'silent)
+        (set-file-modes (expand-file-name program bin) #o755))
+      (should (>= (seconds (lambda () (process-file "bd" nil nil nil "show"))) 0.9))
+      (should (>= (seconds (lambda () (process-lines "git" "worktree" "add"))) 0.9)))
+    (should (equal (car (agent-workspace-test-loops--waiting (lambda () 'its-value))) 'its-value))))
+
 (defmacro agent-workspace-test-loops--unblocked (name &rest body)
   "BODY in a new project NAME with a flow (check) and a crew file (trio).
 Its builders have another repository (label lib); starters as they come.
 \(slow BODY...): bd and git slow.  (quick FUNCTION): FUNCTION called, which
-returns before a bd or a git that takes a second could have answered."
+doesn't wait for a bd or a git that takes a second."
   (declare (indent 1))
   `(agent-workspace-test-with-four-starters
      (agent-workspace-test-loops--with-crew ,name
@@ -2344,9 +2393,9 @@ returns before a bd or a git that takes a second could have answered."
                        (expand-file-name ".agent-workspace/crews/trio.md" project) nil 'silent)
          (cl-letf (((symbol-function 'agent-workspace-flows) (lambda (&optional _project) flows)))
            (cl-flet ((quick (function)
-                       (let ((start (float-time)))
-                         (prog1 (funcall function)
-                           (should (< (- (float-time) start) 0.9))))))
+                       (pcase-let ((`(,value . ,seconds) (agent-workspace-test-loops--waiting function)))
+                         (should (< seconds 0.9))
+                         value)))
              (ignore #'quick)
              ,@body))))))
 
