@@ -1641,7 +1641,7 @@ Return non-nil if it merged."
                       ((and gone on) (format ": %s deleted, %s rests on %s" branch name rest))
                       (gone (format ": %s deleted" branch))
                       (t ""))))
-          (when (agent-workspace-live-p agent)
+          (when (agent-workspace--up-p agent)
             (agent-workspace-send
              agent (format "The user merged your branch %s into %s%s" branch main
                            (cond

@@ -67,6 +67,7 @@
 (declare-function agent-workspace--turn-branch "agent-workspace-worktree")
 (declare-function agent-workspace--branch-sync "agent-workspace-worktree")
 (declare-function agent-workspace--start "agent-workspace-session")
+(declare-function agent-workspace--start-asked-p "agent-workspace-session")
 (declare-function agent-workspace--start-asked-then "agent-workspace-session")
 (declare-function agent-workspace--stop "agent-workspace-session")
 (declare-function agent-workspace--process-table "agent-workspace-session")
@@ -693,6 +694,11 @@ Non-nil if AGENT's session runs (gone home, its buffer may stay: what it
 said before its process ended)."
   (and (buffer-live-p (agent-workspace-agent-buffer agent))
        (not (memq (agent-workspace-agent-state agent) '(home asleep)))))
+
+(defun agent-workspace--up-p (agent)
+  "Non-nil if AGENT's session runs, or starts once bd has answered.
+What's sent to it then waits for it (`agent-workspace--once-started')."
+  (or (agent-workspace-live-p agent) (agent-workspace--start-asked-p agent)))
 
 (defun agent-workspace--set-state (agent state)
   "AGENT now in STATE, said to the hooks if it changed."

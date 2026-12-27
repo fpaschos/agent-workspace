@@ -352,6 +352,9 @@ it. Forgetting it takes it out of the crew.
   worktree.
 - Restarted, or put to sleep and woken, it keeps its issue. If that's in a flow, its new session is told
   [the issue's step](working-together.md#flows), and waits for your word to go on.
+- Restarted or woken while it holds an issue in a [flow](working-together.md#flows), `bd` is asked about the issue
+  first, in the background. What you send it or give it meanwhile, it gets once its new session is there. Put to sleep
+  or killed before that, it doesn't, and the Activity panel says so.
 - Waking it, or restarting one that isn't running, needs room in its role (its `max`, if it has one).
 - Killing it gives back the issue you gave it, if that issue is still in progress and assigned to the agent: open and
   unassigned again. If `bd` fails, the Activity panel says so and it's tried again.

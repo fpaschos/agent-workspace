@@ -838,7 +838,7 @@ reply, a plist, once it's given, or not.  Return `later'."
          (name (agent-workspace-agent-name agent)))
     (unless (and (stringp id) (not (string-empty-p id)))
       (user-error "give: Which issue? give ISSUE --to NAME"))
-    (unless (or (agent-workspace-live-p agent) (agent-workspace--pause-slept-p agent))
+    (unless (or (agent-workspace--up-p agent) (agent-workspace--pause-slept-p agent))
       (user-error "%s not given to %s: %s is %s" id name name (agent-workspace-state-text agent)))
     (agent-workspace--bd-ask
      project actor (list "show" id "--json")
@@ -877,7 +877,7 @@ lead asking (its own session would end with its command)."
          (actor (agent-workspace--request-actor project payload))
          (agent (agent-workspace--request-target project payload :name "sleep: whom? sleep NAME"))
          (name (agent-workspace-agent-name agent)))
-    (unless (agent-workspace-live-p agent)
+    (unless (agent-workspace--up-p agent)
       (user-error "%s is %s" name (agent-workspace-state-text agent)))
     (when (equal actor name)
       (user-error "%s" (format "%s can't put itself to sleep: its session would end with this command" name)))

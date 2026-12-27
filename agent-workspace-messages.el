@@ -510,7 +510,7 @@ while you typed: yours isn't sent (it answers), said."
     (agent-workspace--thread-you project message 0)
     (apply #'agent-workspace-room-post project :kind 'you :to from :text answer
            (agent-workspace--message-room-keys message))
-    (when (or (agent-workspace-live-p sender) (agent-workspace--pause-slept-p sender))
+    (when (or (agent-workspace--up-p sender) (agent-workspace--pause-slept-p sender))
       (agent-workspace-send sender (format "The user answers your message to %s instead: %s" to answer)
                             :submit t :no-branch t))))
 

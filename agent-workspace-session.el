@@ -39,6 +39,7 @@
 (require 'agent-workspace-core)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace--model-p "agent-workspace-roles")
 (declare-function agent-workspace-branch-quiet "agent-workspace-worktree")
 (declare-function agent-workspace--branch-quiet-p "agent-workspace-worktree")
@@ -158,6 +159,13 @@ The agent whose session starts, while its config is made (see
 
 ;; ====== STARTING ======
 
+(defvar agent-workspace--starts-asked (make-hash-table :test #'eq :weakness 'key)
+  "An agent whose session starts once bd has answered, a plist.
+:then, called with it once it started; :stop, a function: bd's answer no
+longer waited for; :waits, the functions called once it no longer waits, the
+last first (`agent-workspace--once-started'); :texts, what it was sent
+meanwhile, the last first.")
+
 (defun agent-workspace--start (agent)
   "Start AGENT's session, fresh, in its worktree (made again if it went):
 its buffer, not shown.  At rest, its worktree is brought to the main
@@ -175,18 +183,20 @@ told as it starts: `waking', nil, its session started once bd has said it
         ((agent-workspace--start-asks-p agent)
          (agent-workspace--start-ask agent)
          nil)
-        (t (agent-workspace--with-git-known (agent-workspace-agent-project agent)
-             (agent-workspace--start-1 agent)))))
+        (t (let ((then (plist-get (gethash agent agent-workspace--starts-asked) :then)))
+             ;; Started now, though bd was being asked: once.
+             (agent-workspace--start-asked-end agent)
+             (when-let* ((buffer (agent-workspace--with-git-known (agent-workspace-agent-project agent)
+                                   (agent-workspace--start-1 agent))))
+               (when then
+                 (funcall then agent))
+               buffer)))))
 
 ;; An agent holding an issue is told where it is in its flow as its session
 ;; starts again (`agent-workspace--flow-context'): bd is asked first, in the
 ;; background, its old session stopped, it `waking'. Meanwhile: started again,
-;; asked anew; put to sleep, killed, forgotten: not started.
-
-(defvar agent-workspace--starts-asked (make-hash-table :test #'eq :weakness 'key)
-  "An agent whose session starts once bd has answered, a plist.
-:then, called with it once it started; :stop, a function: bd's answer no
-longer waited for.")
+;; asked anew; put to sleep, killed, forgotten: not started; sent something,
+;; given an issue: once it started (`agent-workspace--once-started').
 
 (defvar agent-workspace--loop-starting)
 (defvar agent-workspace--pause-own)
@@ -219,15 +229,15 @@ is now, then."
                  agent id nil
                  (lambda (known)
                    (when (eq entry (gethash agent agent-workspace--starts-asked))
-                     (agent-workspace--start-asked-end agent)
-                     (when (and (eq (agent-workspace-agent-state agent) 'waking)
-                                (memq agent (agent-workspace-agents (agent-workspace-agent-project agent))))
-                       ;; Its issue another by now: asked again.
-                       (let ((agent-workspace--issue-known known)
-                             (agent-workspace--restart-why why)
-                             (agent-workspace--loop-starting looping)
-                             (agent-workspace--pause-own own))
-                         (agent-workspace--start-then agent (plist-get entry :then)))))))))
+                     (if (and (eq (agent-workspace-agent-state agent) 'waking)
+                              (memq agent (agent-workspace-agents (agent-workspace-agent-project agent))))
+                         ;; Its issue another by now: asked again.
+                         (let ((agent-workspace--issue-known known)
+                               (agent-workspace--restart-why why)
+                               (agent-workspace--loop-starting looping)
+                               (agent-workspace--pause-own own))
+                           (agent-workspace--start agent))
+                       (agent-workspace--start-asked-end agent)))))))
       (when (functionp stop)
         (plist-put entry :stop stop)))))
 
@@ -241,7 +251,40 @@ is now, then."
   (when-let* ((entry (gethash agent agent-workspace--starts-asked)))
     (remhash agent agent-workspace--starts-asked)
     (agent-workspace--bd-wait-put agent nil)
-    (funcall (plist-get entry :stop))))
+    (funcall (plist-get entry :stop))
+    ;; Once what ended it is over: AGENT started, asked anew, asleep, gone.
+    (when-let* ((waits (reverse (plist-get entry :waits))))
+      (run-at-time 0 nil #'mapc #'agent-workspace--once-started-run waits))))
+
+(defun agent-workspace--start-asked-p (agent)
+  "Non-nil if AGENT's session starts once bd has answered."
+  (and (gethash agent agent-workspace--starts-asked) t))
+
+(defun agent-workspace--once-started (agent function &optional text)
+  "Call FUNCTION, now, or once AGENT's session no longer waits for bd to start.
+It started then, or AGENT is asleep, gone or stuck: FUNCTION looks.  TEXT:
+what AGENT is sent by it (`agent-workspace--start-asked-texts')."
+  (if-let* ((entry (gethash agent agent-workspace--starts-asked)))
+      (progn (plist-put entry :waits (cons (list agent function text) (plist-get entry :waits)))
+             (when text
+               (plist-put entry :texts (cons text (plist-get entry :texts)))))
+    (funcall function)))
+
+(defun agent-workspace--once-started-run (wait)
+  "WAIT, (AGENT FUNCTION TEXT), over: called, unless AGENT is asked anew.
+An error said, the next ones called."
+  (condition-case err
+      (apply #'agent-workspace--once-started wait)
+    (error (message "%s: %s" (agent-workspace-agent-name (car wait)) (error-message-string err)))))
+
+(defun agent-workspace--start-asked-texts (agent &optional take)
+  "What AGENT was sent while bd is asked before its session starts.
+In order.  TAKE: no longer sent by what waits, but by who takes them."
+  (when-let* ((entry (gethash agent agent-workspace--starts-asked)))
+    (prog1 (reverse (plist-get entry :texts))
+      (when take
+        (plist-put entry :texts nil)
+        (plist-put entry :waits (cl-remove-if #'caddr (plist-get entry :waits)))))))
 
 (defun agent-workspace--start-1 (agent)
   "`agent-workspace--start' AGENT's session, its worktree not being made."
@@ -952,9 +995,11 @@ or cancel it with the turn."
 (cl-defun agent-workspace-send (agent text &key submit no-branch steer)
   "Put TEXT in AGENT's prompt; SUBMIT: send it.
 Working, it gets it after its turn (agent-shell's queue); still waking
-up, once it's ready.  STEER, with SUBMIT: into the turn it works on
-instead (agent-shell's steering), if it can take it now
-\(`agent-workspace-steerable-p'); else as without STEER.  STEER a
+up, once it's ready: bd asked first (`agent-workspace--start-ask'), it's
+kept until its session is there, `sent' or `inserted' all the same; that
+not starting, or stopped first: said in its room.  STEER, with SUBMIT:
+into the turn it works on instead (agent-shell's steering), if it can
+take it now (`agent-workspace-steerable-p'); else as without STEER.  STEER a
 function: called with no argument if its agent declines the steer, once
 that turn is interrupted.  NO-BRANCH: it's no work of its
 own (it's told something): the turn it starts makes no branch for it at
@@ -964,15 +1009,41 @@ is paused, AGENT is woken for it (pause.el).  Return `sent', `queued',
 `steered' or `inserted'."
   (let ((agent-workspace--start-now t))
     (agent-workspace--pause-rouse agent))
+  (if (agent-workspace--start-asked-p agent)
+      (progn (agent-workspace--once-started
+              agent (lambda () (agent-workspace--send-late agent text submit no-branch)) (and submit text))
+             (if submit 'sent 'inserted))
+    (agent-workspace--send-now agent text submit no-branch steer)))
+
+(defun agent-workspace--send-late (agent text submit no-branch)
+  "TEXT, kept while bd was asked before AGENT's session starts, sent it.
+SUBMIT and NO-BRANCH: as `agent-workspace-send' has them.  Not sent, its
+session not there: said in its room, as you may look elsewhere by then."
+  (condition-case err
+      (agent-workspace--send-now agent text submit no-branch nil)
+    (error
+     (agent-workspace-room-post
+      (agent-workspace-agent-project agent) :kind 'note :agent (agent-workspace-agent-name agent)
+      :text (format "didn't get \"%s\": %s" (truncate-string-to-width (car (split-string text "\n")) 60 nil nil "…")
+                    (error-message-string err))))))
+
+(defun agent-workspace--send-now (agent text submit no-branch steer)
+  "`agent-workspace-send', AGENT's session there.
+TEXT, SUBMIT, NO-BRANCH and STEER: as it has them."
   (let ((buffer (agent-workspace--live-or-error agent))
         (steering (and submit steer (agent-workspace-steerable-p agent)))
+        (behind nil)
         (done nil))
     (when (and submit no-branch)
       (agent-workspace-branch-quiet agent text))
     ;; Marked before it's sent: agent-shell says it's submitted as it sends
     ;; it, now or once the turn it waits for ends.
     (when submit
-      (with-current-buffer buffer (push text agent-workspace--sent)))
+      (with-current-buffer buffer
+        ;; Its session starting, one sent before waits for it: after that
+        ;; one's turn, as agent-shell would lose the second.
+        (setq behind (and (eq (agent-workspace-agent-state agent) 'waking) agent-workspace--sent))
+        (push text agent-workspace--sent)))
     (unwind-protect
         (prog1
             (cond
@@ -987,8 +1058,10 @@ is paused, AGENT is woken for it (pause.el).  Return `sent', `queued',
                                            (when (functionp steer) (funcall steer))))))
                   (agent-shell-prompt-steer text)))
               'steered)
-             ((and submit (memq (agent-workspace-agent-state agent) '(working hand))
-                   (with-current-buffer buffer (shell-maker-busy)))
+             ((and submit
+                   (or behind
+                       (and (memq (agent-workspace-agent-state agent) '(working hand))
+                            (with-current-buffer buffer (shell-maker-busy)))))
               (with-current-buffer buffer
                 (agent-shell--prompt-queue-enqueue :prompt text))
               'queued)

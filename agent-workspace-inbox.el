@@ -73,6 +73,7 @@
 (declare-function agent-workspace--room-buffer "agent-workspace-room")
 (declare-function agent-workspace--room-feed "agent-workspace-room")
 (declare-function agent-workspace--activity-pane-bring "agent-workspace-activity-pane")
+(declare-function agent-workspace--once-started "agent-workspace-session")
 (declare-function agent-workspace-mode-of "agent-workspace-session")
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (declare-function agent-workspace--once-lasting-members "agent-workspace-once")
@@ -765,16 +766,17 @@ asleep (woken), in its own mode."
            (agent (if (string-prefix-p "#" to)
                       (let ((role (substring to 1)))
                         (or (seq-find (lambda (agent) (and (equal (agent-workspace-agent-role agent) role)
-                                                           (agent-workspace-live-p agent)))
+                                                           (agent-workspace--up-p agent)))
                                       (agent-workspace--ordered project))
                             (seq-find (lambda (agent) (equal (agent-workspace-agent-role agent) role))
                                       (agent-workspace--ordered project))))
                     (agent-workspace-agent to project))))
       (unless agent (user-error "Nobody to give it to: %s is not in the crew now" to))
-      (unless (agent-workspace-live-p agent)
+      (unless (agent-workspace--up-p agent)
         (let ((agent-workspace--start-now t))
           (agent-workspace-wake agent)))
-      (agent-workspace--inbox-give project agent event t))))
+      ;; Its session starting again, bd asked first: queued until it's there.
+      (agent-workspace--once-started agent (lambda () (agent-workspace--inbox-give project agent event t))))))
 
 (defun agent-workspace-inbox-steer (project id)
   "PROJECT's queued event ID steered into its agent's turn now.

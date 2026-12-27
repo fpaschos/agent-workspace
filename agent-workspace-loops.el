@@ -736,9 +736,9 @@ its prompt says of the issue is asked of bd first, in the background."
     (cond
      ((not id))
      ;; Asked for it already: that answer looks again.
-     ((and asking (agent-workspace-live-p agent)))
+     ((and asking (agent-workspace--up-p agent)))
      ((not (and (memq agent (agent-workspace-agents (agent-workspace-agent-project agent)))
-                (agent-workspace-live-p agent)
+                (agent-workspace--up-p agent)
                 (equal id (agent-workspace-agent-issue agent))))
       (remhash agent agent-workspace--loop-given)
       ;; Put to sleep before it was told of it: nobody would work on it. Its

@@ -2440,6 +2440,158 @@ then it is."
             (agent-workspace-test-loops--all-in (list ada) 'desk 20)
             (should (= (length told) 2))))))))
 
+(ert-deftest agent-workspace-loops/unblocked-sent-while-it-starts-again ()
+  "Started again holding an issue, bd not answered yet: what it's sent, by its
+name and to #all, kept, then got once each, in order, in its new session.  Put
+to sleep before: not sent, said in its room.  Started again anew: still got."
+  (agent-workspace-test-loops--unblocked "unblocked-sent"
+    (pcase-let* ((`(,ada . ,_) (agent-workspace-test-loops--held project "ada" "the lexer"))
+                 (before (length (agent-workspace-test-loops--sessions "ada")))
+                 (got (lambda (text)
+                        (seq-count (lambda (prompt) (string-search text prompt))
+                                   (agent-workspace-test-loops--prompts "ada")))))
+      (agent-workspace-test-loops--both-slow
+        (quick (lambda ()
+                 (agent-workspace-restart ada)
+                 (should (eq (agent-workspace-send ada "hello one" :submit t) 'sent))
+                 (pcase-let ((`(,agents . ,message) (agent-workspace-recipients project "#all hello two")))
+                   (should (equal agents (list ada)))
+                   (agent-workspace-send ada message :submit t))
+                 ;; Again: asked anew, what it was sent kept.
+                 (agent-workspace-restart ada)))
+        (should (agent-workspace-test-loops--wait (lambda () (> (funcall got "hello two") 0)) 30))
+        (agent-workspace-test-loops--sleep 0.5)
+        (should (= (funcall got "hello one") 1))
+        (should (= (funcall got "hello two") 1))
+        (let ((sessions (agent-workspace-test-loops--sessions "ada")))
+          (should (= (length sessions) (1+ before)))
+          (should (string-search "hello one" (caar (last sessions)))))
+        (quick (lambda ()
+                 (agent-workspace-restart ada)
+                 (agent-workspace-send ada "hello three" :submit t)
+                 (agent-workspace-sleep ada)))
+        (should (agent-workspace-test-loops--wait
+                 (lambda () (agent-workspace-test-loops--room-said project "ada" "didn't get \"hello three\": ada is asleep"))
+                 10))
+        (agent-workspace-test-loops--sleep 2.5)
+        (should (eq (agent-workspace-agent-state ada) 'asleep))
+        (should (= (funcall got "hello three") 0))))))
+
+(ert-deftest agent-workspace-loops/unblocked-given-while-it-starts-again ()
+  "Started again holding an issue, bd not answered yet: another given it is
+its, sent once, in its one new session.  Put to sleep before: not given, the
+issue open and nobody's again."
+  (agent-workspace-test-loops--unblocked "unblocked-given-again"
+    (pcase-let ((`(,ada . ,_) (agent-workspace-test-loops--held project "ada" "the lexer"))
+                (two (agent-workspace-test-loops--lib-issue project "the parser"))
+                (three (agent-workspace-test-loops--lib-issue project "the printer"))
+                (before (length (agent-workspace-test-loops--sessions "ada"))))
+      (agent-workspace-test-loops--both-slow
+        (agent-workspace-restart ada)
+        (should (equal (funcall (agent-workspace-test-loops--ask ada two "the parser")) '(sent nil)))
+        (should (equal (agent-workspace-agent-issue ada) two))
+        (should (agent-workspace--issue-branch-p (agent-workspace-agent-branch ada) two))
+        (let ((mine (lambda ()
+                      (seq-count (lambda (prompt) (string-prefix-p (format "Work on %s: " two) prompt))
+                                 (agent-workspace-test-loops--prompts "ada")))))
+          (should (agent-workspace-test-loops--wait (lambda () (> (funcall mine) 0)) 30))
+          (should (= (funcall mine) 1)))
+        (should (= (length (agent-workspace-test-loops--sessions "ada")) (1+ before)))
+        (agent-workspace-test-loops--stop-turn ada)
+        (agent-workspace-restart ada)
+        (let ((outcome (agent-workspace-test-loops--ask ada three "the printer")))
+          (agent-workspace-sleep ada)
+          (should (equal (funcall outcome) (list nil (format-message "%s not given to ada: it's asleep now" three)))))
+        (should (agent-workspace-test-loops--wait
+                 (lambda () (equal (agent-workspace-test-loops--holder project three) '("open"))) 20))))))
+
+(ert-deftest agent-workspace-loops/unblocked-given-before-it-starts-again ()
+  "An issue given to an agent at work, for its turn's end, and the agent
+started again before that, bd asked first: it gets the issue all the same."
+  (agent-workspace-test-loops--unblocked "unblocked-given-before"
+    (let ((one (agent-workspace-test-loops--lib-issue project "the lexer"))
+          (two (agent-workspace-test-loops--lib-issue project "the parser"))
+          (ada (agent-workspace-test-loops--create "ada")))
+      (agent-workspace-give-issue ada one "the lexer" "task")
+      (agent-workspace-test-loops--all-in (list ada) 'working 20)
+      ;; Its branch opens as its next turn starts: git waited for then.
+      (agent-workspace-test-loops--second
+        (should (equal (funcall (agent-workspace-test-loops--ask ada two "the parser")) '(queued nil)))
+        (agent-workspace-restart ada)
+        (should (agent-workspace-test-loops--wait
+                 (lambda () (seq-some (lambda (prompt) (string-prefix-p (format "Work on %s: " two) prompt))
+                                      (agent-workspace-test-loops--prompts "ada")))
+                 30))
+        (should (equal (agent-workspace-agent-issue ada) two))))))
+
+(ert-deftest agent-workspace-loops/unblocked-event-and-pause-while-it-starts-again ()
+  "Started again holding an issue, bd not answered yet: an event you send it
+now is queued until its session is there, then given, once.  The crew paused
+at once: what it was sent is kept for Resume, not said lost."
+  (agent-workspace-test-loops--unblocked "unblocked-event"
+    (pcase-let ((`(,ada . ,_) (agent-workspace-test-loops--held project "ada" "the lexer"))
+                (agent-workspace-outside-events t))
+      (agent-workspace-test-loops--both-slow
+        (agent-workspace-restart ada)
+        (let ((id (plist-get (car (agent-workspace-inbox-add project "ada" "build 12 failed" :from "ci")) :id)))
+          (quick (lambda () (agent-workspace-inbox-send-now project id)))
+          (should (agent-workspace--inbox-event project id))
+          (should (agent-workspace-test-loops--wait
+                   (lambda () (seq-some (lambda (prompt) (string-search "build 12 failed" prompt))
+                                        (agent-workspace-test-loops--prompts "ada")))
+                   30))
+          (agent-workspace-test-loops--sleep 0.5)
+          (should-not (agent-workspace--inbox-event project id))
+          (should (= (seq-count (lambda (prompt) (string-search "build 12 failed" prompt))
+                                (agent-workspace-test-loops--prompts "ada"))
+                     1)))
+        (agent-workspace-restart ada)
+        (agent-workspace-send ada "hello" :submit t)
+        (agent-workspace-crew-pause project :now t)
+        (should (equal (plist-get (agent-workspace--pause-entry ada) :queued) '("hello")))
+        (agent-workspace-test-loops--sleep 0.5)
+        (should-not (agent-workspace-test-loops--room-said project "ada" "didn't get"))))))
+
+(ert-deftest agent-workspace-loops/unblocked-started-again-your-focus-stays ()
+  "r in the app, the agent's session selected, bd asked first: its pane stays
+selected meanwhile, and shows its new session once it's there.  In another
+agent's session: that one, your cursor and what you typed there."
+  (agent-workspace-test-loops--unblocked "unblocked-focus"
+    (pcase-let ((`(,ada . ,_) (agent-workspace-test-loops--held project "ada" "the lexer"))
+                (ken (agent-workspace-test-loops--create "ken")))
+      (agent-workspace-test-frame-size 220 40)
+      (agent-workspace-open t)
+      (agent-workspace-select ada t)
+      (select-window (get-buffer-window (agent-workspace-agent-buffer ada)))
+      (agent-workspace-test-loops--both-slow
+        (cl-flet ((mine () (eq (agent-workspace--window-agent (selected-window)) ada))
+                  (started ()
+                    (should (agent-workspace-test-loops--wait
+                             (lambda () (and (agent-workspace-live-p ada)
+                                             (eq (agent-workspace-agent-state ada) 'desk)))
+                             30))
+                    (agent-workspace-test-loops--sleep 0.5)))
+          (quick (lambda () (agent-workspace-restart-here)))
+          (agent-workspace-test-loops--sleep 0.5)
+          (should-not (agent-workspace-live-p ada))
+          (should (mine))
+          (started)
+          (should (mine))
+          (should (eq (window-buffer (selected-window)) (agent-workspace-agent-buffer ada)))
+          (agent-workspace-select ken t)
+          (select-window (get-buffer-window (agent-workspace-agent-buffer ken)))
+          (set-buffer (agent-workspace-agent-buffer ken))
+          (goto-char (point-max))
+          (insert "half a thought")
+          (backward-char 4)
+          (let ((at (point)))
+            (agent-workspace-restart ada)
+            (started)
+            (should (eq (window-buffer (selected-window)) (agent-workspace-agent-buffer ken)))
+            (should (= (window-point (selected-window)) at))
+            (should (string-suffix-p "half a thought" (with-current-buffer (agent-workspace-agent-buffer ken)
+                                                        (buffer-string))))))))))
+
 (ert-deftest agent-workspace-loops/unblocked-resumed ()
   "Resume, an agent interrupted on its issue: the crew paused until bd has
 answered, then it goes on, told its step.  Resumed again meanwhile: refused.

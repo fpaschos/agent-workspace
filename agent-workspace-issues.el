@@ -67,6 +67,8 @@
 (declare-function agent-workspace--flow-missing "agent-workspace-flows")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 (declare-function agent-workspace-roles "agent-workspace-roles")
+(declare-function agent-workspace--once-started "agent-workspace-session")
+(declare-function agent-workspace--start-asked-p "agent-workspace-session")
 (declare-function agent-workspace-send "agent-workspace-session")
 (declare-function agent-workspace--reader-show "agent-workspace-reader")
 (declare-function agent-workspace--reader-follow-list "agent-workspace-reader")
@@ -1559,7 +1561,7 @@ woken for it."
 
 (defun agent-workspace--give-check (agent id)
   "A user error if AGENT can't be given issue ID now, bd not asked."
-  (unless (agent-workspace--pause-slept-p agent)
+  (unless (or (agent-workspace--pause-slept-p agent) (agent-workspace--start-asked-p agent))
     (agent-workspace--live-or-error agent))
   (let ((name (agent-workspace-agent-name agent)))
     (when-let* ((other (agent-workspace--giving-id agent)))
@@ -1588,7 +1590,9 @@ THEN called with HOW and WHY, as `agent-workspace-give-issue' says."
        (agent-workspace--issue-know
         agent id issue
         (lambda (known)
-          (agent-workspace--give-now agent id title type known then)))))))
+          ;; Its session starting again, bd asked first: once it's there.
+          (agent-workspace--once-started
+           agent (lambda () (agent-workspace--give-now agent id title type known then)))))))))
 
 (defun agent-workspace--give-end (agent then how why)
   "AGENT no longer being given an issue: THEN called with HOW and WHY.
@@ -1611,20 +1615,27 @@ asleep or gone since, its branch not opened, its session not started."
         (agent-workspace--issue-branch-then
          agent id type title
          (lambda (failed _)
-           (agent-workspace--giving-put agent nil)
-           (pcase-let ((`(,how . ,why)
-                        (condition-case err
-                            (let ((agent-workspace--issue-known known))
-                              (when failed
-                                (agent-workspace--bd-give-back agent id)
-                                (user-error "%s" failed))
-                              (agent-workspace--give-still agent id)
-                              (list (agent-workspace--give-opened agent id title type)))
-                          (error (cons nil (error-message-string err))))))
-             (unless how
-               (agent-workspace--issue-branch-undo agent id))
-             (agent-workspace--give-end agent then how why)))))
+           ;; Started again meanwhile, bd asked first: once it's there.
+           (agent-workspace--once-started
+            agent (lambda () (agent-workspace--give-branched agent id title type known then failed))))))
     (error (agent-workspace--give-end agent then nil (error-message-string err)))))
+
+(defun agent-workspace--give-branched (agent id title type known then failed)
+  "Issue ID (its TITLE, TYPE) given to AGENT, its branch opened, or FAILED: why.
+KNOWN and THEN: as `agent-workspace--give-now' has them."
+  (agent-workspace--giving-put agent nil)
+  (pcase-let ((`(,how . ,why)
+               (condition-case err
+                   (let ((agent-workspace--issue-known known))
+                     (when failed
+                       (agent-workspace--bd-give-back agent id)
+                       (user-error "%s" failed))
+                     (agent-workspace--give-still agent id)
+                     (list (agent-workspace--give-opened agent id title type)))
+                 (error (cons nil (error-message-string err))))))
+    (unless how
+      (agent-workspace--issue-branch-undo agent id))
+    (agent-workspace--give-end agent then how why)))
 
 (defun agent-workspace--give-still (agent id)
   "An error, issue ID given back, if AGENT is asleep or gone by now."

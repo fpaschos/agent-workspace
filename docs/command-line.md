@@ -177,8 +177,9 @@ crew works by aren't offered: `M-x agent-workspace-add-flow` adds one.
  "failed": [{"role": "reviewer", "error": "..."}]}
 ```
 
-As for [`new`](#new), the reply comes once every worktree is made. `failed` is there only when an agent couldn't be made (its worktree). An unknown crew is refused, naming the crews
-there are: `No crew fast: small, full, extended`. A crew file left out for a mistake is refused, saying which.
+As for [`new`](#new), the reply comes once every worktree is made. `failed` is there only when an agent couldn't be made
+(its worktree). An unknown crew is refused, naming the crews there are: `No crew fast: small, full, extended`. A crew
+file left out for a mistake is refused, saying which.
 
 ## crew-save
 

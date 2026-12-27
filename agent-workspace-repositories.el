@@ -498,7 +498,7 @@ made.  git failing midway: its error's message."
 (defun agent-workspace--repositories-tell (agent text)
   "AGENT told TEXT if its session runs, after its turn if it's in one.
 No work of its own: the turn it starts makes no branch.  Not sent: said."
-  (when (agent-workspace-live-p agent)
+  (when (agent-workspace--up-p agent)
     (condition-case err
         (agent-workspace-send agent text :submit t :no-branch t)
       (error (agent-workspace--branch-say

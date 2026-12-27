@@ -97,6 +97,7 @@
 (declare-function agent-workspace--redraw "agent-workspace-app")
 (declare-function agent-workspace--scaling-cursor-p "agent-workspace-scaling-remove")
 (declare-function agent-workspace--scaling-soon "agent-workspace-scaling-act")
+(declare-function agent-workspace--start-asked-texts "agent-workspace-session")
 (declare-function agent-workspace--stop "agent-workspace-session")
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-room-post "agent-workspace-room")
@@ -283,13 +284,14 @@ That one runs, or its result is about to be given to AGENT."
 (defun agent-workspace--pause-prompts (agent)
   "The prompts AGENT's session was sent, still to be submitted.
 Those in `agent-shell''s queue; a session that had no turn yet, those the
-app sent it as it started too."
-  (when-let* ((buffer (agent-workspace-agent-buffer agent))
-              ((buffer-live-p buffer)))
-    (with-current-buffer buffer
-      (delete-dups
-       (append (and (not (agent-workspace--loop-used-p agent)) (reverse agent-workspace--sent))
-               (seq-filter #'stringp (agent-workspace--queued)))))))
+app sent it as it started too; one not there yet, those kept for it."
+  (if-let* ((buffer (agent-workspace-agent-buffer agent))
+            ((buffer-live-p buffer)))
+      (with-current-buffer buffer
+        (delete-dups
+         (append (and (not (agent-workspace--loop-used-p agent)) (reverse agent-workspace--sent))
+                 (seq-filter #'stringp (agent-workspace--queued)))))
+    (agent-workspace--start-asked-texts agent)))
 
 (defun agent-workspace--pause-at-work-p (agent)
   "Non-nil if AGENT works still: it goes to sleep once it's done.
@@ -384,6 +386,8 @@ message) queued again.  TABLE: the processes now."
   (let* ((turn (gethash agent agent-workspace--event-turns))
          (event (and (plist-get turn :sent) (plist-get turn :event))))
     (agent-workspace--pause-left agent)
+    ;; Kept by the pause now, for Resume.
+    (agent-workspace--start-asked-texts agent t)
     (agent-workspace--pause-stop agent 'asleep table)
     (when event
       (agent-workspace--inbox-again (agent-workspace-agent-project agent) event))))
@@ -733,7 +737,7 @@ Called by `agent-workspace-room-post'."
   (when (and (eq (plist-get entry :kind) 'you) (agent-workspace-paused-p project))
     (dolist (agent (agent-workspace--pause-held project))
       (when (and (member (plist-get entry :to) (list "all" (agent-workspace-agent-name agent)))
-                 (agent-workspace-live-p agent))
+                 (agent-workspace--up-p agent))
         (agent-workspace--pause-note agent :yours t)))))
 
 ;; ====== ITS HOOKS ======
