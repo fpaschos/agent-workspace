@@ -296,15 +296,14 @@ known."
 
 (defun agent-workspace--unfinished-told (agent issue at)
   "What AGENT is reminded of: ISSUE, AT its step, and how it reports its end."
-  (pcase-let* (((map :flow :job :steps :problem) at)
-               (id (plist-get issue :id))
-               (has (list :role (agent-workspace-agent-role agent) :steps steps)))
+  (pcase-let (((map :flow :job :problem) at)
+              (id (plist-get issue :id)))
     (concat
      (format "You ended your turn holding %s%s, with no outcome reported, so it goes nowhere: it's still yours, in progress."
              (agent-workspace--unfinished-title issue) (if job (format ", at %s" job) ""))
      (if problem (format " Where it goes next isn't known: %s." problem) "")
      "\n\nIf your part of it is over, say how it ended, with that outcome's command:"
-     (mapconcat (lambda (way) (car (agent-workspace--flow-outcome-told agent id flow job way has)))
+     (mapconcat (lambda (way) (car (agent-workspace--flow-outcome-told agent id flow job way)))
                 (and flow (agent-workspace--flow-ways flow job)) "")
      (format "\n- %s: when you can't go on with it: back to its step's queue, open and nobody's, the notes saying why: %s"
              agent-workspace-coordinator-hand-back
@@ -355,7 +354,7 @@ AGAIN: its session started again since."
 EVENTS, AT and AGAIN: as `agent-workspace--unfinished-text' takes them."
   (pcase-let* ((project (agent-workspace-agent-project agent))
                (name (agent-workspace-agent-name agent))
-               ((map :flow :job :steps) at)
+               ((map :flow :job) at)
                (id (plist-get issue :id))
                ;; A fetch has no history: its step by its labels alone, which
                ;; may be another of its role's.
@@ -363,7 +362,7 @@ EVENTS, AT and AGAIN: as `agent-workspace--unfinished-text' takes them."
     (agent-workspace-question-open
      project (agent-workspace--unfinished-text agent issue events at again)
      (append
-      (cl-loop for choice in (and flow (agent-workspace--flow-move-choices project flow job steps))
+      (cl-loop for choice in (and flow (agent-workspace--flow-move-choices flow job))
                unless (eq (plist-get choice :does) 'flow)
                collect (let ((outcome (plist-get choice :outcome))
                              (to (and (memq (plist-get choice :does) '(on back)) (plist-get choice :to))))
