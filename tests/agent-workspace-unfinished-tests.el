@@ -296,6 +296,28 @@ at: that step's; one that's yours to follow: nothing said."
         (agent-workspace-test-unfinished--turn ken)
         (should (= (length agent-workspace-test-unfinished--sent) 1))))))
 
+(ert-deftest agent-workspace-unfinished/an-old-answer-of-bd ()
+  "Bd asked as a turn ends, answering once the next one ended: that answer
+isn't used, and bd is asked again."
+  (dolist (closed '(t nil))
+    (agent-workspace-test-unfinished agent-workspace-test-flows--data
+      (let ((ask (symbol-function 'agent-workspace--bd-ask)) (held nil) (first t))
+        (cl-letf (((symbol-function 'agent-workspace--bd-ask)
+                   (lambda (project actor args callback)
+                     (if (not first) (funcall ask project actor args callback)
+                       (setq first nil)
+                       (funcall ask project actor args
+                                (lambda (result) (setq held (lambda () (funcall callback result)))))))))
+          (agent-workspace-test-unfinished--turn ken nil t)
+          (should (agent-workspace-test-wait-for (lambda () held)))
+          (agent-workspace--set-state ken 'working)
+          (when closed (agent-workspace-test-unfinished--bd "ken" "close" "demo-1"))
+          (agent-workspace--turn-over ken nil)
+          (funcall held)
+          (agent-workspace-test-unfinished--idle ken)
+          (should (= (length agent-workspace-test-unfinished--sent) (if closed 0 1)))
+          (should-not (agent-workspace-questions project)))))))
+
 ;; ====== ITS STEP BY ITS HISTORY ALONE ======
 
 (ert-deftest agent-workspace-unfinished/a-step-its-history-alone-says ()

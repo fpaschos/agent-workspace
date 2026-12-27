@@ -113,12 +113,14 @@ Called by core.el before its state changes."
 
 (defun agent-workspace--unfinished-state-h (agent old new)
   "AGENT went from OLD to NEW: its turn over, it's looked at.
-In `agent-workspace-state-change-functions'."
+What bd was asked before says nothing of it now: not used, but for one that
+naps, at rest as it was.  In `agent-workspace-state-change-functions'."
   (let ((due (agent-workspace--unfinished-get agent :due)))
     (pcase new
       ('working (agent-workspace--unfinished-put agent :due nil))
       ('stuck (agent-workspace--unfinished-put agent :due nil))
       ((or 'desk 'done)
+    (unless (eq new 'nap) (agent-workspace--unfinished-put agent :asking nil))
        (when (and (memq old '(working hand)) (not (agent-workspace--unfinished-get agent :interrupted)))
          (agent-workspace--unfinished-put agent :due (or due t)))
        (agent-workspace--unfinished-put agent :interrupted nil)
@@ -195,25 +197,28 @@ its hand raised, as its state changes."
 
 (defun agent-workspace--unfinished-ask (agent)
   "The issue AGENT holds, and its history, asked of bd, then acted on.
-AGENT at work again meanwhile: that turn's end looks again."
+AGENT at work again meanwhile: the answer isn't used, that turn's end looks
+again."
   (let ((project (agent-workspace-agent-project agent))
-        (name (agent-workspace-agent-name agent)))
+        (name (agent-workspace-agent-name agent))
+        (asking (list 'asking)))
     (cl-labels
         ((ask (args then)
            (agent-workspace--bd-ask
             project nil args
             (lambda (result)
               ;; Run by bd's sentinel: an error there would leave it asking.
-              (condition-case err
-                  (let ((read (agent-workspace--flow-bd-read result)))
-                    (cond ((null result) (end nil))
-                          ((eq read 'error) (again agent-workspace--unfinished-retry))
-                          ((not (and (agent-workspace--unfinished-get agent :due)
-                                     (agent-workspace--unfinished-over-p agent)))
-                           (again agent-workspace--unfinished-every))
-                          (t (funcall then read))))
-                (error (end nil)
-                       (message "%s not reminded of its issue: %s" name (error-message-string err)))))))
+              (when (eq asking (agent-workspace--unfinished-get agent :asking))
+                (condition-case err
+                    (let ((read (agent-workspace--flow-bd-read result)))
+                      (cond ((null result) (end nil))
+                            ((eq read 'error) (again agent-workspace--unfinished-retry))
+                            ((not (and (agent-workspace--unfinished-get agent :due)
+                                       (agent-workspace--unfinished-over-p agent)))
+                             (again agent-workspace--unfinished-every))
+                            (t (funcall then read))))
+                  (error (end nil)
+                         (message "%s not reminded of its issue: %s" name (error-message-string err))))))))
          (again (seconds)
            (agent-workspace--unfinished-put agent :asking nil)
            (agent-workspace--unfinished-look-soon agent seconds))
@@ -230,7 +235,7 @@ AGENT at work again meanwhile: that turn's end looks again."
                       (let ((due (agent-workspace--unfinished-get agent :due)))
                         (end nil)
                         (agent-workspace--unfinished-act agent (agent-workspace--issue alist) events due))))))))
-      (agent-workspace--unfinished-put agent :asking t)
+      (agent-workspace--unfinished-put agent :asking asking)
       (ask (list "list" "--status" "in_progress" "--assignee" name "--json" "--limit" "0") #'held))))
 
 (defun agent-workspace--unfinished-act (agent issue events due)
