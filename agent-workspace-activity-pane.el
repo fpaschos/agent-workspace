@@ -58,6 +58,7 @@
 (require 'agent-workspace-room)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(defvar agent-workspace--roles-checked)
 (declare-function agent-workspace--favourites "agent-workspace-favourites")
 (declare-function agent-workspace--inbox-waiting "agent-workspace-inbox")
 
@@ -228,8 +229,10 @@ as its room changes."
 (defun agent-workspace--activity-pane-open (app &optional go)
   "APP's Activity panel opened on its stage, every other pane folded.
 The stage shown if something was in its place (the branches, an issue);
-full size, it stays so.  GO: the cursor in its feed."
-  (let ((project (agent-workspace--app-project app)))
+full size, it stays so.  GO: the cursor in its feed.
+Its role files checked once (`agent-workspace--roles-checked')."
+  (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
+        (project (agent-workspace--app-project app)))
     (unless (agent-workspace-agents project)
       (user-error "No agents yet: c makes one"))
     (agent-workspace--fold-panels app)

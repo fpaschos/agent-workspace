@@ -1328,6 +1328,107 @@ called."
             (should-not (agent-workspace-pulse-read project (lambda (_n) (setq called t))))
             (should-not called)))))))
 
+;; ====== ROLE FILES ======
+
+(ert-deftest agent-workspace-pulse/role-files-checked-once-a-pass ()
+  "350 closed issues in the pulse, 30 open: a fetch and all that follows it,
+a look of scaling's, an agent selected, the pulse and the Activity panel
+opened check the role files once each, not once an issue; a look that
+starts nobody takes under 100 ms; a role file edited is read by the next
+look, and by the next fetch."
+  (agent-workspace-test-pulse "roles-once"
+    (let* ((now (float-time))
+           (iso (lambda (hours) (format-time-string "%Y-%m-%dT%H:%M:%SZ" (- now (* hours 3600)) t)))
+           (alist (lambda (id status labels hours)
+                    `((id . ,id) (title . ,(concat "Issue " id)) (status . ,status) (issue_type . "task")
+                      (priority . 2) (labels . ,labels) (created_at . ,(funcall iso (+ hours 2)))
+                      (started_at . ,(funcall iso (+ hours 1))) (updated_at . ,(funcall iso hours))
+                      ,@(and (equal status "closed") `((closed_at . ,(funcall iso hours)))))))
+           (open (cl-loop for n below 30
+                          collect (funcall alist (format "demo-o%d" n) "open" '("nobody" "build" "flow:change") 1)))
+           (closed (cl-loop for n below 350
+                            collect (funcall alist (format "demo-c%d" n) "closed" '("review") (1+ (mod n 100)))))
+           (file (expand-file-name ".agent-workspace/roles/builder.md" project))
+           (edits 0)
+           (edit (lambda (description)
+                   (make-directory (file-name-directory file) t)
+                   (with-temp-file file
+                     (insert (format "---\ndescription: %s\nlabels: build\n---\nBuild it.\n" description)))
+                   (set-file-times file (time-add nil (cl-incf edits)))))
+           ;; As the pass before it left them, not asked anew.
+           (kept (lambda ()
+                   (plist-get (alist-get "builder" (car (cadr (gethash project agent-workspace--roles-cache)))
+                                         nil nil #'equal)
+                              :description)))
+           (agent-workspace--scaling-runs (make-hash-table :test #'equal))
+           (agent-workspace--scaling-moment 3600)
+           (agent-workspace--scaling-every 3600)
+           (check (symbol-function 'agent-workspace--roles-check))
+           (process (make-pipe-process :name "agent-workspace-test-bd" :noquery t))
+           (asked nil)
+           (checks 0)
+           ;; The checks of a pass, the last one before it over a second ago.
+           (pass (lambda (work)
+                   (when-let* ((cached (gethash project agent-workspace--roles-cache)))
+                     (setf (nth 3 cached) 0))
+                   (setq checks 0)
+                   (funcall work)
+                   checks)))
+      (unwind-protect
+          (cl-letf (((symbol-function 'agent-workspace--roles-check)
+                     (lambda (&rest args) (cl-incf checks) (apply check args)))
+                    ((symbol-function 'agent-workspace--bd)
+                     (lambda (_dir args callback) (push (cons args callback) asked) process))
+                    ((symbol-function 'agent-workspace--issues-refresh) agent-workspace-test-pulse--refresh)
+                    ((symbol-function 'agent-workspace--scaling-on-p) #'always)
+                    ;; A project's flows are checked against its roles.
+                    ((symbol-function 'agent-workspace--flows-read)
+                     (lambda (project) (agent-workspace-roles project) (list nil)))
+                    ;; It would start one for the ready issues.
+                    ((symbol-function 'agent-workspace--scaling-start) (lambda (&rest _) (error "Started"))))
+            (make-directory ".beads")
+            (funcall edit "building")
+            (pcase-let* ((`(,ada ,_) (agent-workspace-test-pulse--crew '("ada" "builder") '("rex" "reviewer")))
+                         (app (agent-workspace-open t))
+                         (pane (agent-workspace--pulse-buffer project))
+                         (look (lambda () (agent-workspace--scaling-look (agent-workspace--root project))))
+                         (fetch (lambda ()
+                                  (setq asked nil)
+                                  (agent-workspace--issues-refresh project)
+                                  (pcase-dolist (`(,args . ,callback) (reverse asked))
+                                    (funcall callback (pcase args
+                                                        (`("list" . ,(pred (member "closed"))) nil)
+                                                        (`("list" . ,_) open)
+                                                        ;; One ready, its builder free: a look
+                                                        ;; starts nobody, and reads its history.
+                                                        (`("ready" . ,_) (list (car open)))
+                                                        (`("config" . ,_) '((value . "demo")))))))))
+              (with-current-buffer (agent-workspace--issues-buffer project)
+                (setq agent-workspace--issues-pending nil))
+              (with-current-buffer pane
+                (setq agent-workspace--pulse-closed (mapcar #'agent-workspace--pulse-closed-plist closed)
+                      agent-workspace--pulse-closed-day (agent-workspace--pulse-day nil)))
+              (should (= (funcall pass fetch) 1))
+              (should (= (length (plist-get (agent-workspace-issues-data project) :issues)) 30))
+              (should (= (funcall pass look) 1))
+              (should (= (funcall pass (lambda () (agent-workspace-select ada))) 1))
+              (should (= (funcall pass (lambda () (agent-workspace--pulse-open app))) 1))
+              ;; Its pane open: every closed issue's history is one to read.
+              (should (> (+ (length (buffer-local-value 'agent-workspace--pulse-queue pane))
+                            (length (buffer-local-value 'agent-workspace--pulse-reading pane)))
+                         300))
+              (should (= (funcall pass fetch) 1))
+              (should (= (funcall pass look) 1))
+              (should (= (funcall pass (lambda () (agent-workspace--activity-pane-open app))) 1))
+              (should (< (car (benchmark-run 1 (funcall pass look))) 0.1))
+              (funcall edit "making")
+              (funcall pass look)
+              (should (equal (funcall kept) "making"))
+              (funcall edit "crafting")
+              (funcall pass fetch)
+              (should (equal (funcall kept) "crafting"))))
+        (delete-process process)))))
+
 (provide 'agent-workspace-pulse-tests)
 
 ;;; agent-workspace-pulse-tests.el ends here

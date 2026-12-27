@@ -358,8 +358,10 @@ In `agent-workspace-state-change-functions'."
 From EVENTS (bd history's, the issue's): ((TIME FROM TO)...), oldest
 first, TIME a `float-time', FROM the role it was with, TO the role whose
 label it was given again (a label of PROJECT's roles').  Labels build,
-then review, then build again: one, from reviewer to builder."
-  (let (roles returns)
+then review, then build again: one, from reviewer to builder.
+Its role files checked once (`agent-workspace--roles-checked')."
+  (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
+        roles returns)
     (dolist (event (agent-workspace--reader-by-time events))
       (when-let* ((comment (alist-get 'comment event))
                   ((stringp comment))
@@ -477,30 +479,32 @@ PROJECT's roles.  UPDATED: when it last changed, as bd writes it."
 Those of the issues `agent-workspace--pulse-to-read' gives, not read
 since they last changed; the others forgotten.  While its app is shown;
 its pane folded, the ready issues' alone (see
-`agent-workspace--pulse-read-next')."
-  (with-current-buffer buffer
-    (when-let* ((project agent-workspace--pulse-of)
-                (data (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project)))
-                ((not (plist-get data :error))))
-      (let* ((since (cdr (car (agent-workspace--pulse-days-to (float-time) agent-workspace--pulse-week))))
-             ;; From the week's first day's start, not its noon.
-             (since (- since (* 12 3600)))
-             (issues (agent-workspace--pulse-to-read project agent-workspace--pulse-closed data since))
-             (table agent-workspace--pulse-history)
-             ;; Being read: not again.
-             (reading (mapcar (lambda (process) (process-get process 'agent-workspace-pulse-issue))
-                              agent-workspace--pulse-reading)))
-        (dolist (id (hash-table-keys table))
-          (unless (assoc id issues)
-            (remhash id table)))
-        (setq agent-workspace--pulse-queue
-              (seq-remove (lambda (issue) (or (equal (plist-get (gethash (car issue) table) :updated) (cdr issue))
-                                              (member (car issue) reading)))
-                          issues))
-        (agent-workspace--pulse-read-next buffer)
-        ;; What it reads, all told: those it dropped (its pane folded) not.
-        (setq agent-workspace--pulse-total (+ (length agent-workspace--pulse-queue)
-                                              (length agent-workspace--pulse-reading)))))))
+`agent-workspace--pulse-read-next').
+Its role files checked once (`agent-workspace--roles-checked')."
+  (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
+    (with-current-buffer buffer
+      (when-let* ((project agent-workspace--pulse-of)
+                  (data (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project)))
+                  ((not (plist-get data :error))))
+        (let* ((since (cdr (car (agent-workspace--pulse-days-to (float-time) agent-workspace--pulse-week))))
+               ;; From the week's first day's start, not its noon.
+               (since (- since (* 12 3600)))
+               (issues (agent-workspace--pulse-to-read project agent-workspace--pulse-closed data since))
+               (table agent-workspace--pulse-history)
+               ;; Being read: not again.
+               (reading (mapcar (lambda (process) (process-get process 'agent-workspace-pulse-issue))
+                                agent-workspace--pulse-reading)))
+          (dolist (id (hash-table-keys table))
+            (unless (assoc id issues)
+              (remhash id table)))
+          (setq agent-workspace--pulse-queue
+                (seq-remove (lambda (issue) (or (equal (plist-get (gethash (car issue) table) :updated) (cdr issue))
+                                                (member (car issue) reading)))
+                            issues))
+          (agent-workspace--pulse-read-next buffer)
+          ;; What it reads, all told: those it dropped (its pane folded) not.
+          (setq agent-workspace--pulse-total (+ (length agent-workspace--pulse-queue)
+                                                (length agent-workspace--pulse-reading))))))))
 
 (defun agent-workspace--pulse-read-next (buffer)
   "The next histories in BUFFER's queue (its pulse's pane's) read.
@@ -1674,11 +1678,13 @@ state next change.  Called as APP is drawn again
 (defun agent-workspace--pulse-changed (project)
   "PROJECT's pulse's data changed: drawn again.
 Its app shown, the histories it lacks read (`agent-workspace--pulse-read':
-its pane folded, the ready issues')."
-  (when-let* ((app (agent-workspace--app project)))
-    (agent-workspace--pulse-redraw app)
-    (when (and (agent-workspace--pulse-on-p project) (agent-workspace--shown-p app))
-      (agent-workspace--pulse-read (agent-workspace--pulse-buffer project)))))
+its pane folded, the ready issues').
+Its role files checked once (`agent-workspace--roles-checked')."
+  (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
+    (when-let* ((app (agent-workspace--app project)))
+      (agent-workspace--pulse-redraw app)
+      (when (and (agent-workspace--pulse-on-p project) (agent-workspace--shown-p app))
+        (agent-workspace--pulse-read (agent-workspace--pulse-buffer project))))))
 
 (defun agent-workspace--pulse-relayout-all ()
   "Every app shown laid out again (`agent-workspace-pulse' set)."
@@ -1714,8 +1720,10 @@ lacks read (`agent-workspace--pulse-read': folded, the ready issues')."
   "APP's pulse's pane opened on its stage, every other pane folded.
 The stage shown if something was in its place (the Activity panel full
 size, the branches, an issue); the issues closed over its days fetched
-if it has none yet.  GO: the cursor in its pane."
-  (let ((project (agent-workspace--app-project app)))
+if it has none yet.  GO: the cursor in its pane.
+Its role files checked once (`agent-workspace--roles-checked')."
+  (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
+        (project (agent-workspace--app-project app)))
     (unless (bound-and-true-p agent-workspace-pulse)
       (user-error "The pulse is off: agent-workspace-pulse"))
     (unless (agent-workspace-agents project)

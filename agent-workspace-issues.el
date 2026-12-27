@@ -309,28 +309,31 @@ ASKED: the user asked for it (gr), so its end is said in the echo area
                                      ;; Not one stopped (timed out, gr).
                                      (eq (buffer-local-value 'agent-workspace--issues-pending buffer) fetch))
                             (cancel-timer (plist-get fetch :timer))
-                            (with-current-buffer buffer
-                              (when prefix
-                                (setq agent-workspace--issues-prefix
-                                      (agent-workspace--issues-prefix-of (plist-get answers :prefix))))
-                              (let ((drawn (agent-workspace--issues-drawn agent-workspace--issues-data)))
-                                (setq agent-workspace--issues-pending nil
-                                      agent-workspace--issues-data
-                                      (append (agent-workspace--issues-parse project answers)
-                                              (list :actor actor :started started
-                                                    :prefix agent-workspace--issues-prefix)))
-                                ;; Most of bd's writes change nothing it
-                                ;; shows (a note, a claim's lease): its
-                                ;; header alone made again, its ⟳ gone.
-                                (if (equal drawn (agent-workspace--issues-drawn agent-workspace--issues-data))
-                                    (force-mode-line-update)
-                                  (agent-workspace--issues-redraw project)))
-                              (agent-workspace--run-hook agent-workspace--issues-fetched-handlers 'agent-workspace-issues-fetched-functions
-                                                  project agent-workspace--issues-data)
-                              (when asked (agent-workspace--issues-say-refreshed agent-workspace--issues-data))
-                              (when agent-workspace--issues-again
-                                (setq agent-workspace--issues-again nil)
-                                (agent-workspace--issues-refresh project)))))))
+                            ;; Role files checked once for all of it, not
+                            ;; for each issue.
+                            (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
+                              (with-current-buffer buffer
+                                (when prefix
+                                  (setq agent-workspace--issues-prefix
+                                        (agent-workspace--issues-prefix-of (plist-get answers :prefix))))
+                                (let ((drawn (agent-workspace--issues-drawn agent-workspace--issues-data)))
+                                  (setq agent-workspace--issues-pending nil
+                                        agent-workspace--issues-data
+                                        (append (agent-workspace--issues-parse project answers)
+                                                (list :actor actor :started started
+                                                      :prefix agent-workspace--issues-prefix)))
+                                  ;; Most of bd's writes change nothing it
+                                  ;; shows (a note, a claim's lease): its
+                                  ;; header alone made again, its ⟳ gone.
+                                  (if (equal drawn (agent-workspace--issues-drawn agent-workspace--issues-data))
+                                      (force-mode-line-update)
+                                    (agent-workspace--issues-redraw project)))
+                                (agent-workspace--run-hook agent-workspace--issues-fetched-handlers 'agent-workspace-issues-fetched-functions
+                                                    project agent-workspace--issues-data)
+                                (when asked (agent-workspace--issues-say-refreshed agent-workspace--issues-data))
+                                (when agent-workspace--issues-again
+                                  (setq agent-workspace--issues-again nil)
+                                  (agent-workspace--issues-refresh project))))))))
               (plist-put fetch :timer (run-at-time agent-workspace-issues-timeout nil
                                                    #'agent-workspace--issues-timed-out project fetch))
               (plist-put fetch :processes

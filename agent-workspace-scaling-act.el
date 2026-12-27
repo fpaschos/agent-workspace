@@ -94,6 +94,7 @@
 (declare-function agent-workspace-pool-name "agent-workspace-new")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
+(defvar agent-workspace--roles-checked)
 (defvar agent-workspace-loop)
 
 ;; ====== VARIABLES ======
@@ -313,14 +314,16 @@ SOON: for a change."
   "Look at PROJECT's queues: one agent started if a role needs it; then again.
 None started: one removed if they don't need it.  In a moment if one was,
 else in a minute.  No longer scaled: stopped.  Its crew paused: nothing,
-until a look after Resume."
-  (if (not (agent-workspace--scaling-active-p project))
-      (agent-workspace--scaling-stop project)
-    ;; Before anything else: an error doesn't end its looks.
-    (agent-workspace--scaling-next project agent-workspace--scaling-every nil)
-    (unless (agent-workspace-paused-p project)
-      (agent-workspace--scaling-look-1 project))
-    (agent-workspace--flow-pane-scaling-looked project)))
+until a look after Resume.
+Its role files checked once (`agent-workspace--roles-checked')."
+  (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
+    (if (not (agent-workspace--scaling-active-p project))
+        (agent-workspace--scaling-stop project)
+      ;; Before anything else: an error doesn't end its looks.
+      (agent-workspace--scaling-next project agent-workspace--scaling-every nil)
+      (unless (agent-workspace-paused-p project)
+        (agent-workspace--scaling-look-1 project))
+      (agent-workspace--flow-pane-scaling-looked project))))
 
 (defun agent-workspace--scaling-look-1 (project)
   "`agent-workspace--scaling-look' at PROJECT's queues, its crew scaled."

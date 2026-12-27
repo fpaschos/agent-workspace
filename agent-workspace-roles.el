@@ -167,7 +167,9 @@ CHECKED when they were last checked (`float-time').")
 Non-nil while lines are drawn (`agent-workspace--in-drawing-frame': the
 bars, the lanes, the issue list...) and while the app is laid out or
 asks whether it should be (at each change of an agent), and while many
-are asked at once (bd's issues parsed, ready ones offered): a project's role
+are asked at once (bd's issues parsed and all that follows a fetch,
+ready ones offered, a look of scaling's, the pulse's and the flow's
+histories picked, an agent selected, a pane opened): a project's role
 files checked less than `agent-workspace--roles-fresh' seconds ago
 aren't checked again.  Each role asked lists their folders and reads
 every file's time: a line asks several, its agent's glyph, its state's,

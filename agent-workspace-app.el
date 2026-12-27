@@ -1097,27 +1097,28 @@ its place): laid out as it comes back."
 Its frame's mode and header lines made again; every frame's only when
 its crew's tally changed (`agent-workspace--tally-said').  Its role
 files checked once a second at most (`agent-workspace--roles-checked')."
-  (agent-workspace--headers-stale)
-  (when (agent-workspace--shown-p app)
-    (dolist (window (window-list (agent-workspace--app-frame app) 'nomini))
-      (with-current-buffer (window-buffer window)
-        (when agent-workspace--bar-of
-          (agent-workspace--bar-draw window))
-        (force-mode-line-update)))
-    ;; Its pulse: its bar, its pane (pulse.el).
-    (when (fboundp 'agent-workspace--pulse-redraw)
-      (agent-workspace--pulse-redraw app))
-    ;; Its flow: its bar, its pane (flow-pane.el).
-    (when (fboundp 'agent-workspace--flow-pane-redraw)
-      (agent-workspace--flow-pane-redraw app))
-    ;; Its monitors: their bar, their pane (monitors-pane.el).
-    (when (fboundp 'agent-workspace--monitors-redraw)
-      (agent-workspace--monitors-redraw app))
-    ;; Its Activity panel: its bar, its header (activity-pane.el).
-    (when (fboundp 'agent-workspace--activity-pane-redraw)
-      (agent-workspace--activity-pane-redraw app))
-    (agent-workspace--issues-redraw (agent-workspace--app-project app))
-    (agent-workspace--tally-said app)))
+  (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
+    (agent-workspace--headers-stale)
+    (when (agent-workspace--shown-p app)
+      (dolist (window (window-list (agent-workspace--app-frame app) 'nomini))
+        (with-current-buffer (window-buffer window)
+          (when agent-workspace--bar-of
+            (agent-workspace--bar-draw window))
+          (force-mode-line-update)))
+      ;; Its pulse: its bar, its pane (pulse.el).
+      (when (fboundp 'agent-workspace--pulse-redraw)
+        (agent-workspace--pulse-redraw app))
+      ;; Its flow: its bar, its pane (flow-pane.el).
+      (when (fboundp 'agent-workspace--flow-pane-redraw)
+        (agent-workspace--flow-pane-redraw app))
+      ;; Its monitors: their bar, their pane (monitors-pane.el).
+      (when (fboundp 'agent-workspace--monitors-redraw)
+        (agent-workspace--monitors-redraw app))
+      ;; Its Activity panel: its bar, its header (activity-pane.el).
+      (when (fboundp 'agent-workspace--activity-pane-redraw)
+        (agent-workspace--activity-pane-redraw app))
+      (agent-workspace--issues-redraw (agent-workspace--app-project app))
+      (agent-workspace--tally-said app))))
 
 (defun agent-workspace--redraw-lines (app agents)
   "AGENTS' lines in APP drawn again.
@@ -1547,27 +1548,31 @@ The agent selected before it, another, APP's last: M-\\=` goes back to it."
 (defun agent-workspace-select (agent &optional go)
   "Select AGENT in its app:
 its pane opens, the others fold, the issue list's cursor on its issue;
-done, it's seen.  GO: the cursor in its pane."
-  (when-let* ((app (agent-workspace--app (agent-workspace-agent-project agent))))
-    (agent-workspace--set-selected app agent)
-    (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions (agent-workspace--app-project app))
-    (agent-workspace-seen agent)
-    (agent-workspace--issues-goto-agent agent)
-    (when (agent-workspace--shown-p app)
-      (with-selected-frame (agent-workspace--app-frame app)
-        (agent-workspace--retile app)
-        (agent-workspace--redraw app)
-        (when go
-          (when-let* ((window (or (get-buffer-window (agent-workspace-agent-buffer agent))
-                                  (get-buffer-window (agent-workspace--bar-buffer agent)))))
-            (select-window window)))))))
+done, it's seen.  GO: the cursor in its pane.
+Its role files checked once (`agent-workspace--roles-checked')."
+  (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
+    (when-let* ((app (agent-workspace--app (agent-workspace-agent-project agent))))
+      (agent-workspace--set-selected app agent)
+      (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions (agent-workspace--app-project app))
+      (agent-workspace-seen agent)
+      (agent-workspace--issues-goto-agent agent)
+      (when (agent-workspace--shown-p app)
+        (with-selected-frame (agent-workspace--app-frame app)
+          (agent-workspace--retile app)
+          (agent-workspace--redraw app)
+          (when go
+            (when-let* ((window (or (get-buffer-window (agent-workspace-agent-buffer agent))
+                                    (get-buffer-window (agent-workspace--bar-buffer agent)))))
+              (select-window window))))))))
 
 (defun agent-workspace--select-in-panel (agent)
   "AGENT selected from the Activity panel's compose line: who it writes to.
 The panel open on the stage or full size (the compose line in it): it
 stays so, AGENT selected without its pane opening, the issue list's
-cursor on its issue.  Else as `agent-workspace-select': its pane opens."
-  (let ((app (agent-workspace--app (agent-workspace-agent-project agent))))
+cursor on its issue.  Else as `agent-workspace-select': its pane opens.
+Its role files checked once (`agent-workspace--roles-checked')."
+  (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
+        (app (agent-workspace--app (agent-workspace-agent-project agent))))
     (if (not (and app (or (agent-workspace--activity-pane-open-p app)
                           (eq (agent-workspace--app-view app) 'activity))))
         (agent-workspace-select agent)

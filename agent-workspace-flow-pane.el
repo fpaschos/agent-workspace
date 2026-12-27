@@ -85,6 +85,7 @@
 (require 'agent-workspace-scaling-act)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(defvar agent-workspace--roles-checked)
 (declare-function agent-workspace--favourites "agent-workspace-favourites")
 
 (declare-function agent-ui-button-row "agent-ui-core")
@@ -233,25 +234,27 @@ the second of the one before shows in ISSUE's labels, status or assignee."
 (defun agent-workspace--flow-pane-read (buffer)
   "The histories BUFFER's flow (its pane's) lacks read: bd, in the background.
 Those of the open issues in a flow, not read since they last changed; the
-others' forgotten.  While its app is shown."
-  (with-current-buffer buffer
-    (when-let* ((project agent-workspace--flow-pane-of)
-                (data (agent-workspace--flow-pane-data project)))
-      (let ((issues (cl-loop for issue in (agent-workspace--flow-pane-open-issues data)
-                             when (car (agent-workspace--flow-of project (plist-get issue :labels)))
-                             collect (cons (plist-get issue :id) (agent-workspace--flow-pane-stamp data issue)))))
-        (dolist (table (list agent-workspace--flow-pane-history agent-workspace--flow-pane-places))
-          (dolist (id (hash-table-keys table))
-            (unless (assoc id issues)
-              (remhash id table))))
-        (setq agent-workspace--flow-pane-queue
-              (seq-remove (pcase-lambda (`(,id . ,stamp))
-                            (or (equal (car (gethash id agent-workspace--flow-pane-history)) stamp)
-                                ;; Being read: looked at again once it's in.
-                                (member id agent-workspace--flow-pane-reading)))
-                          issues))
-        (agent-workspace--flow-pane-read-sources buffer project data)
-        (agent-workspace--flow-pane-read-next buffer)))))
+others' forgotten.  While its app is shown.
+Its role files checked once (`agent-workspace--roles-checked')."
+  (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
+    (with-current-buffer buffer
+      (when-let* ((project agent-workspace--flow-pane-of)
+                  (data (agent-workspace--flow-pane-data project)))
+        (let ((issues (cl-loop for issue in (agent-workspace--flow-pane-open-issues data)
+                               when (car (agent-workspace--flow-of project (plist-get issue :labels)))
+                               collect (cons (plist-get issue :id) (agent-workspace--flow-pane-stamp data issue)))))
+          (dolist (table (list agent-workspace--flow-pane-history agent-workspace--flow-pane-places))
+            (dolist (id (hash-table-keys table))
+              (unless (assoc id issues)
+                (remhash id table))))
+          (setq agent-workspace--flow-pane-queue
+                (seq-remove (pcase-lambda (`(,id . ,stamp))
+                              (or (equal (car (gethash id agent-workspace--flow-pane-history)) stamp)
+                                  ;; Being read: looked at again once it's in.
+                                  (member id agent-workspace--flow-pane-reading)))
+                            issues))
+          (agent-workspace--flow-pane-read-sources buffer project data)
+          (agent-workspace--flow-pane-read-next buffer))))))
 
 (defun agent-workspace--flow-pane-sources ()
   "The flow's pane's table of the issues others may have come from.
@@ -444,8 +447,10 @@ that wait for you, the longest first; :outside, the open issues in no flow,
 flow's file); :findings,
 what the checks of its flows find, the worst first
 \(`agent-workspace-flow-findings'); :known, non-nil once the issues are
-fetched; :now.  Called in the flow's pane."
-  (let* ((data (agent-workspace--flow-pane-data project))
+fetched; :now.  Called in the flow's pane.  Its role files checked once
+\(`agent-workspace--roles-checked')."
+  (let* ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
+         (data (agent-workspace--flow-pane-data project))
          (flows (agent-workspace-flows project))
          (now (float-time))
          (stalls (agent-workspace--stalls project now))
