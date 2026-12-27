@@ -182,6 +182,49 @@ said answered from here)."
     (should-not (string-search "[Allow" (agent-workspace-test-hands--feed project)))
     (should-not (string-search "(you)" (agent-workspace-test-hands--feed project)))))
 
+(defun agent-workspace-test-hands--two-permissions (agent)
+  "AGENT asks for two permissions, another tool call of it run between
+them: its hand raised for the second."
+  (agent-workspace-send agent "permission two" :submit t)
+  (should (agent-workspace-test-hands--wait
+           (lambda () (equal (plist-get (agent-workspace-agent-ask agent) :title) "npm test"))))
+  (should (eq (agent-workspace-agent-state agent) 'hand)))
+
+(ert-deftest agent-workspace-hands/two-permissions-each-its-own-answer ()
+  "ada asks for a permission, goes on with another tool call, then asks for
+a second: its hand stays raised; the second allowed, it's raised for the
+first again, its buttons back in the room; that one allowed, it works.
+Each request got its own answer."
+  (agent-workspace-test-hands "two-permissions"
+    (agent-workspace-test-hands--two-permissions ada)
+    (agent-workspace-hand-answer ada (caar (agent-workspace-hand-options ada)) (agent-workspace-hand-key ada))
+    (should (eq (agent-workspace-agent-state ada) 'hand))
+    (should (equal (plist-get (agent-workspace-agent-ask ada) :title) "npm install"))
+    ;; Its agent goes on with the one answered: the other still waits.
+    (should (agent-workspace-test-hands--wait
+             (lambda () (with-current-buffer (agent-workspace-agent-buffer ada)
+                          (string-search "t2: allow-t2" (buffer-string))))))
+    (should (eq (agent-workspace-agent-state ada) 'hand))
+    (should (agent-workspace-test-hands--wait
+             (lambda () (string-search "[Allow" (agent-workspace-test-hands--feed project)))))
+    (agent-workspace-test-hands--press project (caar (agent-workspace-hand-options ada)))
+    (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
+    (with-current-buffer (agent-workspace-agent-buffer ada)
+      (should (string-search "t1: allow-t1" (buffer-string))))))
+
+(ert-deftest agent-workspace-hands/two-permissions-one-rejected ()
+  "ada's second permission rejected: agent-shell interrupts its turn, the
+first cancelled too, and its hand is down."
+  (agent-workspace-test-hands "two-permissions-rejected"
+    (agent-workspace-test-hands--two-permissions ada)
+    (agent-workspace-hand-answer ada (car (seq-find (lambda (option) (string-prefix-p "Reject" (car option)))
+                                                    (agent-workspace-hand-options ada))))
+    (should-not (eq (agent-workspace-agent-state ada) 'hand))
+    (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
+    (should (equal (mapcar (lambda (result) (plist-get (plist-get result :outcome) :outcome))
+                           (agent-workspace-test-hands--permission-results "ada"))
+                   '("selected" "cancelled")))))
+
 (ert-deftest agent-workspace-hands/a-question-on-its-ask-canvas ()
   "sam asks on a canvas of its own (--canvas ask), as agents are told to:
 a view of its Agent UI, \"ask\", the cursor left where it was; its raised

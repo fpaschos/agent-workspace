@@ -15,6 +15,10 @@
 ;;   "permission"  asks to run a tool (a permission request), runs it once
 ;;                 answered, ends its turn
 ;;   "Look into"   (at its start) the same: asks to run npm install
+;;   "permission two"  (at its start) asks to run a tool, goes on with another
+;;                 (its update, a message), then asks to run a second one;
+;;                 says what each got ("t1: allow-t1", its own option's id),
+;;                 ends its turn once both are answered
 ;;   "question permission"  (at its start) asks a question as a permission
 ;;                 request, as Qwen Code's ask_user_question does (its
 ;;                 tool call's input the questions; Submit, Cancel), answered
@@ -81,6 +85,9 @@
 
 (defvar mock-acp--holding nil "The id of the prompt being held (until cancelled).")
 (defvar mock-acp--asking nil "Our permission request's id and the prompt's: (OURS . PROMPT).")
+(defvar mock-acp--asking-two nil
+  "Our two permission requests waiting, and their prompt's id.
+\(PROMPT (OURS . TOOL-CALL-ID)...).")
 (defvar mock-acp--next-id 1000 "The next id of a request of ours.")
 (defvar mock-acp--writing nil "Our file write request's id and the prompt's: (OURS . PROMPT).")
 (defvar mock-acp--eliciting nil "Our question's (a form's) request id and the prompt's: (OURS . PROMPT).")
@@ -93,6 +100,19 @@
                  '(:question "Which branches?" :header "Branches" :multiSelect t
                    :options [(:label "main (Recommended)") (:label "next")]))
            (- 2 count)))
+
+(defun mock-acp--ask-permission (session tool-call title)
+  "Ask in SESSION to run TITLE, its tool call's id TOOL-CALL.
+One of `mock-acp--asking-two'."
+  (let ((ours (cl-incf mock-acp--next-id))
+        (call `(:toolCallId ,tool-call :title ,title :kind "execute" :status "pending")))
+    (setq mock-acp--asking-two (append mock-acp--asking-two (list (cons ours tool-call))))
+    (mock-acp--update session (append '(:sessionUpdate "tool_call") call))
+    (mock-acp--send
+     `(:jsonrpc "2.0" :id ,ours :method "session/request_permission"
+       :params (:sessionId ,session :toolCall ,call
+                :options [(:optionId ,(concat "allow-" tool-call) :name "Allow" :kind "allow_once")
+                          (:optionId "reject" :name "Reject" :kind "reject_once")])))))
 
 (defun mock-acp--ask (session id count)
   "Ask COUNT questions in SESSION, prompt ID's turn waiting on the answer:
@@ -233,6 +253,14 @@ batch (the stand-in would exit)."
            :params (:sessionId ,session :toolCall ,tool-call
                     :options [(:optionId "proceed_once" :name "Submit" :kind "allow_once")
                               (:optionId "cancel" :name "Cancel" :kind "reject_once")])))))
+     ((string-match-p "\\`permission two" text)
+      (setq mock-acp--asking-two (list id))
+      (mock-acp--ask-permission session "t1" "npm install")
+      (mock-acp--update session '(:sessionUpdate "tool_call" :toolCallId "r1" :title "git status"
+                                  :kind "execute" :status "in_progress"))
+      (mock-acp--update session '(:sessionUpdate "tool_call_update" :toolCallId "r1" :status "completed"))
+      (mock-acp--say session "status read")
+      (mock-acp--ask-permission session "t2" "npm test"))
      ((or (string-match-p "permission" text) (string-match-p "\\`Look into" text))
       (mock-acp--update session '(:sessionUpdate "tool_call" :toolCallId "t1"
                                   :title "npm install" :kind "execute" :status "pending"))
@@ -420,6 +448,18 @@ only), EFFORT its effort now."
            (mock-acp--result prompt (list :stopReason (if (equal (gethash "action" result) "cancel")
                                                           "cancelled"
                                                         "end_turn")))))
+       ;; A response to one of our two permission requests: what it got
+       ;; said; both answered, the turn ends.
+       (when-let* ((asked (assoc id (cdr mock-acp--asking-two))))
+         (setq mock-acp--asking-two (delq asked mock-acp--asking-two))
+         (mock-acp--update "mock-session" `(:sessionUpdate "tool_call_update" :toolCallId ,(cdr asked)
+                                            :status "completed"))
+         (mock-acp--say "mock-session"
+                        (format "%s: %s\n" (cdr asked)
+                                (gethash "optionId" (gethash "outcome" (gethash "result" message)))))
+         (unless (cdr mock-acp--asking-two)
+           (mock-acp--result (car mock-acp--asking-two) '(:stopReason "end_turn"))
+           (setq mock-acp--asking-two nil)))
        ;; A response to our permission request: the tool runs, the turn ends.
        (when (and mock-acp--asking (equal id (car mock-acp--asking)))
          (let ((prompt (cdr mock-acp--asking)))

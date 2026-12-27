@@ -1007,8 +1007,11 @@ the Activity panel's feed, on its agent's bar and on its pane's header line.
   declined with `agent-workspace-hand-decline-questions` ([Lisp](lisp.md#raised-hands)).
 - When you answer from the feed, it says what you picked: "→ Allow (you)".
 - A hand answered in its session leaves the feed.
-- While its question in its session waits, the agent's hand stays raised, even if you send it a prompt meanwhile (one
-  steered into its turn included). It's working again once the question is answered.
+- While its question or its permission in its session waits, the agent's hand stays raised, even if it goes on with
+  another tool call, or you send it a prompt meanwhile (one steered into its turn included). It's working again once
+  that's answered.
+- Asking for several at once (two permissions), its hand is raised for the latest one. Once that's answered, it's
+  raised for the one before, until none waits.
 
 ## The branches to merge
 

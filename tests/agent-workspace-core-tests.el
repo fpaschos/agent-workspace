@@ -449,6 +449,116 @@ question open)."
         (should (eq (agent-workspace-agent-state agent) 'working))
         (should (equal (agent-workspace-agent-since agent) since))))))
 
+(defun agent-workspace-test-core--ask-permission (agent id request title)
+  "AGENT's tool call ID asks a permission to run TITLE, its request's id
+REQUEST: kept in its session (the current buffer), as agent-shell does,
+then said."
+  (setf (alist-get id (alist-get :tool-calls agent-shell--state) nil nil #'equal)
+        (list (cons :title title) (cons :kind "execute") (cons :permission-request-id request)))
+  (agent-workspace-test-core--emit agent 'permission-request
+                   `((:request-id . ,request) (:tool-call-id . ,id)
+                     (:tool-call . ((:title . ,title) (:kind . "execute"))))))
+
+(defun agent-workspace-test-core--permission-over (agent id request &optional cancelled)
+  "AGENT's tool call ID's permission REQUEST answered, or CANCELLED:
+forgotten by its session, as agent-shell does, then said."
+  (setf (alist-get :permission-request-id (alist-get id (alist-get :tool-calls agent-shell--state) nil nil #'equal)
+                   nil t)
+        nil)
+  (agent-workspace-test-core--emit agent 'permission-response
+                   `((:request-id . ,request) (:tool-call-id . ,id) (:cancelled . ,cancelled))))
+
+(defmacro agent-workspace-test-core--with-permissions (&rest body)
+  "BODY in a session's buffer, `agent' the agent it is, its turn started."
+  (declare (indent 0))
+  `(with-temp-buffer
+     (setq-local agent-shell--state (list (cons :tool-calls nil)))
+     (let ((agent (agent-workspace-test-core--agent :state 'desk :buffer (current-buffer))))
+       (agent-workspace-test-core--emit agent 'input-submitted '((:prompt . "hi")))
+       ,@body)))
+
+(ert-deftest agent-workspace/its-hand-kept-while-its-permission-waits ()
+  "Its hand raised for a permission: another tool call's updates, a
+message's chunks and a prompt steered in leave it raised, the same hand;
+answered, it works, its time from its turn's start."
+  (agent-workspace-test-core--with-permissions
+    (let ((since (agent-workspace-agent-since agent)))
+      (agent-workspace-test-core--ask-permission agent "t1" 7 "npm install")
+      (let ((ask (agent-workspace-agent-ask agent)))
+        (agent-workspace-test-core--tool agent "t2" "in_progress")
+        (agent-workspace-test-core--tool agent "t2" "completed")
+        (agent-workspace-test-core--emit agent 'agent-message-chunk)
+        (agent-workspace-test-core--emit agent 'input-submitted '((:prompt . "Try again")))
+        (should (eq (agent-workspace-agent-state agent) 'hand))
+        (should (eq (agent-workspace-agent-ask agent) ask))
+        (should (equal (agent-workspace-state-text agent) "wants to run npm install"))
+        (let ((status (agent-workspace--request-agent-status agent)))
+          (should (equal (plist-get status :state) "hand"))
+          (should (equal (plist-get (plist-get status :asking) :title) "npm install"))))
+      (agent-workspace-test-core--permission-over agent "t1" 7)
+      (should (eq (agent-workspace-agent-state agent) 'working))
+      (should-not (agent-workspace-agent-ask agent))
+      (should (equal (agent-workspace-agent-since agent) since)))))
+
+(ert-deftest agent-workspace/its-hand-kept-for-its-other-permission ()
+  "Two permissions waiting: the later one answered, its hand is raised for
+the first again, its key the one it had, said as a change; the first
+answered first, it's still raised for the later one.  Both: it works."
+  (agent-workspace-test-core--with-permissions
+    (dolist (first '("t1" "t2"))
+      (agent-workspace-test-core--ask-permission agent "t1" 7 "npm install")
+      (let ((one (agent-workspace-agent-ask agent)))
+        (agent-workspace-test-core--ask-permission agent "t2" 8 "npm test")
+        (let* ((two (agent-workspace-agent-ask agent))
+               (left (if (equal first "t1") two one))
+               (changes 0)
+               (agent-workspace-change-functions (list (lambda (&rest _) (cl-incf changes)))))
+          (should-not (equal (plist-get one :key) (plist-get two :key)))
+          (agent-workspace-test-core--permission-over agent first (if (equal first "t1") 7 8))
+          (should (eq (agent-workspace-agent-state agent) 'hand))
+          (should (eq (agent-workspace-agent-ask agent) left))
+          (should (= changes (if (eq left one) 1 0)))
+          (agent-workspace-test-core--tool agent "t3" "completed")
+          (should (eq (agent-workspace-agent-ask agent) left))))
+      (if (equal first "t1")
+          (agent-workspace-test-core--permission-over agent "t2" 8)
+        (agent-workspace-test-core--permission-over agent "t1" 7))
+      (should (eq (agent-workspace-agent-state agent) 'working)))))
+
+(ert-deftest agent-workspace/its-hand-lowered-with-its-turn ()
+  "Its turn interrupted with permissions waiting (agent-shell cancels each,
+then the turn ends cancelled): its hand is down, at the desk.  Its turn
+over with one never answered: down too."
+  (agent-workspace-test-core--with-permissions
+    (agent-workspace-test-core--ask-permission agent "t1" 7 "npm install")
+    (agent-workspace-test-core--ask-permission agent "t2" 8 "npm test")
+    (agent-workspace-test-core--permission-over agent "t1" 7 t)
+    (agent-workspace-test-core--permission-over agent "t2" 8 t)
+    (should (eq (agent-workspace-agent-state agent) 'working))
+    (agent-workspace-test-core--emit agent 'turn-complete '((:stop-reason . "cancelled")))
+    (should (eq (agent-workspace-agent-state agent) 'desk))
+    (agent-workspace-test-core--emit agent 'input-submitted '((:prompt . "again")))
+    (agent-workspace-test-core--ask-permission agent "t3" 9 "npm install")
+    (agent-workspace-test-core--emit agent 'turn-complete '((:stop-reason . "end_turn")))
+    (should (eq (agent-workspace-agent-state agent) 'done))
+    (should-not (agent-workspace-agent-ask agent))))
+
+(ert-deftest agent-workspace/its-permission-under-its-question ()
+  "A question in its session asked while a permission waits: answered, its
+hand is raised for the permission again."
+  (agent-workspace-test-core--with-permissions
+    (agent-workspace-test-core--ask-permission agent "t1" 7 "npm install")
+    (setf (alist-get :elicitations agent-shell--state)
+          (list (cons 4 (list (cons :id 4) (cons :fields nil) (cons :status 'pending)))))
+    (agent-workspace-test-core--emit agent 'elicitation-request
+                                     '((:request-id . 4) (:message . "Restore or rebuild?")))
+    (should (equal (agent-workspace-state-text agent) "asks: Restore or rebuild?"))
+    (setf (alist-get :status (alist-get 4 (alist-get :elicitations agent-shell--state))) 'answered)
+    (agent-workspace-test-core--emit agent 'elicitation-response '((:request-id . 4) (:action . accept)))
+    (should (equal (agent-workspace-state-text agent) "wants to run npm install"))
+    (agent-workspace-test-core--permission-over agent "t1" 7)
+    (should (eq (agent-workspace-agent-state agent) 'working))))
+
 (defun agent-workspace-test-core--tool (agent id status &optional meta)
   "AGENT's tool call ID updated, STATUS (ACP's: \"in_progress\"...), with
 META (its _meta)."
