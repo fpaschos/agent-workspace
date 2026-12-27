@@ -172,7 +172,8 @@ as an error); then the agent workspace's own
 (defvar agent-workspace-change-functions nil
   "Called with an agent and what changed, a symbol:
 `created', `state', `renamed', `colour', `role', `settings' (its model
-or mode), `issue', `branch' (the one its worktree is on), `held' (at
+or mode), `mode' (its session's changed, for that session), `issue',
+`branch' (the one its worktree is on), `held' (at
 rest, held behind the main branch, or no longer), `panels' (one opened
 or closed), `canvas' (one of its Agent UI canvases closed or emptied),
 `loop' (turned on or off), `session' (a new one started), `favourite'

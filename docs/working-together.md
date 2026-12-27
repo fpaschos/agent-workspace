@@ -537,7 +537,8 @@ In `E`'s list:
   build broke".
 - The turn an event starts runs in the agent's own mode, as your messages do. With `agent-workspace-event-mode` set to
   `"plan"`, it runs in plan mode instead: the agent reads and investigates on its own, and editing asks you. Its own
-  mode comes back after.
+  mode comes back after, unless you chose another meanwhile
+  ([Agent workspace Telegram](https://github.com/smyrgeorge/agent-workspace-telegram)'s Mode button): that one stays.
 - Events wait in the project, in `.agent-shell/agent-workspace/inbox.jsonl`, so a restart keeps them.
 - The Activity panel shows each event queued, with `[Send now]`, `[Steer]` and `[Drop]` while it waits, then delivered,
   steered or dropped. Send now delivers it at once (after the agent's turn), in the agent's own mode, whatever

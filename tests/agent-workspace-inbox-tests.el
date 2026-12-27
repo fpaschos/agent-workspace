@@ -281,6 +281,116 @@ callback called as if it had been (late, its session gone)."
                                   (if late (funcall callback nil) (funcall real agent mode callback))))))))
        ,@body)))
 
+(defun agent-workspace-test-inbox--current (agent)
+  "The mode AGENT's session is in, as it offers it: its id."
+  (plist-get (seq-find (lambda (mode) (plist-get mode :current)) (agent-workspace-session-modes agent)) :id))
+
+(defun agent-workspace-test-inbox--choose (agent mode)
+  "MODE chosen for AGENT's session: what its session answered."
+  (let ((answer 'none))
+    (agent-workspace-session-mode-set agent mode (lambda (why) (setq answer why)))
+    (should (agent-workspace-test-wait-for (lambda () (not (eq answer 'none))) 10))
+    answer))
+
+(ert-deftest agent-workspace-inbox/session-modes-offered-and-set ()
+  "The modes ada's session offers, by name, hers marked; one chosen: hers
+once her session took it, said as a change of `mode'; for that session
+only: started again, she's in her role's. Not one it offers, or asleep: a
+user error, nothing asked of it."
+  (agent-workspace-test-inbox "modes" (("ada" "builder"))
+    (should (equal (mapcar (lambda (mode) (plist-get mode :name)) (agent-workspace-session-modes ada))
+                   '("Default" "Accept Edits" "Plan Mode" "Auto" "Don't Ask" "Bypass Permissions")))
+    (should (equal (agent-workspace-test-inbox--current ada) "auto"))
+    (let* ((changes nil)
+           (agent-workspace-change-functions (list (lambda (_agent what) (push what changes)))))
+      (should-not (agent-workspace-test-inbox--choose ada "default"))
+      (should (memq 'mode changes)))
+    (should (equal (agent-workspace-test-inbox--current ada) "default"))
+    (let ((said (agent-workspace-test-inbox--said "ada")))
+      (should-error (agent-workspace-session-mode-set ada "yolo" #'ignore) :type 'user-error)
+      (should (equal (agent-workspace-test-inbox--said "ada") said)))
+    (agent-workspace-restart ada)
+    (agent-workspace-test-inbox--free ada)
+    (should (equal (agent-workspace-test-inbox--current ada) "auto"))
+    (agent-workspace-sleep ada)
+    (should-not (agent-workspace-session-modes ada))
+    (should-error (agent-workspace-session-mode-set ada "default" #'ignore) :type 'user-error)))
+
+(ert-deftest agent-workspace-inbox/a-mode-offered-as-a-config-option ()
+  "An agent offering its modes as a config option: the one it's in is that
+option's, not its session's of old."
+  (skip-unless (fboundp 'agent-shell--config-option-by-category))
+  (agent-workspace-test-inbox "config-option" (("ada" "builder"))
+    (cl-letf* ((real (symbol-function 'agent-shell--config-option-by-category))
+               ((symbol-function 'agent-shell--config-option-by-category)
+                (lambda (state category)
+                  (if (equal category "mode")
+                      '((:id . "mode") (:category . "mode") (:current-value . "plan")
+                        (:options . (((:value . "ask") (:name . "Ask")) ((:value . "plan") (:name . "Plan")))))
+                    (funcall real state category)))))
+      (should (equal (agent-workspace-test-inbox--current ada) "plan"))
+      (should (equal (mapcar (lambda (mode) (plist-get mode :name)) (agent-workspace-session-modes ada))
+                     '("Ask" "Plan"))))))
+
+(ert-deftest agent-workspace-inbox/a-mode-chosen-in-an-event-s-turn-stays ()
+  "A mode chosen while an event's turn runs in plan mode (marked as the
+event's): it stays once that turn ends, the one before not put back.
+Refused: the one before put back as the turn ends, why said."
+  (let ((agent-workspace-event-mode "plan"))
+    (agent-workspace-test-inbox "chosen" (("ada" "builder"))
+      (agent-workspace-inbox-add project "ada" "slow down" :from "ci")
+      (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state ada) 'working)) 10))
+      (should (plist-get (seq-find (lambda (mode) (plist-get mode :current)) (agent-workspace-session-modes ada))
+                         :event))
+      ;; Refused first: the turn still gives auto back.
+      (cl-letf (((symbol-function 'agent-shell--config-option-set-mode-id)
+                 (cl-function (lambda (&key on-failure &allow-other-keys)
+                                (funcall on-failure '((code . -32603) (message . "not now")) nil)))))
+        (should (equal (agent-workspace-test-inbox--choose ada "default") "not now")))
+      (should (plist-get (gethash ada agent-workspace--event-turns) :switched))
+      (should-not (agent-workspace-test-inbox--choose ada "default"))
+      (agent-workspace-interrupt ada)
+      (agent-workspace-test-inbox--free ada)
+      (agent-workspace-test-sleep 0.3)
+      (should-not (gethash ada agent-workspace--event-turns))
+      (should (equal (agent-workspace-test-inbox--current ada) "default"))
+      (should (equal (car (last (agent-workspace-test-inbox--said "ada"))) "mode default")))))
+
+(ert-deftest agent-workspace-inbox/no-event-given-while-a-mode-is-chosen ()
+  "An event coming while ada's session is given a mode you chose: it waits
+for its answer, then its turn ends in the mode you chose."
+  (let ((agent-workspace-event-mode "plan"))
+    (agent-workspace-test-inbox "choosing" (("ada" "builder"))
+      (let (go (answer 'none))
+        (agent-workspace-test-inbox--mode-held go
+          (agent-workspace-session-mode-set ada "default" (lambda (why) (setq answer why)))
+          (should-error (agent-workspace-session-mode-set ada "plan" #'ignore) :type 'user-error)
+          (agent-workspace-inbox-add project "ada" "the build broke" :from "ci")
+          (should-not (gethash ada agent-workspace--event-turns))
+          (funcall go)
+          (should (agent-workspace-test-wait-for
+                   (lambda () (equal (last (agent-workspace-test-inbox--said "ada") 4)
+                                     (list "mode default" "mode plan"
+                                           (agent-workspace-test-inbox--event-text "ci" "the build broke")
+                                           "mode default")))
+                   20))
+          (should-not answer)))
+      (agent-workspace-test-inbox--free ada))))
+
+(ert-deftest agent-workspace-inbox/no-command-sets-a-mode ()
+  "Only you change a mode: the one function that does is called by nothing
+of the package (its command line, messages, monitors), nor autoloaded."
+  (let ((name "agent-workspace-session-mode-set"))
+    (dolist (file (directory-files agent-workspace-test-root t "\\`agent-workspace.*\\.el\\'"))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (should (equal (cons (file-name-nondirectory file) (count-matches (regexp-quote name) (point-min) (point-max)))
+                       (cons (file-name-nondirectory file)
+                             (if (equal (file-name-nondirectory file) "agent-workspace-inbox.el") 1 0))))))
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name "bin/agent-workspace" agent-workspace-test-root))
+      (should-not (search-forward "session-mode" nil t)))))
+
 (ert-deftest agent-workspace-inbox/stopped-before-its-event-is-sent ()
   "An event given to ada, her mode switching (to plan), and she's put to
 sleep before its prompt goes: it stays queued, said in the room; woken, she

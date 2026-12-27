@@ -377,10 +377,11 @@ Emacs found it (an Emacs before's)."
   "Non-nil if AGENT can take an event now:
 its session up, at the desk, done, napping or waiting on its background
 work (not working, its hand raised, asleep), no event's turn of its own
-going."
+going, no mode you chose being set."
   (and (agent-workspace-live-p agent)
        (memq (agent-workspace-agent-state agent) '(desk done waiting nap))
-       (not (gethash agent agent-workspace--event-turns))))
+       (not (gethash agent agent-workspace--event-turns))
+       (not (agent-workspace--mode-choosing-p agent))))
 
 (defun agent-workspace--inbox-for (agent events)
   "The first of EVENTS for AGENT: its own, or its role's.
@@ -435,7 +436,11 @@ its session's as it is now (what an event's turn puts back), else
                   ((buffer-live-p buffer)))
         (with-current-buffer buffer
           (and (boundp 'agent-shell--state) agent-shell--state
-               (map-nested-elt agent-shell--state '(:session :mode-id)))))
+               ;; An agent offering its modes as a config option has its mode
+               ;; there; an older agent-shell has only the session's.
+               (if (fboundp 'agent-shell--current-mode-id)
+                   (agent-shell--current-mode-id agent-shell--state)
+                 (map-nested-elt agent-shell--state '(:session :mode-id))))))
       (agent-workspace-mode-of agent)
       "default"))
 
@@ -447,8 +452,98 @@ failed: called with the error)."
   (with-current-buffer (agent-workspace-agent-buffer agent)
     (agent-shell--config-option-set-mode-id
      :mode-id mode
-     :on-success (lambda () (funcall then nil))
+     :on-success (lambda ()
+                   (funcall then nil)
+                   (agent-workspace--changed agent 'mode))
      :on-failure (lambda (&rest error) (funcall then (or error t))))))
+
+;; THE MODE YOU CHOOSE
+;; For a front end of yours (a button you press): never for the command line,
+;; a message or a monitor, as the mode is what an agent may do without you.
+
+(defvar agent-workspace--modes-choosing (make-hash-table :test #'eq :weakness 'key)
+  "An agent whose session is being given a mode you chose: that session's buffer.
+Until its session answers, no event is given to it: its turn would put
+the mode before back.")
+
+(defun agent-workspace--mode-choosing-p (agent)
+  "Non-nil if AGENT's session is being given a mode you chose."
+  (when-let* ((buffer (gethash agent agent-workspace--modes-choosing)))
+    (eq buffer (agent-workspace-agent-buffer agent))))
+
+(defun agent-workspace-session-modes (agent)
+  "The permission modes AGENT's session offers, as its agent named them.
+A plist each: :id, :name, :description (or nil), :current non-nil for the
+one it's in, :event non-nil if it's in it only for the turn an event
+started (`agent-workspace-event-mode').  nil if its session doesn't run,
+or offers none.  Claude Code's first is
+\(:id \"default\" :name \"Default\" ...)."
+  (when-let* (((agent-workspace-live-p agent))
+              (modes (with-current-buffer (agent-workspace-agent-buffer agent)
+                       (and (boundp 'agent-shell--state) agent-shell--state
+                            (fboundp 'agent-shell--get-available-modes)
+                            (agent-shell--get-available-modes agent-shell--state)))))
+    (let ((now (agent-workspace--agent-mode-id agent))
+          (event (plist-get (gethash agent agent-workspace--event-turns) :switched)))
+      (mapcar (lambda (mode)
+                (let* ((id (map-elt mode :id))
+                       (current (equal id now)))
+                  (list :id id :name (or (map-elt mode :name) id) :description (map-elt mode :description)
+                        :current current :event (and current event t))))
+              modes))))
+
+(defun agent-workspace--mode-refusal (error)
+  "Why a session refused a mode, in words: ERROR as its request failed with."
+  (or (when-let* ((reason (car-safe error))
+                  ((listp reason))
+                  (message (alist-get 'message reason))
+                  ((stringp message)))
+        message)
+      "its agent refused it"))
+
+(defun agent-workspace-session-mode-set (agent mode then)
+  "Give AGENT's session the permission mode MODE, one of its own's ids.
+As you chose it, for this session alone: the next one starts in
+`agent-workspace-mode-of''s.  Chosen during the turn an event started, it
+stays once that turn ends.  THEN is called once its session answered:
+with nil, or why it kept its mode, a string.  A user error, nothing
+asked, if its session doesn't run or doesn't offer MODE, or is being
+given another already."
+  (let ((name (agent-workspace-agent-name agent))
+        (buffer (agent-workspace-agent-buffer agent))
+        (modes (agent-workspace-session-modes agent))
+        (turn (gethash agent agent-workspace--event-turns)))
+    (cond ((not (agent-workspace-live-p agent)) (user-error "%s has no session running: wake it first" name))
+          ((agent-workspace--mode-choosing-p agent) (user-error "%s's mode is being changed already" name))
+          ((null modes) (user-error "%s's session offers no modes" name))
+          ((not (seq-some (lambda (offered) (equal (plist-get offered :id) mode)) modes))
+           (user-error "%s's session doesn't offer the mode %s" name mode)))
+    (let* ((switched (plist-get turn :switched))
+           (settle (lambda ()
+                     (when (eq (gethash agent agent-workspace--modes-choosing) buffer)
+                       (remhash agent agent-workspace--modes-choosing))))
+           ;; Not changed: an event's turn gives the mode before back, as it
+           ;; would have, now if it ended meanwhile.
+           (undo (lambda ()
+                   (when switched
+                     (if (eq (gethash agent agent-workspace--event-turns) turn)
+                         (plist-put turn :switched switched)
+                       (agent-workspace--set-session-mode agent (plist-get turn :mode) #'ignore))))))
+      (when switched (plist-put turn :switched nil))
+      (puthash agent buffer agent-workspace--modes-choosing)
+      (condition-case err
+          (agent-workspace--set-session-mode
+           agent mode
+           (lambda (error)
+             (funcall settle)
+             (let ((same (and (agent-workspace-live-p agent) (eq buffer (agent-workspace-agent-buffer agent)))))
+               (when (and error same) (funcall undo))
+               (funcall then (cond (error (agent-workspace--mode-refusal error))
+                                   ((not same) "its session ended first")))
+               (when same (agent-workspace--inbox-deliver (agent-workspace-agent-project agent))))))
+        (error (funcall settle)
+               (when switched (plist-put turn :switched switched))
+               (signal (car err) (cdr err)))))))
 
 (defun agent-workspace--inbox-give (project agent event &optional now)
   "EVENT given to AGENT:
