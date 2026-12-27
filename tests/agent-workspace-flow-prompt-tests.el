@@ -290,6 +290,28 @@ label put on. A workflow's step: no agent's, said."
                              (plist-get (agent-workspace-test-flow-prompt--follow ken told "done") :next)))
       (should (equal (agent-workspace-test-flow-prompt--issue "demo-2") '("open" nil ("flow:scanned" "step:scan")))))))
 
+(ert-deftest agent-workspace-flow-prompt/a-step-that-code-does ()
+  "On to a command or a merge: nobody's, the issue open there, said; given at
+one: the user sees to it; its failure with no outcome, asked."
+  (agent-workspace-test-flow-prompt
+      (list agent-workspace-test-flows--shipped
+            '("plain" :name "plain"
+              :jobs (("build" :name "build" :role "builder" :outcomes (("done" . continue)))
+                     ("merge" :name "merge" :needs ("build") :kind merge :outcomes (("done" . continue))))))
+    (agent-workspace-test-flow-prompt--built "flow:shipped,build")
+    (let ((told (agent-workspace--issue-prompt-to ada "demo-1")))
+      (should (string-search "\n- approved: on to publish, to the command scripts/publish.sh, which no agent runs, when this step's \
+work is done: " told))
+      (agent-workspace-test-flow-prompt--follow ada told "approved")
+      (should (equal (agent-workspace-test-flow-prompt--issue "demo-1") '("open" nil ("flow:shipped" "step:publish")))))
+    (let ((told (agent-workspace--issue-prompt-to ada "demo-1")))
+      (should (string-search "\n\npublish, the command scripts/publish.sh, which no agent runs: ask the user to see to it, \
+then follow its outcome:\n- done: on to merge, to the merge, which no agent does, when this step's work is done: " told))
+      (should (string-search "\n- failed: back to build, " told)))
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Plain" "--labels" "flow:plain,step:merge")
+    (should (string-search "\n\nmerge, the merge, which no agent does: ask the user to see to it, then follow its outcome \
+(failed: ask them where the issue goes):\n- done: when nothing is left to do: the issue is finished" (agent-workspace--issue-prompt-to ada "demo-2")))))
+
 (ert-deftest agent-workspace-flow-prompt/given-as-taken ()
   "Given by the user (t), or taken by a loop: the same words."
   (agent-workspace-test-flow-prompt agent-workspace-test-flows--data

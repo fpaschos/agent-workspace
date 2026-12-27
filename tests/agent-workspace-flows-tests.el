@@ -279,6 +279,22 @@ another note, nor one of a step it isn't at or that doesn't rerun itself."
     (should (equal (plist-get (agent-workspace-test-flows--issue 'open '("flow:audit")) :off)
                    "no label says its step in audit"))))
 
+(ert-deftest agent-workspace-flows/a-step-that-code-does ()
+  "A command's step, or a merge's: no role's, its step: label says it, and it
+has its kind; done, the issue goes on, and what may follow has its kind too."
+  (agent-workspace-test-flows (list agent-workspace-test-flows--shipped)
+    (cl-flet ((own (step) (mapcar (lambda (key) (plist-get step key)) '(:job :role :kind :command :suite))))
+      (let ((at (agent-workspace-test-flows--issue 'open '("flow:shipped" "step:publish")
+                                                   '(0 "sam" created "+review" "+flow:shipped")
+                                                   '(5 "ken" claimed)
+                                                   '(9 "ken" "-review" "+step:publish" ("open" "")))))
+        (should (equal (list (plist-get at :job) (plist-get at :role) (plist-get at :state)) '("publish" nil waiting)))
+        (should (equal (own (car (last (plist-get at :steps)))) '("publish" nil run "scripts/publish.sh" nil)))
+        (should (equal (mapcar #'own (plist-get at :to-come)) '(("merge" nil merge nil "make test"))))
+        (should (equal (plist-get at :ways) '(("done" on "merge") ("failed" back "build")))))
+      (should (equal (plist-get (agent-workspace-test-flows--issue 'closed '("flow:shipped" "step:merge")) :state)
+                     'closed)))))
+
 ;; ====== PUT IN ITS FLOW AFTER IT WAS FILED ======
 
 (ert-deftest agent-workspace-flows/triaged-into-its-flow ()
@@ -673,6 +689,11 @@ role's label doesn't say which, blocked at a step of the user's."
       (should (equal (starts "workspace-change") '(("build" ("build" "flow:workspace-change") "open"))))
       (should (equal (starts "audit") '(("scan" ("flow:audit" "step:scan") "open"))))
       (should-not (starts "nope"))
+      ;; Never at a step that code does, not even one a flow says it leads to.
+      (agent-workspace-test-flows
+          (list agent-workspace-test-flows--shipped
+                '("open" :name "open" :jobs (("ask" :name "ask" :role "user" :outcomes (("ok" flow ("shipped" "merge")))))))
+        (should (equal (starts "shipped") '(("build" ("build" "flow:shipped") "open")))))
       ;; Filed so, an issue is at that step, on its path, no guess.
       (pcase-dolist (`(,name . ,_) agent-workspace-test-flows--data)
         (pcase-dolist (`(,job ,labels ,status) (starts name))
@@ -734,6 +755,34 @@ misspelt, then put right."
      (agent-workspace-test-flows--write project "build-with-approval" text)
      (should (equal (plist-get (car (agent-workspace--flow-of project labels)) :name) "build-with-approval"))
      (should-not (cdr (agent-workspace--flow-of project labels))))))
+
+(ert-deftest agent-workspace-flows/a-file-with-steps-code-does ()
+  "With Agent workflow itself: such steps read, with no problem.  With one
+from before them: errors, its flow left out, never a step of nobody's."
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
+  (agent-workspace-test-flows--project
+   (agent-workspace-test-flows--write project "shipped" agent-workspace-test-flows--shipped-file)
+   (if (agent-workspace-test-flows-code-steps-p)
+       (let ((flow (cdr (assoc "shipped" (agent-workspace-flows project)))))
+         (should-not (agent-workspace-flow-problems project))
+         (pcase-dolist (`(,job . ,spec) (plist-get (cdr agent-workspace-test-flows--shipped) :jobs))
+           (dolist (key '(:role :kind :command :suite :outcomes))
+             (should (equal (plist-get (agent-workspace--flow-job flow job) key) (plist-get spec key))))))
+     (should (equal (seq-uniq (mapcar #'car (agent-workspace-flow-problems project))) '(error)))
+     (should (string-match-p "shipped.yml:[0-9]+: \\(?:run\\|uses\\): not in a flow"
+                             (format "%S" (agent-workspace-flow-problems project))))
+     (should (string-prefix-p "flow:shipped: its file has errors"
+                              (cdr (agent-workspace--flow-of project '("build" "flow:shipped"))))))))
+
+(ert-deftest agent-workspace-flows/asked-for-with-steps-code-does ()
+  "Agent workflow is told that such steps are known here; one from before
+them, which has no such key, reads the flows all the same."
+  (cl-letf (((symbol-function 'agent-workflow-flows)
+             (cl-function (lambda (directory &key roles code-steps) (list directory roles code-steps)))))
+    (should (equal (agent-workspace--flows-parsed "/d/" :roles '("builder")) '("/d/" ("builder") t))))
+  (cl-letf (((symbol-function 'agent-workflow-flows)
+             (cl-function (lambda (directory &key roles) (list directory roles)))))
+    (should (equal (agent-workspace--flows-parsed "/d/" :roles '("builder")) '("/d/" ("builder"))))))
 
 (ert-deftest agent-workspace-flows/without-agent-workflow ()
   "Flow files without Agent workflow, or one that reads none: no flows, no

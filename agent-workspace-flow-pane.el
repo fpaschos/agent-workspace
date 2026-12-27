@@ -674,8 +674,8 @@ them."
          (nodes (append (agent-workspace--flow-pane-nodes rows id now prefix) (car inner)))
          (step (list :id id
                      :label (cond (yours (concat "◆ " job " · you"))
-                                  ((plist-get spec :workflow) (concat job " · workflow " (plist-get spec :workflow)))
-                                  (t (concat job " · " (plist-get spec :role))))
+                                  (t (concat job " · " (or (agent-workspace--flow-own-doer spec)
+                                                           (plist-get spec :role)))))
                      :status (cond (yours "warning") (rows "active") (t "none")))))
     (list (if nodes (append step (list :nodes nodes)) step) (and nodes t) (cdr inner))))
 

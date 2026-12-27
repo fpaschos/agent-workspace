@@ -262,12 +262,24 @@ held by an agent: why, nothing asked."
                    ("flow:ticket,step:open" "closed" "" "1 is closed")
                    ("flow:ticket,review,step:approve" "in_progress" "ada"
                     "ada has 1, and asks you at approve: answer ada")
-                   ("flow:audit,step:scan" "open" "" "1 is at scan, a workflow's step")))
-    (agent-workspace-test-flow-move agent-workspace-test-flows--data
+                   ("flow:audit,step:scan" "open" "" "1 is at scan, a workflow's step")
+                   ("flow:shipped,step:merge" "open" "" "1 is at merge, a step that code does: only")))
+    (agent-workspace-test-flow-move (cons agent-workspace-test-flows--shipped agent-workspace-test-flows--data)
       (agent-workspace-test-flow-move--file labels status)
       (agent-workspace-test-flow-move--bd "sam" "update" "demo-1" "--assignee" holder)
       (should (string-prefix-p why (agent-workspace-test-flow-move--refused)))
       (should-not asked))))
+
+(ert-deftest agent-workspace-flow-move/on-to-a-step-that-code-does ()
+  "From your step on to a merge: open there, nobody's, its step: label on."
+  (agent-workspace-test-flow-move
+      '(("approved" :name "approved"
+         :jobs (("approve" :name "approve" :role "user" :outcomes (("yes" . continue)))
+                ("merge" :name "merge" :needs ("approve") :kind merge :outcomes (("done" . continue))))))
+    (agent-workspace-test-flow-move--file "flow:approved,step:approve")
+    (agent-workspace-flow-follow)
+    (should (string-search "Move 1 on to merge, the merge, which no agent does?" (format "%s" asked)))
+    (should (equal (agent-workspace-test-flow-move--issue) '("open" nil ("flow:approved" "step:merge"))))))
 
 (ert-deftest agent-workspace-flow-move/to-another-flow ()
   "An outcome that leads to another flow: said, nothing changed; one of

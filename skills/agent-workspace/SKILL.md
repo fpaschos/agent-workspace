@@ -59,16 +59,18 @@ word.
 ## A flow
 
 The flows are the files of the project's `.agent-workspace/flows/`. Each has steps, and each step is a role's, the
-user's (`role: user`), or a workflow's (`workflow: NAME`). An issue's labels say where it is:
+user's (`role: user`), a workflow's (`workflow: NAME`), or code's (`uses: merge`, `run: COMMAND`). An issue's labels say
+where it is:
 
 - `flow:NAME`: the flow it's in.
 - `step:JOB`: its step, when the role's label doesn't say it: the role has several steps in the flow, or the step is the
-  user's or a workflow's.
+  user's, a workflow's or code's.
 
 At a step of the user's, an issue is `blocked`, nobody's, until they act on it: they move it to the next step (`x` on it
-in the app). An agent they give it to there keeps it, asks them, and runs `finish` with the outcome they choose. A workflow's step is the user's to run. A step whose role the crew has no agent of isn't skipped: the issue
-waits there, and the agent tells the user. Nothing runs a flow: the agents and the user say how each step
-ended, and the flow says where the issue goes.
+in the app). An agent they give it to there keeps it, asks them, and runs `finish` with the outcome they choose. A
+workflow's step is the user's to run, and so is code's: nothing does it by itself yet. A step whose role the crew has no
+agent of isn't skipped: the issue waits there, and the agent tells the user. Nothing runs a flow: the agents and the user
+say how each step ended, and the flow says where the issue goes.
 
 When an issue's labels name a flow or a step there isn't, or several, or its flow's file has errors, the agent asks the
 user where the issue goes next, and merges, closes and hands on nothing before they answer. When it's the file of

@@ -161,6 +161,25 @@ EVENTS as `agent-workspace-test-reader-flow--back' has them."
       (should (equal (get-text-property 0 'face (agent-workspace--reader-flow-summary (plist-get data :flow)))
                      'warning)))))
 
+(ert-deftest agent-workspace-reader-flow/a-step-that-code-does ()
+  "An issue at a command's step, a merge to come: what does each, said."
+  (agent-workspace-test-reader-flow
+    (cl-letf (((symbol-function 'agent-workspace-flows) (lambda (&optional _) (list agent-workspace-test-flows--shipped))))
+      (let* ((data (agent-workspace-test-reader-flow--data
+                    "open" '("flow:shipped" "step:publish")
+                    '((0 "sam" "created")
+                      (0 "sam" "label_added" :comment "Added label: flow:shipped")
+                      (0 "sam" "label_added" :comment "Added label: review")
+                      (9 "ada" "label_removed" :comment "Removed label: review")
+                      (9 "ada" "label_added" :comment "Added label: step:publish"))))
+             (jobs (agent-workspace--reader-flow-jobs (plist-get data :flow) (cdr agent-workspace-test-flows--shipped))))
+        (should (equal (mapcar (lambda (job) (list (plist-get job :name) (plist-get job :who))) jobs)
+                       '(("review" "ada") ("publish" "run scripts/publish.sh") ("merge" "uses merge"))))
+        (dolist (width '(80 40))
+          (let ((words (agent-workspace-test-reader-flow--words (agent-workspace-test-reader-flow--drawn data width))))
+            (should (string-search "▾ Flow · shipped" words))
+            (should (string-search "publish" words))))))))
+
 (ert-deftest agent-workspace-reader-flow/what-a-step-cost-and-why ()
   "A step's cost: money, else its tokens; why it went back: its note's first
 paragraph without who wrote it, else the one outcome that leads there."

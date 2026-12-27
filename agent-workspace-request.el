@@ -77,7 +77,9 @@
 ;;        every role: scaling-act.el)}
 ;;   flows {"name": "ticket"} (name: optional, all without) -> {"ok": true,
 ;;        "project", "flows": [{"name", "description", "steps": [{"name",
-;;        "role" ("user": yours), "workflow", "start" (null, or how a new
+;;        "kind" (role, workflow; merge, run: code does it), "role"
+;;        ("user": yours), "workflow", "command" (run's), "suite" (merge's),
+;;        each null unless it's of that kind, "start" (null, or how a new
 ;;        issue is filed there: {"labels", "role_labels", "status"})}...]}
 ;;        ...], "why" (none: why, in words), "problems" (its flow files',
 ;;        in words)} (flows.el); from any agent's session, without asking
@@ -537,8 +539,13 @@ oldest first: plists."
                   (mapcar (pcase-lambda (`(,job . ,spec))
                             (let ((start (cdr (assoc job starts))))
                               (list :name job
+                                    :kind (cond ((plist-get spec :kind) (symbol-name (plist-get spec :kind)))
+                                                ((plist-get spec :workflow) "workflow")
+                                                (t "role"))
                                     :role (agent-workspace--request-or-null (plist-get spec :role))
                                     :workflow (agent-workspace--request-or-null (plist-get spec :workflow))
+                                    :command (agent-workspace--request-or-null (plist-get spec :command))
+                                    :suite (agent-workspace--request-or-null (plist-get spec :suite))
                                     :start (if start
                                                (list :labels (vconcat (plist-get start :labels))
                                                      :role_labels (vconcat (plist-get start :role-labels))

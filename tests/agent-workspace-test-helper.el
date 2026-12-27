@@ -476,6 +476,53 @@ this one, as the real bd does)."
     ("audit" :name "audit" :jobs (("scan" :name "scan" :workflow "scan" :outcomes (("done" . continue))))))
   "The flows as `agent-workflow-flows' gives them, and one of a workflow.")
 
+(defconst agent-workspace-test-flows--shipped
+  '("shipped" :name "shipped"
+    :jobs (("build" :name "build" :role "builder" :outcomes (("done" . continue)))
+           ("review" :name "review" :needs ("build") :role "reviewer"
+            :outcomes (("approved" . continue) ("changes" rerun "build")))
+           ("publish" :name "publish" :needs ("review") :kind run :command "scripts/publish.sh"
+            :outcomes (("done" . continue) ("failed" rerun "build")))
+           ("merge" :name "merge" :needs ("publish") :kind merge :suite "make test"
+            :outcomes (("done" . end) ("failed" rerun "build")))))
+  "A flow whose last two steps code does, as `agent-workflow-flows' gives it.")
+
+(defconst agent-workspace-test-flows--shipped-file
+  "description: Shipped.
+jobs:
+  build:
+    role: builder
+  review:
+    needs: build
+    role: reviewer
+    outcomes:
+      approved: continue
+      changes: rerun build
+  publish:
+    needs: review
+    run: scripts/publish.sh
+    outcomes:
+      done: continue
+      failed: rerun build
+  merge:
+    needs: publish
+    uses: merge
+    with:
+      suite: make test
+    outcomes:
+      done: end
+      failed: rerun build
+"
+  "Its file.")
+
+(defun agent-workspace-test-flows-code-steps-p ()
+  "Non-nil if the Agent workflow there reads the steps that code does.
+One from before them has errors for a file with some."
+  (let ((dir (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "code-steps-") t))))
+    (require 'agent-workflow)
+    (write-region agent-workspace-test-flows--shipped-file nil (expand-file-name "shipped.yml" dir) nil 'silent)
+    (and (car (agent-workspace--flows-parsed dir :project nil)) t)))
+
 (defconst agent-workspace-test-flows--roles
   '(("builder" :labels ("build") :hands-to ("reviewer")) ("reviewer" :labels ("review"))
     ("tester" :labels ("test")) ("investigator" :labels ("investigation")))

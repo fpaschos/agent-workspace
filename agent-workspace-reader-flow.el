@@ -53,6 +53,7 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--flow-of "agent-workspace-flows")
+(declare-function agent-workspace--flow-own-doer "agent-workspace-flows")
 (declare-function agent-workspace-flow-part-runs "agent-workspace-flow-parts")
 (declare-function agent-workspace--flow-part-words "agent-workspace-flow-parts")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
@@ -159,10 +160,10 @@ note: the outcome's name (\"changes\"), if only one leads there."
   (or (plist-get step :job) (plist-get step :role) "?"))
 
 (defun agent-workspace--reader-flow-whose (step)
-  "Whose STEP is, no agent having it: \"you\", \"workflow scan\", \"reviewer\"."
-  (cond ((equal (plist-get step :role) "user") "you")
-        ((plist-get step :workflow) (concat "workflow " (plist-get step :workflow)))
-        (t (plist-get step :role))))
+  "Whose STEP is, no agent having it: \"you\", \"reviewer\", \"uses merge\"."
+  (if (equal (plist-get step :role) "user")
+      "you"
+    (or (agent-workspace--flow-own-doer step) (plist-get step :role))))
 
 (defun agent-workspace--reader-flow-parts (step)
   "STEP's parts as its own steps to draw, plists like a job's, or nil.

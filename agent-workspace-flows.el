@@ -34,6 +34,11 @@
 ;; ever, and it says where one goes.  Some ship with the package, to add to a
 ;; project (flow-starters.el).
 ;;
+;; A step is a role's, the user's or a workflow's, or one that code does
+;; (uses: merge, run: COMMAND): read and shown here, done by nothing yet.  An
+;; issue waits there as at a workflow's.  Agent workflow gives those only to
+;; a reader that says it knows them (`agent-workspace--flows-parsed').
+;;
 ;; Whoever files an issue asks which labels it gets, and its status, at each
 ;; step where one may start (`agent-workspace-flow-starts'; from a shell,
 ;; bin/agent-workspace flows).  One filed without its flow is marked in the
@@ -136,6 +141,13 @@ entry file is loaded for that."
        ;; One from before it read flows: no.
        (fboundp 'agent-workflow-flows)))
 
+(defun agent-workspace--flows-parsed (directory &rest options)
+  "DIRECTORY's flows as `agent-workflow-flows' gives them, with OPTIONS.
+OPTIONS: its keys.  The steps that code does too, this version knowing
+them.  An Agent workflow from before them doesn't know that key: it's let
+through, and the steps are errors, as keys a flow doesn't take."
+  (apply #'agent-workflow-flows directory :code-steps t :allow-other-keys t options))
+
 (defun agent-workspace--flow-job-line (file job &optional key)
   "The line of the flow FILE where JOB is, or its KEY (\"role\").
 JOB's own when KEY isn't on a line of its own (build: {role: builder}); 1
@@ -233,7 +245,7 @@ a second at most (`agent-workspace--roles-checked')."
                (read (if same
                          (nth 1 cached)
                        (pcase-let* ((`(,flows . ,problems)
-                                     (agent-workflow-flows directory :roles (mapcar #'car roles) :project project))
+                                     (agent-workspace--flows-parsed directory :roles (mapcar #'car roles) :project project))
                                     (whole (not (assq 'error problems))))
                          (cons flows (append problems (agent-workspace--flows-unlabelled flows roles)
                                              (agent-workspace--flows-graph-problems flows whole))))))
@@ -288,6 +300,31 @@ outcome leads to it...\" :file \"/p/.agent-workspace/flows/change.yml\"
        ((agent-workspace-flow-problems project)
         "its flow files have errors: M-x agent-workspace-check-roles lists them")
        (t (format "no flow in the files of %s" agent-workspace-flows-directory))))))
+
+;; ====== A STEP NO ROLE HAS ======
+
+(defun agent-workspace--flow-own-keys (spec)
+  "What SPEC, a flow's job, says of who does it when no role has it.
+Its :workflow, or its :kind (merge, run) with its :command and :suite, those
+it has: (:kind run :command \"make dist\").  nil for a role's or the user's."
+  (cl-loop for key in '(:workflow :kind :command :suite)
+           when (plist-get spec key) append (list key (plist-get spec key))))
+
+(defun agent-workspace--flow-own-doer (spec)
+  "Who does SPEC, a flow's job or an issue's step, that no role has, or nil.
+As its file says it: \"workflow scan\", \"uses merge\", \"run make dist\";
+a long command cut."
+  (cond ((plist-get spec :workflow) (concat "workflow " (plist-get spec :workflow)))
+        ((eq (plist-get spec :kind) 'merge) "uses merge")
+        ((eq (plist-get spec :kind) 'run) (concat "run " (truncate-string-to-width (plist-get spec :command) 40 nil nil t)))))
+
+(defun agent-workspace--flow-own-told (spec)
+  "SPEC, a flow's job no role has, in a sentence: (WHAT . WHY-NO-AGENT).
+\(\"the workflow scan\" . \"which no agent takes\")."
+  (pcase (plist-get spec :kind)
+    ('merge (cons "the merge" "which no agent does"))
+    ('run (cons (format "the command %s" (plist-get spec :command)) "which no agent runs"))
+    (_ (cons (format "the workflow %s" (plist-get spec :workflow)) "which no agent takes"))))
 
 ;; ====== A FLOW'S WAYS ======
 
@@ -347,7 +384,8 @@ back to it."
 (defun agent-workspace--flow-starts (flow flows)
   "The jobs of FLOW an issue may start at, in its order.
 Those that need no other, those after a first step of the user's, and
-those an outcome of FLOWS (the project's) leads to."
+those an outcome of FLOWS (the project's) leads to; never one that code
+does."
   (let* ((jobs (plist-get flow :jobs))
          (first (cl-loop for (job . spec) in jobs unless (plist-get spec :needs) collect job))
          (after (seq-mapcat (lambda (job)
@@ -362,7 +400,8 @@ those an outcome of FLOWS (the project's) leads to."
                                                          append (cl-loop for (name to) in targets
                                                                          when (equal name (plist-get flow :name))
                                                                          collect to))))))
-    (seq-filter (lambda (job) (member job (append first after named))) (mapcar #'car jobs))))
+    (cl-loop for (job . spec) in jobs
+             when (and (not (plist-get spec :kind)) (member job (append first after named))) collect job)))
 
 (defun agent-workspace-flow-starts (project name)
   "How a new issue of PROJECT is filed in its flow NAME, by step.
@@ -720,7 +759,7 @@ from before it was put in FLOW (`agent-workspace--flow-before')."
          (last (car steps))
          (again (plist-get last :closed))
          (from (plist-get last :job))
-         (step (append (list :job job :role (plist-get place :role)) (and flow job (agent-workspace--flow-workflow flow job))
+         (step (append (list :job job :role (plist-get place :role)) (and flow job (agent-workspace--flow-own-keys (agent-workspace--flow-job flow job)))
                        (list :round (1+ (seq-count (lambda (step) (and name (equal (plist-get step key) name))) steps))
                              :since time)
                        (and (plist-get place :guess) (list :guess t))))
@@ -747,11 +786,6 @@ from before it was put in FLOW (`agent-workspace--flow-before')."
               steps
             (cons (append (list :state (if back 'back 'done) :until time :outcomes outcomes) last)
                   (cdr steps))))))
-
-(defun agent-workspace--flow-workflow (flow job)
-  "(:workflow NAME) if FLOW's JOB is a workflow, else nil."
-  (when-let* ((workflow (plist-get (agent-workspace--flow-job flow job) :workflow)))
-    (list :workflow workflow)))
 
 (defun agent-workspace--flow-before (project issue flow events)
   "The steps of FLOW that ISSUE of PROJECT did before it was put in FLOW.
@@ -963,7 +997,8 @@ step, taken again or not; :round, how many times it came to it;
 :off, why it's off its flow's path, in words, or nil;
 :steps, those it went through, oldest first, the one it's at last;
 :to-come, those that may follow, in its flow's order, each (:job :role
-:round), :workflow too if it's one; in no flow, the role it goes to next;
+:round), and as a step below if no role has it; in no flow, the role it
+goes to next;
 :ways, where its step's outcomes lead (`agent-workspace--flow-ways');
 :leads-to and :comes-from, the issues its flow's outcomes led to, and the
 one that led to it: (:id :title :status :flow :job :outcome :from), FROM
@@ -971,11 +1006,12 @@ the step whose OUTCOME it was;
 :before, put in its flow after it was filed: the steps it did before that,
 of those its flow has, none of them in :steps.
 
-A step: :job, :role, :workflow, :round, :guess, :returned and :off, as
-above; :state, that of the issue, for the one it's at, else done, or back
-if it sent the work back; :agent, who had it (of a step of the user's, the
-agent that asked); :labels, those of its role the issue had there, the
-last; :since, when the issue came to it, :started, when it was
+A step: :job, :role, :round, :guess, :returned and :off, as above; no
+role's, its :workflow, or its :kind (merge or run: code does it), with its
+:command and its :suite; :state, that of the issue, for the one it's at,
+else done, or back if it sent the work back; :agent, who had it (of a step
+of the user's, the agent that asked); :labels, those of its role the issue
+had there, the last; :since, when the issue came to it, :started, when it was
 taken, :until, when it was left (`float-time's); :outcomes, the names of
 those that lead where it went; :reason, of one that sent the work back, the
 note added to the issue as it did, if any; :tokens, :cost and :currency, if
@@ -1019,7 +1055,7 @@ order they ran, then those to come (`agent-workspace--flow-parts-put')."
                        (cl-loop for (name . spec) in (plist-get flow :jobs)
                                 when (member name reached)
                                 collect (append (list :job name :role (plist-get spec :role))
-                                                (agent-workspace--flow-workflow flow name)
+                                                (agent-workspace--flow-own-keys spec)
                                                 (list :round (funcall again :job name))))))
                     ((not flow)
                      (when-let* ((next (car (agent-workspace-hands-to project (plist-get at :role)))))

@@ -489,6 +489,30 @@ step; a workflow's jobs and arrows from its own file."
               (dolist (name names)
                 (should (string-search (concat (if folded "▸ " "▾ ") name) text))))))))))
 
+(ert-deftest agent-workspace-flow-pane/steps-that-code-does ()
+  "A command's step and a merge's, with an issue at each, one an agent holds:
+drawn with what does them, in the pane, with the app's minimap there."
+  (agent-workspace-test-flow-pane "code"
+    (setq flows (list agent-workspace-test-flows--shipped))
+    (let ((rex (cadr (agent-workspace-test-flow-pane--crew))))
+      (setf (agent-workspace-agent-issue rex) "p-2")
+      (let* ((agent-workspace-minimap t)
+             (pane (agent-workspace-test-flow-pane--open project)))
+        (agent-workspace-test-flow-pane--fetched
+         project (list (agent-workspace-test-flow-pane--issue "p-1" "open" "flow:shipped step:publish")
+                       (agent-workspace-test-flow-pane--issue "p-2" "in_progress" "flow:shipped step:merge"
+                                                              'assignee "rex")))
+        (should (equal (mapcar (lambda (row) (list (plist-get row :id) (plist-get row :job)))
+                               (plist-get (agent-workspace--flow-pane-figures-of project) :rows))
+                       '(("p-1" "publish") ("p-2" "merge"))))
+        (should (equal (sort (agent-workspace-test-flow-pane--rows pane 'issues) #'string<) '("1" "2")))
+        (let ((graph (agent-workspace-test-flow-pane--part pane 'graph)))
+          (dolist (step '("review · reviewer" "publish · run scripts/publish.sh" "merge · uses merge"))
+            (should (string-search step graph))))
+        (should (agent-workspace--minimap-window project))
+        (with-current-buffer (agent-workspace--minimap-buffer project)
+          (should (string-search "▌R" (buffer-string))))))))
+
 (defun agent-workspace-test-flow-pane--picture (graph)
   "GRAPH's picture's texts, from left to right."
   (cl-letf (((symbol-function 'create-image) (lambda (data &rest _) (list 'image :type 'svg :data data))))

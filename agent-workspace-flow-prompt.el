@@ -75,6 +75,7 @@
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-labelled "agent-workspace-flows")
 (declare-function agent-workspace--flow-of "agent-workspace-flows")
+(declare-function agent-workspace--flow-own-told "agent-workspace-flows")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
 (declare-function agent-workspace--issue "agent-workspace-issues")
 (declare-function agent-workspace--issue-role "agent-workspace-issues")
@@ -94,7 +95,8 @@
 
 (defun agent-workspace--flow-step-labels (project flow job)
   "The labels of an issue of PROJECT at FLOW's JOB: (ROLE-LABEL . STEP-LABEL).
-ROLE-LABEL: its role's first, nil for a step of the user's or a workflow's.
+ROLE-LABEL: its role's first, nil for a step no role has (the user's, a
+workflow's, one that code does).
 STEP-LABEL: nil when ROLE-LABEL alone says it, FLOW having one step of that
 role.  The ticket flow's build: (\"build\"), its publish: (\"review\" .
 \"step:publish\")."
@@ -195,7 +197,9 @@ DOER: who did it (`agent-workspace--flow-doer'), when it's sent BACK."
   (let* ((spec (agent-workspace--flow-job flow to))
          (role (plist-get spec :role)))
     (agent-workspace--flow-theirs
-     (cond ((not role) (format "to the workflow %s, which no agent takes" (plist-get spec :workflow)))
+     (cond ((not role)
+            (pcase-let ((`(,what . ,why) (agent-workspace--flow-own-told spec)))
+              (format "to %s, %s" what why)))
            ((stringp doer) (format "to %s, who did it" doer))
            ((eq doer 'gone) (format "to the %ss (the one who did it isn't in the crew)" role))
            (back (format "to the %s who did it, if its history says" role))
@@ -207,7 +211,7 @@ DOER: who did it (`agent-workspace--flow-doer'), when it's sent BACK."
   "What moves an issue of PROJECT from FLOW's step FROM to its step TO.
 BACK: it's sent back there.  STEPS: its steps so far
 \(`agent-workspace-issue-flow').  A plist:
-:role, TO's (nil: a workflow's); :left, the step: label it leaves; :labels,
+:role, TO's (nil: no role has it); :left, the step: label it leaves; :labels,
 those of :role it gets, the ones it HAD there or its role's first; :had,
 non-nil if it had them; :step, its new step: label; :doer, sent back, who
 did TO (`agent-workspace--flow-doer').  Labels, lists of one or none.  From
@@ -229,7 +233,7 @@ the ticket flow's open to its build: (:role \"builder\"
   (let ((spec (agent-workspace--flow-job flow job)))
     (format "which %s, the issue still yours"
             (cond ((equal (plist-get spec :role) "user") "you ask the user again")
-                  ((plist-get spec :workflow) "the user runs again")
+                  ((not (plist-get spec :role)) "the user runs again")
                   (t "you do again")))))
 
 (defun agent-workspace--flow-target-told (agent flow from to back at)
@@ -298,6 +302,12 @@ meanwhile, then follow the one they choose:" job))
                        ((plist-get spec :workflow)
                         (format "%s, a step of the workflow %s: ask the user to run it, then follow its outcome:" job
                                 (plist-get spec :workflow)))
+                       ((plist-get spec :kind)
+                        (pcase-let ((`(,what . ,why) (agent-workspace--flow-own-told spec)))
+                          (format "%s, %s, %s%s: ask the user to see to it, then follow its outcome%s:" job what why
+                                  (if-let* ((suite (plist-get spec :suite))) (format " (its tests: %s)" suite) "")
+                                  (if (assoc "failed" (plist-get spec :outcomes)) ""
+                                    " (failed: ask them where the issue goes)"))))
                        (t (format "%s, your step%s:" job (if first " now" " then"))))))
         (dolist (way (agent-workspace--flow-ways flow job))
           (pcase-let ((`(,text . ,kept) (agent-workspace--flow-outcome-told agent (plist-get issue :id) flow job way has)))

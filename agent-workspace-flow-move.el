@@ -106,7 +106,9 @@ AT: `agent-workspace-issue-flow's.  ID: the issue's, as it's shown."
      ((not job) (format "%s is at none of its flow's steps: %s" id (plist-get at :off)))
      ((not (equal role "user"))
       (format "%s is at %s, %s: only an issue at a step of yours is moved on" id job
-              (if role (format "a step of the %ss" role) "a workflow's step")))
+              (cond (role (format "a step of the %ss" role))
+                    ((plist-get (car (last (plist-get at :steps))) :kind) "a step that code does")
+                    (t "a workflow's step"))))
      (agent
       (let ((name (agent-workspace-agent-name agent)))
         (format "%s has %s, and asks you at %s: answer %s, who then moves it on" name id job name))))))

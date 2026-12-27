@@ -247,7 +247,8 @@ Where an issue is, a plist:
 - `:state`: `waiting`, `working`, `user` (waiting for you), `returned` (sent back, not taken again yet) or `closed`.
   `:returned` stays non-nil once it's taken again.
 - `:off`, why it's off its flow's path, in words, or nil.
-- `:steps`, those so far, the oldest first, the one it's at last. Each has `:job`, `:role`, `:workflow`, `:round`,
+- `:steps`, those so far, the oldest first, the one it's at last. Each has `:job`, `:role`, `:workflow` (or `:kind`,
+  `merge` or `run`, with its `:suite` or `:command`: [code does it](working-together.md#a-step-that-code-does)), `:round`,
   `:state` (`done`, `back` if it sent the work back, or the issue's for the last), `:agent`, `:labels` (those
   of its role that the issue had there), `:since`, `:started` (taken), `:until`, `:outcomes` (the names of those leading
   where it went), `:reason` (of one that sent the work back, or was done again: the note added to the issue in
@@ -255,8 +256,8 @@ Where an issue is, a plist:
 - A step whose flow names [its parts](working-together.md#whats-inside-a-step) has `:parts`, each time one ran, then
   those to come: `:part`, `:state` (`running`, `done`, `failed`, `stopped`, `unknown`: over, how not known; `to-come`),
   `:round`, `:since` and `:until`.
-- `:to-come`, the steps that may follow, each `:job`, `:role`, `:workflow` and `:round`. In no flow, the role it's handed
-  to next.
+- `:to-come`, the steps that may follow, each `:job`, `:role`, `:workflow` (or `:kind`...) and `:round`. In no flow, the
+  role it's handed to next.
 - `:ways`, where its step's outcomes lead: `(OUTCOME on|back JOB...)`, `(OUTCOME flow (FLOW JOB)...)` or
   `(OUTCOME end)`.
 - `:leads-to` and `:comes-from`, the issues tied to it by a flow's outcome: each `:id`, `:title`, `:status`, `:flow`,

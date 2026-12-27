@@ -57,14 +57,12 @@
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-reached "agent-workspace-flows")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
+(declare-function agent-workspace--flows-parsed "agent-workspace-flows")
 (declare-function agent-workspace--flows-reader-p "agent-workspace-flows")
 (declare-function agent-workspace--issues-refresh "agent-workspace-issues")
 (declare-function agent-workspace--once-lasting-members "agent-workspace-once")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (defvar agent-workspace-flows-directory)
-
-;; Agent workflow's, when it's installed.
-(declare-function agent-workflow-flows "ext:agent-workflow-flows")
 
 ;; ====== VARIABLES ======
 
@@ -79,7 +77,7 @@
 Each a plist, as `agent-workspace-flows' gives a project's.  nil without
 Agent workflow."
   (when (agent-workspace--flows-reader-p)
-    (seq-sort-by #'car #'string< (car (agent-workflow-flows agent-workspace-starter-flows-directory :project nil)))))
+    (seq-sort-by #'car #'string< (car (agent-workspace--flows-parsed agent-workspace-starter-flows-directory :project nil)))))
 
 (defun agent-workspace--flow-file (project name)
   "PROJECT's file of the flow NAME, or nil."

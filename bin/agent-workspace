@@ -80,9 +80,11 @@
 #   agent-workspace flows [NAME] the project's flows (NAME: that one), and how
 #                                a new issue is filed in each -> {"ok":
 #                                true, "project", "flows": [{"name",
-#                                "description", "steps": [{"name", "role"
-#                                ("user": yours), "workflow", "start"}...]}
-#                                ...], "why", "problems"}; "start": null, or,
+#                                "description", "steps": [{"name", "kind"
+#                                (role, workflow; merge, run: code does it),
+#                                "role" ("user": yours), "workflow",
+#                                "command", "suite", "start"}...]}...],
+#                                "why", "problems"}; "start": null, or,
 #                                at a step where an issue may start,
 #                                {"labels", "role_labels", "status"}: give it
 #                                those labels (another of its role's may take

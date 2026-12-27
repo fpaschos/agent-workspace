@@ -174,7 +174,7 @@ jobs:
 An issue's labels say where it is:
 
 - `flow:change` puts it in that flow.
-- `step:approve` says its step. It's needed when the step is yours or a workflow's, or when the issue's role has several
+- `step:approve` says its step. It's needed when the step is yours, a workflow's or [code's](#a-step-that-code-does), or when the issue's role has several
   steps in the flow. Otherwise its role's label says it: `build` is the builder's one step.
 - A `step:` label that isn't needed is followed too: an issue filed as `build,step:build` is at `build`. It's removed
   when the issue is handed on.
@@ -251,6 +251,28 @@ At any step:
 [The flow's pane](the-app.md#the-flow), on the app's stage, shows the project's flows with every open issue on its step,
 and what waits for you first. `x` there [moves an issue on](the-app.md#moving-an-issue-on-from-a-step-of-yours) from a
 step of yours that no agent holds.
+
+### A step that code does
+
+A step can be a merge or a command, that no agent does: `uses: merge`, with the `suite` that tests the merge, or
+`run: scripts/publish.sh`. [Agent workflow's
+docs](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/workflows.md#a-step-that-code-does) say how to write
+one. For now it's read, checked and shown, and nothing does it by itself:
+
+- An issue that comes to one is open and nobody's, with its `step:` label. The agent that brought it there tells you that
+  it waits for that merge or that command.
+- The flow's pane and the reader show the issue there, with `uses merge` or `run scripts/publish.sh` in a role's place.
+- No issue starts there: `agent-workspace flows` gives its `start` as null.
+
+Agent workflow and Agent workspace both have to know these steps, so update the two together. Both are at version 0.1.0
+with these steps and without them, so the number doesn't tell. With only one updated, a flow that has such a step isn't
+followed without it. It has an error, so it's left out, and its issues
+[ask you](#a-flow-that-cant-be-followed):
+
+| Updated | The error |
+|---|---|
+| Agent workflow alone | `job merge: uses: a step that code does: the package that reads this flow (agent-workspace, say) is too old to follow it; update it` |
+| Agent workspace alone | `uses: not in a flow, which nothing runs: ...` |
 
 ### A flow that can't be followed
 

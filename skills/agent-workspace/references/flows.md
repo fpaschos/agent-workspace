@@ -36,7 +36,8 @@ jobs:
 - `description` says which issues it's for: whoever files one picks the flow by it. Make each flow's tell it from the
   others.
 - A job is a step. Its `needs` is the step before it, and it's one of `role: NAME` (any free agent of that role),
-  `role: user` (it waits for the user) or `workflow: NAME` (a workflow the user runs).
+  `role: user` (it waits for the user), `workflow: NAME` (a workflow the user runs), or a step that
+  [code does](#a-step-that-code-does).
 - An issue is at one step at a time. Work done side by side is several issues.
 - `outcomes` are the ways a step can end, each with where the issue goes. An agent reports one by its name
   (`agent-workspace finish --outcome good`), so make each name say when it's the one. `hand-back`, for an agent that
@@ -64,6 +65,49 @@ jobs:
       suite: '^make test'
       merge: '^git merge '
 ```
+
+## A step that code does
+
+A job can be a merge or a command, with no role:
+
+```yaml
+name: publish
+description: A change, published and merged with no agent once it's approved.
+jobs:
+  build:
+    role: builder
+  review:
+    needs: build
+    role: reviewer
+    outcomes:
+      approved: continue
+      changes: rerun build
+  publish:
+    needs: review
+    run: scripts/publish.sh
+    outcomes:
+      done: continue
+      failed: rerun build
+  merge:
+    needs: publish
+    uses: merge
+    with:
+      suite: make test
+    outcomes:
+      done: end
+      failed: rerun build
+```
+
+- `uses` takes only `merge`, and its `with` only `suite`, the command that tests the merge. Without it, no tests run.
+- `run` is one command, on one line, for the project's main checkout.
+- Its outcomes are `done` and `failed`, no others. Left out, `done` continues, and `failed` goes to the user.
+- It needs a job before it: no issue is filed at one, and `agent-workspace flows` gives its `start` as null.
+- **Nothing does these steps yet.** They're read, checked and shown, and an issue there waits for the user. Tell them so
+  before you write one.
+- Both packages must know them. An error `uses: not in a flow` means that agent-workflow is too old, and `too old to
+  follow it` that agent-workspace is: ask the user to update both.
+
+## Moving to flows, and before you write one
 
 A crew that works by `hands-to` moves to flows as [moving-to-flows.md](moving-to-flows.md) says.
 
