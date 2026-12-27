@@ -50,6 +50,12 @@
 (declare-function agent-workspace-flow-problems "agent-workspace-flows")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
 (declare-function agent-workspace--loop-beads-p "agent-workspace-loops")
+(declare-function agent-workspace--drawn-once "agent-workspace-app")
+(declare-function agent-workspace--roles-checked-now "agent-workspace-roles")
+(declare-function agent-workspace--background-list "agent-workspace-background")
+(declare-function agent-workspace--background-under "agent-workspace-background")
+(defvar agent-workspace--roles-checked)
+(defvar agent-workspace--background-ps)
 
 (declare-function agent-shell--start "agent-shell")
 (declare-function agent-shell-subscribe-to "agent-shell")
@@ -176,7 +182,8 @@ hook failing after) stopped, its processes with it.  Its worktree being
 made in the background: `waking', nil, its session started once it's
 there (`agent-workspace--create-end').  Holding an issue whose flow it's
 told as it starts: `waking', nil, its session started once bd has said it
-\(`agent-workspace--start-ask')."
+\(`agent-workspace--start-ask').  Its app is drawn once, as it's over, and
+its role files checked once."
   (cond ((agent-workspace--making-p agent)
          (agent-workspace--set-state agent 'waking)
          nil)
@@ -186,8 +193,11 @@ told as it starts: `waking', nil, its session started once bd has said it
         (t (let ((then (plist-get (gethash agent agent-workspace--starts-asked) :then)))
              ;; Started now, though bd was being asked: once.
              (agent-workspace--start-asked-end agent)
-             (when-let* ((buffer (agent-workspace--with-git-known (agent-workspace-agent-project agent)
-                                   (agent-workspace--start-1 agent))))
+             (when-let* ((buffer (let ((agent-workspace--roles-checked
+                                        (agent-workspace--roles-checked-now (agent-workspace-agent-project agent))))
+                                   (agent-workspace--with-git-known (agent-workspace-agent-project agent)
+                                     (agent-workspace--drawn-once
+                                      (lambda () (agent-workspace--start-1 agent)))))))
                (when then
                  (funcall then agent))
                buffer)))))
@@ -1234,6 +1244,32 @@ nil when what runs isn't known (`agent-workspace--system-processes')."
                               (alist-get 'state attributes))))
                     (agent-workspace--system-processes))))
 
+(defvar agent-workspace--processes-listed nil
+  "Each pid's children's, just listed in the background, or nil.
+Bound while an agent's loop starts its session again
+\(`agent-workspace--processes-then'): the one it stops finds its processes
+there, the system's not asked one by one while Emacs waits.")
+
+(defun agent-workspace--processes-then (function)
+  "Call FUNCTION with each pid's children's, listed in the background.
+nil when they aren't known: no ps, or it printed nothing."
+  (if (executable-find (car agent-workspace--background-ps))
+      (agent-workspace--background-list
+       (lambda (_process children)
+         (funcall function (and children (not (hash-table-empty-p children)) children))))
+    (funcall function nil)))
+
+(defun agent-workspace--session-processes (pid &optional table)
+  "PID, a session's process, and what runs under it: (PID . START) each.
+From TABLE (`agent-workspace--process-table') if given, else what was just
+listed (`agent-workspace--processes-listed'), else a listing made now."
+  (if-let* (((not table))
+            (children agent-workspace--processes-listed)
+            (start (alist-get 'start (process-attributes pid))))
+      (cons (cons pid start)
+            (seq-filter #'cdr (agent-workspace--background-under pid children)))
+    (agent-workspace--process-tree pid (or table (agent-workspace--process-table)))))
+
 (defun agent-workspace--process-tree (pid table)
   "PID and its descendants in TABLE (`agent-workspace--process-table'), each.
 
@@ -1290,8 +1326,7 @@ are stopped at once.  Return its processes, (PID . START) each, killed
         (when (buffer-live-p buffer)
           (when-let* ((process (agent-workspace--session-process buffer))
                       (pid (and (process-live-p process) (process-id process))))
-            (setq processes (agent-workspace--process-tree
-                             pid (or table (agent-workspace--process-table)))))
+            (setq processes (agent-workspace--session-processes pid table)))
           (let ((kill-buffer-query-functions nil))
             (kill-buffer buffer))
           (when processes

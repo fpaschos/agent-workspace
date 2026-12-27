@@ -315,6 +315,82 @@ wakes, takes it, and naps again."
         (should (= (agent-workspace-test-loops--naps project "ada") 2))
         (should (= (length naps) 2))))))
 
+(ert-deftest agent-workspace-loops/a-take-holds-emacs-little ()
+  "ada, looping, takes an issue, her session started again: the crew's
+windows laid out once at most (once, her pane open; not at all, folded, her
+bar where it was), the role files checked once, no process of the system
+asked for one by one; the session she had ended, with what it started
+outside its process group."
+  (agent-workspace-test-loops--with-crew "take-once"
+    (agent-workspace-test-frame-size 220 40)
+    (let* ((agent-workspace-exit-timeout 1)
+           ;; However slow the machine: a second's check lasts the take.
+           (agent-workspace--roles-fresh 600)
+           (ada (agent-workspace-test-loops--create "ada"))
+           (ken (agent-workspace-test-loops--create "ken"))
+           (counts nil) (within nil))
+      (unwind-protect
+          (cl-letf* ((take (symbol-function 'agent-workspace--loop-take-1))
+                     ((symbol-function 'agent-workspace--loop-take-1)
+                      (lambda (&rest args)
+                        (setq within t counts nil)
+                        (unwind-protect (apply take args) (setq within nil)))))
+            (cl-flet ((counted (name)
+                        (let ((function (symbol-function name)))
+                          (lambda (&rest args)
+                            (when within (push name counts))
+                            (apply function args))))
+                      (count (name) (seq-count (lambda (each) (eq each name)) counts)))
+              (cl-letf (((symbol-function 'agent-workspace--stack) (counted 'agent-workspace--stack))
+                        ((symbol-function 'agent-workspace--roles-check) (counted 'agent-workspace--roles-check))
+                        ((symbol-function 'agent-workspace--process-table) (counted 'agent-workspace--process-table)))
+                (agent-workspace-open t)
+                (dolist (case (list (list ada 1) (list ken 0)))
+                  (pcase-let ((`(,open ,stacks) case)
+                              (app (agent-workspace--app project)))
+                    ;; A turn, its command left running outside its group.
+                    (agent-workspace-send ada "child" :submit t)
+                    (should (agent-workspace-test-loops--wait
+                             (lambda () (seq-some (lambda (entry) (plist-get entry :child))
+                                                  (agent-workspace-test-loops--log-entries)))))
+                    (agent-workspace-interrupt ada)
+                    (agent-workspace-test-loops--all-in (list ada) 'desk)
+                    (agent-workspace-select open t)
+                    (should (eq (agent-workspace--app-open app) open))
+                    (let* ((old (agent-workspace-agent-buffer ada))
+                           (pids (seq-keep (lambda (entry) (or (plist-get entry :pid) (plist-get entry :child)))
+                                           (seq-filter (lambda (entry) (equal (plist-get entry :agent) "ada"))
+                                                       (agent-workspace-test-loops--log-entries))))
+                           (id (agent-workspace-test-loops--issue project "hold: it" "build" 1)))
+                      ;; The cursor in the open pane: it stays there.
+                      (select-window (get-buffer-window (agent-workspace-agent-buffer open)))
+                      (agent-workspace-loop-set ada t)
+                      (should (agent-workspace-test-loops--wait
+                               (lambda () (and (equal (agent-workspace-agent-issue ada) id)
+                                               (eq (agent-workspace-agent-state ada) 'working)))))
+                      (should-not (buffer-live-p old))
+                      (should (= (count 'agent-workspace--stack) stacks))
+                      (should (= (count 'agent-workspace--roles-check) 1))
+                      (should (= (count 'agent-workspace--process-table) 0))
+                      ;; Drawn as it is now: her new session, or her bar.
+                      (should (get-buffer-window (if (eq open ada) (agent-workspace-agent-buffer ada)
+                                                   (agent-workspace--bar-buffer ada))))
+                      (should (eq (window-buffer (selected-window)) (agent-workspace-agent-buffer open)))
+                      (should (agent-workspace-test-loops--wait
+                               (lambda () (not (seq-some (lambda (pid)
+                                                           (when-let* ((attributes (process-attributes pid)))
+                                                             (not (member (alist-get 'state attributes) '("Z" "X")))))
+                                                         pids)))
+                               20))
+                      (agent-workspace-loop-set ada nil)
+                      (agent-workspace-interrupt ada)
+                      (agent-workspace-test-loops--all-in (list ada) 'desk)
+                      (agent-workspace-test-loops--quiet ada)
+                      (agent-workspace-test-loops--run "bd" "close" id "--force")
+                      (agent-workspace--note-issue ada nil)
+                      (ignore-errors (delete-file agent-workspace-test-loops--log))))))))
+        (agent-workspace--close-app project)))))
+
 (ert-deftest agent-workspace-loops/two-never-take-the-same-issue ()
   "Two looping builders on five ready issues: each issue claimed by one of
 them only, all closed; then one issue for both, napping: one takes it, the

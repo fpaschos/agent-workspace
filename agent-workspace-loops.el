@@ -113,6 +113,8 @@
 (declare-function agent-workspace--bd-issue "agent-workspace-issues")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
+(declare-function agent-workspace--processes-then "agent-workspace-session")
+(declare-function agent-workspace--roles-checked-now "agent-workspace-roles")
 (declare-function agent-workspace--start "agent-workspace-session")
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
@@ -127,6 +129,9 @@
 ;; agent-workspace.el's; saved.el's, loaded after.
 (defvar agent-workspace-loop)
 (defvar agent-workspace--crew-loading)
+;; roles.el's, session.el's.
+(defvar agent-workspace--roles-checked)
+(defvar agent-workspace--processes-listed)
 
 ;; ====== VARIABLES ======
 
@@ -602,31 +607,48 @@ looks for the next one."
     (agent-workspace--giving-for agent "opening its branch")
     (agent-workspace--issue-branch-then
      agent id type title
-     (lambda (why held)
-       (agent-workspace--giving-put agent nil)
-       (cond
-        (why (agent-workspace--issue-branch-undo agent id)
-             (agent-workspace--loop-not-taken agent id (lambda () (agent-workspace--loop-failed agent why))))
-        (held
-         (agent-workspace--loop-not-taken
-          agent id (lambda ()
-                     (agent-workspace--loop-put
-                      agent :held (cons (list id type title labels) (agent-workspace--loop-get agent :held)))
-                     (agent-workspace--loop-say agent 'note (format "leaves %s for later: %s" id held))
-                     (agent-workspace--loop-put agent :again t))))
-        ((not (and (agent-workspace--loop-active-p agent) (agent-workspace--loop-at-rest-p agent)))
-         (agent-workspace--issue-branch-undo agent id)
-         (agent-workspace--loop-not-taken agent id))
-        (t (let ((agent-workspace--issue-known known))
-             ;; Its already: a failure is its session's.
-             (agent-workspace--loop-safely
-              agent (lambda () (agent-workspace--loop-take-1 agent id title))))
-           (agent-workspace--loop-answered agent))))
+     (agent-workspace--loop-processes-then
+      agent
+      (lambda (why held)
+        (agent-workspace--giving-put agent nil)
+        (cond
+         (why (agent-workspace--issue-branch-undo agent id)
+              (agent-workspace--loop-not-taken agent id (lambda () (agent-workspace--loop-failed agent why))))
+         (held
+          (agent-workspace--loop-not-taken
+           agent id (lambda ()
+                      (agent-workspace--loop-put
+                       agent :held (cons (list id type title labels) (agent-workspace--loop-get agent :held)))
+                      (agent-workspace--loop-say agent 'note (format "leaves %s for later: %s" id held))
+                      (agent-workspace--loop-put agent :again t))))
+         ((not (and (agent-workspace--loop-active-p agent) (agent-workspace--loop-at-rest-p agent)))
+          (agent-workspace--issue-branch-undo agent id)
+          (agent-workspace--loop-not-taken agent id))
+         (t (let ((agent-workspace--issue-known known))
+              ;; Its already: a failure is its session's.
+              (agent-workspace--loop-safely
+               agent (lambda () (agent-workspace--loop-take-1 agent id title))))
+            (agent-workspace--loop-answered agent)))))
      :take (list labels))))
+
+(defun agent-workspace--loop-processes-then (agent function)
+  "FUNCTION, taking WHY and HELD: called once AGENT's session can be stopped.
+Neither given, and its session to be started again: its processes listed
+first, in the background, the last thing before FUNCTION, which finds in
+`agent-workspace--processes-listed' what it stops."
+  (lambda (why held)
+    (if (or why held (not (agent-workspace--loop-used-p agent)))
+        (funcall function why held)
+      (agent-workspace--processes-then
+       (lambda (children)
+         (let ((agent-workspace--processes-listed children))
+           (funcall function why held)))))))
 
 (defun agent-workspace--loop-take-1 (agent id title)
   "AGENT takes issue ID (its TITLE), claimed for it, its branch open."
-  (let ((woke (eq (agent-workspace-agent-state agent) 'nap)))
+  (let ((woke (eq (agent-workspace-agent-state agent) 'nap))
+        ;; Its role files checked once, for all it takes.
+        (agent-workspace--roles-checked (agent-workspace--roles-checked-now (agent-workspace-agent-project agent))))
     (agent-workspace--loop-put agent :napped nil)
     (agent-workspace--note-issue agent id title)
     (agent-workspace--loop-say agent 'issue (format "%s %s: %s" (if woke "woke up, took" "took") id title))

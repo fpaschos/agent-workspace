@@ -609,6 +609,13 @@ second at most, and never in redisplay (`agent-workspace--roles-checked')."
            (cadr cached))
           (t (agent-workspace--roles-check project)))))
 
+(defun agent-workspace--roles-checked-now (project)
+  "PROJECT's role files checked now, unless they are already: non-nil.
+What to bind `agent-workspace--roles-checked' to while a session starts:
+its role as its file says it now, checked once, not at each role asked."
+  (or agent-workspace--roles-checked
+      (progn (agent-workspace--roles-check project) t)))
+
 (defun agent-workspace--roles-check-later (project)
   "PROJECT's role files checked by a timer, outside redisplay.
 If its roles changed, the header lines are made again: they were made

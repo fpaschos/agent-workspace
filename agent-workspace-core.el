@@ -722,6 +722,12 @@ What's sent to it then waits for it (`agent-workspace--once-started')."
   "Say to `agent-workspace-change-functions' that WHAT changed in AGENT."
   (agent-workspace--run-hook agent-workspace--change-handlers 'agent-workspace-change-functions agent what))
 
+(defvar agent-workspace--changes-held nil
+  "While an agent's session starts: what changed in the crews' agents.
+A list, its first element t, then (AGENT . WHAT) each, the last first:
+their apps drawn once for all of it, as it's over
+\(`agent-workspace--drawn-once').  nil: drawn at each change.")
+
 (defvar agent-workspace--giving (make-hash-table :test #'eq :weakness 'key)
   "An agent to the issue being given it: (ID TIMER SLOW FOR).
 By you or its loop, bd then git asked in the background meanwhile.  TIMER:

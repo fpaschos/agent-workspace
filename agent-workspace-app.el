@@ -1359,8 +1359,9 @@ it leaves taken as laid out, neither laid out again nor counted by
   "AGENT's WHAT changed:
 its app drawn again, or laid out again (a new agent selected, but one
 another agent made for one job, or scaling: you didn't ask for it; one
-gone, its session new); not for what it did (the minimap's).  In
-`agent-workspace-change-functions'."
+gone, its session new in its open pane); not for what it did (the
+minimap's).  While a session starts: once it's over
+\(`agent-workspace--drawn-once').  In `agent-workspace-change-functions'."
   (when-let* (((not (eq what 'activity)))
               (app (agent-workspace--app (agent-workspace-agent-project agent))))
     (pcase what
@@ -1375,27 +1376,66 @@ gone, its session new); not for what it did (the minimap's).  In
          (setf (agent-workspace--app-last app) nil))
        (when (eq (agent-workspace--app-open app) agent)
          (setf (agent-workspace--app-open app) nil))))
-    (when (and (not agent-workspace--closing) (agent-workspace--shown-p app))
-      (with-selected-frame (agent-workspace--app-frame app)
-        (cond ((eq what 'favourite)
-               ;; The stage in its new order, every line's star (a crew's
-               ;; first favourite: a blank before every other name).
-               (agent-workspace--retile app)
-               (agent-workspace--redraw app))
-              ((or (memq what '(created forgotten session renamed))
-                   (not (equal (agent-workspace--plan app) (agent-workspace--app-plan app))))
-               (agent-workspace--retile app)
-               ;; Its role changed: the issue list too (whom its roles' issues
-               ;; are for: "nobody in the crew takes these").
-               (when (eq what 'role)
-                 (agent-workspace--issues-redraw (agent-workspace--app-project app))))
-              ;; Its context's usage, its ⚠ held, an issue being given
-              ;; it, its worktree long to make: on its own lines only.
-              ((memq what '(usage held giving making)) (agent-workspace--redraw-lines app (list agent)))
-              (t (agent-workspace--redraw app)))))
+    (if agent-workspace--changes-held
+        (push (cons agent what) (cdr agent-workspace--changes-held))
+      (agent-workspace--change-draw app agent what))
     ;; Its time's ticks (drawn just now: not again).
     (when (memq what '(state created forgotten issue))
       (agent-workspace--tick-schedule))))
+
+(defun agent-workspace--retile-due-p (app agent what)
+  "Non-nil if AGENT's WHAT having changed lays APP's stage out again.
+Its session new: only in its open pane; folded, its bar stays where it is."
+  (or (memq what '(created forgotten renamed))
+      (and (eq what 'session) (eq (agent-workspace--app-open app) agent))
+      (not (equal (agent-workspace--plan app) (agent-workspace--app-plan app)))))
+
+(defun agent-workspace--change-draw (app agent what)
+  "APP drawn again, or laid out again, AGENT's WHAT having changed."
+  (when (and (not agent-workspace--closing) (agent-workspace--shown-p app))
+    (with-selected-frame (agent-workspace--app-frame app)
+      (cond ((eq what 'favourite)
+             ;; The stage in its new order, every line's star (a crew's
+             ;; first favourite: a blank before every other name).
+             (agent-workspace--retile app)
+             (agent-workspace--redraw app))
+            ((agent-workspace--retile-due-p app agent what)
+             (agent-workspace--retile app)
+             ;; Its role changed: the issue list too (whom its roles' issues
+             ;; are for: "nobody in the crew takes these").
+             (when (eq what 'role)
+               (agent-workspace--issues-redraw (agent-workspace--app-project app))))
+            ;; Its context's usage, its ⚠ held, an issue being given
+            ;; it, its worktree long to make: on its own lines only.
+            ((memq what '(usage held giving making)) (agent-workspace--redraw-lines app (list agent)))
+            (t (agent-workspace--redraw app))))))
+
+(defun agent-workspace--drawn-once (function)
+  "Call FUNCTION, the apps drawn once for what changes in it: its value.
+An agent's session started again changes its state, its buffer (gone, then
+new) and its session: each laid the stage out again, every window of it
+made anew.  In another's FUNCTION: drawn as that one ends."
+  (if agent-workspace--changes-held
+      (funcall function)
+    (let ((held (list t)))
+      (unwind-protect (let ((agent-workspace--changes-held held))
+                        (funcall function))
+        (agent-workspace--changes-draw (reverse (cdr held)))))))
+
+(defun agent-workspace--changes-draw (changes)
+  "Each app drawn once for CHANGES, (AGENT . WHAT) each, in order."
+  (pcase-dolist (`(,project . ,changes)
+                 (seq-group-by (lambda (change) (agent-workspace-agent-project (car change))) changes))
+    (when-let* ((app (agent-workspace--app project))
+                ((not agent-workspace--closing))
+                ((agent-workspace--shown-p app)))
+      (with-selected-frame (agent-workspace--app-frame app)
+        (when (seq-some (lambda (change)
+                          (or (eq (cdr change) 'favourite)
+                              (agent-workspace--retile-due-p app (car change) (cdr change))))
+                        changes)
+          (agent-workspace--retile app))
+        (agent-workspace--redraw app)))))
 
 
 ;; ====== THE TIMER ======

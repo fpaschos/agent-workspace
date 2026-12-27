@@ -1575,6 +1575,26 @@ none, nil."
       (should-not (agent-workspace--system-processes))
       (should (= asked 6)))))
 
+(ert-deftest agent-workspace-session/its-processes-from-a-listing-just-made ()
+  "A session's processes found in a listing made in the background, at any
+depth, those gone since left out, the system's not asked one by one; with
+no listing (no ps, or it printed nothing), from the system's."
+  (let ((start (current-time))
+        (asked 0)
+        (given 'none))
+    (cl-letf (((symbol-function 'process-attributes)
+               (lambda (pid) (unless (= pid 13) `((ppid . ,(pcase pid (1 0) (10 1) (_ 10))) (start . ,start) (state . "S")))))
+              ((symbol-function 'list-system-processes) (lambda () (cl-incf asked) (list 1 10 11))))
+      (let ((agent-workspace--processes-listed
+             (agent-workspace--background-children "   10     1\n   11    10\n   12    11\n   13    10\n   20     1\n")))
+        (should (equal (sort (mapcar #'car (agent-workspace--session-processes 10)) #'<) '(10 11 12)))
+        (should (= asked 0)))
+      (should (equal (sort (mapcar #'car (agent-workspace--session-processes 10)) #'<) '(10 11)))
+      (should (= asked 1)))
+    (cl-letf (((symbol-function 'executable-find) #'ignore))
+      (agent-workspace--processes-then (lambda (children) (setq given children)))
+      (should-not given))))
+
 (ert-deftest agent-workspace-session/stops-with-no-process-listed ()
   "The system listing no process: an agent put to sleep, and the crew closed,
 end their sessions all the same."
