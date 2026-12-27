@@ -214,8 +214,8 @@ they aren't in the crew)" role id)
        (format "to %s%s: bd update %s%s --status open --assignee %s --append-notes \"...\"%s"
                whose pick id relabel assignee (if role "" ". Tell the user that it waits for that workflow"))))))
 
-;; What the agents are told (below) and what your key does (flow-move.el) are
-;; both made from it: the two agree.
+;; What the agents are told (below) and what the coordinator does
+;; (coordinator.el, your key's moves too) are both made from it: they agree.
 (defun agent-workspace--flow-target (project flow from to back steps)
   "What moves an issue of PROJECT from FLOW's step FROM to its step TO.
 BACK: it's sent back there.  STEPS: its steps so far

@@ -175,9 +175,8 @@ the one who built it, with a note, the reviewer's label gone."
       (pcase-let* ((`(,outcome ,to ,back) case)
                    (issue '(:id "demo-1" :status blocked :labels ("flow:workspace-change" "step:decide")))
                    (flow (cdr (assoc "workspace-change" agent-workspace-test-flows--data)))
-                   (choice (seq-find (lambda (choice) (equal (plist-get choice :outcome) outcome))
-                                     (agent-workspace--flow-move-choices project flow "decide" nil)))
-                   (args (agent-workspace--flow-move-args project issue choice "1"))
+                   (args (agent-workspace--coordinator-args
+                          (agent-workspace-coordinator-work-out project issue outcome)))
                    (told (car (agent-workspace--flow-target-told ada "demo-1" flow "decide" to back nil))))
         (should (string-search (string-join (seq-take-while (lambda (arg) (not (string-prefix-p "--status" arg)))
                                                             (nthcdr 4 args))
