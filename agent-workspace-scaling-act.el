@@ -257,7 +257,9 @@ as one added is once its worktree is there."
                              (if failed
                                  (agent-workspace--scaling-failed project role nil failed (float-time))
                                (agent-workspace--scaling-did project 'added role (agent-workspace-agent-name agent)
-                                                             why)))))))
+                                                             why))
+                             ;; The look that asked for it is over.
+                             (agent-workspace--flow-pane-scaling-looked project))))))
           ;; Its failures kept, till it's seen to work.
           (agent-workspace--scaling-role-put
            project :tries role

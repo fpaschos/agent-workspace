@@ -553,9 +553,18 @@ shown by itself, first.  An agent renamed since by its new name."
         (should (< (string-search "why 25" text) (string-search "why 24" text) (string-search "why 6 " text)))
         (should-not (string-search "why 5 " text))
         (should (string-search (concat (format-time-string "%Y-%m-%d %H:%M" (- now (* 20 7200))) " removed") text)))
-      ;; A look that starts an agent: there, nothing pressed.
+      ;; A look that starts an agent: there once its worktree is, nothing
+      ;; pressed.
       (setq rows (list (agent-workspace-test-flow-scaling--row "reviewer" :agents 0 :count 0 :up 0 :running 0 :ready 1)))
       (agent-workspace--scaling-look project)
+      (let ((did (symbol-function 'agent-workspace--scaling-did)))
+        (cl-letf (((symbol-function 'agent-workspace--scaling-did)
+                   (lambda (&rest args)
+                     ;; Waiting gave the batch frame its own size back.
+                     (agent-workspace-test-frame-size 180 45)
+                     (apply did args))))
+          (should (agent-workspace-test-wait-for
+                   (lambda () (string-match-p "[0-9:]+ added " (agent-workspace-test-flow-scaling--text pane))) 10))))
       (should (= (length (funcall agents)) 20))
       (let ((name (car (funcall agents))))
         (should (equal (agent-workspace-agent-role (agent-workspace-agent name project)) "reviewer"))
