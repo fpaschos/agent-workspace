@@ -41,6 +41,9 @@
 ;;   long (stalls.el: how long it usually takes); one that's a part of its
 ;;   flow's step (flow-parts.el), whatever its time, with its part and how it
 ;;   ended, unless it was done (ended: failed, stopped, unknown).
+;; - move: an issue moved by the coordinator (coordinator.el): who had it
+;;   moved (an agent, or "you"), the outcome, its flow, the steps from and
+;;   to (none: closed), and why, in words.
 ;; - scaling: what scaling did (scaling-act.el), its action: added, woken,
 ;;   started (again), removed, failed (one didn't start), held (a limit stops
 ;;   it, said once); with its role, its agent if there's one, and why, in
@@ -200,10 +203,10 @@ written again without them."
 (defun agent-workspace-log-entries (project)
   "PROJECT's log's entries, the newest first: plists.
 Each its :time (seconds) and :kind (open, close, state, renamed, usage,
-command, scaling), then its keys: :agent, :role, :state, :issue; :from (a
-name before); :tokens, :cost, :currency; :command, :seconds, :part,
-:ended; scaling's :action (added, woken, started, removed, failed, held)
-and :why.
+command, move, scaling), then its keys: :agent, :role, :state, :issue;
+:from (a name before); a move's :outcome, :flow, :from, :to and :why;
+:tokens, :cost, :currency; :command, :seconds, :part, :ended; scaling's
+:action (added, woken, started, removed, failed, held) and :why.
 While it's read, those read so far."
   (let ((log (agent-workspace--log-get project)))
     (if (plist-get log :reading)

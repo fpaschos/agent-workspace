@@ -387,7 +387,9 @@ machine:
   as it changes, with its role and issue; an agent renamed; each turn's tokens (agent-shell's, at its end) and what its
   session's cost rose by, with the issue the turn was on; each command an agent ran that took 10 seconds or more, and
   how long, for [its stalls](#stalls); each one that's [a part of its step](working-together.md#whats-inside-a-step),
-  whatever its time, with the part and whether it failed; what [scaling](agents.md#in-the-crews-log) did, and why,
+  whatever its time, with the part and whether it failed; each issue moved with
+  [`finish`](command-line.md#finish) or [`x`](#moving-an-issue-on-from-a-step-of-yours): its outcome, the steps it went
+  from and to, and why, which the pulse leaves out; what [scaling](agents.md#in-the-crews-log) did, and why,
   which the pulse leaves out.
 - Closed time: when Emacs stopped without closing the crew (it crashed, it was killed), the crew counts as closed from
   the log's last line before it opened again. Closed time is its own colour in the hours, never idle, and a hand open
@@ -525,7 +527,7 @@ they don't fit either.
 | Several | Which one, each with where it leads: `changes: back to build, for ken, who did it` |
 
 - It then changes the issue in Beads, as you: its labels, its status and its assignee, as the flow says. The next role's
-  looping agent can take it.
+  looping agent can take it. The Activity panel says it, with why.
 - Work sent back goes to the agent that did that step, if the crew still has it. You're asked for a note saying what it
   needs; leave it empty for none. An outcome that reruns your own step keeps the issue there, and its note says so
   even if you write nothing: `Again at approve`.

@@ -24,6 +24,7 @@
 #   config get issue_prefix
 #   history ID --events
 #   dep list ID... [--direction up] [--type T]
+#   dep add ID OTHER [--type T]
 #   count --parent P [--by-status]
 #   comment ID [--] TEXT
 #
@@ -251,7 +252,20 @@ if ($command eq 'history') {
 }
 
 if ($command eq 'dep') {
-  fail(2, "stand-in bd: dep list only") unless ($words[0] // '') eq 'list';
+  if (($words[0] // '') eq 'add') {
+    my ($issue, $other) = map { find_issue($_ // '') || fail(1, "Error: resolving issue ID: no issue found") } @words[1, 2];
+    my $type = opt('type') // 'blocks';
+    # As bd: none beside a parent's; one there already, nothing done.
+    fail(1, "Error: $issue->{id} is a child of $other->{id}")
+      if ($issue->{parent} // '') eq $other->{id} || ($other->{parent} // '') eq $issue->{id};
+    unless (grep { $_->{id} eq $other->{id} && $_->{type} eq $type } @{$issue->{links} || []}) {
+      push @{$issue->{links}}, { type => $type, id => $other->{id} };
+      save();
+    }
+    answer({ issue_id => $issue->{id}, depends_on_id => $other->{id}, type => $type, status => 'added' },
+           "✓ Added dependency");
+  }
+  fail(2, "stand-in bd: dep list and dep add only") unless ($words[0] // '') eq 'list';
   my %ids = map { $_ => 1 } @words[1 .. $#words];
   fail(1, "Error: an issue id is required") unless %ids;
   fail(2, "stand-in bd: dep list --direction up only") unless (opt('direction') // '') eq 'up';

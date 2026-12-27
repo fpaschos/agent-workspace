@@ -210,6 +210,121 @@ filed, this one closed; worked out only: making it is refused."
       (should-error (agent-workspace-coordinator-make move #'ignore (lambda (&rest _) (ert-fail "bd asked")))
                     :type 'user-error))))
 
+(defun agent-workspace-test-coordinator--filed (&rest labels)
+  "The issues filed for demo-1's outcome, one for each of LABELS: demo-2 on.
+Then demo-1's own history has it at investigate, ivy's."
+  (agent-workspace-test-coordinator--file "flow:alert,investigation" "ivy")
+  (dolist (its labels)
+    (agent-workspace-test-coordinator--bd "ivy" "create" "--title" "Fix" "--labels" its)))
+
+(defun agent-workspace-test-coordinator--states (&rest ids)
+  "Issues IDS now: each its status, its labels sorted, whom it's linked to."
+  (mapcar (lambda (id)
+            (let ((issue (car (agent-workspace-test-coordinator--json "show" id))))
+              (list (alist-get 'status issue) (sort (copy-sequence (alist-get 'labels issue)) #'string<)
+                    (mapcar (lambda (dep) (cons (alist-get 'id dep) (alist-get 'dependency_type dep)))
+                            (alist-get 'dependencies issue)))))
+          ids))
+
+(defconst agent-workspace-test-coordinator--both
+  '(("blocked" ("flow:ticket" "step:open") (("demo-1" . "related")))
+    ("open" ("area" "flow:verify" "test") (("demo-1" . "related")))
+    ("closed" ("flow:alert" "investigation") nil))
+  "demo-2, demo-3 and demo-1, gone on as both of its outcome's issues.")
+
+(ert-deftest agent-workspace-coordinator/another-flow-filed ()
+  "The issues filed: each linked, with its flow's labels and its status,
+those of the project's own kept; then this one closed, with why."
+  (agent-workspace-test-coordinator agent-workspace-test-flows--data nil '(("ivy" "investigator") ("ken" "builder"))
+    (agent-workspace-test-coordinator--filed "" "area")
+    (let ((move (agent-workspace-test-coordinator--out project "both" :by "ivy" :filed '("demo-2" "demo-3") :notes "Copied twice")))
+      (should (equal (plist-get move :why) "both at investigate, of the flow alert, goes on as demo-2, at open of the \
+flow ticket, and demo-3, at reproduce of the flow verify"))
+      (should (eq (plist-get (car (agent-workspace-test-coordinator--made move)) :state) 'moved)))
+    (should (equal (agent-workspace-test-coordinator--states "demo-2" "demo-3" "demo-1") agent-workspace-test-coordinator--both))
+    (should (equal (alist-get 'close_reason (agent-workspace-test-coordinator--shown)) "Copied twice"))))
+
+(ert-deftest agent-workspace-coordinator/another-flow-stopped-halfway ()
+  "bd failing after any one of its commands: said, this one still open; the
+same move made again goes on from there, to the same end, and an issue
+already in its flow isn't touched."
+  (dotimes (stop 5)
+    (agent-workspace-test-coordinator agent-workspace-test-flows--data nil '(("ivy" "investigator") ("ken" "builder"))
+      (agent-workspace-test-coordinator--filed "" "area")
+      (cl-flet ((out () (agent-workspace-test-coordinator--out project "both" :by "ivy" :filed '("demo-2" "demo-3"))))
+        (let ((writes 0) (result nil))
+          (agent-workspace-coordinator-make
+           (out) (lambda (got) (setq result got))
+           (lambda (project actor args callback)
+             (if (and (member (car args) '("dep" "update" "close")) (= (cl-incf writes) (1+ stop)))
+                 (funcall callback '(1 . "Error: the disk is full"))
+               (agent-workspace--bd-ask project actor args callback))))
+          (agent-workspace-test-wait-for (lambda () result))
+          (should (eq (plist-get result :state) (if (= stop 0) 'failed 'halfway)))
+          (should (string-search "the disk is full" (plist-get result :why)))
+          (should (equal (car (agent-workspace-test-coordinator--now)) "in_progress")))
+        ;; Taken by a builder meanwhile, the first one: left as it is.
+        (when (= stop 4)
+          (agent-workspace-test-coordinator--bd "sam" "update" "demo-3" "--status" "in_progress" "--assignee" "tom"))
+        (should (eq (plist-get (car (agent-workspace-test-coordinator--made (out))) :state) 'moved))
+        (should (equal (agent-workspace-test-coordinator--states "demo-2" "demo-3" "demo-1")
+                       (if (< stop 4) agent-workspace-test-coordinator--both
+                         (cl-destructuring-bind (one two three) agent-workspace-test-coordinator--both
+                           (list one (cons "in_progress" (cdr two)) three)))))))))
+
+(ert-deftest agent-workspace-coordinator/another-flow-refused ()
+  "Issues that don't fit: too few, itself, one not there, another's, one in
+another flow, one filed for an outcome that leads to none: nothing changes."
+  (agent-workspace-test-coordinator agent-workspace-test-flows--data nil '(("ivy" "investigator") ("ken" "builder"))
+    (agent-workspace-test-coordinator--filed "" "" "flow:verify,test")
+    (agent-workspace-test-coordinator--bd "ken" "update" "demo-3" "--claim")
+    (cl-flet ((all () (agent-workspace-test-coordinator--states "demo-1" "demo-2" "demo-3" "demo-4"))
+              (error-of (outcome &rest filed) (agent-workspace-test-coordinator--error project outcome :by "ivy" :filed filed)))
+      (let ((before (all)))
+        (should (string-prefix-p "both goes on as 2 issues, not 1: name them in this order, one at open of the flow ticket"
+                                 (error-of "both" "demo-2")))
+        (should (string-prefix-p "demo-1 can't go on as itself" (error-of "fix" "demo-1")))
+        (should (string-search "leads to no other flow" (error-of "nothing" "demo-2")))
+        (pcase-dolist (`(,id ,why) '(("demo-9" "demo-9: ") ("demo-3" "demo-3 is ken's")
+                                     ("demo-4" "demo-4 is in the flow verify already")))
+          (let ((made (car (agent-workspace-test-coordinator--made
+                            (agent-workspace-test-coordinator--out project "fix" :by "ivy" :filed (list "demo-2" id))))))
+            (should (eq (plist-get made :state) 'failed))
+            (should (string-prefix-p why (plist-get made :why)))))
+        (should (equal (all) before))))))
+
+(ert-deftest agent-workspace-coordinator/another-flow-needed-first ()
+  "Of several filed, one that needs another comes after it."
+  (should (equal (mapcar (lambda (issue) (alist-get 'id issue))
+                         (agent-workspace--coordinator-in-order
+                          '(((id . "a") (dependencies ((id . "b") (dependency_type . "blocks"))))
+                            ((id . "b") (dependencies ((id . "c") (dependency_type . "blocks"))
+                                                      ((id . "z") (dependency_type . "blocks"))))
+                            ((id . "c") (dependencies ((id . "a") (dependency_type . "related")))))))
+                 '("c" "b" "a"))))
+
+(ert-deftest agent-workspace-coordinator/handed-back ()
+  "hand-back, in a flow and in none, at any step: in its queue again, open
+and nobody's, its labels as they were, with the notes."
+  (dolist (labels '("flow:ticket,build" "build" "docs"))
+    (agent-workspace-test-coordinator agent-workspace-test-flows--data nil agent-workspace-test-coordinator--crew
+      (agent-workspace-test-coordinator--file labels "ken")
+      (let ((move (agent-workspace-test-coordinator--out project "hand-back" :by "ken" :notes "No database here")))
+        (should (eq (plist-get move :does) 'hand-back))
+        (should (eq (plist-get (car (agent-workspace-test-coordinator--made move)) :state) 'moved)))
+      (should (equal (agent-workspace-test-coordinator--now)
+                     (list "open" nil (sort (split-string labels ",") #'string<) "No database here"))))))
+
+(ert-deftest agent-workspace-coordinator/in-no-flow-by-its-holder-s-role ()
+  "In no flow, given to an agent of another role than its label's: at that
+agent's step, and neither role's label stays."
+  (agent-workspace-test-coordinator nil agent-workspace-test-coordinator--chain
+      '(("tom" "tester") ("ken" "builder") ("ada" "reviewer"))
+    (agent-workspace-test-coordinator--file "build" "tom")
+    (let ((move (agent-workspace-test-coordinator--out project "done" :by "tom")))
+      (should (equal (agent-workspace-test-coordinator--of move :from :to :add :remove)
+                     '("tester" "reviewer" ("review") ("build")))))))
+
 (ert-deftest agent-workspace-coordinator/refused ()
   "No such outcome: those it has named; a flow that can't be followed, one
 closed, none of its labels a role's: why."

@@ -1634,6 +1634,38 @@ first line."
       (should (agent-workspace-test-room--answered project "ok: Answer to choice c1"))
       (should (equal (agent-workspace-test-room--yours project) '(("ada" "Answer to choice c1 (Which one?): A. Note: first")))))))
 
+(ert-deftest agent-workspace-room/a-move-said-once ()
+  "A move said as it's made isn't said again once it's fetched, whether the
+fetch began after it or has it already; what's done after it is, and one of
+an issue moved by bd alone."
+  (agent-workspace-test-with-reset
+    (let* ((project (file-name-as-directory (file-truename (make-temp-file (agent-workspace-test-tmp-file "room-moved-") t))))
+           (agent-workspace--room-moves (make-hash-table :test #'equal))
+           (agent-workspace--crews (make-hash-table :test #'equal))
+           (feed (generate-new-buffer " *room-moved*"))
+           (said nil)
+           (issue (lambda (status assignee labels &optional id)
+                    (list :id (or id "p-1") :title "Lexer" :status status :assignee assignee :labels labels)))
+           (fetched (lambda (started &rest issues)
+                      (setq said nil)
+                      (agent-workspace--room-issues-h project (list :issues issues :started started :actor "sam"))
+                      (length said))))
+      (puthash project (list (agent-workspace--make-agent :name "sam" :role "builder" :project project :state 'desk))
+               agent-workspace--crews)
+      (cl-letf (((symbol-function 'agent-workspace--room-feed) (lambda (_project) feed))
+                ((symbol-function 'agent-workspace-room-post) (lambda (_project &rest entry) (push (plist-get entry :text) said))))
+        (funcall fetched nil (funcall issue 'open nil '("build")))
+        (agent-workspace-room-moved project "p-1" :status 'open :assignee "" :add '("review") :remove '("build"))
+        ;; One that began before it, and hasn't it: still to come.
+        (should (= 0 (funcall fetched 1.0 (funcall issue 'open nil '("build")))))
+        (should (= 0 (funcall fetched (+ 5 (float-time)) (funcall issue 'open nil '("review")))))
+        (should-not (gethash (agent-workspace--root project) agent-workspace--room-moves))
+        ;; Moved the same way by bd: said.
+        (should (= 1 (funcall fetched (+ 5 (float-time)) (funcall issue 'open nil '("build")))))
+        ;; Closed after its move, both in one fetch: the close is said.
+        (agent-workspace-room-moved project "p-1" :status 'open :assignee "" :add '("review") :remove '("build"))
+        (should (= 1 (funcall fetched (+ 5 (float-time)) (funcall issue 'closed nil '("review")))))))))
+
 (provide 'agent-workspace-room-tests)
 
 ;;; agent-workspace-room-tests.el ends here

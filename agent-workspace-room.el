@@ -1027,14 +1027,64 @@ An issue assigned to someone outside the crew is theirs: not said."
                 said))))
     (nreverse said)))
 
+(defvar agent-workspace--room-moves (make-hash-table :test #'equal)
+  "The moves of issues said as they were made, not fetched yet.
+A project's root to a list of (ID TIME . PROPS), the latest first
+\(`agent-workspace-room-moved').")
+
+(defun agent-workspace-room-moved (project id &rest props)
+  "Issue ID of PROJECT moved, and said already: not again once it's fetched.
+PROPS, what the move changed: :status (a symbol), :assignee (\"\" for
+nobody), and :add and :remove, labels.  What's done to it after is said."
+  (push (cons id (cons (float-time) props))
+        (gethash (agent-workspace--root project) agent-workspace--room-moves)))
+
+(defun agent-workspace--room-after-move (issue move)
+  "ISSUE, as fetched before MOVE, one of `agent-workspace--room-moves', as after."
+  (pcase-let ((`(,_ ,_ . ,(map :status :assignee :add :remove)) move)
+              (after (copy-sequence issue)))
+    (setq after (plist-put after :status status)
+          after (plist-put after :assignee (unless (string-empty-p assignee) assignee)))
+    (plist-put after :labels (seq-union (seq-difference (plist-get issue :labels) remove) add))))
+
+(defun agent-workspace--room-move-in-p (move started after)
+  "Non-nil if a fetch has MOVE in it: STARTED once it was made, or AFTER says.
+AFTER: the issues it fetched, one of them as MOVE left it."
+  (pcase-let ((`(,id ,time . ,(map :status :assignee :add :remove)) move))
+    (or (and started (> started time))
+        (when-let* ((issue (seq-find (lambda (issue) (equal (plist-get issue :id) id)) after)))
+          (and (eq (plist-get issue :status) status)
+               (equal (or (plist-get issue :assignee) "") assignee)
+               (not (seq-difference add (plist-get issue :labels)))
+               (not (seq-intersection remove (plist-get issue :labels))))))))
+
+(defun agent-workspace--room-before (project before data)
+  "BEFORE, PROJECT's issues as last fetched, with the moves DATA has in them.
+DATA: what's fetched now.  Those moves are forgotten: said once."
+  (let* ((root (agent-workspace--root project))
+         (in (seq-filter (lambda (move)
+                           (agent-workspace--room-move-in-p move (plist-get data :started) (plist-get data :issues)))
+                         (gethash root agent-workspace--room-moves))))
+    (puthash root (seq-difference (gethash root agent-workspace--room-moves) in #'eq) agent-workspace--room-moves)
+    (dolist (move (reverse in))
+      (setq before (mapcar (lambda (issue)
+                             (if (equal (plist-get issue :id) (car move))
+                                 (agent-workspace--room-after-move issue move)
+                               issue))
+                           before)))
+    before))
+
 (defun agent-workspace--room-issues-h (project data)
   "PROJECT's issues just fetched (DATA, issues.el's):
 what its agents did to them since the fetch before, said in its room;
-the first fetch, the baseline, says nothing.  In
+the first fetch, the baseline, says nothing; nor is a move said already
+\(`agent-workspace-room-moved') said again.  In
 `agent-workspace-issues-fetched-functions'."
   (unless (plist-get data :error)
     (with-current-buffer (agent-workspace--room-feed project)
-      (let ((before agent-workspace--room-issues))
+      (let ((before (and agent-workspace--room-issues
+                         (cons (car agent-workspace--room-issues)
+                               (agent-workspace--room-before project (cdr agent-workspace--room-issues) data)))))
         (setq agent-workspace--room-issues (cons (or (car before) (float-time)) (plist-get data :issues)))
         (when before
           (pcase-dolist (`(,name . ,text) (agent-workspace--issues-said project (cdr before) (plist-get data :issues)

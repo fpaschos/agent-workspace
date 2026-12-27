@@ -125,7 +125,7 @@ As bd show has them, the issues themselves, or bd list, their ids."
   "The ids of those of DEPS that may have led to the issue depending on them.
 DEPS, (ID . TYPE) each, as `agent-workspace--chain-deps' has them.  By their
 links: the issue an outcome leads to is `related' to the one it's from, as
-its agent is told (`agent-workspace--flow-other-told'), or `discovered-from'
+its agent is told (`agent-workspace--coordinator-others'), or `discovered-from'
 it.  Not `blocks', which only waits for it, nor `relates-to', which bd
 writes on either issue."
   (seq-keep (pcase-lambda (`(,id . ,type)) (and (member type '("related" "discovered-from")) id)) deps))

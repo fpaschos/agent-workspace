@@ -184,7 +184,7 @@ and the functions with KEY read or answer that one. Without KEY, it's the latest
 | `(agent-workspace-mode-line)` | In a buffer of an agent's worktree, the agent for its mode line: `"▌A ada · builder"`; else nil. The mode adds it to `mode-line-misc-info`. |
 | `(agent-workspace-tab-prefix BUFFER)` | BUFFER's tab's start, if it visits a file of an agent's worktree: its avatar and a space; else nil. For a tab bar of yours. |
 | `(agent-workspace-project-name ROOT)` | ROOT's project name if it's an agent's worktree: `"demo · ada"`. |
-| `(agent-workspace-log-entries PROJECT)` | Its crew's log ([the pulse's](the-app.md#the-crews-log)), the newest first: plists, each its `:time` (seconds) and `:kind` (`open`, `close`, `state`, `renamed`, `usage`, `command`, `scaling`), then `:agent`, `:role`, `:state`, `:issue`, `:from`, `:tokens`, `:cost`, `:currency`; a command's `:command`, `:seconds`, and, if it was a part of a step, `:part` and how it `:ended` (`failed`, `stopped`, `unknown`; nil, done); what [scaling](agents.md#scaling) did, its `:action` (`added`, `woken`, `started`, `removed`, `failed`, `held`) and `:why`. While it's read, what's read so far. |
+| `(agent-workspace-log-entries PROJECT)` | Its crew's log ([the pulse's](the-app.md#the-crews-log)), the newest first: plists, each its `:time` (seconds) and `:kind` (`open`, `close`, `state`, `renamed`, `usage`, `command`, `move`, `scaling`), then `:agent`, `:role`, `:state`, `:issue`, `:from`, `:tokens`, `:cost`, `:currency`; a command's `:command`, `:seconds`, and, if it was a part of a step, `:part` and how it `:ended` (`failed`, `stopped`, `unknown`; nil, done); an issue's move, its `:outcome`, `:flow`, `:from`, `:to` (nil: closed) and `:why`, its `:agent` `"you"` for `x`; what [scaling](agents.md#scaling) did, its `:action` (`added`, `woken`, `started`, `removed`, `failed`, `held`) and `:why`. While it's read, what's read so far. |
 | `(agent-workspace-keymap-bindings MAP)` | MAP's own keys, a prefix's too, not its parent's nor evil's states': `(([113] . agent-workspace-branches-quit) ...)`. To bind in Vim's states ([With evil](the-app.md#with-evil)). |
 
 ```elisp
@@ -277,25 +277,29 @@ Where an issue is, a plist:
 ### An issue's next move
 
 The coordinator works out where an issue goes by the outcome of its step, and makes that move in `bd`. It's plain code,
-and keeps nothing between two moves: Beads says where each issue is. `x` goes through it. In a project without flow
+and keeps nothing between two moves: Beads says where each issue is. `x` and
+[`finish`](command-line.md#finish) go through it. In a project without flow
 files, or for an issue in no flow, it follows the roles' `hands-to` and `returns-to`: the outcomes are `done` and
-`changes`, or, with `hands-to: any`, each other role's name.
+`changes`, or, with `hands-to: any`, each other role's name. Every step has `hand-back` too: the issue is in its queue
+again.
 
 | Function | What it does |
 |---|---|
-| `(agent-workspace-coordinator-work-out PROJECT ISSUE OUTCOME &key notes by to label events)` | The move ISSUE, an issue plist, makes when its step has OUTCOME, as below. Changes nothing. NOTES, what the next one needs, or why it's closed; BY, who reports it: an agent's name, nil for you; TO, which step, of an outcome that leads to several; LABEL, which of the next role's labels; EVENTS, `bd history ID --events`' JSON: without it, one sent back is nobody's. A user error naming the step's outcomes, if OUTCOME isn't one, or saying which roles the crew lacks. |
-| `(agent-workspace-coordinator-make MOVE CALLBACK &optional ASK)` | Makes MOVE in one `bd` command, as who reports it, in the background: only if the issue is still at that step, with the same assignee. Calls CALLBACK with a plist: `:state` (`moved`; `changed`, someone else moved it; `failed`; `unknown`, `bd` took too long), `:move`, the one made, and `:why` it isn't. A user error for one that leads to another flow. ASK runs `bd` in place of the default: `(PROJECT ACTOR ARGS CALLBACK)`. |
+| `(agent-workspace-coordinator-work-out PROJECT ISSUE OUTCOME &key notes by to label events filed)` | The move ISSUE, an issue plist, makes when its step has OUTCOME, as below. Changes nothing. NOTES, what the next one needs, or why it's closed; BY, who reports it: an agent's name, nil for you; TO, which step, of an outcome that leads to several; LABEL, which of the next role's labels; EVENTS, `bd history ID --events`' JSON: without it, one sent back is nobody's; FILED, the ids of the issues filed for an outcome that leads to another flow. A user error naming the step's outcomes, if OUTCOME isn't one, or saying which roles the crew lacks. |
+| `(agent-workspace-coordinator-make MOVE CALLBACK &optional ASK)` | Makes MOVE in one `bd` command, as who reports it, in the background: only if the issue is still at that step, with the same assignee. Calls CALLBACK with a plist: `:state` (`moved`; `changed`, someone else moved it; `failed`; `halfway`, some of the issues it goes on as were changed and it isn't closed: make it again; `unknown`, `bd` took too long), `:move`, the one made, and `:why` it isn't. One that leads to another flow puts the issues filed for it there first; a user error without them. ASK runs `bd` in place of the default: `(PROJECT ACTOR ARGS CALLBACK)`. |
+| `(agent-workspace-coordinator-say MOVE)` | Says MOVE, made, in the Activity panel and in the crew's log, with why. |
+| `(agent-workspace-finish AGENT OUTCOME ANSWER &key id notes to filed)` | AGENT's part of its issue is over, with OUTCOME, as [`finish`](command-line.md#finish) does: worked out, made and said. ANSWER is called with the reply, a plist. |
 
 A move, a plist:
 
-- `:outcome`, and `:does`, what it does: `on`, `back`, `end` or `flow`; `:why`, a sentence.
+- `:outcome`, and `:does`, what it does: `on`, `back`, `end`, `flow` or `hand-back`; `:why`, a sentence.
 - `:flow`, its flow's name, nil when it follows the roles; `:from` and `:to`, its steps (roles then); `:role`, the next
   one's.
 - `:add` and `:remove`, labels; `:pick`, those to choose LABEL from, when nothing says which it gets.
 - `:status` and `:assignee`, `""` for nobody. A step of yours: `blocked`, nobody's. Sent back: the agent's that did
   that step. An agent whose own role has the next step keeps the issue.
 - `:note`, added to its notes, or `:reason`, why it's closed.
-- `:others`, for an outcome that leads to another flow: the issues to file, each `:flow`, `:job`, `:role`, `:labels`,
+- `:others`, for an outcome that leads to another flow: the issues it goes on as, each `:id` (if filed), `:flow`, `:job`, `:role`, `:labels`,
   `:status` and `:link`.
 
 ## The Activity panel

@@ -47,13 +47,26 @@
 ;; don't change bd's revision, so its step is compared as it's read, right
 ;; before.
 ;;
+;; An outcome that leads to another flow goes on as the issues filed for it,
+;; by their ids.  Each gets its link to this one, then its labels and its
+;; status, in one guarded command, those that others need first; this one is
+;; closed last.  Stopped halfway, the same move made again goes on from there:
+;; an issue linked and in its flow already is left alone.
+;;
+;; hand-back is an outcome of every step: the issue is open again, nobody's,
+;; at the step it was at, for an agent that can't go on.
+;;
+;; A move made is said (`agent-workspace-coordinator-say') in the crew's room
+;; and in its log, with why, by whoever had it made (finish.el, x).
+;;
 ;; An issue in no flow follows one made in memory from the roles' hands-to
 ;; and returns-to and the crew as it is then: a step for each role that has
 ;; labels, named after it, with the outcomes done (its hands-to, or the end)
 ;; and changes (its returns-to), or, handing to any, one for each other
 ;; role.  No file is written, and Agent workflow isn't needed.  In a project
 ;; with flow files, a role with neither key has no outcome: such an issue
-;; stays where it is.
+;; stays where it is.  Its step is its agent's role, while one holds it (you
+;; may give an agent any issue), else its label's.
 
 ;;; Code:
 
@@ -75,14 +88,20 @@
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-labelled "agent-workspace-flows")
 (declare-function agent-workspace--flow-of "agent-workspace-flows")
+(declare-function agent-workspace--flow-place "agent-workspace-flows")
+(declare-function agent-workspace--flow-reached "agent-workspace-flows")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
 (declare-function agent-workspace--issue "agent-workspace-issues")
 (declare-function agent-workspace--issue-role "agent-workspace-issues")
+(declare-function agent-workspace--log-open "agent-workspace-log")
+(declare-function agent-workspace--log-write "agent-workspace-log")
 (declare-function agent-workspace--role-labels "agent-workspace-handover")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-hands-to "agent-workspace-handover")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
 (declare-function agent-workspace-roles "agent-workspace-roles")
+(declare-function agent-workspace-room-moved "agent-workspace-room")
+(declare-function agent-workspace-room-post "agent-workspace-room")
 (defvar agent-workspace-flows-directory)
 
 ;; ====== A FLOW IN MEMORY ======
@@ -126,10 +145,24 @@ each role that has labels, by the crew as it is now."
 
 ;; ====== WHERE THE ISSUE IS ======
 
-(defun agent-workspace--coordinator-place (project issue events)
+(defconst agent-workspace-coordinator-hand-back "hand-back"
+  "The outcome every step has: its agent can't go on with the issue.")
+
+(defun agent-workspace--coordinator-holder-role (project issue by)
+  "The role of BY, the agent of PROJECT's crew that holds ISSUE, or nil.
+nil too if that role has no labels: no issue is at a step of it."
+  (when-let* ((by)
+              ((equal by (plist-get issue :assignee)))
+              (agent (agent-workspace-agent by project))
+              (role (agent-workspace-agent-role agent))
+              ((agent-workspace--role-labels project role)))
+    role))
+
+(defun agent-workspace--coordinator-place (project issue events &optional by)
   "Where ISSUE of PROJECT is, by its labels and EVENTS: (FLOW JOB STEPS).
-FLOW: its flow, or the one in memory; STEPS: those it did.  A user error
-if it's closed, or at no step that's known."
+FLOW: its flow, or the one in memory; STEPS: those it did.  In no flow, it's
+at the step of BY's role, if BY holds it.  A user error if it's closed, or
+at no step that's known."
   (let ((id (plist-get issue :id))
         (labels (plist-get issue :labels)))
     (when (eq (plist-get issue :status) 'closed)
@@ -150,10 +183,34 @@ if it's closed, or at no step that's known."
                     (user-error "%s is at none of its flow's steps: %s" id (plist-get at :off)))
                 steps)
         (list (agent-workspace--coordinator-flow project)
-              (or (agent-workspace--issue-role project labels)
+              (or (agent-workspace--coordinator-holder-role project issue by)
+                  (agent-workspace--issue-role project labels)
                   (user-error "%s is in no flow, and none of its labels is a role's" id))
               ;; By roles alone, its steps name no job: here, their role is.
               (mapcar (lambda (step) (append (list :job (plist-get step :role)) step)) steps))))))
+
+(defun agent-workspace--coordinator-hand-back-place (project issue events)
+  "Where ISSUE of PROJECT is handed back to, by its labels and EVENTS.
+As `agent-workspace--coordinator-place', but nil at no step that's known:
+an agent that can't go on may hand that one back too."
+  (condition-case err
+      (agent-workspace--coordinator-place project issue events)
+    (user-error (when (eq (plist-get issue :status) 'closed)
+                  (signal (car err) (cdr err))))))
+
+(defun agent-workspace--coordinator-hand-back-p (project issue outcome)
+  "Non-nil if OUTCOME hands ISSUE of PROJECT back to its step's queue.
+Not one of that name its flow's step has itself."
+  (and (equal outcome agent-workspace-coordinator-hand-back)
+       (pcase-let ((`(,flow ,job . ,_) (agent-workspace--coordinator-hand-back-place project issue nil)))
+         (not (and flow (assoc outcome (agent-workspace--flow-ways flow job)))))))
+
+(defun agent-workspace--coordinator-at (move issue events)
+  "Where ISSUE, as it's now with EVENTS, is for MOVE's outcome: a step."
+  (let ((project (plist-get move :project)))
+    (nth 1 (if (eq (plist-get move :does) 'hand-back)
+               (agent-workspace--coordinator-hand-back-place project issue events)
+             (agent-workspace--coordinator-place project issue events (plist-get move :by))))))
 
 ;; ====== WHAT ITS OUTCOME SAYS ======
 
@@ -184,10 +241,10 @@ doesn't lead there."
 
 (defun agent-workspace--coordinator-note (from to notes)
   "The note a move from step FROM to step TO adds, or nil for none.
-NOTES: what was written, or nil.  FROM again: that, which its history counts
-the round by, then NOTES."
+NOTES: what was written, or nil.  FROM again, if it's known: that, which
+its history counts the round by, then NOTES."
   (let ((notes (string-trim (or notes "")))
-        (again (and (equal from to) (agent-workspace--flow-again-words from))))
+        (again (and from (equal from to) (agent-workspace--flow-again-words from))))
     (cond ((string-empty-p notes) again)
           (again (concat again ": " notes))
           (t notes))))
@@ -230,7 +287,12 @@ nothing says which one the issue gets: the first, or LABEL.  TARGET: as
                (yours (equal role "user"))
                (kept (or (seq-intersection its has) had))
                (from-role (plist-get (agent-workspace--flow-job flow from) :role))
-               (holds (if (member from-role '(nil "user")) (agent-workspace--issue-role project has) from-role))
+               (labelled (agent-workspace--issue-role project has))
+               ;; In no flow, the agent that had it may be of another role
+               ;; than its label's: neither's stays.
+               (held (cond ((member from-role '(nil "user")) (list labelled))
+                           ((plist-get flow :name) (list from-role))
+                           (t (list from-role labelled))))
                (new (append (cond (kept) (label (list label)) (t labels)) step)))
     (when (and label (not (member label its)))
       (user-error "%s is no label of the %ss: %s" label role (string-join its ", ")))
@@ -242,7 +304,8 @@ nothing says which one the issue gets: the first, or LABEL.  TARGET: as
                       (append
                        ;; At a step of the user's it keeps its role's, which
                        ;; says who had it.
-                       (unless yours (agent-workspace--role-labels project holds))
+                       (unless yours
+                         (seq-mapcat (lambda (role) (agent-workspace--role-labels project role)) held))
                        ;; One it has though its step needs none goes too.
                        (when (plist-get flow :name)
                          (seq-filter (lambda (label) (string-prefix-p "step:" label)) has))))
@@ -263,26 +326,64 @@ TARGET: as `agent-workspace--flow-target' gives it."
                (and (equal role (agent-workspace-agent-role agent))
                     (or (not (stringp doer)) (equal doer by))))))))
 
-(defun agent-workspace--coordinator-others (project targets)
-  "The issues an outcome goes on as, at TARGETS, a (FLOW JOB) each: plists.
-:flow, :job and :role; :labels, :status and :link, what that issue of
-PROJECT gets, LINK its dependency's type.  A user error if one of the flows
-can't be followed."
+(defun agent-workspace--coordinator-pairs (id outcome targets filed)
+  "TARGETS, a (FLOW JOB) each, with the issues FILED for them: (ID FLOW JOB)s.
+One target: every one of FILED goes there.  Several: one each, in TARGETS'
+order.  None FILED: each target with a nil ID.  A user error if FILED
+doesn't fit OUTCOME of issue ID."
+  (let ((filed (seq-uniq filed)))
+    (cond
+     ((null filed) (mapcar (lambda (target) (cons nil target)) targets))
+     ((member id filed) (user-error "%s can't go on as itself: name the issue filed for %s" id outcome))
+     ((null (cdr targets)) (mapcar (lambda (other) (cons other (car targets))) filed))
+     ((= (length filed) (length targets)) (cl-mapcar #'cons filed targets))
+     (t (user-error "%s goes on as %d issues, not %d: name them in this order, %s" outcome (length targets) (length filed)
+                    (mapconcat (pcase-lambda (`(,name ,job)) (format "one at %s of the flow %s" job name))
+                               targets ", "))))))
+
+(defun agent-workspace--coordinator-others (project pairs)
+  "The issues an outcome goes on as, by PAIRS, an (ID FLOW JOB) each: plists.
+:id, the issue filed, nil if it's not known; :flow, :job and :role; :labels,
+:status and :link, what that issue of PROJECT gets, LINK its dependency's
+type.  A user error if one of the flows can't be followed."
   (mapcar
-   (pcase-lambda (`(,name ,job))
+   (pcase-lambda (`(,id ,name ,job))
      (when-let* ((problem (cdr (agent-workspace--flow-of project (list (concat "flow:" name))))))
        (user-error "It goes on in the flow %s, which can't be followed: %s" name problem))
      (pcase-let* ((flow (cdr (assoc name (agent-workspace-flows project))))
                   (`(,label . ,step) (agent-workspace--flow-step-labels project flow job)))
-       (list :flow name :job job :role (plist-get (agent-workspace--flow-job flow job) :role)
-             :labels (delq nil (list (concat "flow:" name) label step))
-             :status (agent-workspace--flow-step-status flow job)
-             :link "related")))
-   targets))
+       (append
+        (and id (list :id id))
+        (list :flow name :job job :role (plist-get (agent-workspace--flow-job flow job) :role)
+              :labels (delq nil (list (concat "flow:" name) label step))
+              :status (agent-workspace--flow-step-status flow job)
+              :link "related"))))
+   pairs))
+
+(defun agent-workspace--coordinator-why-filed (flow from outcome others)
+  "Why an issue closes as OUTCOME of FLOW's step FROM, going on as OTHERS."
+  (format "%s at %s, of the flow %s, goes on as %s" outcome from (plist-get flow :name)
+          (mapconcat (pcase-lambda ((map :id :flow :job)) (format "%s, at %s of the flow %s" id job flow))
+                     others ", and ")))
+
+(defun agent-workspace--coordinator-handed-back (project issue events notes)
+  "ISSUE of PROJECT handed back to its step's queue: the end of its move.
+EVENTS: its history.  NOTES: why, or nil."
+  (pcase-let* ((`(,flow ,at . ,_) (agent-workspace--coordinator-hand-back-place project issue events))
+               (role (plist-get (agent-workspace--flow-job flow at) :role))
+               (name (plist-get flow :name)))
+    (list :flow name :from at :to at :role role :status "open" :assignee ""
+          :note (agent-workspace--coordinator-note nil at notes)
+          :why (if at
+                   (format "%s at %s%s: it waits there again, %s" agent-workspace-coordinator-hand-back at
+                           (if name (format ", of the flow %s" name) "")
+                           (agent-workspace--coordinator-whose flow at (list :role role)))
+                 (format "%s: it's at no step that's known, so it waits for you to give it"
+                         agent-workspace-coordinator-hand-back)))))
 
 ;; ====== A MOVE WORKED OUT ======
 
-(cl-defun agent-workspace-coordinator-work-out (project issue outcome &key notes by to label events)
+(cl-defun agent-workspace-coordinator-work-out (project issue outcome &key notes by to label events filed)
   "The move ISSUE of PROJECT makes when its step has OUTCOME; none is made.
 
 ISSUE: an issue plist, as `agent-workspace-issue-flow' takes it, with its
@@ -291,10 +392,12 @@ it, who did a step it goes back to isn't known, so it's nobody's there.
 NOTES: what the next one needs, or why it's closed.  BY: who reports
 OUTCOME, an agent's name, or nil for you.  TO: which step, of an OUTCOME
 that leads to several.  LABEL: which label of the next role's, if it has
-several and the issue none of them.
+several and the issue none of them.  FILED: the ids of the issues filed for
+an OUTCOME that leads to another flow; to several, one each, in their order.
 
 A plist:
-:outcome, and :does, what it does: on, back, end or flow;
+:outcome, and :does, what it does: on, back, end, flow or hand-back (an
+OUTCOME every step has, `agent-workspace-coordinator-hand-back');
 :flow, its flow's name, nil for the one made from the roles' hands-to and
 returns-to;
 :from and :to, its steps (in that flow, roles), and :role, TO's; :to nil if
@@ -303,27 +406,43 @@ it's closed;
 which it gets;
 :status and :assignee, as bd has them (\"\" for nobody);
 :note, added to its notes, or :reason, why it's closed;
-:others, for flow, the issues it goes on as: a plist each, :flow, :job,
-:role, :labels, :status and :link;
+:others, for flow, the issues it goes on as: a plist each, :id (if FILED),
+:flow, :job, :role, :labels, :status and :link;
 :why, why it goes there, a sentence;
-and what it was worked out from: :project, :issue, :by, :notes, :label and
-:events.
+and what it was worked out from: :project, :issue, :by, :notes, :label,
+:filed and :events.
 
 A user error if OUTCOME isn't one of its step's, naming those, or can't be
 followed: its flow can't be, or the crew has none of the roles OUTCOME
 leads to."
-  (pcase-let* ((id (plist-get issue :id))
-               (`(,flow ,from ,steps) (agent-workspace--coordinator-place project issue events))
+  (let ((move (list :project project :issue issue :by by :notes notes :label label :filed filed :events events
+                    :outcome outcome)))
+    (if (agent-workspace--coordinator-hand-back-p project issue outcome)
+        (append move (list :does 'hand-back)
+                (agent-workspace--coordinator-handed-back project issue events notes))
+      (agent-workspace--coordinator-followed move to))))
+
+(defun agent-workspace--coordinator-followed (move to)
+  "MOVE, what it's worked out from, with where its outcome leads.
+TO: as `agent-workspace-coordinator-work-out' takes it."
+  (pcase-let* (((map :project :issue :by :notes :label :filed :events :outcome) move)
+               (id (plist-get issue :id))
+               (`(,flow ,from ,steps) (agent-workspace--coordinator-place project issue events by))
                (way (agent-workspace--coordinator-way id flow from outcome))
                (does (nth 1 way))
-               (move (list :project project :issue issue :by by :notes notes :label label :events events
-                           :outcome outcome :does does :flow (plist-get flow :name) :from from)))
+               (move (append move (list :does does :flow (plist-get flow :name) :from from))))
+    (when (and filed (not (eq does 'flow)))
+      (user-error "%s at %s leads to no other flow: no issue is filed for it" outcome from))
     (if (memq does '(end flow))
-        (append move
-                (list :to nil :role nil :status "closed" :assignee (or (plist-get issue :assignee) "")
-                      :reason (let ((notes (string-trim (or notes "")))) (if (string-empty-p notes) outcome notes))
-                      :others (and (eq does 'flow) (agent-workspace--coordinator-others project (cddr way)))
-                      :why (agent-workspace--coordinator-why flow from way nil nil)))
+        (let ((others (and (eq does 'flow)
+                           (agent-workspace--coordinator-others
+                            project (agent-workspace--coordinator-pairs id outcome (cddr way) filed)))))
+          (append move
+                  (list :to nil :role nil :status "closed" :assignee (or (plist-get issue :assignee) "")
+                        :reason (let ((notes (string-trim (or notes "")))) (if (string-empty-p notes) outcome notes))
+                        :others others
+                        :why (if filed (agent-workspace--coordinator-why-filed flow from outcome others)
+                               (agent-workspace--coordinator-why flow from way nil nil)))))
       (let* ((to (agent-workspace--coordinator-to id from way to))
              (target (agent-workspace--flow-target project flow from to (eq does 'back) steps))
              (doer (plist-get target :doer))
@@ -404,14 +523,149 @@ or at another step."
         (cond
          ((not (equal assignee (or (plist-get (plist-get move :issue) :assignee) "")))
           (if (string-empty-p assignee) (format "%s is nobody's now" id) (format "%s is %s's now" id assignee)))
-         ((pcase-let ((`(,_ ,at . ,_) (agent-workspace--coordinator-place (plist-get move :project) issue events)))
+         ((let ((at (agent-workspace--coordinator-at move issue events)))
             (unless (equal at (plist-get move :from))
               (format "%s is at %s now" id at))))
          (t (agent-workspace-coordinator-work-out
              (plist-get move :project) issue (plist-get move :outcome) :notes (plist-get move :notes)
-             :by (plist-get move :by) :to (plist-get move :to) :label (plist-get move :label) :events events)))
+             :by (plist-get move :by) :to (plist-get move :to) :label (plist-get move :label) :filed (plist-get move :filed)
+             :events events)))
       ;; It was worked out before: its issue, its flow or the crew changed.
       (user-error (error-message-string err)))))
+
+;; ====== THE ISSUES IT GOES ON AS ======
+
+(defun agent-workspace--coordinator-linked-p (one other)
+  "Non-nil if ONE and OTHER, bd show's alists, are linked, either way.
+By any dependency: bd refuses another between a parent and its child."
+  (cl-flet ((names (issue id) (seq-some (lambda (dep) (equal (alist-get 'id dep) id)) (alist-get 'dependencies issue))))
+    (or (names one (alist-get 'id other)) (names other (alist-get 'id one)))))
+
+(defun agent-workspace--coordinator-settled-p (project other issue)
+  "Non-nil if ISSUE, filed for OTHER, is in its flow already, there or past it.
+OTHER: one of a move's :others.  Its builder may have it since, or have
+handed it on: PROJECT's crew works on it, and it isn't taken back."
+  (pcase-let* (((map :flow :job) other)
+               (labels (plist-get issue :labels))
+               (spec (cdr (assoc flow (agent-workspace-flows project)))))
+    (and (member (concat "flow:" flow) labels)
+         (or (eq (plist-get issue :status) 'closed)
+             (when-let* ((at (plist-get (agent-workspace--flow-place project spec labels) :job)))
+               (or (equal at job)
+                   (member at (agent-workspace--flow-reached spec job '(on back)))))))))
+
+(defun agent-workspace--coordinator-unfit (project other issue by)
+  "Why ISSUE of PROJECT can't be OTHER, one of a move's :others, or nil.
+BY: who makes the move: ISSUE may be theirs, not another's."
+  (unless (agent-workspace--coordinator-settled-p project other issue)
+    (let ((id (plist-get issue :id))
+          (holder (or (plist-get issue :assignee) ""))
+          (flow (car (remove (plist-get other :flow) (agent-workspace--flow-labelled (plist-get issue :labels) "flow")))))
+      (cond ((eq (plist-get issue :status) 'closed) (format "%s is closed" id))
+            (flow (format "%s is in the flow %s already" id flow))
+            ((not (member holder (list "" by))) (format "%s is %s's" id holder))))))
+
+(defun agent-workspace--coordinator-other-move (project other issue)
+  "The move that puts ISSUE of PROJECT where OTHER, one of :others, says.
+As `agent-workspace--coordinator-args' takes it.  A label of its role's
+that ISSUE has stays; another role's goes, and another step's."
+  (let* ((has (plist-get issue :labels))
+         (its (agent-workspace--role-labels project (plist-get other :role)))
+         (kept (seq-intersection its has))
+         (new (append (if kept (seq-difference (plist-get other :labels) its) (plist-get other :labels)) kept))
+         (roles (seq-mapcat (lambda (role) (plist-get (cdr role) :labels)) (agent-workspace-roles project))))
+    (list :issue issue :status (plist-get other :status) :assignee ""
+          :add (seq-difference new has)
+          :remove (seq-filter (lambda (label)
+                                (and (not (member label new))
+                                     (or (member label roles) (string-prefix-p "step:" label))))
+                              has))))
+
+(defun agent-workspace--coordinator-in-order (shown)
+  "SHOWN, bd's alists of the issues filed, those that others need first."
+  (let ((left shown) (ids (mapcar (lambda (issue) (alist-get 'id issue)) shown)) (ordered nil))
+    (while left
+      (let ((next (or (seq-find (lambda (issue)
+                                  (not (seq-some (lambda (dep)
+                                                   (and (equal (alist-get 'dependency_type dep) "blocks")
+                                                        (member (alist-get 'id dep) ids)))
+                                                 (alist-get 'dependencies issue))))
+                                left)
+                      (car left))))
+        (push next ordered)
+        (setq left (remq next left)
+              ids (remove (alist-get 'id next) ids))))
+    (nreverse ordered)))
+
+(defun agent-workspace--coordinator-show (move ask ids callback)
+  "The issues IDS of MOVE's project read from bd, one after the other.
+Then CALLBACK with their alists, or with nil and why.  ASK: as
+`agent-workspace-coordinator-make' takes it."
+  (let ((shown nil))
+    (cl-labels
+        ((next (ids)
+           (if (null ids)
+               (funcall callback (nreverse shown))
+             (funcall ask (plist-get move :project) (plist-get move :by) (list "show" (car ids) "--json")
+                      (lambda (result)
+                        (if-let* ((issue (agent-workspace--bd-issue result)))
+                            (progn (push issue shown) (next (cdr ids)))
+                          (funcall callback nil (format "%s: %s" (car ids) (agent-workspace--coordinator-failed result)))))))))
+      (next ids))))
+
+(defun agent-workspace--coordinator-file (move ask callback)
+  "Put the issues MOVE goes on as, its :others, in their flows.
+Each is linked to MOVE's issue, then gets its labels and its status, in one
+command guarded by what was just read.  All are read before the first is
+changed.  Then CALLBACK with nil, or with why not and whether some were
+changed.  ASK: as `agent-workspace-coordinator-make' takes it."
+  (pcase-let* (((map :project :by :others) move)
+               (id (plist-get (plist-get move :issue) :id))
+               (changed nil))
+    (cl-labels
+        ((other-of (shown) (seq-find (lambda (other) (equal (plist-get other :id) (alist-get 'id shown))) others))
+         (unfit (shown) (agent-workspace--coordinator-unfit project (other-of shown) (agent-workspace--issue shown) by))
+         (stop (why) (funcall callback why changed))
+         (write (args shown then)
+           (funcall ask project by args
+                    (lambda (result)
+                      (pcase result
+                        (`(0 . ,_) (setq changed t) (funcall then))
+                        (_ (when (eq (car-safe result) 'timeout) (setq changed t))
+                           (funcall then (cons (car-safe result)
+                                               (format "%s: %s" (alist-get 'id shown)
+                                                       (agent-workspace--coordinator-failed result)))))))))
+         (each (original left)
+           (cond ((null left) (funcall callback nil changed))
+                 ((agent-workspace--coordinator-linked-p original (car left)) (label original left 2))
+                 (t (write (list "dep" "add" (alist-get 'id (car left)) id "--type" (plist-get (other-of (car left)) :link))
+                           (car left)
+                           (lambda (&optional failed)
+                             (if failed (stop (cdr failed)) (label original left 2)))))))
+         (label (original left tries)
+           (let* ((shown (car left)) (issue (agent-workspace--issue shown)) (other (other-of shown)))
+             (if (agent-workspace--coordinator-settled-p project other issue)
+                 (each original (cdr left))
+               (write (agent-workspace--coordinator-args (agent-workspace--coordinator-other-move project other issue))
+                      shown
+                      (lambda (&optional failed)
+                        (cond ((not failed) (each original (cdr left)))
+                              ((and (eql (car failed) 13) (> tries 1)) (again original left (1- tries)))
+                              (t (stop (cdr failed)))))))))
+         (again (original left tries)
+           (agent-workspace--coordinator-show
+            move ask (list (alist-get 'id (car left)))
+            (lambda (shown &optional why)
+              (let ((why (or why (unfit (car shown)))))
+                (if why (stop why) (label original (cons (car shown) (cdr left)) tries)))))))
+      (agent-workspace--coordinator-show
+       move ask (cons id (mapcar (lambda (other) (plist-get other :id)) others))
+       (lambda (shown &optional why)
+         (let ((why (or why (seq-some #'unfit (cdr shown)))))
+           (if why (stop why)
+             (each (car shown) (agent-workspace--coordinator-in-order (cdr shown))))))))))
+
+;; ====== THE MOVE ======
 
 (defun agent-workspace-coordinator-make (move callback &optional ask)
   "Make MOVE, worked out by `agent-workspace-coordinator-work-out', in bd.
@@ -422,24 +676,36 @@ is then.  bd refusing it, as the issue changed in between: once more.
 CALLBACK is called with a plist:
 :state, moved; changed, someone else moved the issue meanwhile (it's closed,
 another's, or at another step), nothing changed; failed, nothing changed;
-or unknown, bd stopped as it took too long, the move maybe made;
+halfway, some of the issues it goes on as were changed, but it isn't closed:
+the same move made again goes on from there; or unknown, bd stopped as it
+took too long, the move maybe made;
 :move, the one made, or MOVE; :why, what went wrong, in words, nil once
 moved.
 
-ASK runs bd, called as `agent-workspace--bd-ask', the default, is.  A user
-error, nothing asked, if MOVE leads to another flow: its issues aren't
-filed here."
-  (when (eq (plist-get move :does) 'flow)
-    (user-error "%s: %s, which isn't filed here" (plist-get (plist-get move :issue) :id) (plist-get move :why)))
+MOVE leading to another flow: the issues filed for it are put there first
+\(`agent-workspace--coordinator-file').  A user error, nothing asked, if it
+was worked out without them.
+
+ASK runs bd, called as `agent-workspace--bd-ask', the default, is."
+  (when (and (eq (plist-get move :does) 'flow) (not (plist-get move :filed)))
+    (user-error "%s: %s: file it first" (plist-get (plist-get move :issue) :id) (plist-get move :why)))
   (let ((ask (or ask #'agent-workspace--bd-ask))
-        (tries 2))
+        (tries 2)
+        (filed nil))
     (cl-labels
-        ((end (state made why) (funcall callback (list :state state :move made :why why)))
+        ((end (state made why)
+           (funcall callback (list :state (if (and filed (memq state '(changed failed))) 'halfway state)
+                                   :move made :why why)))
          (try () (agent-workspace--coordinator-read move ask #'read))
          (read (issue events)
            (let ((now (and issue (agent-workspace--coordinator-again move issue events))))
              (cond ((null issue) (end 'failed move events))
                    ((stringp now) (end 'changed move now))
+                   ((plist-get now :others)
+                    (agent-workspace--coordinator-file
+                     now ask (lambda (why changed)
+                               (setq filed (or filed changed))
+                               (if why (end 'failed move why) (run now)))))
                    (t (run now)))))
          (run (now)
            (funcall ask (plist-get now :project) (plist-get now :by) (agent-workspace--coordinator-args now)
@@ -453,6 +719,33 @@ filed here."
                         (`(timeout . ,_) (end 'unknown now (agent-workspace--coordinator-failed result)))
                         (_ (end 'failed move (agent-workspace--coordinator-failed result))))))))
       (try))))
+
+;; ====== SAID ======
+
+(defun agent-workspace--coordinator-said (move)
+  "What MOVE, made, did, in a few words: \"handed demo-1 back to ken\"."
+  (pcase-let* (((map :does :to :role :assignee :status) move)
+               (id (plist-get (plist-get move :issue) :id)))
+    (cond ((eq does 'hand-back) (format "handed %s back to its queue" id))
+          ((not to) (format "closed %s" id))
+          ((or (equal status "in_progress") (member role '(nil "user"))) (format "moved %s to %s" id to))
+          ((not (string-empty-p assignee)) (format "handed %s back to %s" id assignee))
+          (t (format "handed %s to the %ss" id role)))))
+
+(defun agent-workspace-coordinator-say (move)
+  "Say MOVE, made, in its crew's room and in its log, with why.
+By the one who reported the outcome, or you.  The room doesn't say it again
+once the issues are fetched (`agent-workspace-room-moved')."
+  (pcase-let* (((map :project :issue :by :outcome :flow :from :to :status :assignee :add :remove :why) move)
+               (id (plist-get issue :id))
+               (agent (and by (agent-workspace-agent by project))))
+    (agent-workspace-room-moved project id :status (intern status) :assignee assignee :add add :remove remove)
+    (agent-workspace-room-post project :kind 'issue :agent (or by "you") :issue-id id
+                               :text (format "%s: %s" (agent-workspace--coordinator-said move) why))
+    (when agent (agent-workspace--log-open project))
+    (agent-workspace--log-write project (list :kind 'move :agent (or by "you")
+                                              :role (and agent (agent-workspace-agent-role agent))
+                                              :issue id :outcome outcome :flow flow :from from :to to :why why))))
 
 (provide 'agent-workspace-coordinator)
 

@@ -34,14 +34,14 @@
 ;; the flow says.  Sent back, it's the agent's that did that step, with a note
 ;; if you write one; your own step again, the note says so, as an agent's
 ;; does; at an end, it's closed, with a reason.  This file asks, and says
-;; what came of it.
+;; what came of it; the room and the log say the move, with why.
 ;;
 ;; Its labels and history are asked of bd as you press it: the list's may be
 ;; from before.  One an agent took, or that was moved, while you were asked
 ;; stays as it is.
 ;;
 ;; An agent that holds it at a step of yours asks you: answer that agent,
-;; which then moves it on itself.  An outcome that leads to another flow
+;; which then moves it on itself (finish.el).  An outcome that leads to another flow
 ;; needs an issue filed or found: said, nothing changed.
 
 ;;; Code:
@@ -193,7 +193,7 @@ issue's, as it's shown."
      move (lambda (result) (setq made result))
      (lambda (project actor args callback) (funcall callback (agent-workspace--bd-now project actor args))))
     (pcase (plist-get made :state)
-      ('moved t)
+      ('moved (agent-workspace-coordinator-say (plist-get made :move)) t)
       ('unknown (user-error "%s: bd didn't answer in time; gr shows whether it moved" id))
       ('changed (user-error "%s not moved: it changed while you were asked" id))
       (_ (user-error "%s not moved: %s" id (plist-get made :why))))))

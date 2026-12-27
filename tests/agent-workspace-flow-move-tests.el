@@ -167,21 +167,22 @@ the one who built it, with a note, the reviewer's label gone."
     (should (equal offered '("approved: on to publish, for the reviewers" "changes: back to build, for ken, who did it")))
     (should (equal (agent-workspace-test-flow-move--issue) '("open" "ken" ("build" "flow:ticket"))))))
 
-(ert-deftest agent-workspace-flow-move/as-an-agent-s-command ()
-  "The same labels as the command an agent is told for that outcome."
+(ert-deftest agent-workspace-flow-move/said ()
+  "Your move, in the room and in the log, with why."
   (agent-workspace-test-flow-move agent-workspace-test-flows--data
-    (agent-workspace-test-flow-move--file "flow:workspace-change,step:decide")
-    (dolist (case '(("approved" "merge" nil) ("changes" "build" t)))
-      (pcase-let* ((`(,outcome ,to ,back) case)
-                   (issue '(:id "demo-1" :status blocked :labels ("flow:workspace-change" "step:decide")))
-                   (flow (cdr (assoc "workspace-change" agent-workspace-test-flows--data)))
-                   (args (agent-workspace--coordinator-args
-                          (agent-workspace-coordinator-work-out project issue outcome)))
-                   (told (car (agent-workspace--flow-target-told ada "demo-1" flow "decide" to back nil))))
-        (should (string-search (string-join (seq-take-while (lambda (arg) (not (string-prefix-p "--status" arg)))
-                                                            (nthcdr 4 args))
-                                            " ")
-                               told))))))
+    (agent-workspace-test-flow-move--file "flow:ticket,step:open" "blocked")
+    (let ((moves nil) (posts nil))
+      (cl-letf (((symbol-function 'agent-workspace--log-write) (lambda (_project entry) (push entry moves)))
+                ((symbol-function 'agent-workspace-room-post) (lambda (_project &rest entry) (push entry posts))))
+        (agent-workspace-flow-follow))
+      (should (equal (mapcar (lambda (entry) (plist-get entry :text)) posts)
+                     '("handed demo-1 to the builders: done at open, of the flow ticket, leads on to build, \
+for the builders")))
+      (should (equal (plist-get (car posts) :agent) "you"))
+      (should (equal (mapcar (lambda (move) (list (plist-get move :kind) (plist-get move :agent) (plist-get move :issue)
+                                                  (plist-get move :from) (plist-get move :to)))
+                             moves)
+                     '((move "you" "demo-1" "open" "build")))))))
 
 (ert-deftest agent-workspace-flow-move/an-end ()
   "An outcome that ends the flow closes the issue, with the reason asked."
