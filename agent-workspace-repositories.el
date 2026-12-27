@@ -477,6 +477,10 @@ issue's branch; a user error, nothing changed, if one can't be had."
 ;; (after its turn, if it's in one).  One that can't be had: nothing made,
 ;; it's told why once, and it's tried again at each fetch while the issue
 ;; is its.  A label removed changes nothing.
+;;
+;; Added by the agent itself (agent-workspace repository, take.el), its
+;; worktree is made at once, in the background, and the command's answer says
+;; where: noted first, so the fetch that comes meanwhile leaves it alone.
 
 (defun agent-workspace--repositories-make (agent plan)
   "AGENT's worktrees of PLAN made now: nil, else why not.
@@ -536,6 +540,54 @@ You get it once that changes, and you're told." id label names why))))
         (agent-workspace--repositories-tell
          agent (format "Your issue %s got the %s. Its changes to other repositories go in your worktrees of them, \
 each on its branch: %s." id label (agent-workspace--repositories-where plan))))))))
+
+(iter-defun agent-workspace--repositories-label-steps (agent issue label)
+  "The steps making AGENT's worktree for LABEL, which its ISSUE, a plist, got.
+They return it, as a plan has it, or nil if its role has none for LABEL (or
+it can't edit, and the issue's branch isn't there); a user error if it can't
+be had, nothing made."
+  (when-let* ((plan (iter-yield-from (agent-workspace--repositories-plan-steps
+                                      agent (plist-get issue :id) (plist-get issue :type) (plist-get issue :title)
+                                      (list label)))))
+    (when-let* ((why (iter-yield-from (agent-workspace--repositories-blocker agent plan))))
+      (user-error "%s" why))
+    (iter-yield-from (agent-workspace--repositories-open agent plan))
+    (car plan)))
+
+(defun agent-workspace--repositories-label (agent issue label then)
+  "AGENT's worktree of the repository LABEL names, for its ISSUE, a plist.
+LABEL was just added to ISSUE by AGENT.  Made in the background, then THEN
+called with it, a plist (:name, :dir, :branch...), and nil; with nil and nil
+if AGENT gets none; with nil and why, if it can't be had now: tried again as
+the issues are next fetched, AGENT told once it's there.  ISSUE's branch
+waiting for AGENT's next turn: its worktree comes with it."
+  (let* ((id (plist-get issue :id))
+         (noted (gethash agent agent-workspace--repositories-labels))
+         (had (if (equal (car noted) id) (cdr noted) (plist-get issue :labels)))
+         (name (plist-get (seq-find (lambda (repository) (equal (plist-get repository :label) label))
+                                    (agent-workspace--repositories-of agent))
+                          :name)))
+    (remhash agent agent-workspace--repositories-planned)
+    (when name
+      (puthash agent (cons id (seq-union had (list label))) agent-workspace--repositories-labels))
+    (cond
+     ((not name) (funcall then nil nil))
+     ((gethash agent agent-workspace--branch-next)
+      (funcall then nil (format "%s's branch opens as your next turn starts, and your worktree of %s with it" id name)))
+     (t
+      (agent-workspace--git-go
+       (agent-workspace--repositories-label-steps agent issue label) (agent-workspace-agent-project agent)
+       (lambda (why item)
+         (cond
+          (why
+           ;; Not noted: the next fetch tries again.  Told why already.
+           (puthash agent (cons id (remove label had)) agent-workspace--repositories-labels)
+           (puthash agent (cons id why) agent-workspace--repositories-refused)
+           (agent-workspace--branch-say agent (format "gets no worktree of %s yet, for %s's label %s: %s" name id label why)))
+          (item
+           (remhash agent agent-workspace--repositories-refused)
+           (agent-workspace--branch-say agent (format "has its worktree of %s now: %s got the label %s" name id label))))
+         (funcall then item why)))))))
 
 (defun agent-workspace--repositories-fetched-h (project data)
   "PROJECT's issues just fetched (DATA): labels added to agents' issues.

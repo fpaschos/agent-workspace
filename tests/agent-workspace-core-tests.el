@@ -947,7 +947,8 @@ session is told; nothing for a session not an agent's."
                       "While you hold it, never claim another yourself (bd update --claim, bd ready --claim)."
                       "When another must come first, say so, in your answer or with your hand raised"
                       "finish the one you hold or hand it back"
-                      "the crew gives you the next, in a fresh session, on a branch of its own. Your notifications carry your name already"))
+                      "the crew gives you the next, in a fresh session, on a branch of its own. Holding none,"
+                      " take ID), only when they ask, and end your turn; it comes to you as your next message, on its branch. Your notifications carry your name already"))
         (should (string-search part text)))
       (should-not (string-search "agent/ada" text))
       (should-not (string-search "You run the crew" text))

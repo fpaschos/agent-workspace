@@ -567,8 +567,8 @@ allowedTools, its mode set before its first prompt; its model too."
         (should (eq (agent-workspace-agent-state agent) 'desk))))))
 
 (ert-deftest agent-workspace-session/every-role-may-list-the-flows ()
-  "Every role's session may run the command's flows and finish without
-asking, whoever its agent program (Claude Code, Qwen Code, Copilot), and no
+  "Every role's session may run the command's flows, finish, take and
+repository without asking, whoever its agent program (Claude Code, Qwen Code, Copilot), and no
 other of its operations: a role with no tools too, the user's own allowed
 tools kept then."
   (let* ((flows (format "Bash(%s flows:*)" agent-workspace-command))
@@ -578,7 +578,8 @@ tools kept then."
                                    (agent-workspace--session-rules (list :tools tools)))))
                       (append (map-nested-elt config '(:session-meta claudeCode options allowedTools)) nil)))))
     (should (member flows (agent-workspace--every-role-tools)))
-    (should (member (format "Bash(%s finish:*)" agent-workspace-command) (agent-workspace--every-role-tools)))
+    (dolist (operation '("finish" "take" "repository"))
+      (should (member (format "Bash(%s %s:*)" agent-workspace-command operation) (agent-workspace--every-role-tools))))
     (should (agent-workspace-test-session--allowed-p
              (concat agent-workspace-command " finish --outcome done --notes \"...\"") (agent-workspace--every-role-tools)))
     (should (equal (funcall allowed nil) (cons "WebSearch" (agent-workspace--every-role-tools))))

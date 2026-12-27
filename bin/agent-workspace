@@ -167,6 +167,12 @@
 #                                its step hasn't (the error lists them);
 #                                changes not committed in its worktrees for
 #                                the issue (the error names the files)
+#                                In no flow, from an agent whose role hands
+#                                to any (hands-to: any), NAME is also
+#                                FLOW/STEP, a step where an issue may start in
+#                                a flow (flows: its "start"): put there; or
+#                                duplicate: closed, --filed the one that stays
+#                                open, once
 #   agent-workspace move ISSUE --outcome NAME [--to STEP]
 #           [--notes TEXT | --notes-file FILE|-] [--filed ID]...
 #                                from a lead's session or your shell: ISSUE,
@@ -176,6 +182,21 @@
 #                                reply are finish's. Refused, nothing changed:
 #                                an issue in progress or closed; an outcome
 #                                its step hasn't (the error lists them)
+#   agent-workspace take ISSUE   from an agent's session, once the user asked
+#                                it there to work on ISSUE: given it, as give
+#                                does. It comes as its next message, its turn
+#                                over -> {"ok": true, "issue", "title",
+#                                "prompt": "sent"|"queued", "next"}. Refused:
+#                                it holds another, another agent has ISSUE
+#   agent-workspace repository NAME
+#                                from an agent's session: the issue it holds
+#                                changes the repository NAME too, one that a
+#                                role of the project lists (repositories:):
+#                                its label on the issue, and the agent's
+#                                worktree of it, if its role has it -> {"ok":
+#                                true, "issue", "repository", "label",
+#                                "worktree" (null: none), "branch", "why" (it
+#                                was to have one, and hasn't yet), "next"}
 #   agent-workspace wake NAME    the agent NAME woken (asleep, gone home or stuck)
 #   agent-workspace sleep NAME   the agent NAME put to sleep, as Z does
 #                                -> {"ok": true, "name", ..., "state"}
@@ -218,8 +239,8 @@
 # relay run elsewhere. Its reply then says the project it used: {"ok":
 # true, "project", ...}.
 #
-# finish is an agent's alone, on its own issue. Each move is said in the
-# Activity panel, with why.
+# finish, take and repository are an agent's alone, finish and repository on
+# its own issue. Each is said in the Activity panel.
 #
 # give, wake, sleep, loop, pin, pause and resume are said in the Activity
 # panel, with who did them (the agent, or shell). From an agent's session they're refused unless
@@ -488,7 +509,7 @@ case "$1" in -h|--help|help) usage; exit 0 ;; esac
 op=$1; shift
 project=""
 case "$op" in
-  crew|crew-save|status|flows|monitors|give|wake|sleep|loop|pin|pause|resume)
+  crew|crew-save|status|flows|monitors|give|take|repository|wake|sleep|loop|pin|pause|resume)
     take_project "$@"
     # bash 3.2 has an empty array unbound, under set -u.
     set -- ${rest[@]+"${rest[@]}"} ;;
@@ -693,6 +714,18 @@ case "$op" in
     payload=$(printf '{"%s":%s,"outcome":%s,"to":%s,"notes":%s,"filed":[%s],"agent":%s}' "$key" \
                      "$(json_or_null "$issue" "$issue")" "$(json_string "$outcome")" "$(json_or_null "$to" "$to")" \
                      "$(json_string "$notes")" "$filed" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
+  take)
+    [ $# -eq 0 ] && fail 2 "take: which issue? agent-workspace take ISSUE"
+    case "$1" in -*) fail 2 "take: unknown argument \"$1\"; agent-workspace take ISSUE" ;; esac
+    [ $# -gt 1 ] && fail 2 "take: unknown argument \"$2\"; agent-workspace take ISSUE"
+    payload=$(printf '{"issue":%s,"agent":%s}' \
+                     "$(json_string "$1")" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
+  repository)
+    [ $# -eq 0 ] && fail 2 "repository: which one? agent-workspace repository NAME"
+    case "$1" in -*) fail 2 "repository: unknown argument \"$1\"; agent-workspace repository NAME" ;; esac
+    [ $# -gt 1 ] && fail 2 "repository: unknown argument \"$2\"; agent-workspace repository NAME"
+    payload=$(printf '{"name":%s,"agent":%s}' \
+                     "$(json_string "$1")" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
   wake|sleep)
     [ $# -eq 0 ] && fail 2 "$op: whom? agent-workspace $op NAME"
     case "$1" in -*) fail 2 "$op: unknown argument \"$1\"; agent-workspace $op NAME" ;; esac
@@ -739,7 +772,7 @@ case "$op" in
     project=${project:-${AGENT_WORKSPACE_PROJECT:-}}
     payload='{}' ;;
   *)
-    fail 2 "unknown operation \"$op\"; operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, move, wake, sleep, loop, pin, pause, resume, suite" ;;
+    fail 2 "unknown operation \"$op\"; operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, move, take, repository, wake, sleep, loop, pin, pause, resume, suite" ;;
 esac
 # --project's folder as is: Emacs reads it from this folder, ~ too.
 if [ -n "$project" ]; then
@@ -778,8 +811,8 @@ ask_emacs() {  # the request answered by Emacs, in $dir/reply; what emacsclient 
 out=$(ask_emacs)
 status=$?
 
-# Its reply comes later (new, crew, give, finish, move, resume: Emacs runs git and bd in the
-# background), once it's done: waited for, bd's own time limits a few times
+# Its reply comes later (new, crew, give, finish, move, take, repository, resume: Emacs runs
+# git and bd in the background), once it's done: waited for, bd's own time limits a few times
 # over.
 if [ "$out" = later ]; then
   end=$((SECONDS + 120))

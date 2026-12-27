@@ -515,11 +515,12 @@ skill."
 (defun agent-workspace--every-role-tools ()
   "What every role may do without asking, as rules.
 The command's flows, a new issue's labels for whoever files one, its
-finish, which moves the caller's own issue alone, and the skill, read
+finish and repository, which change the caller's own issue alone, its take,
+of one the user asked it to work on, and the skill, read
 \(`agent-workspace--skill-tools')."
   (append (mapcar (lambda (operation)
                     (format "Bash(%s %s:*)" (agent-workspace--shell-quote agent-workspace-command) operation))
-                  '("flows" "finish"))
+                  '("flows" "finish" "take" "repository"))
           (agent-workspace--skill-tools)))
 
 (defun agent-workspace--session-rules (role)
@@ -916,7 +917,10 @@ user with t or give). While you hold it, never claim another yourself (bd update
 --claim, bd ready --claim). When another must come first, say so, in your answer or \
 with your hand raised: finish the one you hold or hand it back (%s finish --outcome hand-back \
 --notes \"why\"), and the crew gives you the next, in a fresh session, on a branch \
-of its own."
+of its own. Holding none, asked by the user in your conversation to work on an issue no \
+message gave you: take it (%s take ID), only when they ask, and end your turn; it comes \
+to you as your next message, on its branch."
+                         (agent-workspace--shell-quote agent-workspace-command)
                          (agent-workspace--shell-quote agent-workspace-command))))
        (mapconcat (lambda (more) (concat "\n\n" more))
                   (delq nil (mapcar (lambda (function) (funcall function agent))

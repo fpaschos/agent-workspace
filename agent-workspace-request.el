@@ -127,6 +127,14 @@
 ;;   move {"issue": "proj-a1b", "outcome": "approved", "notes", "to",
 ;;        "filed"} -> as finish: an issue nobody works on, moved as x does,
 ;;        by its step's outcome (`agent-workspace-move')
+;;   take {"issue": "proj-a1b"} -> {"ok": true, "issue", "title", "prompt":
+;;        "sent" | "queued", "next"}: the issue given to the agent that asks,
+;;        as give does (take.el), its reply once bd has answered.  From an
+;;        agent only, one that holds no other
+;;   repository {"name": "agent-ui"} -> {"ok": true, "issue", "repository",
+;;        "label", "worktree", "branch", "why", "next"}: the repository's
+;;        label on the issue the agent that asks holds, and its worktree of it
+;;        (null: none, "why" if it was to have one; take.el)
 ;;   wake {"name": "linus"}, sleep {"name": "linus"} -> {"ok": true, "name",
 ;;        ...}: as Z does
 ;;   loop {"name": "linus", "on": true} -> {"ok": true, "name", ..., "loop"}:
@@ -206,6 +214,8 @@
 (declare-function agent-workspace-give-issue "agent-workspace-issues")
 (declare-function agent-workspace-finish "agent-workspace-finish")
 (declare-function agent-workspace-move "agent-workspace-finish")
+(declare-function agent-workspace-take "agent-workspace-take")
+(declare-function agent-workspace-add-repository "agent-workspace-take")
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
 (declare-function agent-workspace-pin "agent-workspace-pins")
 (declare-function agent-workspace-pinned-p "agent-workspace-pins")
@@ -816,8 +826,9 @@ an entry of KIND."
 
 (defun agent-workspace--request-issue (project id result)
   "Issue ID of PROJECT, to give, by RESULT, bd show's (STATUS . OUTPUT):
-a plist, :id, :title, :type, :status.  A user error if bd doesn't know
-it, it's closed, an epic, or there's no bd or Beads there (RESULT nil)."
+a plist, :id, :title, :type, :status, :assignee.  A user error if bd
+doesn't know it, it's closed, an epic, or there's no bd or Beads there
+\(RESULT nil)."
   (pcase result
     ('nil (user-error "%s" (format "%s doesn't track its issues with Beads: no issue to give"
                                    (file-name-nondirectory (directory-file-name project)))))
@@ -841,7 +852,7 @@ it, it's closed, an epic, or there's no bd or Beads there (RESULT nil)."
        (when (equal (plist-get issue :issue_type) "epic")
          (user-error "%s is an epic: give one of its issues" id))
        (list :id id :title (plist-get issue :title) :type (plist-get issue :issue_type)
-             :status (plist-get issue :status))))
+             :status (plist-get issue :status) :assignee (plist-get issue :assignee))))
     (`(,_ . ,output)
      (if (string-match-p "not found" output)
          (user-error "No issue %s here" id)
@@ -879,19 +890,54 @@ reply, a plist, once it's given, or not.  Return `later'."
          (error (funcall answer (list :ok :false :error (error-message-string err)))))))
     'later))
 
+(defun agent-workspace--request-self (directory payload refusal)
+  "The agent that asks something for itself, as PAYLOAD (a plist) says.
+Of DIRECTORY's project; from an agent's session, of its own, wherever its
+command ran (its worktree of another repository).  A user error, REFUSAL, if
+no agent asks."
+  (or (agent-workspace--request-maker
+       (if (and agent-workspace--request-from (not (agent-workspace--request-named payload)))
+           (agent-workspace-agent-project agent-workspace--request-from)
+         (agent-workspace--request-project directory))
+       payload)
+      (user-error "%s" refusal)))
+
+(defun agent-workspace--request-take (directory payload answer)
+  "The issue PAYLOAD (a plist) names, taken by the agent that asks.
+In DIRECTORY's project (`agent-workspace--request-self').  ANSWER is called
+with the reply, a plist, once it's given it, or not (`agent-workspace-take').
+Return `later'."
+  (let ((agent (agent-workspace--request-self directory payload "take: only an agent of the crew takes an issue, when \
+you ask it to. From your shell: give ISSUE --to NAME"))
+        (id (plist-get payload :issue)))
+    (unless (and (stringp id) (not (string-empty-p id)))
+      (user-error "take: Which issue? take ISSUE"))
+    (agent-workspace-take agent id answer)
+    'later))
+
+(defun agent-workspace--request-repository (directory payload answer)
+  "The repository PAYLOAD (a plist) names, added to the issue of who asks.
+In DIRECTORY's project (`agent-workspace--request-self').  ANSWER is called
+with the reply, a plist, once its label is there and the agent's worktree of
+it is made, or not (`agent-workspace-add-repository').  Return `later'."
+  (let ((agent (agent-workspace--request-self directory payload "repository: only an agent of the crew adds one, to the \
+issue it holds. On an issue of yours, add its label with bd"))
+        (name (plist-get payload :name)))
+    (unless (and (stringp name) (not (string-empty-p name)))
+      (user-error "repository: Which one? repository NAME"))
+    (agent-workspace-add-repository agent name answer)
+    'later))
+
 (defun agent-workspace--request-finish (directory payload answer)
   "The outcome of its issue, reported by the agent that asks.
-As PAYLOAD (a plist) says, in DIRECTORY's project; from an agent's session,
-in its own, wherever its command ran (its worktree of another repository).
+As PAYLOAD (a plist) says, in DIRECTORY's project
+\(`agent-workspace--request-self').
 ANSWER is called with the reply, a plist, once the issue has moved, or not
 \(`agent-workspace-finish').  Return `later'."
-  (let* ((project (if (and agent-workspace--request-from (not (agent-workspace--request-named payload)))
-                      (agent-workspace-agent-project agent-workspace--request-from)
-                    (agent-workspace--request-project directory)))
-         (agent (or (agent-workspace--request-maker project payload)
-                    (user-error "%s" "finish: only an agent of the crew reports an outcome, of the issue it holds. \
-Yours to move: x on it in the app, or move ISSUE --outcome NAME")))
-         (outcome (plist-get payload :outcome)))
+  (let ((agent (agent-workspace--request-self directory payload "finish: only an agent of the crew reports an outcome, \
+of the issue it holds. Yours to move: x on it in the app, or move ISSUE \
+--outcome NAME"))
+        (outcome (plist-get payload :outcome)))
     (unless (and (stringp outcome) (not (string-empty-p outcome)))
       (user-error "finish: Which outcome? finish --outcome NAME"))
     (agent-workspace-finish agent outcome answer
@@ -1022,8 +1068,8 @@ it goes on, or not.  Return `later'."
 (defun agent-workspace-request (dir)
   "Answer bin/agent-workspace's request in DIR (see the top of this file):
 its reply written to DIR/reply.  Return t, or `later': its reply comes once
-bd or git is done, in the background (new, crew, give, finish, move,
-resume), the script waiting for it."
+bd or git is done, in the background (new, crew, give, finish, move, take,
+repository, resume), the script waiting for it."
   (let* ((lines (split-string (with-temp-buffer
                                 (insert-file-contents (expand-file-name "request" dir))
                                 (buffer-string))
@@ -1082,6 +1128,8 @@ resume), the script waiting for it."
                   ("give" (agent-workspace--request-give directory payload write))
                   ("finish" (agent-workspace--request-finish directory payload write))
                   ("move" (agent-workspace--request-move directory payload write))
+                  ("take" (agent-workspace--request-take directory payload write))
+                  ("repository" (agent-workspace--request-repository directory payload write))
                   ("wake" (agent-workspace--request-wake directory payload))
                   ("sleep" (agent-workspace--request-sleep directory payload))
                   ("loop" (agent-workspace--request-loop directory payload))
@@ -1091,7 +1139,7 @@ resume), the script waiting for it."
                   ("suite" (agent-workspace--request-suite directory))
                   (_ (list :ok :false
                            :error (format "unknown operation %S; operations: %s" op
-                                          "new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, move, wake, sleep, loop, pin, pause, resume, suite")))))
+                                          "new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, move, take, repository, wake, sleep, loop, pin, pause, resume, suite")))))
             (json-parse-error (list :ok :false :error (format "not JSON: %s" (error-message-string err))))
             (error (list :ok :false :error (error-message-string err))))))
     (if (eq reply 'later)
