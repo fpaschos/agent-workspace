@@ -37,6 +37,8 @@
 ;;   "Work on"     (at its start, else) says it's on it, then works until it's
 ;;                 cancelled (session/cancel); with a src/lexer.el where it
 ;;                 runs (the example's), reads it and starts editing it first
+;;   "You ended your turn holding..."  (reminded of an issue whose outcome it
+;;                 didn't report) answers, ends its turn
 ;;   "hold"        says so, then works until it's cancelled
 ;;   "background"  (at its start) says it runs a command in the background,
 ;;                 ends its turn; 2.5 seconds later, woken by it as Claude
@@ -323,6 +325,10 @@ batch (the stand-in would exit)."
         (while (and (not (file-exists-p file)) (< (float-time) end))
           (sleep-for 0.05))
         (mock-acp--result id '(:stopReason "end_turn"))))
+     ;; Before "hold", which it says too.
+     ((string-match-p "\\`You ended your turn holding" text)
+      (mock-acp--say session "reminded")
+      (mock-acp--result id '(:stopReason "end_turn")))
      ((string-match-p "slow" text)
       (mock-acp--say session "slowly")
       (sleep-for 1.5)

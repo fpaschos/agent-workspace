@@ -123,6 +123,10 @@ its right."
         (agent-workspace--raise-hand ada '(:kind question :title "restore or rebuild?"))
         (should (string-match-p "\\`▸ ≡  activity · 1 hand raised +[0-9:]+ ada (builder) asks: restore or rebuild\\?"
                                 (line)))
+        ;; The crew's question to you, beside it.
+        (let ((agent-workspace--questions nil))
+          (agent-workspace-question-open project "What now?" (list (list :label "Leave it" :do #'ignore)))
+          (should (string-match-p "activity · 1 hand raised · 1 question to you +[0-9:]+ What now\\?" (line))))
         ;; Open: its filter and its keys.
         (should (string-match-p "\\`▾ ≡  activity · all · 1 hand raised +F filter · V full size · # write +\\'"
                                 (line t)))))))

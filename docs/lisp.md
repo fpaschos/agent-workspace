@@ -150,6 +150,26 @@ and the functions with KEY read or answer that one. Without KEY, it's the latest
    (agent-workspace-hand-key ada)))
 ```
 
+### The crew's questions to you
+
+The coordinator asks you what to do when it can't tell: an agent that [reports no
+outcome](working-together.md#no-outcome-reported). Each question is in the Activity panel, with a button for each answer.
+`agent-workspace-question-functions` ([Hooks](#hooks)) says when one opens and closes, to show it elsewhere. They
+aren't saved: after a restart, those that still hold are asked again.
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-questions PROJECT)` | Its crew's open questions, the oldest first, a plist each: `:id`, a string no other has; `:project`; `:issue`, an issue's id, and `:agent`, an agent's name, those it's about, or nil; `:text`; `:answers`, a plist each, its `:label` and `:help`; `:asked`, when, a `float-time`. |
+| `(agent-workspace-question ID)` | The open question of that id; nil once it's closed. |
+| `(agent-workspace-question-answer ID LABEL &optional THEN)` | Answers it with its answer LABEL, as you. It's done in the background, then THEN is called with nil, or with why it wasn't done: the question stays open then. A user error if it's closed, or has no such answer. |
+| `(agent-workspace-question-open PROJECT TEXT ANSWERS &key issue agent stands)` | Asks you TEXT. ANSWERS: a plist each, `:label`, `:help` and `:do`, a function called with one to call once it's done, with nil or why it isn't. STANDS: called with ISSUE as each fetch has it, nil once the question no longer holds: it closes. Returns the question. |
+
+```elisp
+;; Give back every issue the crew asks you about.
+(dolist (question (agent-workspace-questions default-directory))
+  (agent-workspace-question-answer (plist-get question :id) "Give it back"))
+```
+
 ## Branches
 
 | Function | What it does |
@@ -324,7 +344,7 @@ activity elsewhere (a chat, a notification) reads the same entries as they're po
 | Function or variable | What it does |
 |---|---|
 | `(agent-workspace-room-post PROJECT &rest ENTRY)` | Posts ENTRY in its room: a plist, `:kind` (`note`, `you`, `reply`, `issue`, `joined`, `home`, `stuck`, `hand`...), `:agent` (its name), `:role` (the agent's: put there for you, kept once it leaves), `:text`, `:to`; an issue's line its `:issue-id`; a monitor's or an issue's its `:level` (`warning`, `error`: an agent holding two issues is a `warning`); `:fold` `t`, its text folded to its first lines when it's long, `TAB` showing it whole. Returns it, with its `:time`. |
-| `(agent-workspace-room-group ENTRY)` | ENTRY's group: `talk` (`you`, `reply`), `hand`, `issue` (`issue`, `offer`), `message` (`event`, `event-done`), `monitor`, `crew` (`joined`, `home`, `restarted`, `renamed`, `left`, `stuck`) or `note` (the rest). Its `:kind` a symbol, or a string as read back from `room.jsonl`. |
+| `(agent-workspace-room-group ENTRY)` | ENTRY's group: `talk` (`you`, `reply`), `hand` (`hand`, `question`), `issue` (`issue`, `offer`), `message` (`event`, `event-done`), `monitor`, `crew` (`joined`, `home`, `restarted`, `renamed`, `left`, `stuck`) or `note` (the rest). Its `:kind` a symbol, or a string as read back from `room.jsonl`. |
 | `(agent-workspace-room-activity-p ENTRY)` | Non-nil if ENTRY is the crew's activity, not talk: what the panel shows filtered to activity. |
 | `agent-workspace-room-kinds` | Each kind and its group: `((you . talk) (reply . talk) (hand . hand) ...)`. A kind not in it is a `note`. |
 | `(agent-workspace-activity-pane-open)` | Opens the crew's Activity panel on its stage, the cursor in its feed. A command. |
@@ -471,6 +491,7 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 | `agent-workspace-change-functions` | With an agent and what changed, a symbol: `created`, `state`, `renamed`, `role`, `unmoved` (a rename or role change failed), `colour`, `settings` (its model or mode), `mode` (its session's changed, for that session), `issue`, `giving` (an issue is being given to it, `bd` asked, or no longer), `making` (its worktree is long to make), `branch`, `held` (resting behind the main branch, unable to follow it, or no longer), `panels`, `canvas` (one closed or emptied), `loop`, `session` (a new one started), `usage`, `activity`, `part` (a command of its [that's a part of its step](working-together.md#whats-inside-a-step) began or ended), `favourite` (marked or unmarked), `pinned` (or unpinned), `forgotten`, `closed` (its crew closed). |
 | `agent-workspace-state-change-functions` | With an agent, its old state and its new one, when its state changes (before `agent-workspace-change-functions`). |
 | `agent-workspace-hand-functions` | With an agent that raised its hand, its `ask` set: for each request, a second one while the first still waits too. |
+| `agent-workspace-question-functions` | With one of [the crew's questions to you](#the-crews-questions-to-you) and what became of it, a symbol: `opened` or `closed`. Closed, its `:answered` is the answer's label, nil if it closed by itself. |
 | `agent-workspace-session-functions` | With an agent and its session's buffer, once its session started. |
 | `agent-workspace-nap-functions` | With a looping agent that found no issue left for it: it naps. Once, until it takes an issue again. |
 | `agent-workspace-renamed-functions` | With an agent just renamed and its name before. |

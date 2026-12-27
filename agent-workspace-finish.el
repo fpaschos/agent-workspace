@@ -63,6 +63,7 @@
 (declare-function agent-workspace--issue-changes-text "agent-workspace-repositories")
 (declare-function agent-workspace--issue-changes-then "agent-workspace-repositories")
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
+(declare-function agent-workspace--unfinished-reported "agent-workspace-unfinished")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
 (declare-function agent-workspace--shell-quote "agent-workspace-session")
@@ -255,6 +256,8 @@ NOTES: those the issue has: written once.  Then ANSWER with the reply."
                (id (plist-get issue :id))
                (text (string-trim (or text "")))
                (recorded (lambda ()
+                           (when-let* ((agent (agent-workspace-agent by project)))
+                             (agent-workspace--unfinished-reported agent id))
                            (agent-workspace-room-post
                             project :kind 'issue :agent by :issue-id id
                             :text (format "finished its part of %s, %s, yours to move: %s" id outcome why))

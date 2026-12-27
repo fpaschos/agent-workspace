@@ -111,6 +111,8 @@ How an issue is handed on:
   handed on or sent back. The agent changes none of this itself, and is told where the issue went.
 - An agent that can't go on hands the issue back, `--outcome hand-back`: it's open and unassigned in the same queue, with
   its notes. An agent of that role whose loop is on may take it again, the same one too.
+- An agent that ends its turn holding an issue, with no outcome, [is reminded, then you're
+  asked](#no-outcome-reported).
 - It's done with `bd`, as the agent, so Beads' history says who did what. The agent itself is
   [denied](roles.md#issues-moved-by-the-crews-commands-alone) the `bd` commands that would move an issue; a lead isn't.
 - The Activity panel says each hand-over, with why: `◆ handed demo-3 to the builders: done at investigator leads on to
@@ -293,6 +295,38 @@ followed without it. It has an error, so it's left out, and its issues
 |---|---|
 | Agent workflow alone | `job merge: uses: a step that code does: the package that reads this flow (agent-workspace, say) is too old to follow it; update it` |
 | Agent workspace alone | `uses: not in a flow, which nothing runs: ...` |
+
+### No outcome reported
+
+An agent that ends its turn with an issue still its own, in progress, and no outcome reported, leaves it going nowhere.
+So:
+
+1. It gets one message: the issue, and the command of each outcome of its step.
+2. Its next turn ends the same way: you're asked, in [the Activity panel](the-app.md#the-activity-panel), what now. The
+   question says which agent, which issue, at which step and for how long:
+
+```text
+ 12:31 ▌K ken (builder)        ? ken (builder) holds demo-1 (Fix the lexer), at build, for 2h 5m, with no outcome reported: ...
+                                 [done: on to review, for the reviewers] [Give it back] [Remind it] [Leave it]
+```
+
+| Answer | What it does |
+|---|---|
+| One for each outcome of its step | Moves the issue on, as if the agent had reported it. The move is yours |
+| `Give it back` | The issue is in its step's queue again, open and nobody's |
+| `Remind it` | The message again. You're asked again if its next turn ends the same way |
+| `Leave it` | Nothing: you aren't asked again while the agent holds it at that step |
+
+- The question closes by itself once the issue moves: finished, given to another, closed, or its agent out of the crew.
+- An agent is left alone while it waits for something: its hand is raised, a command of its runs in the background, a
+  message or an event is queued for it, its crew is paused, or you're typing at its prompt. It's looked at once that's
+  over. A turn you interrupted, or one stopped by an error, doesn't count.
+- It's the same with its loop off. An agent [made for one job](agents.md#made-for-one-job) has a reminder of its own.
+- An outcome that leads to another flow has no button: its agent files the other issue first.
+- Emacs started again, or its agent put to sleep before it was reminded: you're asked, with no reminder, as its new
+  session knows nothing of the issue.
+
+A package can show these questions elsewhere, and answer them ([Lisp](lisp.md#the-crews-questions-to-you)).
 
 ### A flow that can't be followed
 

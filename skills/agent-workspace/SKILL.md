@@ -54,6 +54,9 @@ was at, its notes saying why.
 `finish` is refused while the agent's worktrees for the issue have changes not committed: it names them; commit what's
 part of the issue, drop the rest, run it again. An issue assigned to an agent (by the user) goes to that agent alone.
 
+An agent that ends its turn still holding its issue, no outcome reported, is reminded once, then the user is asked. One
+that waits for the user raises its hand (its question tool, its canvas): a question in its reply alone raises none.
+
 With the starters and no flow: investigator → builder → tester → documenter → reviewer → merged. A role the crew has no
 agent of is skipped. The tester and the reviewer send work back to the builders.
 

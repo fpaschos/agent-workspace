@@ -29,11 +29,12 @@
 ;; A bar on the stage after every agent's, the pulse's and the monitors',
 ;; last, always in view (stage.el), while the crew has agents.
 ;; "≡  activity", an icon where an agent's avatar is, so it isn't read as
-;; one; the hands raised and the events waiting, if any; on its right its
-;; latest line ("12:04 ada ↳ Fixed the lexer…"), cut to fit.  RET, TAB
-;; or a click opens its pane in place.  It isn't an agent: the keys that
-;; act on one say so on its bar (app.el's `agent-workspace--current'); j
-;; and k on the bars reach it, M-] and M-[ skip it.
+;; one; the hands raised, the questions asked and the events waiting, if any;
+;; on its right its latest line ("12:04 ada ↳ Fixed the lexer…"), cut to
+;; fit.  RET, TAB or a click opens its pane in place.  It isn't an agent: the
+;; keys that act on one say so on its bar (app.el's
+;; `agent-workspace--current'); j and k on the bars reach it, M-] and M-[
+;; skip it.
 ;;
 ;; Its pane is the crew's room (room.el): its feed, every line of what the
 ;; crew says and does, its filter on its header line (F), and its compose
@@ -90,15 +91,20 @@
 
 (defun agent-workspace--activity-pane-waits (project)
   "What waits for you in PROJECT's crew, in words, or nil if nothing does.
-\"2 hands raised · 3 events waiting\": its hands raised (in the warning
-face), its events queued for their agents (E shows them)."
+\"2 hands raised · 1 question to you · 3 events waiting\": its hands raised
+and the coordinator's questions (in the warning face), its events queued for
+their agents (E shows them)."
   (let* ((sep (propertize " · " 'face 'agent-workspace-label))
          (hands (seq-count (lambda (agent) (eq (agent-workspace-agent-state agent) 'hand))
                            (agent-workspace-agents project)))
+         (questions (if (fboundp 'agent-workspace-questions) (length (agent-workspace-questions project)) 0))
          (waiting (if (fboundp 'agent-workspace--inbox-waiting) (length (agent-workspace--inbox-waiting project)) 0))
          (parts (delq nil (list (and (> hands 0)
                                      (propertize (format "%d %s raised" hands (if (= hands 1) "hand" "hands"))
                                                  'face 'warning 'help-echo "a: the next hand; A: answer it"))
+                                (and (> questions 0)
+                                     (propertize (format "%d %s to you" questions (if (= questions 1) "question" "questions"))
+                                                 'face 'warning 'help-echo "Its line in the feed has its answers"))
                                 (and (> waiting 0)
                                      (propertize (format "%d %s waiting" waiting (if (= waiting 1) "event" "events"))
                                                  'face 'shadow 'help-echo "Events waiting for their agents: E shows them"))))))
@@ -121,7 +127,7 @@ text's first lines."
               (if who (concat who " ") "")
               (if (eq kind 'reply) (propertize "↳ " 'face 'shadow) "")
               (pcase kind
-                ('hand (propertize text 'face 'warning))
+                ((or 'hand 'question) (propertize text 'face 'warning))
                 ('stuck (propertize text 'face 'error))
                 (_ text))))))
 

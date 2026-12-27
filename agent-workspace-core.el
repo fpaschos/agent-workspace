@@ -95,6 +95,7 @@
 (declare-function agent-workspace--once-kept "agent-workspace-once")
 (declare-function agent-workspace--once-register "agent-workspace-once")
 (declare-function agent-workspace--once-turn-over "agent-workspace-once")
+(declare-function agent-workspace--unfinished-turn-over "agent-workspace-unfinished")
 (declare-function agent-workspace--once-work-text "agent-workspace-once")
 
 ;; ====== VARIABLES ======
@@ -250,7 +251,8 @@ for each request, a second one while the first still waits too.")
     agent-workspace--changed-h agent-workspace--loop-created-h
     agent-workspace--repositories-changed-h agent-workspace--monitors-changed-h
     agent-workspace--once-changed-h agent-workspace--scaling-changed-h
-    agent-workspace--scaling-remove-changed-h agent-workspace--pause-changed-h)
+    agent-workspace--scaling-remove-changed-h agent-workspace--pause-changed-h
+    agent-workspace--questions-changed-h agent-workspace--unfinished-changed-h)
   "Its parts' own handlers:
 called first where `agent-workspace-change-functions' runs.")
 
@@ -276,7 +278,8 @@ called first where `agent-workspace-moving-functions' runs.")
     agent-workspace--stalls-state-h agent-workspace--flow-parts-state-h
     agent-workspace--pulse-state-h
     agent-workspace--repositories-state-h agent-workspace--monitors-state-h
-    agent-workspace--once-state-h agent-workspace--pause-state-h)
+    agent-workspace--once-state-h agent-workspace--pause-state-h
+    agent-workspace--unfinished-state-h)
   "Its parts' own handlers:
 called first where `agent-workspace-state-change-functions' runs.")
 
@@ -284,7 +287,7 @@ called first where `agent-workspace-state-change-functions' runs.")
   '(agent-workspace--messages-renamed-h agent-workspace--inbox-renamed-h
     agent-workspace--bd-renamed-h agent-workspace--log-renamed-h
     agent-workspace--favourites-renamed-h agent-workspace--crew-renamed-h
-    agent-workspace--pause-renamed-h)
+    agent-workspace--pause-renamed-h agent-workspace--questions-renamed-h)
   "Its parts' own handlers:
 called first where `agent-workspace-renamed-functions' runs.")
 
@@ -312,7 +315,8 @@ called first where `agent-workspace-offer-skip-functions' runs.")
   '(agent-workspace--issues-mine-h agent-workspace--repositories-fetched-h
     agent-workspace--offer-fetched-h agent-workspace--room-issues-h
     agent-workspace--reader-fetched-h agent-workspace--pulse-fetched-h
-    agent-workspace--flow-pane-fetched-h agent-workspace--scaling-fetched-h)
+    agent-workspace--flow-pane-fetched-h agent-workspace--scaling-fetched-h
+    agent-workspace--questions-fetched-h)
   "Its parts' own handlers:
 called first where `agent-workspace-issues-fetched-functions' runs.")
 
@@ -1421,6 +1425,7 @@ itself, as it asked): kept."
   ;; Its branch as its worktree is: renamed by it, once (worktree.el).
   (agent-workspace--branch-sync agent)
   (agent-workspace--once-turn-over agent cancelled)
+  (agent-workspace--unfinished-turn-over agent cancelled)
   (if (and (not cancelled) (agent-workspace--canvas-hand-p agent))
       (agent-workspace--turn-ended agent)
     (agent-workspace--set-state

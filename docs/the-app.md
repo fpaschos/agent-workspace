@@ -610,8 +610,8 @@ every agent's, and it opens like an agent's pane.
 ▸ ≡  activity · 1 hand raised                            12:04 ada (builder) ↳ Fixed the lexer, and its tests pass
 ```
 
-- Folded, its bar shows the hands raised and the events waiting for their agents, if any, and on its right the feed's
-  latest line. Its icon (`≡` in a terminal) stands where an agent's avatar is, so it isn't read as an agent: its name
+- Folded, its bar shows the hands raised, the crew's questions to you and the events waiting for their agents, if any,
+  and on its right the feed's latest line. Its icon (`≡` in a terminal) stands where an agent's avatar is, so it isn't read as an agent: its name
   starts in the agents' names' column.
 - It's always the last bar, and always in view, after the pulse's and the monitors', while the crew has agents.
 - `RET`, `TAB` or a click on its bar opens it in place, the bars above it, its line as the feed's header line: the
@@ -660,7 +660,8 @@ Each line is talk, yours and the agents' answers, or the crew's activity:
 - talk: your messages, from the compose line and those you type in an agent's session or answer on its canvas (`you →
   ada`, before its answer; one queued while the agent works shows once it's sent), and the first lines of each agent's
   answers;
-- hands: raised hands, with their buttons;
+- hands: raised hands, with their buttons, and the crew's questions to you, with a button for each answer: an agent that
+  [reported no outcome](working-together.md#no-outcome-reported);
 - issues: the issues an agent files, claims, labels, hands on and closes, as the issues show them after its `bd`
   commands and turns (your own changes, and what was there when the app opened, aren't shown), and the ready issues
   offered to a free agent. An agent that takes an issue while it holds another (both in progress, assigned to it) gets

@@ -343,14 +343,15 @@ One that left the crew: its role as it left."
 (defun agent-workspace-room-post (project &rest entry)
   "Post ENTRY in PROJECT's room:
 a plist, :kind (you, reply, issue, offer, joined, home, restarted,
-renamed, left, stuck, hand, note, event, event-done, monitor: each talk
-or the crew's activity, `agent-workspace-room-kinds'), :agent (its name,
-an event's source), :role (the agent's: put there when not given, as an
-agent that leaves takes it along), :text, :to (who a message of yours, an
-event or a monitor's firing went to), :event (an event's id), :monitor (a
-monitor's name), :level (a monitor's or an issue's: error, warning), :issue-id
-\(the issue an issue's entry is about), :issue (the issue a message's
-sender is on), :fold (non-nil: its :text, when long, is folded to its
+renamed, left, stuck, hand, question, note, event, event-done, monitor:
+each talk or the crew's activity, `agent-workspace-room-kinds'), :agent
+\(its name, an event's source), :role (the agent's: put there when not
+given, as an agent that leaves takes it along), :text, :to (who a message
+of yours, an event or a monitor's firing went to), :event (an event's id),
+:monitor (a monitor's name), :level (a monitor's or an issue's: error,
+warning), :issue-id (the issue an issue's entry is about), :issue (the
+issue a message's sender is on), :question (a question's id), :fold
+\(non-nil: its :text, when long, is folded to its
 first lines, TAB showing it whole: a one-job agent's result)."
   (let* ((role (and (not (plist-get entry :role)) (agent-workspace--room-role-now project (plist-get entry :agent))))
          (entry (append (list :time (format-time-string "%H:%M")) entry (and role (list :role role)))))
@@ -437,7 +438,7 @@ ENTRY in a thread folded, a thread among DROPPED."
 
 (defconst agent-workspace-room-kinds
   '((you . talk) (reply . talk)
-    (hand . hand)
+    (hand . hand) (question . hand)
     (issue . issue) (offer . issue)
     (event . message) (event-done . message)
     (monitor . monitor)
@@ -446,7 +447,8 @@ ENTRY in a thread folded, a thread among DROPPED."
   "Each kind of the room's entries, and its group: ((KIND . GROUP)...).
 The groups: `talk', yours (sent from the compose line, typed in an
 agent's session, answering an agent's message) and the agents' answers;
-the crew's activity, the rest: `hand', a hand raised; `issue', what an
+the crew's activity, the rest: `hand', a hand raised, and a question of
+the coordinator's to you (questions.el); `issue', what an
 agent did to an issue, and a ready one offered; `message', a message
 between agents, an event given to one, and what became of either;
 `monitor', a monitor firing; `crew', an agent joining, going home,
@@ -540,6 +542,7 @@ under the first, once unfolded."
                                (propertize (or (plist-get entry :to) "") 'face 'bold) " "))
                  ('reply (propertize "↳ " 'face 'shadow))
                  ('hand (agent-workspace-glyph 'hand 'warning))
+                 ('question (propertize "? " 'face 'warning))
                  ('stuck (agent-workspace-glyph 'stuck 'error))
                  ('issue (propertize "◆ " 'face 'shadow))
                  ('event (concat (propertize "✉ → " 'face 'shadow)
@@ -561,7 +564,7 @@ under the first, once unfolded."
                  ((and 'left (guard (plist-get entry :fold))) text)
                  ((or 'joined 'home 'restarted 'renamed 'left 'note 'event-done) (propertize text 'face 'shadow))
                  ('stuck (propertize text 'face 'error))
-                 ('hand (propertize text 'face 'warning))
+                 ((or 'hand 'question) (propertize text 'face 'warning))
                  ;; A monitor's: its failures and what it tells you stand out;
                  ;; an issue's, an agent holding two.
                  ((or 'monitor 'issue) (pcase (plist-get entry :level)
@@ -596,6 +599,9 @@ under the first, once unfolded."
                 ;; A hand's buttons, while it's raised (hands.el).
                 (and (eq kind 'hand) (fboundp 'agent-workspace--room-hand-line)
                      (agent-workspace--room-hand-line project entry))
+                ;; A question's answers, while it's open (questions.el).
+                (and (eq kind 'question) (fboundp 'agent-workspace--room-question-line)
+                     (agent-workspace--room-question-line entry))
                 ;; A ready issue offered to a free agent (handover.el).
                 (and (eq kind 'offer) (fboundp 'agent-workspace--room-offer-line)
                      (agent-workspace--room-offer-line project entry))
