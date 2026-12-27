@@ -225,7 +225,7 @@ of AGENT's role too."
   "How AGENT follows WAY, an outcome of FLOW's step FROM, with issue ID.
 WAY: one of `agent-workspace--flow-ways''.  (TEXT . KEPT): a line for each
 step it leads to, when it's the one and its command, and those of them where
-AGENT keeps the issue."
+AGENT keeps the issue: of FLOW's, none of the flow it's put in."
   (pcase-let ((`(,outcome ,does . ,targets) way))
     (pcase does
       ('end (list (format "\n- %s: when nothing is left to do: the issue is finished, and closes, its notes the reason: %s"
@@ -233,6 +233,15 @@ AGENT keeps the issue."
       ('flow
        (list (format "\n- %s: %s" outcome
                      (agent-workspace--flow-others-told (agent-workspace-agent-project agent) id outcome targets))))
+      ('into
+       (pcase-let ((`(,name ,job) targets))
+         (list (format "\n- %s: into the flow %s, at %s, %s, when it belongs there: %s" outcome name job
+                       (car (agent-workspace--flow-target-told
+                             agent (cdr (assoc name (agent-workspace-flows (agent-workspace-agent-project agent)))) nil job))
+                       (agent-workspace--finish-told id outcome)))))
+      ('duplicate
+       (list (format "\n- %s: when another issue says the same: this one closes, linked to that one, which stays open: %s"
+                     outcome (agent-workspace--finish-told id outcome "--filed OTHER-ID"))))
       (_
        (let* ((back (eq does 'back))
               (told (mapcar (lambda (to) (cons to (agent-workspace--flow-target-told agent flow from to)))

@@ -170,6 +170,41 @@ second: a question, no message. The third: neither."
     (should (string-search "demo-2 (Parser)" (cdar agent-workspace-test-unfinished--sent)))
     (should-not (agent-workspace-questions project))))
 
+(ert-deftest agent-workspace-unfinished/handing-to-any ()
+  "In no flow, a role that hands to any: told each role, each flow's step an
+issue may start at, and duplicate, with its command.  You're asked with a
+button for each but duplicate, which its agent alone can name the other of;
+a step's puts the issue in its flow, there."
+  (agent-workspace-test-unfinished agent-workspace-test-flows--data
+    (cl-letf (((symbol-function 'agent-workspace-roles)
+               (lambda (&optional _) (cons '("router" :labels ("triage") :hands-to ("any")) agent-workspace-test-flows--roles))))
+      (setf (agent-workspace-agent-role ken) "router")
+      (agent-workspace-test-unfinished--bd "ken" "update" "demo-1" "--remove-label" "flow:ticket" "--remove-label" "build"
+                                           "--add-label" "triage")
+      (agent-workspace-test-unfinished--turn ken)
+      (let* ((told (cdar agent-workspace-test-unfinished--sent))
+             (lines (cl-loop for line in (split-string told "\n") when (string-prefix-p "- " line) collect line)))
+        ;; A line each: a step's flow and its step aren't two steps.
+        (should (equal (mapcar (lambda (line) (substring line 2 (string-search ":" line))) lines)
+                       '("reviewer" "alert/investigate" "ticket/open" "ticket/build" "ticket/check" "ticket/ready"
+                         "verify/reproduce" "workspace-change/build" "audit/scan" "duplicate" "hand-back")))
+        (should-not (string-search "--to" told))
+        (should (string-search "\n- ticket/build: into the flow ticket, at build, to the builders, when it belongs there: " told))
+        (should (string-search "\n- ticket/open: into the flow ticket, at open, the user's step" told))
+        (should (string-search " finish demo-1 --outcome ticket/build --notes" told))
+        (should (string-search " finish demo-1 --outcome duplicate --filed OTHER-ID --notes" told)))
+      (agent-workspace-test-unfinished--turn ken)
+      (let* ((question (agent-workspace-test-unfinished--asked project))
+             (labels (mapcar (lambda (answer) (plist-get answer :label)) (plist-get question :answers))))
+        (should (member "reviewer: on to reviewer, for the reviewers" labels))
+        (should (member "ticket/build: in the flow ticket, at build" labels))
+        (should-not (seq-some (lambda (label) (string-prefix-p "duplicate" label)) labels))
+        (should (string-search ". duplicate needs the issue that stays open, which its agent names. What now?"
+                               (plist-get question :text))))
+      (should (equal (agent-workspace-test-unfinished--answer project "ticket/build:") '(nil)))
+      (should (equal (agent-workspace-test-unfinished--now) '("open" nil ("build" "flow:ticket"))))
+      (should-not (agent-workspace-questions project)))))
+
 ;; ====== NOT REMINDED ======
 
 (defmacro agent-workspace-test-unfinished--held (bindings &rest body)

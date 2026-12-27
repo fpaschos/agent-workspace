@@ -118,7 +118,7 @@ AT: `agent-workspace-issue-flow's.  ID: the issue's, as it's shown."
   "Where an issue at JOB of FLOW may go: plists.
 One for each step its outcomes lead to: :outcome, :does
 \(`agent-workspace--flow-ways') and :to, the step; of a flow's, :to its
-\(FLOW JOB)s."
+\(FLOW JOB)s; of one it's put in, that FLOW and its JOB, a list."
   (seq-mapcat
    (pcase-lambda (`(,outcome ,does . ,targets))
      (if (memq does '(on back))
@@ -141,6 +141,7 @@ One for each step its outcomes lead to: :outcome, :does
           (pcase (plist-get choice :does)
             ('end "close it")
             ('flow (concat "another issue, at " (agent-workspace--flow-move-others choice)))
+            ('into (apply #'format "in the flow %s, at %s" (plist-get choice :to)))
             (does (format "%s to %s, %s" (if (eq does 'back) "back" "on") (plist-get choice :to)
                           (agent-workspace--flow-move-whose flow choice))))))
 

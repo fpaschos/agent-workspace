@@ -334,8 +334,11 @@ ends the same way, the user is asked.")))
 AGAIN: its session started again since."
   (pcase-let* (((map :flow :job :problem) at)
                (held (agent-workspace--unfinished-held (agent-workspace-agent-project agent) issue events))
-               (elsewhere (seq-filter (lambda (way) (eq (nth 1 way) 'flow))
-                                      (and flow (agent-workspace--flow-ways flow job)))))
+               (ways (and flow (agent-workspace--flow-ways flow job)))
+               (named (lambda (does) (string-join (cl-loop for (outcome . (way)) in ways when (eq way does) collect outcome)
+                                                  ", ")))
+               (elsewhere (funcall named 'flow))
+               (duplicate (funcall named 'duplicate)))
     (concat
      (format "%s (%s) holds %s%s%s, with no outcome reported%s"
              (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)
@@ -343,10 +346,10 @@ AGAIN: its session started again since."
              (if job (format ", at %s" job) "") (if held (format ", for %s" held) "")
              (if again ": its session started again since" ": it was reminded, and its turn ended so again"))
      (if problem (format ". Where it goes next isn't known: %s" problem) "")
-     (if elsewhere
-         (format ". %s needs another issue filed first, which its agent does"
-                 (string-join (mapcar #'car elsewhere) ", "))
-       "")
+     (if (string-empty-p elsewhere) ""
+       (format ". %s needs another issue filed first, which its agent does" elsewhere))
+     (if (string-empty-p duplicate) ""
+       (format ". %s needs the issue that stays open, which its agent names" duplicate))
      ". What now?")))
 
 (defun agent-workspace--unfinished-question (agent issue events at again)
@@ -363,7 +366,8 @@ EVENTS, AT and AGAIN: as `agent-workspace--unfinished-text' takes them."
      project (agent-workspace--unfinished-text agent issue events at again)
      (append
       (cl-loop for choice in (and flow (agent-workspace--flow-move-choices flow job))
-               unless (eq (plist-get choice :does) 'flow)
+               ;; Those name another issue: its agent knows which.
+               unless (memq (plist-get choice :does) '(flow duplicate))
                collect (let ((outcome (plist-get choice :outcome))
                              (to (and (memq (plist-get choice :does) '(on back)) (plist-get choice :to))))
                          (list :label (agent-workspace--flow-move-label flow choice)

@@ -322,7 +322,10 @@ So:
   message or an event is queued for it, its crew is paused, or you're typing at its prompt. It's looked at once that's
   over. A turn you interrupted, or one stopped by an error, doesn't count.
 - It's the same with its loop off. An agent [made for one job](agents.md#made-for-one-job) has a reminder of its own.
-- An outcome that leads to another flow has no button: its agent files the other issue first.
+- In no flow, an agent whose role has `hands-to: any` has a button for each role the crew has, and for each step of a
+  flow where an issue may start: `[ticket/build: in the flow ticket, at build]`.
+- An outcome that needs another issue has no button, and the question says so. One that leads to another flow: its agent
+  files the other issue first. `duplicate`: its agent names the one that stays open.
 - Emacs started again, or its agent put to sleep before it was reminded: you're asked, with no reminder, as its new
   session knows nothing of the issue.
 
