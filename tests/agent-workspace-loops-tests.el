@@ -1681,6 +1681,18 @@ a branch of no issue, an issue closed already, with
           (should-not (agent-workspace--branch-issue project "agent/ada"))
           (should (equal (car (agent-workspace--branch-issue project branch)) three)))))))
 
+(ert-deftest agent-workspace-loops/merging-closes-without-bd-s-backup ()
+  "A merged branch's issue closed, bd backing its database up before it exits
+after that write: closed without it, Emacs not waiting for it."
+  (agent-workspace-test-loops--with-crew "merge-no-backup"
+    (let ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1)))
+      (agent-workspace-test-loops--slow "backup"
+        (let ((start (float-time)))
+          (should (equal (agent-workspace--merged-close project (format "task/%s-lexer" one) "main")
+                         (format ": %s closed" one)))
+          (should (< (- (float-time) start) 4))))
+      (should (equal (agent-workspace-test-loops--status project one) "closed")))))
+
 (ert-deftest agent-workspace-loops/a-kept-branch-merged-closes-its-issue ()
   "A forgotten agent's branch merged (the branches view's M) closes its issue;
 a merge stopped on conflicts closes nothing."

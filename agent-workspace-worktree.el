@@ -49,6 +49,7 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace-send "agent-workspace-session")
+(declare-function agent-workspace--bd-environment "agent-workspace-issues")
 (declare-function agent-workspace--repositories-given "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-go "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-held "agent-workspace-repositories")
@@ -1140,6 +1141,8 @@ closed\", a failure, or \"\"."
                   ((member (cdr issue) '("open" "in_progress"))))
         (let* ((id (car issue))
                (default-directory project)
+               ;; Waited for: without bd's backup, 10 s and more.
+               (process-environment (agent-workspace--bd-environment nil))
                (said (with-temp-buffer
                        ;; --force: the issue its agent holds (claimed, as
                        ;; bd refuses otherwise): you merged it.
