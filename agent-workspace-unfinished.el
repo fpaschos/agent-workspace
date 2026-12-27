@@ -331,7 +331,10 @@ EVENTS, AT and AGAIN: as `agent-workspace--unfinished-text' takes them."
   (pcase-let* ((project (agent-workspace-agent-project agent))
                (name (agent-workspace-agent-name agent))
                ((map :flow :job :steps) at)
-               (id (plist-get issue :id)))
+               (id (plist-get issue :id))
+               ;; A fetch has no history: its step by its labels alone, which
+               ;; may be another of its role's.
+               (labelled (plist-get (agent-workspace--unfinished-at project issue nil name) :job)))
     (agent-workspace-question-open
      project (agent-workspace--unfinished-text agent issue events at again)
      (append
@@ -355,16 +358,16 @@ EVENTS, AT and AGAIN: as `agent-workspace--unfinished-text' takes them."
                         (agent-workspace--unfinished-put agent :left t)
                         (funcall end nil)))))
      :issue id :agent name
-     :stands (lambda (now) (agent-workspace--unfinished-stands-p agent now job)))))
+     :stands (lambda (now) (agent-workspace--unfinished-stands-p agent now nil labelled)))))
 
-(defun agent-workspace--unfinished-stands-p (agent issue job)
+(defun agent-workspace--unfinished-stands-p (agent issue events job)
   "Non-nil if ISSUE is still AGENT's, in progress, at the step JOB.
 JOB nil: its step isn't known."
   (and issue
        (eq (plist-get issue :status) 'in_progress)
        (equal (plist-get issue :assignee) (agent-workspace-agent-name agent))
        (or (not job)
-           (equal job (plist-get (agent-workspace--unfinished-at (agent-workspace-agent-project agent) issue nil
+           (equal job (plist-get (agent-workspace--unfinished-at (agent-workspace-agent-project agent) issue events
                                                                  (agent-workspace-agent-name agent))
                                  :job)))))
 
@@ -384,23 +387,25 @@ END called with nil, or with why it wasn't moved."
            (condition-case err (funcall function)
              (error (funcall end (error-message-string err)))))
          (shown (result)
+By its labels and EVENTS, as JOB was worked out: nil, by its labels alone.
            (let* ((alist (agent-workspace--bd-issue result))
                   (issue (and alist (agent-workspace--issue alist))))
-             (cond ((not issue)
-                    (funcall end (format "%s can't be read: %s" id (agent-workspace--coordinator-failed result))))
-                   ((not (agent-workspace--unfinished-stands-p agent issue job))
-                    (agent-workspace--issues-refresh-soon project nil 0)
-                    (funcall end (format "%s isn't as it was when this was asked: it moved meanwhile" id)))
-                   (t (ask (list "history" id "--events" "--json") (lambda (history) (follow issue history)))))))
+             (if (not issue)
+                 (funcall end (format "%s can't be read: %s" id (agent-workspace--coordinator-failed result)))
+               (ask (list "history" id "--events" "--json") (lambda (history) (follow issue history))))))
          (follow (issue history)
            (let ((events (agent-workspace--flow-bd-read history)))
-             (if (not (consp events))
-                 (funcall end (format "%s's history can't be read: %s" id (agent-workspace--coordinator-failed history)))
-               (agent-workspace-coordinator-make
-                (agent-workspace-coordinator-work-out
-                 project issue outcome :to to :events events
-                 :notes (format "%s: the user's answer, as %s ended its turn with no outcome reported" outcome name))
-                (lambda (made) (safely (lambda () (made made))))))))
+             (cond
+              ((not (consp events))
+               (funcall end (format "%s's history can't be read: %s" id (agent-workspace--coordinator-failed history))))
+              ((not (agent-workspace--unfinished-stands-p agent issue events job))
+               (agent-workspace--issues-refresh-soon project nil 0)
+               (funcall end (format "%s isn't as it was when this was asked: it moved meanwhile" id)))
+              (t (agent-workspace-coordinator-make
+                  (agent-workspace-coordinator-work-out
+                   project issue outcome :to to :events events
+                   :notes (format "%s: the user's answer, as %s ended its turn with no outcome reported" outcome name))
+                  (lambda (made) (safely (lambda () (made made)))))))))
          (made (made)
            (agent-workspace--issues-refresh-soon project nil 0)
            (if (not (eq (plist-get made :state) 'moved))

@@ -296,6 +296,39 @@ at: that step's; one that's yours to follow: nothing said."
         (agent-workspace-test-unfinished--turn ken)
         (should (= (length agent-workspace-test-unfinished--sent) 1))))))
 
+;; ====== ITS STEP BY ITS HISTORY ALONE ======
+
+(ert-deftest agent-workspace-unfinished/a-step-its-history-alone-says ()
+  "At publish, by its history: its labels alone say its role, whose first
+step is review.  The question stands as the issues are fetched, and its
+answers do what they say; the issue at another step, it closes."
+  (pcase-dolist (`(,answer . ,now) '(("conflict" "open" ("build" "flow:ticket")) ("Give it back" "open" ("flow:ticket" "review"))
+                                     (nil)))
+    (agent-workspace-test-unfinished agent-workspace-test-flows--data
+      (agent-workspace-test-unfinished--bd "sam" "create" "--title" "Parser" "--labels" "flow:ticket,step:approve")
+      (let ((process-environment (cons "STAND_IN_BD_NOW=2036-12-24T09:00:00Z" process-environment)))
+        (agent-workspace-test-unfinished--bd "sam" "update" "demo-2" "--remove-label" "step:approve" "--add-label" "review"))
+      (let ((process-environment (cons "STAND_IN_BD_NOW=2036-12-24T09:10:00Z" process-environment)))
+        (agent-workspace-test-unfinished--bd "ada" "update" "demo-2" "--claim"))
+      (dotimes (_ 2) (agent-workspace-test-unfinished--turn ada))
+      (should (string-search "demo-2 (Parser), at publish"
+                             (plist-get (agent-workspace-test-unfinished--asked project) :text)))
+      (cl-flet ((fetched (labels)
+                  (agent-workspace--questions-fetched-h
+                   project `(:started ,(1+ (float-time))
+                             :issues ((:id "demo-2" :status in_progress :assignee "ada" :labels ,labels))))))
+        (fetched '("flow:ticket" "review"))
+        (agent-workspace-test-unfinished--asked project)
+        (if (not answer)
+            (progn (fetched '("flow:ticket" "review" "step:ready"))
+                   (should-not (agent-workspace-questions project)))
+          (should (equal (agent-workspace-test-unfinished--answer project answer) '(nil)))
+          (let ((issue (car (json-parse-string (shell-command-to-string "bd show demo-2 --json")
+                                               :object-type 'alist :array-type 'list))))
+            (should (equal (alist-get 'status issue) (car now)))
+            (should-not (alist-get 'assignee issue))
+            (should (seq-every-p (lambda (label) (member label (alist-get 'labels issue))) (cadr now)))))))))
+
 ;; ====== ITS ANSWERS ======
 
 (ert-deftest agent-workspace-unfinished/an-outcome-moves-it ()
