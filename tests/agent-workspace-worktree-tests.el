@@ -158,6 +158,26 @@ from the project's HEAD; the project's checkout untouched."
       (should (equal (agent-workspace-test-worktree--git "status" "--porcelain") ""))
       (should (equal (agent-workspace-test-worktree--git "rev-parse" "agent/ada") (agent-workspace-test-worktree--git "rev-parse" "main"))))))
 
+(ert-deftest agent-workspace-worktree/git-s-warnings-no-branch ()
+  "Git warning at each command, as its worktree is made: the main branch it
+keeps from then is the branch's name alone; none checked out, its commit."
+  (let* ((project (agent-workspace-test-worktree--project "warned"))
+         (git (executable-find "git"))
+         (bin (make-temp-file (agent-workspace-test-tmp-file "warning-git-") t)))
+    (write-region (format "#!/bin/sh\necho 'warning: a setting is odd' >&2\nexec '%s' \"$@\"\n" git)
+                  nil (expand-file-name "git" bin) nil 'silent)
+    (set-file-modes (expand-file-name "git" bin) #o755)
+    (pcase-dolist (`(,name . ,detached) '(("ada") ("ken" . t)))
+      (when detached
+        (let ((default-directory project)) (agent-workspace-test-worktree--git "checkout" "-q" "--detach")))
+      (let ((main (if detached (agent-workspace-test-worktree--rev project "main") "main"))
+            (exec-path (cons bin exec-path)))
+        (should (equal (plist-get (agent-workspace--git-run
+                                   (agent-workspace--worktree-steps (agent-workspace-test-worktree--agent project name))
+                                   project)
+                                  :main)
+                       main))))))
+
 (ert-deftest agent-workspace-worktree/kept-out-of-git ()
   ".agent-shell/ goes in the repository's info/exclude once, when no
 .gitignore keeps it out; with one that does, nothing is added."

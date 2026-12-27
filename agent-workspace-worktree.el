@@ -338,9 +338,11 @@ nil if the worktree was there."
         (user-error "%s: %s" (file-name-nondirectory (directory-file-name project))
                     (or (agent-workspace-no-crew-reason project) "git doesn't read its last commit")))
       (iter-yield-from (agent-workspace--keep-out-of-git-steps))
-      (setq main (iter-yield-from (agent-workspace--git-step "branch" "--show-current")))
-      (when (string-empty-p main)
-        (setq main (iter-yield-from (agent-workspace--git-step "rev-parse" "HEAD"))))
+      ;; Its line without a space: a warning of git's comes with it.
+      (cl-flet ((name (output)
+                  (seq-find (lambda (line) (not (string-search " " line))) (split-string output "\n" t))))
+        (setq main (or (name (iter-yield-from (agent-workspace--git-step "branch" "--show-current")))
+                       (name (iter-yield-from (agent-workspace--git-step "rev-parse" "HEAD"))))))
       (setq worktrees (agent-workspace--worktrees-read
                        (iter-yield-from (agent-workspace--git-step "worktree" "list" "--porcelain"))))
       (let* ((here (file-name-as-directory (file-truename dir)))
