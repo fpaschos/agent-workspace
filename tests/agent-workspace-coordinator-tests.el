@@ -165,6 +165,32 @@ once that agent is gone."
                      '(on "approve" "user" ("step:approve") ("step:review") "blocked" "" nil)))
       (should (string-suffix-p "on to approve, a step of yours" (plist-get move :why))))))
 
+(ert-deftest agent-workspace-coordinator/a-step-that-code-does ()
+  "On to a command or to a merge: open, nobody's, at its step: label, and why
+names it; a workflow's step is still named as one."
+  (pcase-dolist (`(,labels ,outcome ,to ,add ,remove ,whose)
+                 '(("flow:shipped,review" "approved" "publish" ("step:publish") ("review")
+                    "the command scripts/publish.sh, which no agent runs")
+                   ("flow:shipped,step:publish" "done" "merge" ("step:merge") ("step:publish")
+                    "the merge, which no agent does")
+                   ("flow:scanned,build" "done" "scan" ("step:scan") ("build")
+                    "the workflow scan, which no agent takes")))
+    (agent-workspace-test-coordinator
+        (list agent-workspace-test-flows--shipped
+              '("scanned" :name "scanned"
+                :jobs (("build" :name "build" :role "builder" :outcomes (("done" . continue)))
+                       ("scan" :name "scan" :needs ("build") :workflow "scan" :outcomes (("done" . continue))))))
+        nil agent-workspace-test-coordinator--crew
+      (agent-workspace-test-coordinator--file labels "ada")
+      (let ((move (agent-workspace-test-coordinator--out project outcome :by "ada" :notes "Fine.")))
+        (should (equal (agent-workspace-test-coordinator--of move :does :to :role :add :remove :pick :status :assignee :note)
+                       (list 'on to nil add remove nil "open" "" "Fine.")))
+        (should (string-suffix-p (format " leads on to %s, %s" to whose) (plist-get move :why)))
+        ;; And made.
+        (should (eq (plist-get (car (agent-workspace-test-coordinator--made move)) :state) 'moved))
+        (should (equal (agent-workspace-test-coordinator--now)
+                       (list "open" nil (cons (car (split-string labels ",")) add) "Fine.")))))))
+
 (ert-deftest agent-workspace-coordinator/kept ()
   "The next step is of the role that has it, or the same again: the agent
 that reports it keeps the issue; another who reports it doesn't."

@@ -88,6 +88,7 @@
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-labelled "agent-workspace-flows")
 (declare-function agent-workspace--flow-of "agent-workspace-flows")
+(declare-function agent-workspace--flow-own-told "agent-workspace-flows")
 (declare-function agent-workspace--flow-place "agent-workspace-flows")
 (declare-function agent-workspace--flow-reached "agent-workspace-flows")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
@@ -251,10 +252,12 @@ its history counts the round by, then NOTES."
 
 (defun agent-workspace--coordinator-whose (flow to target)
   "Whose FLOW's step TO is, in words, by TARGET (`agent-workspace--flow-target').
-\"for the builders\", \"for ken, who did it\", \"a step of yours\"."
+\"for the builders\", \"for ken, who did it\", \"a step of yours\", \"the
+merge, which no agent does\"."
   (pcase-let (((map :role :doer) target))
     (cond ((not role)
-           (format "the workflow %s, which no agent takes" (plist-get (agent-workspace--flow-job flow to) :workflow)))
+           (pcase-let ((`(,what . ,why) (agent-workspace--flow-own-told (agent-workspace--flow-job flow to))))
+             (format "%s, %s" what why)))
           ((equal role "user") "a step of yours")
           ((stringp doer) (format "for %s, who did it" doer))
           (t (format "for the %ss" role)))))
