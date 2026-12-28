@@ -20,6 +20,7 @@
 
 (defvar agent-workspace-test-unfinished--sent nil "What the agents were sent, (NAME . TEXT) each, the latest first.")
 (defvar agent-workspace-test-unfinished--posts nil "The room's entries posted, the latest first.")
+(defvar agent-workspace-test-unfinished--logged nil "The log's entries, the last first.")
 (defvar agent-workspace-test-unfinished--heard nil "The question hook's calls, (WHAT ID ANSWERED), the latest first.")
 
 (defun agent-workspace-test-unfinished--bd (actor &rest args)
@@ -55,6 +56,7 @@ ticket, is ken's, in progress."
             (agent-workspace-state-change-functions nil)
             (agent-workspace-test-unfinished--sent nil)
             (agent-workspace-test-unfinished--posts nil)
+            (agent-workspace-test-unfinished--logged nil)
             (agent-workspace-test-unfinished--heard nil)
             (agent-workspace-question-functions
              (list (lambda (question what)
@@ -80,7 +82,8 @@ ticket, is ken's, in progress."
                           (apply #'agent-workspace--unfinished-state-h args))))
                      ((symbol-function 'agent-workspace--branch-sync) #'ignore)
                      ((symbol-function 'agent-workspace--log-open) #'ignore)
-                     ((symbol-function 'agent-workspace--log-write) #'ignore)
+                     ((symbol-function 'agent-workspace--log-write)
+                      (lambda (_project entry) (push entry agent-workspace-test-unfinished--logged)))
                      ((symbol-function 'agent-workspace--issues-refresh-soon) #'ignore)
                      ((symbol-function 'agent-workspace-room-post)
                       (lambda (_project &rest entry) (push entry agent-workspace-test-unfinished--posts)))
@@ -146,7 +149,11 @@ second: a question, no message. The third: neither."
       (should (equal agent-workspace-test-unfinished--heard (list (list 'opened (plist-get question :id) nil)))))
     (agent-workspace-test-unfinished--turn ken)
     (should (= (length agent-workspace-test-unfinished--sent) 1))
-    (agent-workspace-test-unfinished--asked project)))
+    (agent-workspace-test-unfinished--asked project)
+    ;; In the log, once each.
+    (should (equal (mapcar (lambda (entry) (mapcar (lambda (key) (plist-get entry key)) '(:kind :action :agent :issue :step)))
+                           (reverse agent-workspace-test-unfinished--logged))
+                   '((coordinator reminded "ken" "demo-1" "build") (coordinator asked "ken" "demo-1" "build"))))))
 
 (ert-deftest agent-workspace-unfinished/in-no-flow ()
   "In no flow, the commands are its role's; its loop is off."

@@ -97,7 +97,8 @@ turn that ends; :timer, its next look; :asking, bd asked of its issue, an
 object of that ask's own;
 :issue, :step and :hold (`agent-workspace--unfinished-hold'), those that
 what follows is of: :reminded; :reported, its outcome, yours to follow;
-:left, you said to leave it.")
+:left, you said to leave it.
+:told, the reminder it was last given: (ID . TIME), the issue and when.")
 
 (defun agent-workspace--unfinished-get (agent key)
   "KEY of AGENT's turn's end."
@@ -140,6 +141,10 @@ desk.  In `agent-workspace-change-functions'."
   (pcase what
     ('created (when (bound-and-true-p agent-workspace--crew-loading)
                 (agent-workspace--unfinished-put agent :due 'ask)))
+    ;; Its issue handed on: were it to come back, it wasn't reminded of it.
+    ('issue (when (and (agent-workspace--unfinished-get agent :told)
+                       (not (equal (car (agent-workspace--unfinished-get agent :told)) (agent-workspace-agent-issue agent))))
+              (agent-workspace--unfinished-put agent :told nil)))
     ((or 'forgotten 'closed)
      (when-let* ((timer (agent-workspace--unfinished-get agent :timer)))
        (cancel-timer timer))
@@ -319,11 +324,33 @@ ends the same way, the user is asked.")))
 (defun agent-workspace--unfinished-remind (agent issue at)
   "AGENT told, once, that it holds ISSUE, AT its step, and how to report its end."
   (agent-workspace-send agent (agent-workspace--unfinished-told agent issue at) :submit t :no-branch t)
-  (agent-workspace--unfinished-put agent :reminded t)
+  (agent-workspace--unfinished-put agent :reminded t :told (cons (plist-get issue :id) (float-time)))
+  (agent-workspace--coordinator-log (agent-workspace-agent-project agent) 'reminded
+                                    :agent (agent-workspace-agent-name agent) :issue (plist-get issue :id)
+                                    :step (plist-get at :job)
+                                    :why "its turn ended with it still its, no outcome reported")
   (agent-workspace-room-post (agent-workspace-agent-project agent) :kind 'note
                              :agent (agent-workspace-agent-name agent) :issue-id (plist-get issue :id)
                              :text (format "reminded: its turn ended with %s still its, no outcome reported"
                                            (plist-get issue :id))))
+
+(defun agent-workspace-unfinished-reminded (project)
+  "PROJECT's agents reminded of the issue they hold still: a plist each.
+The latest first: :agent, its name; :issue, its id; :at, when, a
+`float-time'.  Not one that reported its outcome since, nor one you were
+asked about, or said to leave."
+  (seq-sort-by
+   (lambda (reminded) (plist-get reminded :at)) #'>
+   (cl-loop for agent in (agent-workspace-agents project)
+            for name = (agent-workspace-agent-name agent)
+            for (id . at) = (agent-workspace--unfinished-get agent :told)
+            when (and id (equal id (agent-workspace-agent-issue agent))
+                      (not (agent-workspace--unfinished-get agent :reported))
+                      (not (agent-workspace--unfinished-get agent :left))
+                      (not (seq-some (lambda (question) (and (equal (plist-get question :issue) id)
+                                                             (equal (plist-get question :agent) name)))
+                                     (agent-workspace-questions project))))
+            collect (list :agent name :issue id :at at))))
 
 ;; ====== YOU'RE ASKED ======
 
@@ -365,9 +392,11 @@ EVENTS, AT and AGAIN: as `agent-workspace--unfinished-text' takes them."
                (id (plist-get issue :id))
                ;; A fetch has no history: its step by its labels alone, which
                ;; may be another of its role's.
-               (labelled (plist-get (agent-workspace--unfinished-at project issue nil name) :job)))
+               (labelled (plist-get (agent-workspace--unfinished-at project issue nil name) :job))
+               (text (agent-workspace--unfinished-text agent issue events at again)))
+    (agent-workspace--coordinator-log project 'asked :agent name :issue id :step job :why text)
     (agent-workspace-question-open
-     project (agent-workspace--unfinished-text agent issue events at again)
+     project text
      (append
       (cl-loop for choice in (and flow (agent-workspace--flow-move-choices flow job))
                ;; Those name another issue: its agent knows which.

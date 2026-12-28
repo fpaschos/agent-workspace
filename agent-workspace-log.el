@@ -42,11 +42,16 @@
 ;;   flow's step (flow-parts.el), whatever its time, with its part and how it
 ;;   ended, unless it was done (ended: failed, stopped, unknown).
 ;; - move: an issue moved by the coordinator (coordinator.el): who had it
-;;   moved (an agent, or "you"), the outcome, its flow, the steps from and
-;;   to (none: closed), and why, in words.
+;;   moved (an agent, or "you"), the outcome, what that does (on, back,
+;;   hand-back...), its flow, the steps from and to (none: closed), and why,
+;;   in words.
 ;; - step: a step of a flow that the coordinator does itself (steps.el): its
-;;   issue, the step, its state (started, done, failed, asked, left: to you)
-;;   and why, in words.
+;;   issue, the step, what it is (does: merge, run), its state (started,
+;;   done, failed, asked, left: to you) and why, in words.
+;; - coordinator: what else it did, its action: gave (a ready issue, to an
+;;   agent: dispatch.el), reminded (an agent of its issue) and asked (you,
+;;   about one: unfinished.el), failed (an agent, tried again, or bd); with
+;;   the agent, the issue, its step, those there are, and why, in words.
 ;; - scaling: what scaling did (scaling-act.el), its action: added, woken,
 ;;   started (again), removed, failed (one didn't start), held (a limit stops
 ;;   it, said once); with its role, its agent if there's one, and why, in
@@ -76,6 +81,7 @@
 (require 'agent-workspace-core)
 
 (declare-function agent-shell-subscribe-to "agent-shell")
+(declare-function agent-workspace--flow-pane-coordinator-changed "agent-workspace-flow-pane")
 (declare-function agent-workspace--flow-pane-log-read "agent-workspace-flow-pane")
 (declare-function agent-workspace--pulse-changed "agent-workspace-pulse")
 (declare-function agent-workspace--monitors-log-read "agent-workspace-monitors")
@@ -87,7 +93,7 @@
   "The days a crew's log keeps: its agents' hours, hands and usage.
 Read by its pulse's pane: who did what hour by hour, how long hands
 waited for you, the tokens and cost by role, per issue and per day.
-What scaling did too, and why.
+What the coordinator and scaling did too, and why.
 Older lines are dropped as the crew opens, and as a day's first line is
 written.  0: no log kept."
   :type 'natnum
@@ -153,7 +159,8 @@ nil values left out (read back as none), t as true, symbols as names:
 
 (defun agent-workspace--log-entry (line)
   "LINE of the log's file as an entry, a plist; nil if it isn't one.
-Its kind, its state and scaling's action as symbols:
+Its kind, its state, its action and what its move or its step does as
+symbols:
 {\"time\":1766070000,\"kind\":\"open\"} as (:time 1766070000 :kind open)."
   (when-let* ((entry (condition-case nil
                          (json-parse-string line :object-type 'plist :null-object nil :false-object nil)
@@ -162,7 +169,7 @@ Its kind, its state and scaling's action as symbols:
               (kind (plist-get entry :kind))
               ((stringp kind)))
     (setq entry (plist-put entry :kind (intern kind)))
-    (dolist (key '(:state :action))
+    (dolist (key '(:state :action :does))
       (when (stringp (plist-get entry key))
         (setq entry (plist-put entry key (intern (plist-get entry key))))))
     entry))
@@ -206,9 +213,11 @@ written again without them."
 (defun agent-workspace-log-entries (project)
   "PROJECT's log's entries, the newest first: plists.
 Each its :time (seconds) and :kind (open, close, state, renamed, usage,
-command, move, step, scaling), then its keys: :agent, :role, :state, :issue;
-:from (a name before); a move's :outcome, :flow, :from, :to and :why; a
-step's :step and :why; :tokens, :cost, :currency; :command, :seconds,
+command, move, step, coordinator, scaling), then its keys: :agent, :role,
+:state, :issue; :from (a name before); a move's :outcome, :does, :flow,
+:from, :to and :why; a step's :step, :does (merge, run) and :why; the
+coordinator's :action (gave, reminded, asked, failed), :step and :why;
+:tokens, :cost, :currency; :command, :seconds,
 :part, :ended; scaling's
 :action (added, woken, started, removed, failed, held) and :why.
 While it's read, those read so far."
@@ -272,7 +281,10 @@ again."
   "ENTRY (a plist: :kind, then its keys) written in PROJECT's log.
 Its :time now if it has none.  In memory at once; its line appended to
 the file in a moment, with any others (`agent-workspace--log-flush').
-nil if the log keeps nothing (`agent-workspace-log-days' 0)."
+nil if the log keeps nothing (`agent-workspace-log-days' 0).  Its flow's
+pane, which shows what the coordinator did, drawn again if it's that."
+  (when (memq (plist-get entry :kind) '(move step coordinator renamed))
+    (agent-workspace--flow-pane-coordinator-changed project))
   (when (> agent-workspace-log-days 0)
     (let* ((log (agent-workspace--log-get project))
            (entry (if (plist-member entry :time) entry (append (list :time (round (float-time))) entry)))

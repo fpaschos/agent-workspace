@@ -384,6 +384,34 @@ as it is, no failure, not started on; the reviewer gets it."
       (should-not (agent-workspace--dispatch-get ada :failures))
       (should-not (agent-workspace-test-dispatch--prompts "ada")))))
 
+(defun agent-workspace-test-dispatch--logged (project)
+  "What else the coordinator did in PROJECT, by its log, the oldest first.
+Its lines of kind coordinator: (ACTION AGENT ISSUE WHY) each."
+  (cl-loop for entry in (reverse (agent-workspace-log-entries project))
+           when (eq (plist-get entry :kind) 'coordinator)
+           collect (mapcar (lambda (key) (plist-get entry key)) '(:action :agent :issue :why))))
+
+(ert-deftest agent-workspace-dispatch/what-it-gave-in-the-log ()
+  "Each issue it gave, to whom, and why to that one; not one you gave."
+  (agent-workspace-test-dispatch--with-crew "gave"
+    (let* ((one (agent-workspace-test-dispatch--issue project "hold: one" "build" 0))
+           (two (agent-workspace-test-dispatch--issue project "hold: two" "build" 2))
+           (yours (agent-workspace-test-dispatch--issue project "hold: yours" "review" 2))
+           (ada (agent-workspace-test-dispatch--create "ada"))
+           (ken (agent-workspace-test-dispatch--create "ken"))
+           (rex (agent-workspace-create :role "reviewer" :name "rex" :kind 'mock)))
+      (should (agent-workspace-test-dispatch--wait (lambda () (eq (agent-workspace-agent-state rex) 'desk)) 20))
+      (agent-workspace-give rex yours "hold: yours" "task")
+      (let ((default-directory project))
+        (agent-workspace-test-dispatch--run "bd" "update" two "--assignee" "ken"))
+      (agent-workspace-loop-set ken t)
+      (should (agent-workspace-test-dispatch--wait (lambda () (equal (agent-workspace-agent-issue ken) two)) 20))
+      (agent-workspace-loop-set ada t)
+      (should (agent-workspace-test-dispatch--wait (lambda () (equal (agent-workspace-agent-issue ada) one)) 20))
+      (should (equal (agent-workspace-test-dispatch--logged project)
+                     (list (list 'gave "ken" two "it's assigned to it")
+                           (list 'gave "ada" one "it's the builder free the longest")))))))
+
 (ert-deftest agent-workspace-dispatch/one-you-give-during-a-look ()
   "An issue you give ken, whose loop is off, as bd answers the look that lists
 it: his; ada, free, gets the next one."
@@ -447,6 +475,9 @@ waits."
         (should (seq-find (lambda (entry) (and (equal (car entry) "stuck")
                                                (string-match-p "stopped looping, 3 failures in a row" (cdr entry))))
                           room)))
+      ;; Each in the log.
+      (should (equal (mapcar #'butlast (agent-workspace-test-dispatch--logged project))
+                     (cons (list 'gave "ada" bad) (make-list 3 (list 'failed "ada" bad)))))
       ;; Not tried again.
       (agent-workspace-test-dispatch--sleep 1)
       (should (= (length (agent-workspace-test-dispatch--prompts "ada")) 3))
@@ -470,6 +501,9 @@ PROJECT's ready: (ADA . ID).  bd failed, and answers again."
       (should (agent-workspace-test-dispatch--wait (lambda () (agent-workspace--dispatch-get ada :stopped)) 20)))
     (should (eq (agent-workspace-agent-state ada) 'stuck))
     (should-not (agent-workspace-agent-issue ada))
+    ;; A look's failure is one line, no agent's.
+    (should (equal (length (agent-workspace-test-dispatch--logged project)) 3))
+    (should-not (seq-some #'cadr (agent-workspace-test-dispatch--logged project)))
     (cons ada id)))
 
 (ert-deftest agent-workspace-dispatch/stuck-its-loop-turned-on-takes-the-next ()

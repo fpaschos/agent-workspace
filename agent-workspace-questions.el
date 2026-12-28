@@ -51,6 +51,7 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--app-buffers "agent-workspace-app")
+(declare-function agent-workspace--flow-pane-coordinator-changed "agent-workspace-flow-pane")
 (declare-function agent-workspace--inbox-button "agent-workspace-inbox")
 (declare-function agent-workspace--room-redraw-soon "agent-workspace-room")
 (declare-function agent-workspace-room-post "agent-workspace-room")
@@ -96,6 +97,7 @@ plist, nil if it's gone), nil once the question no longer holds: it closes."
     (setq agent-workspace--questions (append agent-workspace--questions (list question)))
     (agent-workspace-room-post project :kind 'question :agent agent :issue-id issue :text text
                                :question (plist-get question :id))
+    (agent-workspace--flow-pane-coordinator-changed project)
     (run-hook-with-args 'agent-workspace-question-functions question 'opened)
     question))
 
@@ -109,6 +111,7 @@ answered so."
     (setq agent-workspace--questions (remq question agent-workspace--questions))
     (plist-put question :answered (or label (plist-get question :answering)))
     (agent-workspace--question-drawn question)
+    (agent-workspace--flow-pane-coordinator-changed (plist-get question :project))
     (run-hook-with-args 'agent-workspace-question-functions question 'closed)))
 
 (defun agent-workspace--question-drawn (question)

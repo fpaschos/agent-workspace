@@ -31,7 +31,8 @@
 ;; still holds (`agent-workspace-coordinator-make', which makes it); and which
 ;; ready issue goes to which free agent, with why for each that goes to none
 ;; (`agent-workspace-coordinator-match', which changes nothing: dispatch.el
-;; gives them).
+;; gives them), or why each ready one goes to none now
+;; (`agent-workspace-coordinator-waiting': the flow's pane shows it).
 ;;
 ;; Two parts of it are files of their own: its queue, what waits for each role
 ;; and who is free for it (coordinator-queue.el), and the agents that join and
@@ -111,6 +112,8 @@
 (declare-function agent-workspace--bd-now "agent-workspace-issues")
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
 (declare-function agent-workspace--bd-give-back "agent-workspace-issues")
+(declare-function agent-workspace--dispatch-free-p "agent-workspace-dispatch")
+(declare-function agent-workspace--dispatch-look-get "agent-workspace-dispatch")
 (declare-function agent-workspace--dispatch-soon "agent-workspace-dispatch")
 (declare-function agent-workspace--give-back-end "agent-workspace-issues")
 (declare-function agent-workspace--holds-p "agent-workspace-issues")
@@ -137,6 +140,7 @@
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-hands-to "agent-workspace-handover")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
+(declare-function agent-workspace-issues-data "agent-workspace-issues")
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace-roles "agent-workspace-roles")
@@ -1047,7 +1051,8 @@ dispatch.el)."
     (when agent (agent-workspace--log-open project))
     (agent-workspace--log-write project (list :kind 'move :agent (or by "you")
                                               :role (and agent (agent-workspace-agent-role agent))
-                                              :issue id :outcome outcome :flow flow :from from :to to :why why))
+                                              :issue id :outcome outcome :does (plist-get move :does)
+                                              :flow flow :from from :to to :why why))
     (agent-workspace--steps-soon project)
     (agent-workspace--dispatch-soon project)))
 
@@ -1068,6 +1073,12 @@ epic, or one at a step of yours or one that code does."
                  (agent-workspace--issue-role project labels))))
     (unless (or (equal (plist-get issue :type) "epic") (equal role "user"))
       role)))
+
+(defun agent-workspace--coordinator-step (project issue)
+  "The step ISSUE of PROJECT is at in its flow, by its labels, or nil."
+  (let ((labels (plist-get issue :labels)))
+    (when-let* ((flow (car (agent-workspace--flow-of project labels))))
+      (plist-get (agent-workspace--flow-place project flow labels) :job))))
 
 (defun agent-workspace--coordinator-free (project)
   "PROJECT's agents that can start on an issue now, the one free longest first.
@@ -1126,7 +1137,8 @@ NAME can't have issue ID's, as another uses it, or has changes not committed
 on it.  For example, (\"demo-1\" \"bob\" \"task/demo-1 is ada's: it's working
 on it\").  git isn't asked here: ask it of the pairs, then call this again
 with what it held.
-AGENTS: those that may get one now, of the free ones; nil: every one.
+AGENTS: those that may get one now, of the free ones; nil: every one;
+`none': no one.
 
 Return a plist:
 :pairs, those to make, an (ISSUE . AGENT) each, an agent in one at most;
@@ -1153,7 +1165,8 @@ nothing, and runs neither bd nor git."
          (free (agent-workspace--coordinator-free project))
          (left (unless (agent-workspace-paused-p project)
                  (seq-filter (lambda (agent)
-                               (and (agent-workspace-agent-loop agent) (or (null agents) (memq agent agents))))
+                               (and (agent-workspace-agent-loop agent)
+                                    (or (null agents) (and (listp agents) (memq agent agents)))))
                              free)))
          (pairs nil))
     (cl-flet ((give (fits)
@@ -1179,6 +1192,39 @@ nothing, and runs neither bd nor git."
                             collect (pcase-let ((`(,reason . ,why)
                                                  (agent-workspace--coordinator-waits project issue role free held)))
                                       (list :issue issue :role role :reason reason :why why))))))
+
+(defun agent-workspace-coordinator-waiting (project)
+  "PROJECT's ready issues that go to no agent now, and why: a plist each.
+As `agent-workspace-coordinator-match' has them (its :waiting: :issue,
+:role, :reason, :why), in bd ready's order, by the issues as the app last
+fetched them, the agents as they are and what git last said of their
+branches.  Not one that an agent holds or is being given, nor one it would
+give at its next look.  Changes nothing, and runs neither bd nor git."
+  (let* ((agents (agent-workspace-agents project))
+         (taken (append (mapcar #'agent-workspace-agent-issue agents) (mapcar #'agent-workspace--giving-id agents))))
+    (plist-get (agent-workspace-coordinator-match
+                project
+                (seq-remove (lambda (issue) (member (plist-get issue :id) taken))
+                            (plist-get (agent-workspace-issues-data project) :ready))
+                (agent-workspace--dispatch-look-get project :held)
+                (or (seq-filter #'agent-workspace--dispatch-free-p agents) 'none))
+               :waiting)))
+
+(defun agent-workspace--coordinator-gives (issue agent)
+  "Why AGENT is the one that gets ISSUE, not claimed for it yet, in words.
+By the order of `agent-workspace-coordinator-match'."
+  (cond ((equal (plist-get issue :assignee) (agent-workspace-agent-name agent)) "it's assigned to it")
+        ((equal (plist-get issue :id) (agent-workspace--issue-left-id agent)) "its changes for it are in its worktree")
+        (t (format "it's the %s free the longest" (agent-workspace-agent-role agent)))))
+
+;; ====== WHAT IT DID, IN THE LOG ======
+
+(defun agent-workspace--coordinator-log (project action &rest keys)
+  "ACTION of the coordinator's in PROJECT written in its crew's log, with KEYS.
+ACTION: gave, reminded, asked or failed.  KEYS: its :agent, its :issue, the
+:step that's at and :why, in words, each if there's one.  Its moves and its
+steps have lines of their own (`agent-workspace-coordinator-say', steps.el)."
+  (agent-workspace--log-write project (append (list :kind 'coordinator :action action) keys)))
 
 (provide 'agent-workspace-coordinator)
 

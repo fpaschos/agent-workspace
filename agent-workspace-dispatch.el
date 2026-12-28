@@ -98,6 +98,7 @@
 (declare-function agent-workspace--beads-unwatch "agent-workspace-beads-watch")
 (declare-function agent-workspace--beads-watch-update "agent-workspace-beads-watch")
 (declare-function agent-workspace--current "agent-workspace-app")
+(declare-function agent-workspace--flow-pane-coordinator-changed "agent-workspace-flow-pane")
 (declare-function agent-workspace--give-back-of "agent-workspace-issues")
 (declare-function agent-workspace--give-due "agent-workspace-give")
 (declare-function agent-workspace--issue "agent-workspace-issues")
@@ -146,7 +147,9 @@ Once, until it takes an issue again.")
 
 (defvar agent-workspace--dispatch-runs (make-hash-table :test #'eq :weakness 'key)
   "How it goes with each agent given issues, a plist:
-:failures (in a row), :timer (its next try, after a failure), :stopped
+:failures (in a row), :timer (its next try, after a failure), :why (that
+failure's, in words), :gave (what it's being given, for the log: (ID STEP
+WHY), WHY it gets it), :stopped
 \(too many failures), :busy (an issue claimed for it, being started or given
 back), :asking (bd asked of its issue, for its next try), :napped (its nap
 said), :paused (its role without labels: said).")
@@ -182,7 +185,8 @@ its run goes on (one you start begins it again).")
   "AGENT's try again to come, cancelled."
   (when-let* ((timer (agent-workspace--dispatch-get agent :timer)))
     (cancel-timer timer)
-    (agent-workspace--dispatch-put agent :timer nil)))
+    (agent-workspace--dispatch-put agent :timer nil)
+    (agent-workspace--flow-pane-coordinator-changed (agent-workspace-agent-project agent))))
 
 (defun agent-workspace--dispatch-reset (agent)
   "AGENT's run begun again: no failures, not stopped, its nap to be said."
@@ -213,6 +217,20 @@ being removed (coordinator-agents.el)."
 (defun agent-workspace--dispatch-labels (agent)
   "AGENT's role's labels: the issues it's for."
   (plist-get (agent-workspace-role agent) :labels))
+
+(defun agent-workspace-dispatch-retries (project)
+  "PROJECT's agents that the coordinator tries again after a failure.
+A plist each, the next tried first: :agent, its name; :issue, the id of the
+one it holds, or nil; :at, when, a `float-time'; :why, the failure's, in
+words, or nil if it isn't known."
+  (seq-sort-by (lambda (retry) (plist-get retry :at)) #'<
+               (cl-loop for agent in (agent-workspace-agents project)
+                        for timer = (agent-workspace--dispatch-get agent :timer)
+                        when timer
+                        collect (list :agent (agent-workspace-agent-name agent)
+                                      :issue (agent-workspace-agent-issue agent)
+                                      :at (float-time (timer--time timer))
+                                      :why (agent-workspace--dispatch-get agent :why)))))
 
 ;; ====== WHEN IT LOOKS ======
 
@@ -308,10 +326,12 @@ the project's agents idle.  So it ends it, a failure."
         (when again (agent-workspace--dispatch-soon project))))))
 
 (defun agent-workspace--dispatch-look-failed (work why)
-  "WORK, a look, failed, WHY: a failure of each agent it was for, still free."
+  "WORK, a look, failed, WHY: a failure of each agent it was for, still free.
+Once in the log: it's the look's, not theirs."
+  (agent-workspace--coordinator-log (plist-get work :project) 'failed :why why)
   (pcase-dolist (`(,agent . ,_) (plist-get work :agents))
     (when (agent-workspace--dispatch-free-p agent)
-      (agent-workspace--dispatch-failed agent why)))
+      (agent-workspace--dispatch-failed agent why t)))
   (agent-workspace--dispatch-over work))
 
 (defun agent-workspace--dispatch-bd (work args then)
@@ -424,6 +444,8 @@ said before stays noted while it's ready, or its give-back isn't made yet."
                                                      (plist-get work :ready))))))
                            was)))
     (agent-workspace--dispatch-look-put project :held (append held kept))
+    (unless (equal was (append held kept))
+      (agent-workspace--flow-pane-coordinator-changed project))
     (pcase-dolist (`(,id ,name ,why) held)
       (unless (seq-some (lambda (entry) (and (equal (car entry) id) (equal (nth 1 entry) name))) was)
         (agent-workspace--room-say (agent-workspace-agent name project) 'note (format "leaves %s for later: %s" id why))))
@@ -452,6 +474,7 @@ Found as it was opened: another agent took it since git was asked."
          (held (agent-workspace--dispatch-look-get project :held)))
     (unless (seq-some (lambda (entry) (and (equal (car entry) id) (equal (nth 1 entry) name))) held)
       (agent-workspace--dispatch-look-put project :held (cons (list id name why) held))
+      (agent-workspace--flow-pane-coordinator-changed project)
       (agent-workspace--room-say agent 'note (format "leaves %s for later: %s" id why)))))
 
 ;; ====== CLAIMED ======
@@ -471,6 +494,10 @@ is over with the last claim, each agent started on its issue meanwhile."
           (progn (agent-workspace--dispatch-look-put project :again t)
                  (agent-workspace--dispatch-claim work others))
         (agent-workspace--dispatch-put agent :busy t)
+        ;; Known before it's claimed: it's the agent's then.
+        (agent-workspace--dispatch-put
+         agent :gave (list id (agent-workspace--coordinator-step project issue)
+                           (agent-workspace--coordinator-gives issue agent)))
         (agent-workspace--giving-put agent id)
         (agent-workspace-coordinator-claim-for
          agent id
@@ -507,24 +534,40 @@ longer for its role (moved since it was listed): given back."
       (agent-workspace--start-issue-undo agent id))
      (t (agent-workspace--start-issue agent issue)))))
 
+(defun agent-workspace--dispatch-gave (agent id)
+  "AGENT has issue ID now: written in the log, if the coordinator gave it.
+Not one you gave it."
+  (pcase (agent-workspace--dispatch-get agent :gave)
+    (`(,(pred (equal id)) ,step ,why)
+     (agent-workspace--coordinator-log (agent-workspace-agent-project agent) 'gave
+                                       :agent (agent-workspace-agent-name agent) :issue id :step step :why why)))
+  (agent-workspace--dispatch-put agent :gave nil))
+
 (defun agent-workspace--dispatch-started (agent)
   "The issue claimed for AGENT is its now, or given back: nothing on its way."
   (agent-workspace--dispatch-put agent :busy nil))
 
 ;; ====== FAILURES ======
 
-(defun agent-workspace--dispatch-failed (agent why)
+(defun agent-workspace--dispatch-failed (agent why &optional logged)
   "A failure of AGENT's, WHY:
-it's tried again in a moment, or stops after too many in a row."
+it's tried again in a moment, or stops after too many in a row.
+LOGGED: it's in the log already, as every agent's."
   (let ((n (1+ (or (agent-workspace--dispatch-get agent :failures) 0))))
     (agent-workspace--dispatch-put agent :failures n)
+    (agent-workspace--dispatch-put agent :why why)
+    (unless logged
+      (agent-workspace--coordinator-log (agent-workspace-agent-project agent) 'failed
+                                        :agent (agent-workspace-agent-name agent)
+                                        :issue (agent-workspace-agent-issue agent) :why why))
     (if (>= n agent-workspace-loop-failures)
         (agent-workspace--dispatch-stop agent n why)
       (agent-workspace--dispatch-cancel agent)
       (agent-workspace--room-say agent 'note (format "↻ tries again in %ss: %d of %d failures in a row"
                                                      agent-workspace-loop-retry n agent-workspace-loop-failures))
       (agent-workspace--dispatch-put agent :timer (run-at-time agent-workspace-loop-retry nil
-                                                           #'agent-workspace--dispatch-retry agent)))))
+                                                           #'agent-workspace--dispatch-retry agent))
+      (agent-workspace--flow-pane-coordinator-changed (agent-workspace-agent-project agent)))))
 
 (defun agent-workspace--dispatch-stuck (agent)
   "AGENT, its loop on, got stuck (its turn's error, its session not started):
@@ -543,6 +586,7 @@ stuck, the same issue again in its session (started again if it has
 none); at rest, the coordinator looks again.  ISSUE: bd's alist of its
 issue, if bd just said it."
   (agent-workspace--dispatch-put agent :timer nil)
+  (agent-workspace--flow-pane-coordinator-changed (agent-workspace-agent-project agent))
   (when (and (agent-workspace-agent-loop agent)
              (memq agent (agent-workspace-agents (agent-workspace-agent-project agent)))
              (not (agent-workspace--dispatch-get agent :stopped)))

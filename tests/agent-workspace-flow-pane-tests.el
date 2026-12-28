@@ -641,12 +641,14 @@ no list, the pane as it was."
            (findings nil))
       (write-region "one\ntwo\nthree\nfour\n" nil file nil 'silent)
       (cl-letf (((symbol-function 'agent-workspace-flow-findings) (lambda (&optional _) findings)))
-        (should (equal (funcall parts) '(waiting graph legend issues outside outside-list)))
+        (should (equal (funcall parts) '(waiting graph legend coordinator-now issues outside outside-list
+                                                coordinator-did coordinator-did-list)))
         (setq findings (list (list :level 'error :flow "broken" :step nil :what "no jobs" :file file :line 1)
                              (list :level 'warning :flow "change" :step "audit" :what "no outcome leads to it" :file file :line 3)
                              (list :level 'info :flow "alone" :step nil :what "not connected" :file file :line 1)))
         (agent-workspace-test-flow-pane--fetched project issues)
-        (should (equal (funcall parts) '(waiting graph legend findings issues outside outside-list)))
+        (should (equal (funcall parts) '(waiting graph legend coordinator-now findings issues outside outside-list
+                                                coordinator-did coordinator-did-list)))
         (let ((text (agent-workspace-test-flow-pane--part pane 'findings)))
           (should (string-search "Checks · 3" text))
           (should (string-match-p "error .*broken .*–.*no jobs .*change\\.yml:1" text))
@@ -672,7 +674,8 @@ no list, the pane as it was."
           (should-error (agent-workspace-flow-visit) :type 'user-error))
         (setq findings nil)
         (agent-workspace-test-flow-pane--fetched project issues)
-        (should (equal (funcall parts) '(waiting graph legend issues outside outside-list)))))))
+        (should (equal (funcall parts) '(waiting graph legend coordinator-now issues outside outside-list
+                                                coordinator-did coordinator-did-list)))))))
 
 (ert-deftest agent-workspace-flow-pane/every-flow-left-out ()
   "With Agent workflow itself: the only flow's file with an error: its bar
@@ -808,14 +811,15 @@ flow: only its line and their list.  The cursor stays on its issue as rows come 
         (should-not drawn)
         (agent-workspace-test-flow-pane--fetched
          project (append issues (list (agent-workspace-test-flow-pane--issue "p-8" "open" "docs"))))
-        (should (equal drawn '(outside-list outside)))
+        ;; Ready, for a documenter: the coordinator has none to give it to.
+        (should (equal drawn '(outside-list outside coordinator-now)))
         (should (string-search "3 open issues in no flow" (agent-workspace-test-flow-pane--part pane 'outside)))
         ;; On p-5's row; p-3 and p-4 gone from above it.
         (agent-workspace-test-flow-pane--goto pane 'issues '(issue "p-5"))
         (setq drawn nil)
         (agent-workspace-test-flow-pane--fetched
          project (seq-remove (lambda (issue) (member (alist-get 'id issue) '("p-3" "p-4"))) issues))
-        (should (equal (sort drawn #'string<) '(graph issues outside outside-list)))
+        (should (equal (sort drawn #'string<) '(coordinator-now graph issues outside outside-list)))
         (should-not (agent-workspace-test-flow-pane--part pane 'waiting))
         (with-current-buffer pane
           (should (equal (get-text-property (window-point (get-buffer-window pane)) 'agent-workspace-flow-spot)

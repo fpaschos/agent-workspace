@@ -97,6 +97,7 @@
 (declare-function agent-workspace--unfinished-title "agent-workspace-unfinished")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
+(declare-function agent-workspace-issues-data "agent-workspace-issues")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (declare-function agent-workspace-room-moved "agent-workspace-room")
@@ -141,7 +142,8 @@ Its own limit would end it, failed, before you're asked.")
 (defvar agent-workspace--steps (make-hash-table :test #'equal)
   "What the coordinator does in each project, by its root: a plist.
 :timer and :due, its next look; :work, what it does now, or nil: a plist,
-with :project, then, once it has an issue, :id, :job, :title and :since, and
+with :project, then, once it has an issue, :id, :job, :title, :since and
+:does (merge or run), and
 :stop, while its merge or its command runs, a function that stops it, nil if
 it's too late, :timer, which asks you once it's long, :question, that
 question, open, and :stopped, non-nil once you stopped it; :again, non-nil
@@ -203,11 +205,27 @@ followed, its file having errors, say."
 
 (defun agent-workspace-steps-going (project)
   "The issue whose step the coordinator does now in PROJECT, or nil.
-A plist: its :id, its :title, the step's name, :job, and :since, when it
-began, a `float-time'."
+A plist: its :id, its :title, the step's name, :job, :since, when it
+began, a `float-time', and :does, what the step is: merge, or run, a
+command."
   (when-let* ((work (agent-workspace--steps-get project :work))
               ((plist-get work :id)))
-    (cl-loop for key in '(:id :title :job :since) append (list key (plist-get work key)))))
+    (cl-loop for key in '(:id :title :job :since :does) append (list key (plist-get work key)))))
+
+(defun agent-workspace-steps-waiting (project)
+  "PROJECT's issues that wait for the coordinator to do their step.
+It does one at a time.  A plist each: :issue, and its step's name, :job.
+Those it has already first (Emacs stopped in the middle), then the ready
+ones, in bd ready's order, as the app last fetched them.  Not the one whose
+step it does now, nor one it asked you about.  Runs nothing."
+  (let* ((data (agent-workspace-issues-data project))
+         (out (cons (plist-get (agent-workspace-steps-going project) :id)
+                    (mapcar (lambda (question) (plist-get question :issue)) (agent-workspace--steps-questions project)))))
+    (cl-loop for issue in (append (seq-filter #'agent-workspace--steps-mine-p (plist-get data :doing))
+                                  (seq-filter (lambda (issue) (member (plist-get issue :assignee) '(nil "")))
+                                              (plist-get data :ready)))
+             for at = (and (not (member (plist-get issue :id) out)) (agent-workspace--steps-at project issue))
+             when (consp at) collect (list :issue issue :job (cdr at)))))
 
 ;; ====== WHEN IT LOOKS ======
 
@@ -299,8 +317,10 @@ STATE: started, done, failed or asked."
   ;; What it asks is a line of the room's already, with its answers.
   (unless (equal state "asked")
     (agent-workspace-room-post project :kind 'issue :agent agent-workspace-coordinator-name :issue-id id :text text))
-  (agent-workspace--log-write project (list :kind 'step :agent agent-workspace-coordinator-name :issue id
-                                            :step job :state state :why text)))
+  (let ((going (agent-workspace-steps-going project)))
+    (agent-workspace--log-write project (list :kind 'step :agent agent-workspace-coordinator-name :issue id
+                                              :step job :does (and (equal (plist-get going :id) id) (plist-get going :does))
+                                              :state state :why text))))
 
 ;; ====== THE NEXT ONE ======
 
@@ -399,7 +419,8 @@ them."
         ((not (consp at)) (agent-workspace--steps-over work))
         (t
          (cl-loop for (key value) on (list :id (plist-get issue :id) :job (cdr at) :since (float-time)
-                                           :title (agent-workspace--unfinished-title issue))
+                                           :title (agent-workspace--unfinished-title issue)
+                                           :does (plist-get (agent-workspace--flow-job (car at) (cdr at)) :kind))
                   by #'cddr do (plist-put work key value))
          (agent-workspace--steps-drawn project)
          (funcall (agent-workspace--steps-doer (agent-workspace--flow-job (car at) (cdr at)))

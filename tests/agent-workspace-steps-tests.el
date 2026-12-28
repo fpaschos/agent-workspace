@@ -263,9 +263,10 @@ Its id."
       ;; Said as it starts and as it ends, in the room and in the log.
       (should (agent-workspace-test-steps--said "merging task/demo-1-lexer, for demo-1, once this passes: make test"))
       (should (agent-workspace-test-steps--said "demo-1, at merge: Merged task/demo-1-lexer into main"))
-      (should (equal (mapcar (lambda (entry) (list (plist-get entry :kind) (or (plist-get entry :state) (plist-get entry :outcome))))
+      (should (equal (mapcar (lambda (entry) (list (plist-get entry :kind) (or (plist-get entry :state) (plist-get entry :outcome))
+                                                   (plist-get entry :does)))
                              (reverse agent-workspace-test-steps--logged))
-                     '((step "started") (step "done") (move "done"))))
+                     '((step "started" merge) (step "done" merge) (move "done" end))))
       (should-not (agent-workspace-questions project)))))
 
 (ert-deftest agent-workspace-steps/shown-as-it-goes ()
