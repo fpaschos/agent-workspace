@@ -652,9 +652,8 @@ The lead answers your questions about the crew, and runs it when you tell it to.
   role makes it: a builder for the code, a tester for tests, a documenter for docs. Its issue first, yours or one it
   files labelled for that role, then given to a worker that's free, or an agent of that role (`agent-workspace give`),
   and it tells you who has it. None free, it tells you who the workers are and what they're on, that the issue waits
-  labelled for that role, for a looping worker to take once free, and asks whether to add one (`agent-workspace new
-  --worker`). It
-  never adds an agent without your OK: a change you give it isn't that.
+  labelled for that role until the coordinator gives it to a free worker whose loop is on, and asks whether to add one
+  (`agent-workspace new --worker`). It never adds an agent without your OK: a change you give it isn't that.
 - With [scaling](agents.md#scaling) on, it reads what scaling will do ([status](command-line.md#status)) before it says
   that nobody can take an issue. If the role can get an agent, it labels the issue and says that scaling adds one, and
   about when, in place of asking you. At a limit, paused or off, it asks, as above.
@@ -664,8 +663,8 @@ The lead answers your questions about the crew, and runs it when you tell it to.
   one only when you say delete, since that can't be undone. An issue another agent holds is that agent's work: the lead
   closes, deletes or reassigns it only when you say so, and tells you whose it was.
 - It never hands work to another agent by itself: an issue given, a message, a wake, a loop, an agent added or its
-  first prompt, or an issue written for another role (which a looping worker would take) only on your word. A change
-  you give it is that word for one of the crew who's free, not for an agent added.
+  first prompt, or an issue written for another role (which the coordinator would give to a free worker whose loop is
+  on) only on your word. A change you give it is that word for one of the crew who's free, not for an agent added.
 - When you ask, it moves an issue on or back with [`agent-workspace move`](command-line.md#move): by an outcome of the
   step it's at, as `x` does, not by changing its labels. One sent back is any free agent's of that step's role. If no
   outcome leads where you want it, it tells you which there are.
