@@ -26,14 +26,15 @@
 ;; The coordinator gives out the ready issues: each to a free worker
 ;; (workers.el) whose loop is on, claimed as that agent (BEADS_ACTOR), then
 ;; started on it, in its role, on its branch, in a fresh session
-;; (start-issue.el).  An agent never looks for its next issue itself.  Which goes to which is
-;; `agent-workspace-coordinator-match's to say (coordinator.el).
+;; (start-issue.el).  An agent never looks for its next issue itself.  Which
+;; goes to which is `agent-workspace-coordinator-match's to say
+;; (coordinator.el).
 ;;
 ;; Its loop is a switch, L, a worker's alone.  On, the coordinator may give it
 ;; issues; off, it gets only what you give it (t: give.el, claimed by the
 ;; coordinator too), as an agent that isn't a worker always does.  On for a new
-;; worker, in a project whose issues Beads tracks (`agent-workspace-loop', agent-workspace.el: said in the room as it
-;; joins).  A crew started again from crew.json brings an agent whose loop is on
+;; worker, in a project whose issues Beads tracks (`agent-workspace-loop',
+;; agent-workspace.el: said in the room as it joins).  A crew started again from crew.json brings an agent whose loop is on
 ;; back awake (one put to sleep stays asleep); with `agent-workspace-loop' nil,
 ;; asleep: reopening never starts work by itself, waking it does.
 ;;

@@ -24,10 +24,10 @@
 ;;; Commentary:
 
 ;; What waits for each role of a crew, and the workers there for it, as the
-;; coordinator knows it (`agent-workspace-coordinator-queue'): for each role, the
-;; ready issues nobody has and since when, those in progress and whose; for all
-;; of them, the workers that are free, that start, that don't run, that are idle
-;; and since when.  Workers are one pool: each takes an issue of any role.
+;; coordinator knows it (`agent-workspace-coordinator-queue'): for each role,
+;; the ready issues nobody has and since when, those in progress and whose; for
+;; all of them, the workers that are free, that start, that don't run, that are
+;; idle and since when.  Workers are one pool: each takes an issue of any role.
 ;;
 ;; It says what is, and decides nothing: how many workers there should be is
 ;; scaling's (scaling-decide.el), which reads this alone, and no issue.

@@ -79,8 +79,8 @@
 ;; `agent-workspace--scaling-facts' makes figures of it, with the flows (where a
 ;; role's work goes on to) and the tries that failed.  No bd command is run or
 ;; waited for.  What isn't known yet adds nobody: a wait counts once its issue's
-;; history is read.  `agent-workspace--scaling-decide' works on those facts and a
-;; time alone.
+;; history is read.  `agent-workspace--scaling-decide' works on those facts and
+;; a time alone.
 
 ;;; Code:
 

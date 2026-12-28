@@ -144,6 +144,10 @@ other naps on, saying nothing."
            (root (agent-workspace-agent-project ada)))
       (agent-workspace-loop-set ada t)
       (agent-workspace-loop-set ken t)
+      ;; Closed first: one naps meanwhile, a build waiting for the other's to
+      ;; end (the pool's last place), and still does as it's given it.
+      (dolist (id ids)
+        (should (equal (agent-workspace-test-dispatch--closed project id) "closed")))
       (agent-workspace-test-dispatch--all-in (list ada ken) 'nap 120)
       (let ((ada-took (agent-workspace-test-dispatch--prompts "ada"))
             (ken-took (agent-workspace-test-dispatch--prompts "ken")))
@@ -152,10 +156,9 @@ other naps on, saying nothing."
         (should (equal (sort (append ada-took ken-took) #'string<)
                        (sort (mapcar (lambda (id) (format "Work on %s: close: %s" id (1+ (cl-position id ids)))) ids)
                              #'string<))))
-      (dolist (id ids)
-        (should (equal (agent-workspace-test-dispatch--status project id) "closed")))
       ;; One for both at once.
-      (let ((six (agent-workspace-test-dispatch--issue project "close: 6" "build" 2))
+      (let ((naps (+ (agent-workspace-test-dispatch--naps project "ada") (agent-workspace-test-dispatch--naps project "ken")))
+            (six (agent-workspace-test-dispatch--issue project "close: 6" "build" 2))
             (before (+ (length (agent-workspace-test-dispatch--prompts "ada")) (length (agent-workspace-test-dispatch--prompts "ken")))))
         (agent-workspace--beads-changed root)
         (should (equal (agent-workspace-test-dispatch--closed project six) "closed"))
@@ -164,7 +167,8 @@ other naps on, saying nothing."
         (agent-workspace-test-dispatch--quiet ken)
         (should (= (+ (length (agent-workspace-test-dispatch--prompts "ada")) (length (agent-workspace-test-dispatch--prompts "ken"))) (1+ before)))
         ;; The one that took it napped again, said; the other said nothing.
-        (should (= (+ (agent-workspace-test-dispatch--naps project "ada") (agent-workspace-test-dispatch--naps project "ken")) 3))))))
+        (should (= (+ (agent-workspace-test-dispatch--naps project "ada") (agent-workspace-test-dispatch--naps project "ken"))
+                   (1+ naps)))))))
 
 (ert-deftest agent-workspace-dispatch/a-turn-with-its-issue-in-progress-waits ()
   "A turn that ended with its issue still in progress: done, for you to

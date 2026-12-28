@@ -42,9 +42,8 @@
 ;; not.
 ;;
 ;; ONE AT A TIME
-;; A look starts one agent at most, its worktree made in the background, then
-;; looks again.  It counts from then
-;; on: starting, free, or on the issue it took, even while the issue list is
+;; A look starts one worker at most, its worktree made in the background, then
+;; looks again.  It counts from then on: starting, free, or on the issue it took, even while the issue list is
 ;; from before that.  So does one started again from crew.json, which is
 ;; written as soon as one is added: an issue waiting never starts two, Emacs
 ;; restarted or not.
@@ -61,8 +60,8 @@
 ;; while issues wait, or the crew has fewer workers than its min, once, until
 ;; the role has no issue ready, gets a worker or meets another limit.
 ;; In the crew's log (log.el), a scaling line for each of these, one removed
-;; and a failure, with the role it's for, if one, and why (`agent-workspace--scaling-log'): it
-;; lasts, Emacs restarted or not.  A look that changes nothing: no line.
+;; and a failure, with the role it's for, if one, and why
+;; (`agent-workspace--scaling-log'): it lasts, Emacs restarted or not.  A look that changes nothing: no line.
 ;;
 ;; In the header lines of the minimap and of the crew under treemacs
 ;; (`agent-workspace--scaling-text'): ⇅ and the crew's agents of max_agents.
