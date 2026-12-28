@@ -19,8 +19,8 @@ where the crew talks to you. From a shell, one command does the same: `bin/agent
 - A **crew file** lists the agents a crew should have: `agents: scribe, builder 2, reviewer`. Picking it makes those
   the crew lacks.
 - The **issues** are the project's [Beads](https://github.com/gastownhall/beads) issues, read and written with `bd`. An
-  agent gets one you give it, or, when its **loop** is on, the next ready issue its role's labels say, from the crew's
-  **coordinator** (code, not an agent).
+  agent gets one you give it, or, a [worker](agents.md#workers) whose **loop** is on, the next ready issue of any role,
+  from the crew's **coordinator** (code, not an agent).
 - The **app** shows the issues on the left (with the **minimap** under them), and the **stage** beside them: a pane per
   agent, the selected one open, and the **Activity panel**, the crew's chat and all it does, its bar last.
 - You review each branch and merge it, or the crew's reviewer does. Agents never push.

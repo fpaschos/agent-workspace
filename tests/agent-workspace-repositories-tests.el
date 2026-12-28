@@ -233,7 +233,7 @@ issue).  A repository not there, or the project itself: refused."
       (should (equal (cadr (should-error (agent-workspace-give ada one "Lexer" "task") :type 'user-error))
                      (format "%s: not a git repository (its role's repositories:)"
                              (abbreviate-file-name (directory-file-name gone)))))
-      ;; No branch in use there, as its loop asks: the refusal above says it.
+      ;; No branch in use there, as the coordinator asks: the refusal above says it.
       (should-not (agent-workspace--git-run (agent-workspace--issue-held-steps ada one "task" "Lexer" '("ui")) project))
       (should (equal (cadr (should-error (agent-workspace-give ada two "Parser" "task") :type 'user-error))
                      (format "%s is the project: its own worktree has it (its role's repositories:)"

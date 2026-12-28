@@ -229,7 +229,7 @@ is now, then."
   (let ((id (agent-workspace-agent-issue agent))
         (entry (list :then (plist-get (gethash agent agent-workspace--starts-asked) :then) :stop #'ignore))
         (why agent-workspace--restart-why)
-        (looping (bound-and-true-p agent-workspace--dispatch-starting))
+        (starting (bound-and-true-p agent-workspace--dispatch-starting))
         (own (bound-and-true-p agent-workspace--pause-own)))
     (agent-workspace--stop agent 'waking)
     (puthash agent entry agent-workspace--starts-asked)
@@ -243,7 +243,7 @@ is now, then."
                          ;; Its issue another by now: asked again.
                          (let ((agent-workspace--issue-known known)
                                (agent-workspace--restart-why why)
-                               (agent-workspace--dispatch-starting looping)
+                               (agent-workspace--dispatch-starting starting)
                                (agent-workspace--pause-own own))
                            (agent-workspace--start agent))
                        (agent-workspace--start-asked-end agent)))))))

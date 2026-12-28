@@ -306,7 +306,7 @@ nearest open epic, as PROJECT's issue list knows it."
   "DATA (see `agent-workspace--reader-data') with bd's answer for KEY, JSON.
 A copy.  :issue, the issue in bd show's JSON
 \(`agent-workspace--reader-one').  bd failing (JSON `error': its database
-locked by another bd, as a crew's loops run it all the time), what DATA
+locked by another bd, the coordinator's or an agent's), what DATA
 had for KEY kept, if it had it; else `error'."
   (let ((value (if (and (eq key :issue) (not (eq json 'error)))
                    (or (agent-workspace--reader-one json) 'error)

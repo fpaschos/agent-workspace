@@ -145,8 +145,8 @@ agents:
   "Each problem names the file and line. Errors leave the crew out: no
 description, no agents, a role that isn't the project's, a count that isn't
 one, over its role's max:, a name not its file's; warnings don't: an
-unknown key (loop:, of crew files before doom-pbk.137: a new agent loops by
-itself now), a role given twice."
+unknown key (loop:, of crew files before doom-pbk.137: a new worker's loop is
+on already), a role given twice."
   (agent-workspace-test-with-four-starters
     (let* ((dir (make-temp-file (agent-workspace-test-tmp-file "awc-problems-") t))
            (roles (agent-workspace-roles dir))

@@ -118,7 +118,7 @@ as you, open and nobody's."
                    (agent-workspace-issue-flow
                     project (agent-workspace--issue (car (agent-workspace-test-flow-move--shown)))))
                   'queued))
-      ;; What a looping builder asks.
+      ;; Taken by ken meanwhile.
       (agent-workspace-test-flow-move--bd "ken" "ready" "--label-any" "build" "--claim")
       (should (equal (seq-take (agent-workspace-test-flow-move--issue) 2) '("in_progress" "ken"))))))
 

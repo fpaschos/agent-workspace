@@ -6,7 +6,7 @@
 ;; the issue's flow and each outcome's command (agent-workspace finish), no
 ;; label named; the steps after it while it keeps the issue; sent back to any
 ;; of the step's role; another flow's issue;
-;; the same given by the user as taken by a loop; without a flow, nothing.
+;; the same given by the user as by the coordinator; without a flow, nothing.
 ;; Issues and histories on the stand-in bd, the commands told run on it, as
 ;; the script's payload has them (finish.el).
 
@@ -280,7 +280,7 @@ nobody's: do nothing of it, and hand it back: " told))
 and hand it back: " (agent-workspace--issue-prompt-to ada "demo-2")))))
 
 (ert-deftest agent-workspace-flow-prompt/given-as-taken ()
-  "Given by the user (t), or taken by a loop: the same words."
+  "Given by the user (t), or by the coordinator: the same words."
   (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
     (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Lexer" "--labels" "flow:ticket,build")
     (let ((sent nil))

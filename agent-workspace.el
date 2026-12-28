@@ -34,9 +34,9 @@
 ;; The app shows the crew's issues (Beads') beside a stage where every
 ;; agent has a pane, an Activity panel where they talk and what they do
 ;; shows, and raised hands (a permission, a question) answered from one
-;; place.  Agents loop on ready
-;; issues of their role, hand work on to each other through issues, and
-;; take events from outside (bin/agent-workspace, the shell's way in).
+;; place.  The crew's coordinator gives each free worker the next ready
+;; issue, and moves it on to the next role as its part ends; agents take
+;; events from outside (bin/agent-workspace, the shell's way in).
 ;;
 ;; Setup:
 ;;
@@ -220,12 +220,12 @@ the starters of the same name."
 ;; with a role of its own (a lead, a scribe) always does. On for a new worker
 ;; (in a project whose issues Beads tracks); L turns one's on or
 ;; off (↻ on its bar; kept in crew.json). Once free (its turn ended, the issue
-;; it had closed or handed over: still in progress, it waits for you to look),
-;; it's given the next issue: one you gave it first, else the next ready
-;; one, of any role with labels that doesn't lead, within the pool's limits
-;; (agent-workspace-coordinator-pool.el), claimed as itself (bd update --claim: two never
-;; get the same one), on its branch (see ITS BRANCHES), its session fresh for
-;; it. None left: it naps (☾ "napping: nothing to do"), said once in the
+;; it had closed or handed over: still in progress, it's reminded, then you're
+;; asked: agent-workspace-unfinished.el), it's given the next issue: one you
+;; gave it first, else the next ready one, of any role with labels that doesn't
+;; lead, within the pool's limits (agent-workspace-coordinator-pool.el), claimed
+;; for it (two never get the same one), on its branch (see ITS BRANCHES), its
+;; session fresh for it. None left: it naps (☾ "napping: nothing to do"), said once in the
 ;; room and notified, and wakes when one comes (.beads changing; a look every
 ;; `agent-workspace-loop-check' minutes). A failure (its turn's error, its
 ;; session not started, bd failing, changes not committed in its worktree:

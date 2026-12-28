@@ -1377,8 +1377,8 @@ line as it is."
   "The issue ENTRY, a line of PROJECT's room, is about: its id, or nil.
 Its :issue-id (what an agent did to it, a ready one offered) or :issue
 \(a message's); else one of the crew's issues as last fetched its text
-names, the longest id first: \"claimed proj-7\", a loop's \"took
-proj-7.2: Fix it\" (proj-7.2, not proj-7)."
+names, the longest id first: \"claimed proj-7\", \"took proj-7.2:
+Fix it\" (proj-7.2, not proj-7)."
   (or (plist-get entry :issue-id)
       (plist-get entry :issue)
       (when-let* ((text (plist-get entry :text))

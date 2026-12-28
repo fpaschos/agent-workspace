@@ -70,7 +70,7 @@
 ;; lowercase letters, digits or -, a name: not its file's; and no agents, a
 ;; role that isn't one of the project's, a count that isn't a whole number
 ;; above 0, more agents of a role than its max: allows.  Warnings: an unknown
-;; key (loop:, of crew files before: a new agent loops by itself now), a key
+;; key (loop:, of older crew files: a new worker's loop is on already), a key
 ;; or a role given twice, a flow there isn't (without Agent workflow, there
 ;; are none: not checked).  M-x agent-workspace-check-roles lists them with the
 ;; roles'.

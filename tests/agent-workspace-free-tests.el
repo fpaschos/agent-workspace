@@ -4,7 +4,7 @@
 
 ;; agent-workspace-free.el: whether an agent is at rest, what its session
 ;; would lose, and whether that had a turn.  What takes it into account has
-;; its own tests (loops, give, background, monitors, scaling, pause).
+;; its own tests (dispatch, give, background, monitors, scaling, pause).
 
 ;;; Code:
 

@@ -1147,7 +1147,7 @@ did, nothing given if it didn't (`agent-workspace--bd-claim').")
 
 (defun agent-workspace--bd-for-a-moment-p (result)
   "Non-nil if bd's RESULT, (STATUS . OUTPUT), is a failure for a moment:
-its database locked by another bd (a crew's loops run it all the time), or
+its database locked by another bd (the coordinator, the crew's agents), or
 failing with nothing said (seen on a busy machine).  Not exit status 13:
 an --if- condition not met, its answer."
   (pcase result

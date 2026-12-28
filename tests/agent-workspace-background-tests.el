@@ -105,8 +105,8 @@ pushed to CALLS (a variable) instead."
   "A Claude Code agent whose turn ends with a command running in the
 background (a shell its Bash tool started, under its claude): waiting on
 it, counted (its MCP server not), in its words and status; not free for
-its loop meanwhile (no issue taken), for an event yes.  Once it ends, at
-the desk (you looked meanwhile), its loop looking for its next issue."
+an issue meanwhile, for an event yes.  Once it ends, at the desk (you
+looked meanwhile), the coordinator looking for its next issue."
   (agent-workspace-test-with-reset
     (let* ((buffer (get-buffer-create "ada · builder"))
            (agent (agent-workspace-test-background--agent :buffer buffer))
@@ -195,7 +195,7 @@ anew for each."
 
 (ert-deftest agent-workspace-background/its-mcp-servers-not-counted ()
   "Its turn over with only its MCP server under its claude: done, never
-waiting; its loop looks for its next issue once that's known."
+waiting; the coordinator looks for its next issue once that's known."
   (agent-workspace-test-with-reset
     (let* ((buffer (get-buffer-create "ada · builder"))
            (agent (agent-workspace-test-background--agent :buffer buffer))

@@ -634,7 +634,7 @@ text gone, it takes it (doom-pbk.63)."
 
 (ert-deftest agent-workspace-dispatch/renamed-its-issue-follows ()
   "ada, looping, at rest with her issue in progress, renamed ann: the issue
-is ann's in bd, and her loop waits on it, taking no other (doom-pbk.64)."
+is ann's in bd, and she's given no other meanwhile (doom-pbk.64)."
   (agent-workspace-test-dispatch--with-crew "renamed"
     (let* ((held (agent-workspace-test-dispatch--issue project "hold: the lexer" "build" 1))
            (next (agent-workspace-test-dispatch--issue project "close: the parser" "build" 2))
