@@ -704,7 +704,7 @@ Each line of the feed has its time, then its agent's avatar, name and role, and 
 
 ```text
  12:01 ▌K ken (reviewer)       ◆ claimed demo-6
- 12:03 ▌E eve (tester)         joined · .agent-shell/worktrees/tester-eve ⑂ agent/eve
+ 12:03 ▌E eve (tester)         joined · .agent-shell/worktrees/eve ⑂ agent/eve
  12:04 ▌A ada (builder)        ↳ Fixed the lexer, and its tests pass
 ```
 

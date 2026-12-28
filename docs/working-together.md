@@ -167,7 +167,7 @@ Whoever takes an issue next gets its branch, so what isn't committed there would
 - An issue may leave its agent another way: you give it back, or move it in Beads. With changes not committed on its
   branch, no other agent gets it, from the coordinator or from you. You're told once, as the agent rests, in the
   Activity panel and the echo area: `left demo-3 with changes not committed (lexer.el in
-  ~/dev/demo/.agent-shell/worktrees/builder-ken): no other agent gets it until they're committed there, or dropped`.
+  ~/dev/demo/.agent-shell/worktrees/ken): no other agent gets it until they're committed there, or dropped`.
 - That agent is given it again before others. Or commit or drop the changes there yourself: then any agent can take
   it.
 

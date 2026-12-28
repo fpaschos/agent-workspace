@@ -98,7 +98,7 @@ does an agent whose role [allows it](working-together.md#an-agent-for-one-job). 
   maker has left the crew, the result goes to the Activity panel.
 - Then, its turn over, it leaves as forgetting it does, with nothing asked. Its worktree and branches go when they hold
   nothing your checkout hasn't. Otherwise they're kept, and the Activity panel says what they hold: `its worktree is
-  kept, .agent-shell/worktrees/builder-bob: 1 file not committed`. Text typed at its prompt or a message queued for it
+  kept, .agent-shell/worktrees/bob: 1 file not committed`. Text typed at its prompt or a message queued for it
   holds it back.
 - At rest without its result, and nothing of it in the background, it's reminded once (not after a turn you
   interrupted). At rest again without it, it stays, done, for you to look at.
