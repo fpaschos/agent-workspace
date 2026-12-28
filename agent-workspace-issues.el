@@ -37,7 +37,7 @@
 ;; click on its ▾ too; DEFERRED and DONE TODAY folded as the app opens,
 ;; `agent-workspace-issues-folded'), kept so while the app is open; j and k
 ;; stop on a folded one's heading.  A title on rows of its own when long,
-;; `agent-workspace-issues-title-rows' (3) at most, cut with … past them,
+;; `agent-workspace-issues-title-rows' (5) at most, cut with … past them,
 ;; without the lead it shares with its epic's ("Agent workspace: ").
 ;; Moving the cursor, by a key or a click, never selects an agent: the
 ;; highlight follows it, the stage stays.  RET on an issue (a click on its
@@ -173,7 +173,7 @@ through each fetch.  nil: every section open."
               (const :tag "Done today" done))
   :group 'agent-workspace)
 
-(defcustom agent-workspace-issues-title-rows 3
+(defcustom agent-workspace-issues-title-rows 5
   "The rows an issue's title takes in the issue list at most.
 
 The rows an issue's title takes in the issue list at most: a long one

@@ -140,18 +140,19 @@
   "The issue list's least width, in columns.
 
 The issue list's least width, in columns: wider in a wide frame (see
-`agent-workspace-issues-share'), less in a narrow one (24 at least: the
-stage keeps 60 for an agent's pane)."
+`agent-workspace-issues-share'), less in one under 110 columns (24 at
+least: the stage keeps 60 for an agent's pane)."
   :type 'natnum
   :group 'agent-workspace)
 
-(defcustom agent-workspace-issues-share 0.35
+(defcustom agent-workspace-issues-share 0.5
   "The issue list's share of its frame's width, a fraction, or nil.
 
-The issue list's share of its frame's width, a fraction: 0.35, 65 columns
-in a frame 186 wide.  Never less than `agent-workspace-issues-width' (50
-in a frame under about 143 columns), nor so wide that the stage keeps
-fewer than 60.  nil: `agent-workspace-issues-width' whatever the frame."
+The issue list's share of its frame's width, a fraction: 0.5, 93 columns
+in a frame 186 wide.  Never less than `agent-workspace-issues-width', nor
+so wide that the stage keeps fewer than 60 (half only in a frame of 120
+columns or more: 40 in one of 100).  nil: `agent-workspace-issues-width'
+whatever the frame."
   :type '(choice (const :tag "Its least width" nil)
                  (number :tag "A share"))
   :group 'agent-workspace)
@@ -162,7 +163,7 @@ fewer than 60.  nil: `agent-workspace-issues-width' whatever the frame."
 The issue list's width in FRAME, in columns: `agent-workspace-issues-share'
 of its width, `agent-workspace-issues-width' at least, less if the stage
 would keep fewer than 60 columns (a terminal's 80), 24 at least.  A frame
-186 wide: 65; 140 wide: 50; 100 wide: 40; 80 wide: 24."
+186 wide: 93; 140 wide: 70; 100 wide: 40; 80 wide: 24."
   (let ((columns (window-total-width (frame-root-window frame))))
     (min (max agent-workspace-issues-width
               (if agent-workspace-issues-share (round (* agent-workspace-issues-share columns)) 0))

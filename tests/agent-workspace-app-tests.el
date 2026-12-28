@@ -1464,7 +1464,7 @@ width; a layout while the minibuffer is open done once it closes
 
 (ert-deftest agent-workspace-app/the-issue-list-a-share-of-its-frame ()
   "The issue list as wide as `agent-workspace-issues-share' of its frame
-\(0.35 by default: 65 columns of 186), `agent-workspace-issues-width' at
+\(0.5 by default: 93 columns of 186), `agent-workspace-issues-width' at
 least, the stage 60 columns at least (the list 24 at least); another
 share, its width; nil, `agent-workspace-issues-width'. The frame resized:
 laid out again to its share (doom-pbk.202)."
@@ -1479,21 +1479,22 @@ laid out again to its share (doom-pbk.202)."
                                                       (agent-workspace-agent "ada" project)))))
                        (list (window-total-width (agent-workspace-test-app--issues-window project))
                              (window-total-width stage))))))
-      (should (= agent-workspace-issues-share 0.35))
-      ;; 35% of a wide frame; 50 in one under about 143 columns; the stage 60
-      ;; in a narrow one, the list 24 at least.
-      (should (equal (funcall widths 237) '(83 154)))
-      (should (equal (funcall widths 220) '(77 143)))
-      (should (equal (funcall widths 186) '(65 121)))
-      (should (equal (funcall widths 160) '(56 104)))
-      (should (equal (funcall widths 143) '(50 93)))
-      (should (equal (funcall widths 140) '(50 90)))
+      (should (= agent-workspace-issues-share 0.5))
+      ;; Half of a frame of 120 columns or more; under that, what leaves the
+      ;; stage 60, the list 24 at least.
+      (should (equal (funcall widths 237) '(118 119)))
+      (should (equal (funcall widths 220) '(110 110)))
+      (should (equal (funcall widths 186) '(93 93)))
+      (should (equal (funcall widths 160) '(80 80)))
+      (should (equal (funcall widths 140) '(70 70)))
+      (should (equal (funcall widths 120) '(60 60)))
+      (should (equal (funcall widths 110) '(50 60)))
       (should (equal (funcall widths 100) '(40 60)))
       (should (equal (funcall widths 80) '(24 56)))
       ;; Its least width wider: that, in a frame whose share is less.
-      (let ((agent-workspace-issues-width 60))
-        (should (equal (funcall widths 160) '(60 100)))
-        (should (equal (funcall widths 237) '(83 154))))
+      (let ((agent-workspace-issues-width 90))
+        (should (equal (funcall widths 160) '(90 70)))
+        (should (equal (funcall widths 237) '(118 119))))
       ;; Another share; none.
       (let ((agent-workspace-issues-share 0.4))
         (should (equal (funcall widths 237) '(95 142)))
@@ -1506,11 +1507,11 @@ laid out again to its share (doom-pbk.202)."
       (agent-workspace-test-frame-size 237 40)
       (agent-workspace--resized-h (selected-frame))
       (should (= (agent-workspace-test-app--relayouts) 1))
-      (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 83))
+      (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 118))
       (agent-workspace-test-frame-size 140 40)
       (agent-workspace--resized-h (selected-frame))
       (should (= (agent-workspace-test-app--relayouts) 1))
-      (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 50)))))
+      (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 70)))))
 
 (declare-function +popup/quit-window "ui/popup/+hacks")
 
@@ -2180,8 +2181,8 @@ as before."
                                (list (string-trim-right (car (rows (issue "a") width)))
                                      (concat (make-string start ?\s) (make-string (- room 1) ?x)))))
                 ;; Its next rows, and the one cut, to the edge too.
-                (should (equal (mapcar #'string-width (rows (issue (make-string 200 ?x)) width))
-                               (list edge edge edge)))
+                (should (equal (mapcar #'string-width (rows (issue (make-string 300 ?x)) width))
+                               (list edge edge edge edge edge)))
                 ;; Something on its right: before it.
                 (dolist (issue (list (issue (make-string 200 ?x) :assignee "zoe")
                                      (issue (make-string 200 ?x) :no-flow "no flow: label")))
@@ -2191,7 +2192,7 @@ as before."
           ;; READY: a column kept, and the right's blank, as before.
           (should (equal (mapcar (lambda (row) (string-width (string-trim-right row)))
                                  (rows (list :id "p-1" :title (make-string 200 ?x) :status 'ready) 49))
-                         '(47 48 48))))))))
+                         '(47 48 48 48 48))))))))
 
 (defun agent-workspace-test-app--heading (section)
   "The issue list's SECTION's heading as drawn, its spaces squeezed:
@@ -2300,15 +2301,17 @@ its count kept, ▸ before it; nothing folded, every line as before
                        '(doing ready blocked done)))))))
 
 (ert-deftest agent-workspace-app/a-title-of-wide-characters ()
-  "A title of wide characters without spaces (CJK) wraps onto its rows (3
-at most; 2, 1), cut by columns, never past its end; the issue list drawn
+  "A title of wide characters without spaces (CJK) wraps onto its rows (5
+at most; 3, 2), cut by columns, never past its end; the issue list drawn
 and the app laid out at 35, 50 and 80 columns (doom-pbk.42)."
   (let ((title "修复解析器的错误处理问题在边界"))
     (should (equal (agent-workspace--wrap-title title 20 30) '("修复解析器的错误处理" "问题在边界")))
     (should (equal (agent-workspace--wrap-title title 21 30) '("修复解析器的错误处理" "问题在边界")))
     (should (equal (agent-workspace--wrap-title title 20 6 2) '("修复解析器的错误处理" "问题…")))
     (should (equal (agent-workspace--wrap-title title 20 6) '("修复解析器的错误处理" "问题在" "边界")))
-    (should (equal (agent-workspace--wrap-title title 20 4) '("修复解析器的错误处理" "问题" "在…")))
+    (should (equal (agent-workspace--wrap-title title 20 4 3) '("修复解析器的错误处理" "问题" "在…")))
+    (should (equal (agent-workspace--wrap-title title 20 4) '("修复解析器的错误处理" "问题" "在边" "界")))
+    (should (equal (agent-workspace--wrap-title title 10 4) '("修复解析器" "的错" "误处" "理问" "题…")))
     ;; Words of wide characters: cut at a space, by columns.
     (should (equal (agent-workspace--wrap-title "修复 解析器的错误 处理问题" 17 30)
                    '("修复 解析器的错误" "处理问题")))
@@ -2329,7 +2332,7 @@ and the app laid out at 35, 50 and 80 columns (doom-pbk.42)."
             (agent-workspace-layout (agent-workspace--app project))
             (let ((rows (seq-filter (lambda (line) (string-match-p "[修复问题情况崩溃]" line))
                                     (split-string (buffer-substring-no-properties (point-min) (point-max)) "\n"))))
-              (should (<= 1 (length rows) 3))
+              (should (<= 1 (length rows) 5))
               (should (string-search "修复" (car rows)))
               (dolist (row rows)
                 (should (<= (string-width row) (window-width (get-buffer-window (current-buffer))))))))
@@ -2485,14 +2488,20 @@ title's second row starts under its title."
       (should (= (- (length second) (length (string-trim-left second)))
                  (string-search "Sparkles" first))))))
 
-(ert-deftest agent-workspace-app/a-title-on-three-rows ()
-  "A long title on 3 rows at most (`agent-workspace-issues-title-rows'),
-cut at its words, then with … on its last; each row after the first
-under its start, carrying its issue.  The option at 2: on two, as before;
-at 1: its row alone.  Set with `setopt' while the app runs: its list
-drawn again at once."
+(ert-deftest agent-workspace-app/a-title-on-five-rows ()
+  "A long title on 5 rows at most (`agent-workspace-issues-title-rows'),
+cut at its words: whole when it needs 5, else with … on its fifth; each
+row after the first under its start, carrying its issue.  The option at 3
+or 2: on as many; at 1: its row alone.  Set with `setopt' while the app
+runs: its list drawn again at once."
   (let ((title "Fix the parser's recovery after a bad token so the rest of the file still parses and the editor keeps its colours"))
     (should (equal (agent-workspace--wrap-title title 20 30)
+                   '("Fix the parser's" "recovery after a bad token so" "the rest of the file still"
+                     "parses and the editor keeps" "its colours")))
+    (should (equal (agent-workspace--wrap-title (concat title " and its folds, and its marks") 20 30)
+                   '("Fix the parser's" "recovery after a bad token so" "the rest of the file still"
+                     "parses and the editor keeps" "its colours and its folds, an…")))
+    (should (equal (agent-workspace--wrap-title title 20 30 3)
                    '("Fix the parser's" "recovery after a bad token so" "the rest of the file still pa…")))
     (should (equal (agent-workspace--wrap-title title 20 30 2) '("Fix the parser's" "recovery after a bad token so…")))
     (should (equal (agent-workspace--wrap-title title 20 30 1) '("Fix the parser's re…")))
@@ -2500,7 +2509,7 @@ drawn again at once."
     (should (equal (agent-workspace--wrap-title title 20 30 0) '("Fix the parser's re…")))
     (let ((agent-workspace-issues-title-rows 2))
       (should (equal (agent-workspace--wrap-title title 20 30) '("Fix the parser's" "recovery after a bad token so…")))))
-  (should (eql (eval (car (get 'agent-workspace-issues-title-rows 'standard-value)) t) 3))
+  (should (eql (eval (car (get 'agent-workspace-issues-title-rows 'standard-value)) t) 5))
   (agent-workspace-test-app "rows"
     (agent-workspace-test-app--crew '("ada" "builder"))
     (let* ((issues (list :all (agent-workspace-test-app--bd-json
