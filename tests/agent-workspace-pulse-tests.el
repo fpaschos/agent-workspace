@@ -546,8 +546,12 @@ usage, the issues closed, sent back; the agents' rows, rex first."
                       (list :agent ken :closed nil :seconds nil :tokens nil :cost nil))
           :you (list :hands 1 :longest 300) :raised (list (cons rex 300)) :busiest (cons "Tue 15" 9)
           :days '(("Thu 17" . 0) ("Fri 18" . 3)) :cost-days '(("Thu 17" . 0) ("Fri 18" . 1.754))
-          :log (list :hours (list :columns '("17" "18") :rows '("ada" "rex" "old")
-                                  :values '(("working" "closed") ("waiting on you" "idle") ("closed" nil)))
+          :log (list :hours (list :columns '("17" "18" "19") :closed '(nil nil t)
+                                  :rows '(("reviewer" (0.5 "rex") nil nil) ("builder" (2.0 "ada" "ken") (0.01 "ada") nil))
+                                  :coordinator '((0.25 "merge") nil nil) :you '(nil (1.0 "rex") nil))
+                     :issue-times (list :issues 2 :seconds 3600.0 :steps '("publish" "merge" "load")
+                                        :parts '(((wait . "builder") . 1800.0) ((work . "builder") . 900.0)
+                                                 (coordinator . 600.0) ((work . "reviewer") . 290.0) (nobody . 10.0)))
                      :hands (list :today 2 :week 5 :answered (cons 600 1800))
                      :usage (list :today '(3000 . 1.75)
                                   :roles '(("builder" 1000 0.5 6000 2.5 ("ada" "ken")) ("reviewer" 2000 1.25 2000 1.25 ("rex")))
@@ -569,9 +573,8 @@ claimed → closed, filed → closed, waiting on you, spent today), then a box
 for each part titled with what it is and how many: the flow by role (a
 role its icon and name, ⚠ the bottleneck's, its agents' avatars and how
 many are busy), waiting on you (the hands, answered in, the hands raised
-now with their agents' avatars), who did what hour by hour (an agent's
-avatar and name a row, one gone from the crew its name), closed and cost
-a day side by side, the tokens and cost by role and per issue (the
+now with their agents' avatars), at work by role hour by hour, where an
+issue's time goes, closed and cost a day side by side, the tokens and cost by role and per issue (the
 avatars of those whose turns they were), sent back.  Each drawn by Agent
 UI; its log not read yet, \"…\"."
   (let* ((figures (agent-workspace-test-pulse--figures))
@@ -579,7 +582,7 @@ UI; its log not read yet, \"…\"."
          (find (lambda (id) (seq-some (lambda (c) (agent-workspace-test-pulse--child c id)) components)))
          (cell (lambda (id row column) (substring-no-properties (nth column (nth row (plist-get (funcall find id) :rows)))))))
     (should (equal (mapcar (lambda (c) (plist-get c :id)) components)
-                   '("figures" "stalls-box" "flow-box" "crew-box" "you-box" "hours-box" "charts" "cost-roles-box"
+                   '("figures" "stalls-box" "flow-box" "crew-box" "you-box" "hours-box" "time-box" "charts" "cost-roles-box"
                      "cost-issues-box" "returns-box")))
     (should (equal (mapcar (lambda (figure) (list (plist-get figure :label) (plist-get figure :value) (plist-get figure :change)))
                            (plist-get (funcall find "figures") :figures))
@@ -587,7 +590,7 @@ UI; its log not read yet, \"…\"."
                      ("Waiting on you" 1 "longest 5m") ("Spent today" "$1.75" "3k tokens"))))
     (should (equal (mapcar (lambda (id) (plist-get (funcall find id) :title))
                            '("flow-box" "you-box" "hours-box" "days-box" "cost-days-box" "cost-roles-box"))
-                   '("Flow by role · 2 roles" "Waiting on you · 1 hand now" "Who did what · the last 24 hours"
+                   '("Flow by role · 2 roles" "Waiting on you · 1 hand now" "At work by role · the last 24 hours"
                      "Closed a day · 14 days · busiest Tue 15: 9" "Cost a day · $1.75 in 14 days"
                      "Tokens and cost by role · $1.75 today")))
     ;; The flow: icons, names, the bottleneck's ⚠; avatars (▌A in a
@@ -603,22 +606,8 @@ UI; its log not read yet, \"…\"."
     (should (equal (funcall cell "cost-issues" 1 4) "on no issue"))
     (should (equal (funcall cell "returns" 0 2) "◉ reviewer → ▶ builder"))
     (should (equal (plist-get (funcall find "cost-days") :values) '(0.0 1.75)))
-    ;; The hours: Agent UI's heatmap as text, an avatar and name a row.
-    (let ((hours (plist-get (funcall find "hours") :text)))
-      (should (string-match-p "^▌A ada  ██ ░░$" hours))
-      (should (string-match-p "^▌R rex  ██ ██$" hours))
-      (should (string-match-p "^   old  ░░ ··$" hours))
-      (should (string-search "░ closed" hours)))
     (dolist (c components)
       (should (stringp (agent-ui-render c (agent-ui-context :width 100)))))
-    ;; Its log begun less than 24 hours ago: its hours since then, said.
-    (let ((since (agent-workspace--pulse-components
-                  (plist-put (copy-sequence figures) :log
-                             (list :hours (list :columns '("21" "22") :rows '("ada") :values '(("idle" "working"))
-                                                :since (encode-time (list 0 0 21 17 12 2026 nil -1 nil)))))
-                  "p-" 100)))
-      (should (equal (plist-get (seq-some (lambda (c) (agent-workspace-test-pulse--child c "hours-box")) since) :title)
-                     "Who did what · since 21:00")))
     ;; Its log not read yet (its pane not shown when last worked out): "…".
     (let ((components (agent-workspace--pulse-components (plist-put (copy-sequence figures) :log nil) "p-" 100)))
       (should (equal (plist-get (seq-some (lambda (c) (agent-workspace-test-pulse--child c "hours")) components) :text)
@@ -760,9 +749,8 @@ warning colour."
   "The agents in a box after the flow by role: an agent a row, those that
 need you first, its avatar and name, its role's icon and name, its state
 in words (its glyph, a raised hand's in the warning colour), its issue
-\(its prefix left out, its title on hover), its time in its state, the
-issues it closed today (their ids on hover), what it cost today (its
-tokens on hover), its loop.  Its log not read yet, \"…\"."
+\(its prefix left out, its title on hover), its time in its state, its
+loop: what it does now, nothing of its day's totals (its role's).  Its log not read yet, \"…\"."
   (let* ((figures (agent-workspace-test-pulse--figures))
          (box (lambda (figures) (seq-find (lambda (c) (equal (plist-get c :id) "crew-box"))
                                           (agent-workspace--pulse-components figures "p-" 100))))
@@ -770,23 +758,20 @@ tokens on hover), its loop.  Its log not read yet, \"…\"."
          (rows (plist-get table :rows)))
     (should (equal (plist-get (funcall box figures) :title) "Agents · 3 · 1 needs you"))
     (should (equal (plist-get table :columns)
-                   '("Agent" "Role" "State" "Issue" "In state" "Closed today" "Cost today" "Loop")))
+                   '("Agent" "Role" "State" "Issue" "In state" "Loop")))
     (should (equal (mapcar (lambda (row) (mapcar #'substring-no-properties row)) rows)
-                   '(("▌R rex" "◉ reviewer" "! asks you something" "–" "5m" "0" "$1.25" "off")
-                     ("▌A ada" "▶ builder" "▶ working on p-1" "1" "15m" "2" "$0.50" "off")
-                     ("▌K ken" "▶ builder" "☾ napping: nothing to do" "–" "–" "0" "–" "↻ on"))))
+                   '(("▌R rex" "◉ reviewer" "! asks you something" "–" "5m" "off")
+                     ("▌A ada" "▶ builder" "▶ working on 1" "1" "15m" "off")
+                     ("▌K ken" "▶ builder" "☾ napping: nothing to do" "–" "–" "↻ on"))))
     (should (memq 'warning (ensure-list (get-text-property 0 'face (nth 2 (car rows))))))
     (should (equal (get-text-property 0 'help-echo (nth 3 (nth 1 rows))) "p-1: Lex it"))
-    (should (equal (get-text-property 0 'help-echo (nth 5 (nth 1 rows))) "Closed today: 1, 4"))
-    (should (equal (get-text-property 0 'help-echo (nth 6 (nth 1 rows))) "Today: 1k tokens"))
     (should (stringp (agent-ui-render (funcall box figures) (agent-ui-context :width 100))))
     ;; Its log not read yet, or being read: "…" for what it says.
     (let ((unread (mapcar (lambda (row) (mapcar #'substring-no-properties row))
                           (plist-get (agent-workspace-test-pulse--child
                                       (funcall box (plist-put (copy-sequence figures) :log nil)) "crew")
                                      :rows))))
-      (should (equal (mapcar (lambda (row) (list (nth 4 row) (nth 6 row))) unread)
-                     '(("…" "…") ("…" "…") ("…" "…")))))
+      (should (equal (mapcar (lambda (row) (nth 4 row)) unread) '("…" "…" "…"))))
     (should (string-suffix-p " · reading the log…"
                              (plist-get (funcall box (plist-put (copy-sequence figures) :log-reading t)) :title)))
     (should (equal (plist-get (agent-workspace-test-pulse--child

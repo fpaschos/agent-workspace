@@ -6,8 +6,8 @@
 ;; later (at once as its crew closes), read again in slices, trimmed to its
 ;; days; the crew's opening, its agents' states and its closing in it, not
 ;; what happens once it's closed; a turn's tokens and its cost's rise from
-;; agent-shell's events, with the issue it was on; its figures (the agents'
-;; hours, closed time its own, the hands and how long they waited, the
+;; agent-shell's events, with the issue it was on; its figures (the hours
+;; by role, closed time its own, the hands and how long they waited, the
 ;; tokens and cost by role, per issue, per day).
 
 ;;; Code:
@@ -327,27 +327,34 @@ opened, answered 15:10; ben renamed bea, working 15:30, asleep at
              (state "2026-12-18 16:00" "bea" "reviewer" 'asleep))))))
 
 (ert-deftest agent-workspace-log/its-figures ()
-  "The last 24 hours an agent a row (the crew's, then any that worked,
-waited or idled: not cy, only closed), each hour what it spent the most
-of it on, a tie to working, then waiting on you; closed: the crew closed
-(from its last line when Emacs stopped), its agent asleep.  The hands
+  "The last 24 hours a role a row: how many of its agents were at work on
+average in each, and which (ben by the name he was given since); the
+hands raised, an hour's several added up; the hours the crew was closed
+for the most of (from its last line when Emacs stopped).  The hands
 raised today and over 7 days, answered in (median, p90) those answered over the week (not one ended by
 the crew closing or its agent stuck).  The tokens and cost: today's, by
 role (today, 7 days), per issue (7 days, on none too), a day over 14."
   (let* ((now (agent-workspace-test-log--time "2026-12-18 18:30"))
          (figures (agent-workspace--log-figures (agent-workspace-test-log--entries) now '("ada" "bea")))
          (hours (plist-get figures :hours))
-         (closed (make-list 14 "closed")))
+         (row (lambda (cells) (mapcar (lambda (cell) (and cell (cons (round (* 60 (car cell))) (cdr cell)))) (last cells 10)))))
     (should (equal (plist-get hours :columns)
                    '("19" "20" "21" "22" "23" "00" "01" "02" "03" "04" "05" "06"
                      "07" "08" "09" "10" "11" "12" "13" "14" "15" "16" "17" "18")))
-    (should (equal (plist-get hours :rows) '("ada" "bea")))
     (should-not (plist-get hours :since))
-    (should (equal (car (plist-get hours :values))
-                   (append closed '("working" "idle" "closed" "closed" "idle" "closed" "idle" "idle" "idle" "idle"))))
-    (should (equal (cadr (plist-get hours :values))
-                   (append closed '("idle" "idle" "closed" "closed" "waiting on you" "closed" "working" "closed"
-                                    "closed" "closed"))))
+    ;; From 09:00, in minutes an hour: ada works 9:10 to 9:50 and 10:10 to
+    ;; 10:30; ben, bea since, 13:10 to 13:20 and 15:30 to 16:00.
+    (should (equal (mapcar #'car (plist-get hours :rows)) '("builder" "reviewer")))
+    (should (equal (funcall row (cdr (assoc "builder" (plist-get hours :rows))))
+                   '((40 "ada") (20 "ada") nil nil nil nil nil nil nil nil)))
+    (should (equal (funcall row (cdr (assoc "reviewer" (plist-get hours :rows))))
+                   '(nil nil nil nil (10 "bea") nil (30 "bea") nil nil nil)))
+    ;; Ben's hand ends as Emacs stopped, 13:40.
+    (should (equal (funcall row (plist-get hours :you))
+                   '((10 "ada") (10 "ada") nil nil (20 "bea") nil (10 "ada") nil nil nil)))
+    (should-not (seq-some #'identity (plist-get hours :coordinator)))
+    (should (equal (plist-get hours :closed)
+                   (append (make-list 14 t) '(nil nil t t nil t nil nil nil nil))))
     ;; Hands: today ada's two and ben's, the week two more; answered in
     ;; 10m, 20m and 1h.
     (let ((hands (plist-get figures :hands)))
@@ -365,8 +372,7 @@ role (today, 7 days), per issue (7 days, on none too), a day over 14."
     (should (equal (agent-workspace--log-today (agent-workspace-test-log--entries) now) '(3000 1.75 "USD")))
     ;; The crew not open now (Emacs stopped after 16:00): closed from then.
     (let ((hours (plist-get (agent-workspace--log-figures (agent-workspace-test-log--entries) now) :hours)))
-      (should (equal (plist-get hours :rows) '("ada" "bea")))
-      (should (equal (last (car (plist-get hours :values)) 3) '("closed" "closed" "closed"))))))
+      (should (equal (last (plist-get hours :closed) 3) '(t t t))))))
 
 (ert-deftest agent-workspace-log/its-figures-without-scaling ()
   "What scaling did changes no figure: a line of it after each other one,
@@ -386,7 +392,8 @@ before the first and after the last too, the crew open now or Emacs stopped."
 (ert-deftest agent-workspace-log/its-hours-since-it-began ()
   "A log begun less than 24 hours ago: its hours from its first line's
 \(the hours before it, nothing logged, looked idle), SINCE that hour's
-start."
+start.  The hour now over what there's been of it: at work all of its
+half hour, 1."
   (let* ((at #'agent-workspace-test-log--time)
          (entries (reverse (list (list :time (funcall at "2026-12-17 21:40") :kind 'open)
                                  (list :time (funcall at "2026-12-17 21:40") :kind 'state :agent "ada"
@@ -395,12 +402,54 @@ start."
                                        :role "builder" :state 'working))))
          (hours (plist-get (agent-workspace--log-figures entries (funcall at "2026-12-18 00:30") '("ada")) :hours)))
     (should (equal (plist-get hours :columns) '("21" "22" "23" "00")))
-    (should (equal (plist-get hours :values) '(("idle" "working" "working" "working"))))
+    (should (equal (mapcar (lambda (cell) (and cell (round (* 60 (car cell))))) (cdar (plist-get hours :rows)))
+                   '(nil 50 60 60)))
     (should (= (plist-get hours :since) (funcall at "2026-12-17 21:00")))
     ;; Nothing logged: its 24 hours, nothing in them.
     (let ((none (plist-get (agent-workspace--log-figures nil (funcall at "2026-12-18 00:30") '("ada")) :hours)))
       (should (= (length (plist-get none :columns)) 24))
+      (should-not (plist-get none :rows))
+      (should-not (seq-some #'identity (plist-get none :closed)))
       (should-not (plist-get none :since)))))
+
+(defun agent-workspace-test-log--lines-of (lines)
+  "LINES, ((TIME KIND . KEYS)...), oldest first, as a log's entries.
+TIME \"10:00\", of 2026-12-18; for a state, KEYS (AGENT ROLE STATE ISSUE);
+for a step, (ISSUE STEP STATE . MORE); else a plist.  Newest first."
+  (reverse
+   (mapcar (pcase-lambda (`(,time ,kind . ,keys))
+             (append (list :time (agent-workspace-test-log--time (concat "2026-12-18 " time)) :kind kind)
+                     (pcase kind
+                       ('state (list :agent (nth 0 keys) :role (nth 1 keys) :state (nth 2 keys) :issue (nth 3 keys)))
+                       ('step (append (list :agent "coordinator" :issue (nth 0 keys) :step (nth 1 keys) :state (nth 2 keys))
+                                      (nthcdr 3 keys)))
+                       (_ keys))))
+           lines)))
+
+(ert-deftest agent-workspace-log/its-hours-by-role ()
+  "Two builders at work all hour, 2, the longest at work first; an agent's
+time in the role it had then; the coordinator's steps, two at once added
+up, one asked about as it goes on at work still, one the crew closed on
+ended there; an hour closed for the most of it closed, whatever was done
+in the rest."
+  (let* ((entries (agent-workspace-test-log--lines-of
+                   '(("10:00" open)
+                     ("10:00" state "ada" "builder" working "p-1") ("10:00" state "ken" "builder" waiting "p-2")
+                     ("10:45" state "ken" "reviewer" working "p-3") ("11:00" state "ken" "reviewer" desk)
+                     ("11:00" step "p-4" "merge" started) ("11:15" step "p-5" "publish" "started")
+                     ("11:20" step "p-4" "merge" asked :running t)
+                     ("11:30" step "p-4" "merge" done) ("11:30" step "p-5" "publish" "failed")
+                     ("12:00" state "ada" "builder" desk) ("12:10" step "p-4" "load" started)
+                     ("12:20" close) ("13:50" open) ("13:50" state "ada" "builder" desk))))
+         (hours (plist-get (agent-workspace--log-figures entries (agent-workspace-test-log--time "2026-12-18 14:00") '("ada"))
+                           :hours))
+         (row (lambda (cells) (mapcar (lambda (cell) (and cell (cons (round (* 60 (car cell))) (cdr cell)))) cells))))
+    (should (equal (plist-get hours :columns) '("10" "11" "12" "13" "14")))
+    (should (equal (mapcar (lambda (role) (cons (car role) (funcall row (cdr role)))) (plist-get hours :rows))
+                   '(("builder" (105 "ada" "ken") (60 "ada") nil nil nil)
+                     ("reviewer" (15 "ken") nil nil nil nil))))
+    (should (equal (funcall row (plist-get hours :coordinator)) '(nil (45 "merge" "publish") (10 "load") nil nil)))
+    (should (equal (plist-get hours :closed) '(nil nil t t nil)))))
 
 (ert-deftest agent-workspace-log/each-agent-s-state-since-and-usage-today ()
   "Each agent, by its name now: its last state, since when it has been in
@@ -452,7 +501,7 @@ as it was.  Another state after, or before (asleep, done): since then."
 
 (ert-deftest agent-workspace-log/waiting-on-background-work-is-working ()
   "An agent waiting on its background work after its turn works in its
-hours: an hour it waited most of is working, not idle."
+role's hours, as at work as in its turn."
   (let* ((at #'agent-workspace-test-log--time)
          (now (funcall at "2026-12-18 13:30"))
          (entries (mapcar (pcase-lambda (`(,time ,state))
@@ -465,7 +514,8 @@ hours: an hour it waited most of is working, not idle."
                            :hours)))
     ;; 10:00 at the desk; 11:00 working, then waiting; 12:00 waiting; 13:00
     ;; at the desk.
-    (should (equal (last (car (plist-get hours :values)) 4) '("idle" "working" "working" "idle")))))
+    (should (equal (mapcar (lambda (cell) (and cell (round (* 60 (car cell))))) (cdar (plist-get hours :rows)))
+                   '(nil 60 60 nil)))))
 
 (provide 'agent-workspace-log-tests)
 

@@ -23,8 +23,9 @@
 
 ;;; Commentary:
 
-;; What bd doesn't know of a crew, kept for its pulse (pulse.el): who did
-;; what hour by hour, how long hands wait for you, what the turns cost.
+;; What bd doesn't know of a crew, kept for its pulse (pulse.el): its roles'
+;; work hour by hour, where an issue's time goes, how long hands wait for
+;; you, what the turns cost.
 ;;
 ;; Kept per project, per machine: .agent-shell/agent-workspace/log.jsonl, a
 ;; JSON object a line, its time (seconds) first, the last
@@ -47,8 +48,8 @@
 ;;   in words.
 ;; - step: a step of a flow that the coordinator does itself
 ;;   (coordinator-steps.el): its issue, the step, what it is (does: merge,
-;;   run), its state (started, done, failed, asked, left: to you) and why, in
-;;   words.
+;;   run), its state (started, done, failed, asked, left: to you), whether it's
+;;   running still as you're asked, and why, in words.
 ;; - coordinator: what else it did, its action: gave (a ready issue, to an
 ;;   agent: coordinator-dispatch.el), reminded (an agent of its issue) and
 ;;   asked (you, about one: coordinator-unfinished.el), failed (an agent, tried
@@ -65,13 +66,14 @@
 ;; past its days dropped from the file first; again as a day's first line
 ;; is written.
 ;;
-;; Its figures for the pulse (`agent-workspace--log-figures'): the agents'
-;; hours (working, waiting on you, idle, closed: asleep or gone home too),
-;; the hands raised and how long they waited for an answer (closed time
-;; left out: a hand ends with its crew), the tokens and cost by role, per
-;; issue and per day; each agent's since when it has been in its state (a
-;; restart of its crew or its session, back in the state it was in,
-;; doesn't start it again), and its usage today.
+;; Its figures for the pulse (`agent-workspace--log-figures'): the hours by
+;; role (how many of its agents were at work on average), the coordinator's
+;; steps' and the raised hands' beside them, and those the crew was closed;
+;; where an issue's time goes (log-issues.el); the hands raised and how long
+;; they waited for an answer (closed time left out: a hand ends with its
+;; crew), the tokens and cost by role, per issue and per day; each agent's
+;; since when it has been in its state (a restart of its crew or its session,
+;; back in the state it was in, doesn't start it again), and its usage today.
 
 ;;; Code:
 
@@ -84,6 +86,7 @@
 
 (declare-function agent-shell-subscribe-to "agent-shell")
 (declare-function agent-workspace--coordinator-changed "agent-workspace-minimap-coordinator")
+(declare-function agent-workspace--log-issue-times "agent-workspace-log-issues")
 (declare-function agent-workspace--flow-pane-log-read "agent-workspace-flow-pane")
 (declare-function agent-workspace--lanes-soon "agent-workspace-minimap-coordinator")
 (declare-function agent-workspace--pulse-changed "agent-workspace-pulse")
@@ -94,8 +97,9 @@
 
 (defcustom agent-workspace-log-days 14
   "The days a crew's log keeps: its agents' hours, hands and usage.
-Read by its pulse's pane: who did what hour by hour, how long hands
-waited for you, the tokens and cost by role, per issue and per day.
+Read by its pulse's pane: the roles' work hour by hour, where an issue's
+time goes, how long hands waited for you, the tokens and cost by role,
+per issue and per day.
 What the coordinator and scaling did too, and why.
 Older lines are dropped as the crew opens, and as a day's first line is
 written.  0: no log kept."
@@ -107,10 +111,6 @@ written.  0: no log kept."
 
 (defconst agent-workspace--log-hours 24
   "The hours the pulse's heatmap shows, the current one last.")
-
-(defconst agent-workspace--log-categories
-  '("working" "waiting on you" "idle" "closed")
-  "An agent's hours' categories, in the order a tie goes to.")
 
 (defvar agent-workspace--logs (make-hash-table :test #'equal)
   "The crews' logs: a project's root to its log, a plist.
@@ -492,16 +492,13 @@ Its lines all written first (`agent-workspace--log-flush')."
 
 ;; ====== ITS FIGURES ======
 
-(defun agent-workspace--log-category (state)
-  "STATE's category in an agent's hours, an index.
-Of `agent-workspace--log-categories': working 0, waiting on you 1, idle
-2, closed 3.  Working in the background too; asleep and gone home
-closed."
+(defun agent-workspace--log-doing (state)
+  "What an agent in STATE counts as in the hours: `work', `you' or nil.
+Working in the background is work too; a hand raised waits on you; at
+the desk, done, napping, stuck, asleep or gone home, nothing."
   (pcase state
-    ((or 'working 'waiting) 0)
-    ('hand 1)
-    ((or 'asleep 'home) 3)
-    (_ 2)))
+    ((or 'working 'waiting) 'work)
+    ('hand 'you)))
 
 (defun agent-workspace--log-names (entries)
   "The names ENTRIES' agents (oldest first) go by now, a table.
@@ -529,17 +526,23 @@ Between the two nearest values, as numpy's."
 
 (defun agent-workspace--log-figures (entries now &optional crew)
   "The pulse's figures from a crew's log's ENTRIES (newest first) by NOW.
-CREW: the agents' names now, in order (their rows first), its crew open
-now (else open in the log, it closed at its last line).
+CREW: the agents' names now, its crew open now (else open in the log, it
+closed at its last line).
 
 A plist:
-:hours, the last `agent-workspace--log-hours' hours: (:columns (\"09\"
-...) :rows NAMES :values ROWS :since TIME), a cell the category (of
-`agent-workspace--log-categories') an agent spent the most of that hour
-in, nil if none (not there yet); rows the crew's, then those that
-worked, waited or idled in those hours.  A log begun since, from its
-first line's hour, SINCE that hour's start (else nil): begun at 21:40,
-its columns (\"21\" \"22\" ...), not hours before it that look idle;
+:hours, the last `agent-workspace--log-hours' hours, by role: (:columns
+\(\"09\" ...) :rows ((ROLE . CELLS)...) :coordinator CELLS :you CELLS
+:closed (BOOLEAN...) :since TIME), a cell for each column: (VALUE .
+NAMES), nil if none.  A role's VALUE is how many of its agents were at
+work on average in that hour, working or waiting on their background
+work: two all hour, 2.0; one half of it, 0.5; the hour now, over what
+there's been of it.  NAMES, those agents, the longest at work first.  Only
+the roles that worked are rows, by name.  The coordinator's: its steps,
+several at once added up, NAMES theirs (\"merge\").  YOU's: the hands
+raised, NAMES whose.  CLOSED: whether the crew was closed for most of it.
+A log begun since, from its first line's hour, SINCE that hour's start
+\(else nil): begun at 21:40, its columns (\"21\" \"22\" ...), not hours
+before it that look idle;
 :hands, (:today N :week N :answered (MEDIAN . P90)): the hands raised
 today and over the last 7 days, the time they took to be answered over
 these (a hand ended by its crew closing, its agent stopped or stuck,
@@ -568,11 +571,13 @@ and C its usage today, nil when none."
          (today (agent-workspace--log-day-start now 0))
          (week (agent-workspace--log-day-start now 6))
          (fortnight (agent-workspace--log-day-start now 13))
-         ;; An agent's seconds in each hour, by category: a name to a
-         ;; vector of hours, each a vector of the categories' seconds.
+         ;; The seconds in each hour, a row (a role, `coordinator', `you',
+         ;; `closed') to a vector of hours, each ((NAME . SECONDS)...).
          (hours (make-hash-table :test #'equal))
-         (known (make-hash-table :test #'equal))
+         ;; What's going on: an agent to (ROW . SINCE); a step, (ISSUE .
+         ;; STEP), to its start.
          (now-states (make-hash-table :test #'equal))
+         (steps (make-hash-table :test #'equal))
          (open nil) (closed-since nil) (last nil)
          ;; The day a usage line is in, worked out once a day: (DAY . END).
          (day (cons nil 0))
@@ -585,29 +590,31 @@ and C its usage today, nil when none."
          (runs (make-hash-table :test #'equal))
          (spent (make-hash-table :test #'equal)))
     (cl-labels
-        ((add (name category from to)
+        ((add (row name from to)
            ;; Only the hours it overlaps: most of a log is before them.
-           (when (and (< from to) (> to start) (< from (+ start (* 3600 agent-workspace--log-hours))))
-             (let ((cells (or (gethash name hours)
-                              (puthash name (vconcat (cl-loop repeat agent-workspace--log-hours
-                                                              collect (make-vector 4 0)))
-                                       hours))))
+           (when (and row (< from to) (> to start))
+             (let ((cells (or (gethash row hours)
+                              (puthash row (make-vector agent-workspace--log-hours nil) hours))))
                (cl-loop for k from (max 0 (floor (- from start) 3600))
                         to (min (1- agent-workspace--log-hours) (floor (- to start) 3600))
                         for a = (+ start (* 3600 k))
                         for overlap = (- (min to (+ a 3600)) (max from a))
                         when (> overlap 0)
-                        do (cl-incf (aref (aref cells k) category) overlap)))))
-         ;; The crew closed at TIME: its agents' hours closed from then,
-         ;; their hands not answered.
+                        do (cl-incf (alist-get name (aref cells k) 0 nil #'equal) overlap)))))
+         (step-over (key time)
+           (when-let* ((since (gethash key steps)))
+             (add 'coordinator (cdr key) since time)
+             (remhash key steps)))
+         ;; The crew closed at TIME: what went on over, its hands not
+         ;; answered.
          (shut (time)
-           (maphash (lambda (name state) (add name (car state) (cdr state) time)) now-states)
+           (maphash (lambda (name state) (add (car state) name (cdr state) time)) now-states)
+           (dolist (key (hash-table-keys steps)) (step-over key time))
            (clrhash now-states)
            (clrhash hands)
            (setq open nil closed-since time))
          (reopen (time)
-           (when closed-since
-             (maphash (lambda (name _) (add name 3 closed-since time)) known))
+           (when closed-since (add 'closed nil closed-since time))
            (setq open t closed-since nil)))
       (dolist (entry chronological)
         (let ((time (plist-get entry :time)))
@@ -621,10 +628,11 @@ and C its usage today, nil when none."
              (unless open (reopen time))
              (let* ((name (funcall name-of (plist-get entry :agent)))
                     (state (plist-get entry :state))
-                    (category (agent-workspace--log-category state))
+                    (row (pcase (agent-workspace--log-doing state)
+                           ('work (or (plist-get entry :role) "worker"))
+                           ('you 'you)))
                     (before (gethash name now-states))
                     (hand (gethash name hands)))
-               (puthash name t known)
                (let ((run (gethash name runs)))
                  (cond
                   ;; A crew opened again writes its state again: the same,
@@ -644,8 +652,8 @@ and C its usage today, nil when none."
                                            ;; on its way back.
                                            ('desk (and (eq (car run) 'waking) (nth 2 run)))))
                               runs))))
-               (when before (add name (car before) (cdr before) time))
-               (puthash name (cons category time) now-states)
+               (when before (add (car before) name (cdr before) time))
+               (puthash name (cons row time) now-states)
                (cond ((eq state 'hand)
                       (unless hand
                         (puthash name time hands)
@@ -655,6 +663,14 @@ and C its usage today, nil when none."
                       (remhash name hands)
                       (when (and (>= time week) (not (memq state '(asleep home stuck))))
                         (push (- time hand) answers))))))
+            ('step
+             (unless open (reopen time))
+             (let ((key (cons (plist-get entry :issue) (plist-get entry :step))))
+               (cond ((equal (format "%s" (plist-get entry :state)) "started")
+                      ;; Started again without an end: from the first.
+                      (unless (gethash key steps) (puthash key time steps)))
+                     ;; Asked whether to stop it, as it goes on: at work still.
+                     ((not (plist-get entry :running)) (step-over key time)))))
             ('usage
              (let ((tokens (or (plist-get entry :tokens) 0))
                    (cost (or (plist-get entry :cost) 0)))
@@ -694,35 +710,31 @@ and C its usage today, nil when none."
       (when open (shut (if crew now last)))
       (when (and closed-since (< closed-since now))
         (reopen now)))
-    (let* ((cells (lambda (name)
-                    (when-let* ((vector (gethash name hours)))
-                      (mapcar (lambda (seconds)
-                                ;; The most seconds; a tie to the first.
-                                (let ((best nil))
-                                  (dotimes (i 4)
-                                    (when (and (> (aref seconds i) 0)
-                                               (or (null best) (> (aref seconds i) (aref seconds best))))
-                                      (setq best i)))
-                                  (and best (nth best agent-workspace--log-categories))))
-                              vector))))
-           (others (sort (seq-filter (lambda (name)
-                                       (and (not (member name crew))
-                                            (seq-some (lambda (cell) (and cell (not (equal cell "closed"))))
-                                                      (funcall cells name))))
-                                     (hash-table-keys hours))
-                         #'string<))
-           (rows (append crew others))
-           ;; The hours before its first line's: nothing logged, left out.
+    (let* (;; The hours before its first line's: nothing logged, left out.
            (skip (if chronological
-                     (max 0 (floor (- (plist-get (car chronological) :time) start) 3600))
-                   0)))
-      (list :hours (list :columns (cl-loop for k from skip below agent-workspace--log-hours
-                                           collect (format-time-string "%H" (+ start (* 3600 k))))
-                         :rows rows
-                         :values (mapcar (lambda (name)
-                                           (nthcdr skip (or (funcall cells name)
-                                                            (make-list agent-workspace--log-hours nil))))
-                                         rows)
+                     (min (1- agent-workspace--log-hours)
+                          (max 0 (floor (- (plist-get (car chronological) :time) start) 3600)))
+                   0))
+           (shown (number-sequence skip (1- agent-workspace--log-hours)))
+           ;; What there's been of an hour: all of it, but the one now.
+           (length-of (lambda (k) (max 1.0 (min 3600.0 (- now (+ start (* 3600 k)))))))
+           (seconds (lambda (row k) (when-let* ((cells (gethash row hours))) (aref cells k))))
+           (cells (lambda (row)
+                    (mapcar (lambda (k)
+                              (when-let* ((parts (funcall seconds row k)))
+                                (cons (/ (apply #'+ (mapcar #'cdr parts)) (funcall length-of k))
+                                      (mapcar #'car (seq-sort-by #'cdr #'> parts)))))
+                            shown))))
+      (list :hours (list :columns (mapcar (lambda (k) (format-time-string "%H" (+ start (* 3600 k)))) shown)
+                         :rows (cl-loop for role in (sort (seq-filter #'stringp (hash-table-keys hours)) #'string<)
+                                        for row = (funcall cells role)
+                                        when (seq-some #'identity row)
+                                        collect (cons role row))
+                         :coordinator (funcall cells 'coordinator)
+                         :you (funcall cells 'you)
+                         :closed (mapcar (lambda (k)
+                                           (> (* 2 (or (cdar (funcall seconds 'closed k)) 0)) (funcall length-of k)))
+                                         shown)
                          :since (and (> skip 0) (+ start (* 3600 skip))))
             :hands (list :today raised-today :week raised-week
                          :answered (agent-workspace--log-spread answers))
@@ -753,13 +765,16 @@ Its currency as its last says: (TOKENS COST CURRENCY)."
 
 (defun agent-workspace--log-figures-of (project now crew)
   "PROJECT's log's figures by NOW (`agent-workspace--log-figures', CREW).
+With :issue-times, where an issue's time goes
+\(`agent-workspace--log-issue-times').
 Worked out again once it has a new line, or a minute later."
   (let* ((entries (agent-workspace-log-entries project))
          (key (list (car entries) (floor now 60) crew))
          (kept (plist-get (agent-workspace--log-get project) :figures)))
     (if (equal (car kept) key)
         (cdr kept)
-      (let ((figures (agent-workspace--log-figures entries now crew)))
+      (let ((figures (append (agent-workspace--log-figures entries now crew)
+                             (list :issue-times (agent-workspace--log-issue-times entries now)))))
         (agent-workspace--log-set project :figures (cons key figures))
         figures))))
 
