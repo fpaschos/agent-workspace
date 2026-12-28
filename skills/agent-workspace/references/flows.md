@@ -99,7 +99,7 @@ jobs:
 ```
 
 - `uses` takes only `merge`, and its `with` only `suite`, the command that tests the merge. Without it, no tests run.
-- `run` is one command, on one line, for the project's main checkout.
+- `run` is one command, on one line. Several go in a script of the project's.
 - Its outcomes are `done` and `failed`, no others. Left out, `done` continues, and the user is asked when it fails.
 - It needs a job before it: no issue is filed at one, and `agent-workspace flows` gives its `start` as null.
 - **The crew's coordinator does the merge**, in code: it claims the issue as `coordinator`, merges its branch once
@@ -108,8 +108,18 @@ jobs:
 - A conflict, or a `suite` that fails, sends the issue where `failed` leads, open and nobody's, why in its notes. Only two
   failures of the step return an issue: at the third, the user is asked. So give `failed` a step that can fix it
   (`rerun build`).
-- The `suite` runs only if the user trusts the flow's file. Changed, the file waits for their yes again: tell them.
-- **Nothing runs a `run` step yet.** An issue there waits for the user. Tell them so before you write one.
+- **The coordinator runs a `run` too**, by bash, in the project's main checkout. So a script is the one there, not the
+  one on the issue's branch: a new script is merged before a flow names it. Never run it yourself for an issue at that
+  step.
+  - Its environment: `AGENT_WORKSPACE_ISSUE` (the id), `AGENT_WORKSPACE_BRANCH` (the issue's branch, empty if it has
+    none), `AGENT_WORKSPACE_PROJECT` (the main checkout) and `AGENT_WORKSPACE_STEP` (the job's name). A branch's name is
+    data: quote it.
+  - Its exit status: 0 is `done`. 1 is `failed`, for what a builder can fix: the issue goes where `failed` leads, with
+    the command, its output's end and its log's path in the notes. Any other means that the script broke (no network,
+    say): the user is asked, and it's no failure.
+  - Write it safe to run twice: after a restart it runs again from its start. It gets no input, and has no time limit.
+- A `suite` or a `run` runs only if the user trusts the flow's file. Changed, the file waits for their yes again: tell
+  them.
 - Both packages must know them. An error `uses: not in a flow` means that agent-workflow is too old, and `too old to
   follow it` that agent-workspace is: ask the user to update both.
 

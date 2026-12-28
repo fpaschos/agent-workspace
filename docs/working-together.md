@@ -279,7 +279,7 @@ step of yours that no agent holds.
 A step can be a merge or a command, that no agent does: `uses: merge`, with the `suite` that tests the merge, or
 `run: scripts/publish.sh`. [Agent workflow's
 docs](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/workflows.md#a-step-that-code-does) say how to write
-one. The crew's coordinator does [a merge](#a-merge) itself. Nothing runs a command yet: an issue waits there for you.
+one. The crew's coordinator does both itself: [a merge](#a-merge), and [a command](#a-command).
 
 - An issue that comes to one is open and nobody's, with its `step:` label. The agent that brought it there tells you what
   it waits for.
@@ -310,9 +310,10 @@ this:
    merged, and its branch deleted. An agent whose worktree is on that branch rests first, once its turn is over. A branch
    with commits your branch hasn't is kept.
 
-It does one issue at a time, in `bd ready`'s order, and claims the next once it's done with one. An issue that you move to
-such a step by hand is done too. One with no branch, or whose branch adds nothing, passes: there's nothing to merge. The
-branches it has in [other repositories](agents.md#its-worktrees-of-other-repositories) aren't merged.
+It does one issue at a time, a merge or [a command](#a-command), in `bd ready`'s order, and claims the next once it's
+done with one. An issue that you move to such a step by hand is done too. One with no branch, or whose branch adds
+nothing, passes: there's nothing to merge. The branches it has in [other
+repositories](agents.md#its-worktrees-of-other-repositories) aren't merged.
 
 What it does shows in the Activity panel as it starts and as it ends, on a line under the minimap's lanes, and under
 `coordinator` in the issue list. The [crew's log](the-app.md#the-crews-log) keeps it.
@@ -342,6 +343,40 @@ its output and its log's path.
 
 While [the crew is paused](#pausing-the-crew), no merge starts, and the one going ends. Emacs stopped in the middle of
 one: it's done again from its start as the crew starts, and what was merged already isn't merged twice.
+
+### A command
+
+An issue at a `run: COMMAND` step goes as [a merge](#a-merge) does: claimed by the coordinator, one step at a time,
+shown in the same places, and moved on by its outcome. Bash runs the command in the project's main checkout, as you, so
+a script is your checkout's, never the one on the issue's branch. A change under review can't change how it's published.
+
+Its environment says which issue it's for:
+
+| Variable | What it is |
+|---|---|
+| `AGENT_WORKSPACE_ISSUE` | The issue's id: `demo-1` |
+| `AGENT_WORKSPACE_BRANCH` | The issue's branch. When the project has none, the one in [another repository](agents.md#its-worktrees-of-other-repositories) that the issue's labels name. Empty when there's none |
+| `AGENT_WORKSPACE_PROJECT` | The project's main checkout, where the command runs |
+| `AGENT_WORKSPACE_STEP` | The step's name in the flow: `publish` |
+
+A branch's name comes from an issue's title: in a script, quote it (`"$AGENT_WORKSPACE_BRANCH"`).
+
+Its exit status says what comes next:
+
+| Exit status | What happens |
+|---|---|
+| 0 | `done` |
+| 1 | `failed`: the change is wrong. The issue goes where `failed` leads, open and nobody's. Its notes give the command, the exit status, the log's path and the end of its output. The third time, you're asked |
+| Any other, or killed by a signal | The script broke. You're asked, `Try again` or `Leave it to me`, and it doesn't count as a failure |
+
+- **It must be safe to run twice.** If Emacs stops in the middle of it, it runs again from its start as the crew starts.
+  `Try again` runs it again too. What it did already has to pass: a version that's published, a branch that's pushed.
+- **It runs only if you trust the flow's file**, as a merge's `suite` does. Otherwise you're asked, with the command
+  shown: `Run it` or `Leave it to me`. Your yes is for the flow's file as it is, not for what's in the scripts it names.
+- Its output goes to `.agent-shell/agent-workspace/steps/ISSUE.STEP.log` once it ends, over that of the step's last run.
+- It gets no input, so a script that asks something fails. It has no time limit: one that hangs keeps the other issues'
+  steps waiting. Closing the crew kills it, with what it started.
+- When it closes the issue, the issue's branch is deleted as after a merge, if your branch has all its commits.
 
 ### No outcome reported
 
@@ -607,7 +642,7 @@ A pause stops the whole crew at once, and Resume sets it going as it was. No age
 While the crew is paused:
 
 - No loop takes an issue, and scaling adds, wakes and removes nobody.
-- The coordinator starts no [merge](#a-merge). The one going ends.
+- The coordinator starts no [merge](#a-merge) and no [command](#a-command). The one going ends.
 - [Monitors](monitors.md#pausing) fire nothing, and don't make up for it at Resume.
 - Messages between agents, and events from outside, wait until Resume ([the inbox](#the-inbox)). Only the result of an
   [agent made for one job](#an-agent-for-one-job) still reaches its maker, which can't finish without it.

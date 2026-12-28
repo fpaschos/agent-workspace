@@ -76,15 +76,20 @@ hands, usage and commands' times, for [the pulse](the-app.md#the-pulse), and wha
 
 ## Steps that code does
 
-There's no option for them. The crew's coordinator does [a merge](working-together.md#a-merge) by itself, once a flow of
-the project has a step with `uses: merge`:
+There's no option for them. The crew's coordinator does [a merge](working-together.md#a-merge) and [a
+command](working-together.md#a-command) by itself, once a flow of the project has a step with `uses: merge` or
+`run: COMMAND`:
 
-- What tests the merge is the step's `suite`, in the flow's file. It runs only if you trust that file, or its project.
-- It's stopped after `agent-workflow-script-timeout` seconds, Agent workflow's option (30 minutes).
+- What tests a merge is the step's `suite`, in the flow's file. It runs only if you trust that file, or its project. So
+  does a `run` step's command.
+- A `suite` is stopped after `agent-workflow-script-timeout` seconds, Agent workflow's option (30 minutes). A command
+  has no limit.
+- A command gets `AGENT_WORKSPACE_ISSUE`, `AGENT_WORKSPACE_BRANCH`, `AGENT_WORKSPACE_PROJECT` and `AGENT_WORKSPACE_STEP`
+  in its environment. Exit status 0 is `done`, 1 is `failed`, and any other asks you.
 - Two failures of the step return an issue to the step its `failed` leads to. At the third, you're asked.
 - No agent can be named `coordinator`: that's who has the issue in Beads meanwhile.
 
-To merge by hand, or by an agent, give the step a role in place of `uses: merge`.
+To have you or an agent do it, give the step a role in place of `uses: merge` or `run`.
 
 ## Loops
 
