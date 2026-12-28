@@ -154,9 +154,8 @@ you give, and for a worker that [scaling](#scaling) adds:
 
 ### A crew from before workers
 
-Before, each agent with a role took the ready issues of that role, its loop on. As such a crew starts, or as the new
-version is loaded with the crew at work, each of those agents becomes a worker, if its role has `labels` and doesn't
-lead:
+Before, each agent with a role took the ready issues of that role, its loop on. As such a crew starts from its
+`crew.json`, each of those agents becomes a worker, if its role has `labels` and doesn't lead:
 
 - It keeps its name, colour, pin, worktrees, branch and conversation, and what isn't committed. One that holds an issue
   keeps it, and its role until the issue leaves it.

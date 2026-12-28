@@ -485,8 +485,8 @@ See `agent-workspace-colour-face'."
 
 ;; A WORKER
 ;; An agent with no role of its own: it takes the role of each issue it's
-;; given, and has none with no issue (workers.el). Kept beside its record, not
-;; in it: a crew at work as this is loaded has records without it.
+;; given, and has none with no issue (workers.el). Kept beside its record, in
+;; weak tables: gone with it.
 
 (defvar agent-workspace--workers (make-hash-table :test #'eq :weakness 'key)
   "The agents that are workers: AGENT to t.")
