@@ -48,9 +48,9 @@
 ;; (questions.el).  You're asked too when a merge waits for you: your changed
 ;; files in its way, files that need your go; when a command broke (an exit
 ;; status but 0 and 1); when the flow's file, which says what a suite or a
-;; command runs, isn't trusted yet.  None of those is a failure.  Meanwhile the issue stays the
-;; coordinator's, and the next one's step goes on.  A question isn't kept:
-;; after a restart the step runs again, and asks again.
+;; command runs, isn't trusted yet.  None of those is a failure.  Meanwhile
+;; the issue stays the coordinator's, and the next one's step goes on.  A
+;; question isn't kept: after a restart the step runs again, and asks again.
 ;;
 ;; "Leave it to me" makes the issue blocked and nobody's: the coordinator
 ;; doesn't look at it until you set it open again.
