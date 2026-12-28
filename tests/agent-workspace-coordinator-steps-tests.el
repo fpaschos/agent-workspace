@@ -1421,13 +1421,16 @@ there's a file fail-NAME, all in the project."
              (ignore lib other)
              ,@body))))))
 
-(defun agent-workspace-test-steps--several (flows suite repositories)
-  "The merge of FLOWS tests the project with SUITE, and merges REPOSITORIES."
+(defun agent-workspace-test-steps--several (flows suite repositories &optional outcomes after)
+  "The merge of FLOWS tests the project with SUITE, and merges REPOSITORIES.
+OUTCOMES: its own, by default the end, and back to build once it failed.
+AFTER: the jobs after it."
   (setcdr (car flows)
           (plist-put (copy-sequence (cdar flows)) :jobs
                      (append (seq-take agent-workspace-test-steps--flow 2)
                              `(("merge" :name "merge" :needs ("review") :kind merge :suite ,suite :repositories ,repositories
-                                :outcomes (("done" . end) ("failed" rerun "build"))))))))
+                                :outcomes ,(or outcomes '(("done" . end) ("failed" rerun "build"))))
+                               ,@after)))))
 
 (defun agent-workspace-test-steps--in (labels &rest places)
   "An issue at the merge, LABELS its others, with a branch that changes PLACES.
@@ -1690,16 +1693,17 @@ project's branch isn't merged without it."
   "Merged in several, then a command that ends the flow: told the branch, all
 of them gone as the issue is closed."
   (agent-workspace-test-steps-nested
-    (let ((jobs (plist-get (cdar flows) :jobs)))
-      (setf (plist-get (cdr (assoc "merge" jobs)) :outcomes) '(("done" . continue)))
-      (nconc jobs (list (list "load" :name "load" :needs '("merge") :kind 'run :command "echo load:$AGENT_WORKSPACE_BRANCH >> ran"
-                              :outcomes '(("done" . end)))))
-      (let ((id (agent-workspace-test-steps--in "lib" lib)))
-        (agent-workspace-test-steps--look project)
-        (should (equal (car (agent-workspace-test-steps--now id)) "closed"))
-        (should (member "load:task/demo-1-lexer" (agent-workspace-test-steps--lines "ran")))
-        (should (agent-workspace-test-wait-for
-                 (lambda () (equal (agent-workspace-test-steps--left-in project lib) '(nil nil)))))))))
+    (agent-workspace-test-steps--several
+     flows nil '(("lib")) '(("done" . continue))
+     '(("load" :name "load" :needs ("merge") :kind run :command "echo load:$AGENT_WORKSPACE_BRANCH >> ran"
+        :outcomes (("done" . end)))))
+    (let ((id (agent-workspace-test-steps--in "lib" lib)))
+      (agent-workspace-test-steps--look project)
+      (should (equal (car (agent-workspace-test-steps--now id)) "closed"))
+      (should (equal (agent-workspace-test-steps--lines "ran") '("load:task/demo-1-lexer")))
+      (should (equal (agent-workspace-test-steps--merges-of lib) '(1)))
+      (should (agent-workspace-test-wait-for
+               (lambda () (equal (agent-workspace-test-steps--left-in project lib) '(nil nil))))))))
 
 (ert-deftest agent-workspace-coordinator-steps/a-nested-branch-an-agent-has ()
   "Merged branches that ken's worktrees are on, the project's and lib's: gone
