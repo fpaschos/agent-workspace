@@ -282,9 +282,9 @@ As it's written, it's a string; read from its file, a symbol already."
 
 (defun agent-workspace--flow-coordinator-line-of (entry)
   "ENTRY, a line of the log, as a row of what the coordinator did, or nil.
-:time; :what, of `agent-workspace--flow-coordinator-did'; :issues, its id
-in a list; :step, \"build → review\"; :agent; :why.  nil: not one, or a step
-that began, whose end says it."
+:time; :what, of the variable `agent-workspace--flow-coordinator-did';
+:issues, its id in a list; :step, \"build → review\"; :agent; :why.  nil:
+not one, or a step that began, whose end says it."
   (pcase-let (((map :time :kind :action :does :issue :agent :from :to :step :why) entry))
     (when-let* ((what (pcase kind
                         ('move (if (or (memq does '(back hand-back))
