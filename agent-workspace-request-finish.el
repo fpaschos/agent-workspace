@@ -1,4 +1,4 @@
-;;; agent-workspace-finish.el --- An agent's part of its issue ends: the outcome it reports  -*- lexical-binding: t; -*-
+;;; agent-workspace-request-finish.el --- An agent's part of its issue ends: the outcome it reports  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -396,6 +396,6 @@ or closed, and an OUTCOME its step hasn't."
   (agent-workspace--outcome-follow project by id outcome answer #'agent-workspace--move-refusal
                                    :notes notes :to to :filed filed))
 
-(provide 'agent-workspace-finish)
+(provide 'agent-workspace-request-finish)
 
-;;; agent-workspace-finish.el ends here
+;;; agent-workspace-request-finish.el ends here

@@ -79,11 +79,11 @@
 ;; worktree.el).
 ;;
 ;; A label of another repository, which an agent adds to the issue it holds
-;; (take.el), is no move, but it's added here too, with a move's guard
+;; (request-take.el), is no move, but it's added here too, with a move's guard
 ;; (`agent-workspace-coordinator-label').
 ;;
 ;; A move made is said (`agent-workspace-coordinator-say') in the crew's room
-;; and in its log, with why, by whoever had it made (finish.el, x).
+;; and in its log, with why, by whoever had it made (request-finish.el, x).
 ;;
 ;; An issue in no flow follows one made in memory from the roles' hands-to
 ;; and returns-to and the crew as it is then: a step for each role that has

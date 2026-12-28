@@ -41,8 +41,8 @@
 ;; stays as it is.
 ;;
 ;; An agent that holds it at a step of yours asks you: answer that agent,
-;; which then moves it on itself (finish.el).  An outcome that leads to another flow
-;; needs an issue filed or found: said, nothing changed.
+;; which then moves it on itself (request-finish.el).  An outcome that leads to
+;; another flow needs an issue filed or found: said, nothing changed.
 
 ;;; Code:
 

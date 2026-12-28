@@ -37,7 +37,7 @@
 ;; investigator's findings (and a designer's, security's, a profiler's) go to
 ;; the builders.  Every agent is told the project's roles and their labels.
 ;; Each agent is told how: the command that reports how its part ended
-;; (agent-workspace finish: finish.el), its notes what they need; the
+;; (agent-workspace finish: request-finish.el), its notes what they need; the
 ;; coordinator (coordinator.el) then changes the issue's label from its
 ;; role's to the next one's, the issue open again and unassigned, handed on
 ;; or sent back.  Beads' history says who did what.  The first free agent of that role

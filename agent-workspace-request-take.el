@@ -1,4 +1,4 @@
-;;; agent-workspace-take.el --- An agent takes an issue, or adds a repository to its own  -*- lexical-binding: t; -*-
+;;; agent-workspace-request-take.el --- An agent takes an issue, or adds a repository to its own  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -24,7 +24,7 @@
 ;;; Commentary:
 
 ;; What an agent asks of the coordinator besides how its part ended
-;; (finish.el), from its session:
+;; (request-finish.el), from its session:
 ;;
 ;; - agent-workspace take ID: the user asked it, in its conversation, to work
 ;;   on an issue.  It's given it as they would with t
@@ -50,7 +50,7 @@
 (require 'agent-workspace)
 (require 'agent-workspace-core)
 (require 'agent-workspace-coordinator)
-(require 'agent-workspace-finish)
+(require 'agent-workspace-request-finish)
 (require 'agent-workspace-repositories)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
@@ -194,6 +194,6 @@ hand back the others first" (length ids) (string-join ids ", ") name)))
               (lambda (shown)
                 (agent-workspace--take-safely answer (lambda () (add (car ids) shown))))))))))))
 
-(provide 'agent-workspace-take)
+(provide 'agent-workspace-request-take)
 
-;;; agent-workspace-take.el ends here
+;;; agent-workspace-request-take.el ends here

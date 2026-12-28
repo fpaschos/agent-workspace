@@ -486,7 +486,7 @@ issue's branch; a user error, nothing changed, if one can't be had."
 ;; it's told why once, and it's tried again at each fetch while the issue
 ;; is its.  A label removed changes nothing.
 ;;
-;; Added by the agent itself (agent-workspace repository, take.el), its
+;; Added by the agent itself (agent-workspace repository, request-take.el), its
 ;; worktree is made at once, in the background, and the command's answer says
 ;; where: noted first, so the fetch that comes meanwhile leaves it alone.
 
@@ -727,9 +727,9 @@ Its tidy, and the look at the issue it left.  In
 ;; ====== CHANGES NOT COMMITTED ======
 ;; What an agent hasn't committed is in its worktrees alone: another given its
 ;; issue, on its branch, wouldn't have it.  So its part of an issue isn't over
-;; while there are some (finish.el).  An issue that leaves it another way
-;; (given back, killed, moved by you) with some on its branch goes to no other
-;; agent: git has the branch in its worktree, which isn't taken from it
+;; while there are some (request-finish.el).  An issue that leaves it another
+;; way (given back, killed, moved by you) with some on its branch goes to no
+;; other agent: git has the branch in its worktree, which isn't taken from it
 ;; (`agent-workspace--branch-held-steps', `agent-workspace--repository-held').
 ;; It's said once, as it leaves it, or as its turn ends; it's given that
 ;; issue first, if it's still for its role (coordinator-dispatch.el).

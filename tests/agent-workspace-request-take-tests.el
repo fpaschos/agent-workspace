@@ -1,12 +1,12 @@
-;;; agent-workspace-take-tests.el --- Tests for Agent workspace: an issue taken, a repository added  -*- lexical-binding: t; -*-
+;;; agent-workspace-request-take-tests.el --- Tests for Agent workspace: an issue taken, a repository added  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-take.el: an issue the user asked an agent to work on, given
-;; to it as they would; refused, nothing changed, while it holds another, or
-;; another agent has that one.  A repository's label added to the issue it
-;; holds, and its worktree of it made, if its role has it.  Issues on the
-;; stand-in bd; agents as records, what they're given stood in for.
+;; agent-workspace-request-take.el: an issue the user asked an agent to work
+;; on, given to it as they would; refused, nothing changed, while it holds
+;; another, or another agent has that one.  A repository's label added to the
+;; issue it holds, and its worktree of it made, if its role has it.  Issues on
+;; the stand-in bd; agents as records, what they're given stood in for.
 
 ;;; Code:
 
@@ -95,7 +95,7 @@ is in `posts', the latest first."
 
 ;; ====== AN ISSUE TAKEN ======
 
-(ert-deftest agent-workspace-take/given-as-you-give-it ()
+(ert-deftest agent-workspace-request-take/given-as-you-give-it ()
   "Given to the agent that asks, as t does; said in the room; told to end its
 turn.  bd or git refusing it: why, as it's said."
   (agent-workspace-test-take
@@ -115,7 +115,7 @@ turn.  bd or git refusing it: why, as it's said."
         (should (equal (agent-workspace-test-take--refused #'agent-workspace-take ken "demo-1") (cadr answer)))
         (should (= (length posts) 1))))))
 
-(ert-deftest agent-workspace-take/refused ()
+(ert-deftest agent-workspace-request-take/refused ()
   "Holding another, whatever the crew thinks it holds; its own already;
 another agent's, in progress or handed back to it; closed, an epic, none such:
 refused, nothing given or changed.  One it finished meanwhile doesn't count."
@@ -149,7 +149,7 @@ refused, nothing given or changed.  One it finished meanwhile doesn't count."
 
 ;; ====== A REPOSITORY ADDED ======
 
-(ert-deftest agent-workspace-take/a-repository-and-its-worktree ()
+(ert-deftest agent-workspace-request-take/a-repository-and-its-worktree ()
   "The label on the issue it holds, still its own, said once; its worktree
 made on the issue's branch, the reply saying where; asked again, the same.
 A fetch after makes and says nothing more."
@@ -176,7 +176,7 @@ A fetch after makes and says nothing more."
          project (list :started (1+ (float-time))
                        :issues '((:id "demo-1" :status in_progress :labels ("build" "lib-ui")))))))))
 
-(ert-deftest agent-workspace-take/a-repository-without-a-worktree ()
+(ert-deftest agent-workspace-request-take/a-repository-without-a-worktree ()
   "Its role has none, another's lists it: the label alone.  Its worktree can't
 be had: the label, and why; the next fetch tries again, not telling it twice."
   (agent-workspace-test-take
@@ -210,7 +210,7 @@ be had: the label, and why; the next fetch tries again, not telling it twice."
         (should (= (length told) 1))
         (should (file-directory-p (agent-workspace-repository-worktree ken "ui")))))))
 
-(ert-deftest agent-workspace-take/a-repository-refused ()
+(ert-deftest agent-workspace-request-take/a-repository-refused ()
   "One no role lists, naming those there are; holding no issue, or several;
 taken from it meanwhile: nothing changed."
   (agent-workspace-test-take
@@ -235,7 +235,7 @@ taken from it meanwhile: nothing changed."
       (should (string-prefix-p "You hold 2 issues (" (refused)))
       (should-not posts))))
 
-(ert-deftest agent-workspace-take/a-label-on-an-issue-changed-meanwhile ()
+(ert-deftest agent-workspace-request-take/a-label-on-an-issue-changed-meanwhile ()
   "A note added as it's labelled: read again, and labelled, still its own."
   (agent-workspace-test-take
     (agent-workspace-test-take--bd "sam" "create" "--title" "Lexer" "--labels" "plan")
@@ -250,6 +250,6 @@ taken from it meanwhile: nothing changed."
         (should (eq (plist-get (agent-workspace-test-take--reply #'agent-workspace-add-repository pat "flow") :ok) t))))
     (should (equal (agent-workspace-test-take--now "demo-1") '("in_progress" "pat" ("lib-flow" "plan"))))))
 
-(provide 'agent-workspace-take-tests)
+(provide 'agent-workspace-request-take-tests)
 
-;;; agent-workspace-take-tests.el ends here
+;;; agent-workspace-request-take-tests.el ends here

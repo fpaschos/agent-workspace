@@ -1,8 +1,8 @@
-;;; agent-workspace-finish-tests.el --- Tests for Agent workspace: an outcome reported  -*- lexical-binding: t; -*-
+;;; agent-workspace-request-finish-tests.el --- Tests for Agent workspace: an outcome reported  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-finish.el: an agent's part of its issue over, with an
+;; agent-workspace-request-finish.el: an agent's part of its issue over, with an
 ;; outcome: each one moves the issue, in a flow and in none; said in the room
 ;; and in the log, with why; refused, nothing changed, for an issue that isn't
 ;; its own, an outcome its step hasn't, a caller that's no agent; twice, the
@@ -95,7 +95,7 @@ Its crew: ken, a builder, ada, a reviewer, ivy, an investigator."
 
 ;; ====== MOVED ======
 
-(ert-deftest agent-workspace-finish/moves-its-issue ()
+(ert-deftest agent-workspace-request-finish/moves-its-issue ()
   "Its step's outcome: the issue on, its notes with it; the reply says
 where, that the crew has one, and why; the room and the log too."
   (agent-workspace-test-finish agent-workspace-test-flows--data nil
@@ -112,7 +112,7 @@ where, that the crew has one, and why; the room and the log too."
                                agent-workspace-test-finish--moves)
                        (list (list 'move "ken" "builder" "demo-1" "done" "ticket" "build" "review" why))))))))
 
-(ert-deftest agent-workspace-finish/on-to-a-step-that-code-does ()
+(ert-deftest agent-workspace-request-finish/on-to-a-step-that-code-does ()
   "On to a command, or to a merge: no agent is to take it, and what it waits
 for is named."
   (pcase-dolist (`(,labels ,outcome ,to ,waits)
@@ -127,7 +127,7 @@ for is named."
         (should (equal (agent-workspace-test-finish--now)
                        (list "open" nil (list "flow:shipped" (concat "step:" to)) "Fine.")))))))
 
-(ert-deftest agent-workspace-finish/the-one-it-holds ()
+(ert-deftest agent-workspace-request-finish/the-one-it-holds ()
   "Its id left out: the one it holds, as the crew has it, else as bd says;
 none, or several: said."
   (agent-workspace-test-finish agent-workspace-test-flows--data nil
@@ -142,7 +142,7 @@ none, or several: said."
     (setf (agent-workspace-agent-issue ken) "demo-1")
     (should (equal (plist-get (agent-workspace-test-finish--run ken "done") :issue) "demo-1"))))
 
-(ert-deftest agent-workspace-finish/each-outcome-in-a-flow ()
+(ert-deftest agent-workspace-request-finish/each-outcome-in-a-flow ()
   "To a step of the user's: blocked, nobody's, and to tell them; sent back:
 nobody's; a role the crew lacks: said; an end: closed, the notes why; its
 own role's next step: still its own."
@@ -170,7 +170,7 @@ own role's next step: still its own."
     (should (equal (car (agent-workspace-test-finish--now)) "closed"))
     (should (string-prefix-p "closed demo-1: " (plist-get (car agent-workspace-test-finish--posts) :text)))))
 
-(ert-deftest agent-workspace-finish/in-no-flow ()
+(ert-deftest agent-workspace-request-finish/in-no-flow ()
   "No flow files: done to the role's hands-to, changes to its returns-to,
 nobody's, done closing where there's none; a role's name, handing
 to any; none of them in the crew: refused, nothing changed."
@@ -193,7 +193,7 @@ to any; none of them in the crew: refused, nothing changed."
       (should (equal (plist-get (agent-workspace-test-finish--run ada "done") :to) :null))
       (should (equal (car (agent-workspace-test-finish--now)) "closed")))))
 
-(ert-deftest agent-workspace-finish/another-flow ()
+(ert-deftest agent-workspace-request-finish/another-flow ()
   "The issue filed named: in its flow, this one closed; not named: refused,
 saying to file it, nothing changed."
   (agent-workspace-test-finish agent-workspace-test-flows--data nil
@@ -207,7 +207,7 @@ saying to file it, nothing changed."
     (should (equal (agent-workspace-test-finish--now "demo-2") '("blocked" nil ("flow:ticket" "step:open") nil)))
     (should (equal (car (agent-workspace-test-finish--now)) "closed"))))
 
-(ert-deftest agent-workspace-finish/routed ()
+(ert-deftest agent-workspace-request-finish/routed ()
   "A role that hands to any, in no flow: into a flow's step; closed as a
 duplicate of the one that stays open; each said as its reply has it.  Agents
 not to talk: into another's step, the notes and the command; a duplicate, done."
@@ -234,7 +234,7 @@ not to talk: into another's step, the notes and the command; a duplicate, done."
 
 ;; ====== REFUSED ======
 
-(ert-deftest agent-workspace-finish/refused ()
+(ert-deftest agent-workspace-request-finish/refused ()
   "Another's issue, one it only is assigned, an outcome its step hasn't:
 each with what to do, nothing changed. Twice: the second changes nothing."
   (agent-workspace-test-finish agent-workspace-test-flows--data nil
@@ -260,7 +260,7 @@ each with what to do, nothing changed. Twice: the second changes nothing."
         (should (string-search "it has moved" why)))
       (should (= (length agent-workspace-test-finish--moves) 1)))))
 
-(ert-deftest agent-workspace-finish/changed-meanwhile ()
+(ert-deftest agent-workspace-request-finish/changed-meanwhile ()
   "Taken from it as it's moved: that counts, and it's told."
   (agent-workspace-test-finish agent-workspace-test-flows--data nil
     (agent-workspace-test-finish--file "flow:ticket,build" "ken")
@@ -275,7 +275,7 @@ each with what to do, nothing changed. Twice: the second changes nothing."
           (should (string-prefix-p "demo-1 is bob's now. Someone else changed it meanwhile" (plist-get reply :error))))))
     (should-not agent-workspace-test-finish--moves)))
 
-(ert-deftest agent-workspace-finish/changes-not-committed ()
+(ert-deftest agent-workspace-request-finish/changes-not-committed ()
   "Changes not committed in its worktree for the issue, or in that of another
 repository: refused whatever the outcome, each file named with its folder,
 nothing changed; committed, it moves.  Those of another issue's branch
@@ -331,7 +331,7 @@ don't count."
     (should (json-serialize reply))
     reply))
 
-(ert-deftest agent-workspace-finish/moved-for-you ()
+(ert-deftest agent-workspace-request-finish/moved-for-you ()
   "An issue nobody works on, moved by an outcome: from an agent's step, from
 one of yours, and back, nobody's; by you or by the lead, said as theirs.
 While agents may not talk too: it's your word."
@@ -356,7 +356,7 @@ While agents may not talk too: it's your word."
                        (make-list 4 who)))
         (should (string-prefix-p "sent demo-1 back to the builders: " (plist-get (car agent-workspace-test-finish--posts) :text)))))))
 
-(ert-deftest agent-workspace-finish/moved-for-you-in-no-flow ()
+(ert-deftest agent-workspace-request-finish/moved-for-you-in-no-flow ()
   "In no flow, by its role's keys: back to its returns-to, nobody's."
   (agent-workspace-test-finish nil '(("builder" :labels ("build") :hands-to ("reviewer"))
                                      ("reviewer" :labels ("review") :returns-to ("builder")))
@@ -364,7 +364,7 @@ While agents may not talk too: it's your word."
     (should (equal (plist-get (agent-workspace-test-finish--move "demo-1" "changes" :notes "Slow.") :role) "builder"))
     (should (equal (agent-workspace-test-finish--now) '("open" nil ("build") "Slow.")))))
 
-(ert-deftest agent-workspace-finish/moved-for-you-from-a-router-s-queue ()
+(ert-deftest agent-workspace-request-finish/moved-for-you-from-a-router-s-queue ()
   "Waiting for a role that hands to any: into a flow's step; closed, a
 duplicate."
   (agent-workspace-test-finish agent-workspace-test-flows--data
@@ -377,7 +377,7 @@ duplicate."
     (should (equal (plist-get (agent-workspace-test-finish--move "demo-2" "duplicate" :filed '("demo-1")) :state) "moved"))
     (should (equal (car (agent-workspace-test-finish--now "demo-2")) "closed"))))
 
-(ert-deftest agent-workspace-finish/not-moved-for-you ()
+(ert-deftest agent-workspace-request-finish/not-moved-for-you ()
   "One an agent works on, one closed, an outcome its step hasn't (they're
 listed), none of that id: refused, nothing changed."
   (agent-workspace-test-finish agent-workspace-test-flows--data nil
@@ -397,7 +397,7 @@ listed), none of that id: refused, nothing changed."
 
 ;; ====== WHILE AGENTS MAY NOT TALK ======
 
-(ert-deftest agent-workspace-finish/agents-may-not-talk ()
+(ert-deftest agent-workspace-request-finish/agents-may-not-talk ()
   "Handed on, sent back: the notes alone, once, and the command that moves
 it, for the user; handed back, to the user's step: done."
   (agent-workspace-test-finish agent-workspace-test-flows--data nil
@@ -421,6 +421,6 @@ it, for the user; handed back, to the user's step: done."
       (should (equal (agent-workspace-test-finish--of (agent-workspace-test-finish--run ada "done") :state :to)
                      '("moved" "approve"))))))
 
-(provide 'agent-workspace-finish-tests)
+(provide 'agent-workspace-request-finish-tests)
 
-;;; agent-workspace-finish-tests.el ends here
+;;; agent-workspace-request-finish-tests.el ends here

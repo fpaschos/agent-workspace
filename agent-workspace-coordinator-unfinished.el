@@ -24,9 +24,9 @@
 ;;; Commentary:
 
 ;; An agent says how its part of an issue ended with agent-workspace finish
-;; (finish.el).  One that ends its turn holding an issue, in progress and its
-;; own, without it, is reminded, once: the issue, and the command of each
-;; outcome of its step.  Its next turn ending the same way, you're asked
+;; (request-finish.el).  One that ends its turn holding an issue, in progress
+;; and its own, without it, is reminded, once: the issue, and the command of
+;; each outcome of its step.  Its next turn ending the same way, you're asked
 ;; (coordinator-questions.el): follow one of the step's outcomes, give the
 ;; issue back to its queue, remind the agent again, or leave it.
 ;;
@@ -41,8 +41,8 @@
 ;; tried again: coordinator-dispatch.el).
 ;;
 ;; bd says whether it holds an issue, asked as its turn ends.  An outcome that
-;; is yours to follow (agents may not talk: finish.el) was reported, though
-;; the issue stays the agent's.
+;; is yours to follow (agents may not talk: request-finish.el) was reported,
+;; though the issue stays the agent's.
 ;;
 ;; That it was reminded is kept with the agent, in this Emacs, while it holds
 ;; that issue at that step: the issue's history says whether it left it since,

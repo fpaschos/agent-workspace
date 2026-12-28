@@ -25,7 +25,7 @@
 
 ;; What an issue's prompt says of its flow (flows.el): the step it's at,
 ;; that step's outcomes, and for each when it's the one, where it leads, and
-;; the command that reports it: agent-workspace finish (finish.el).  The
+;; the command that reports it: agent-workspace finish (request-finish.el).  The
 ;; agent only says how its step ended; the coordinator (coordinator.el) moves
 ;; the issue: no label, status or assignee is named here.
 ;;

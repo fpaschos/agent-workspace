@@ -8,7 +8,7 @@
 ;; of the step's role; another flow's issue;
 ;; the same given by the user as by the coordinator; without a flow, nothing.
 ;; Issues and histories on the stand-in bd, the commands told run on it, as
-;; the script's payload has them (finish.el).
+;; the script's payload has them (request-finish.el).
 
 ;;; Code:
 

@@ -124,19 +124,19 @@
 ;;        "flow", "from", "to", "role", "assignee", "in_crew", "why",
 ;;        "filed": [{"issue", "flow", "step", "role", "in_crew"}...],
 ;;        "command", "next"}: the issue the agent that asks holds, moved by
-;;        its step's outcome (finish.el), its reply once bd has answered.
-;;        From an agent only, its own issue only
+;;        its step's outcome (request-finish.el), its reply once bd has
+;;        answered.  From an agent only, its own issue only
 ;;   move {"issue": "proj-a1b", "outcome": "approved", "notes", "to",
 ;;        "filed"} -> as finish: an issue nobody works on, moved as x does,
 ;;        by its step's outcome (`agent-workspace-move')
 ;;   take {"issue": "proj-a1b"} -> {"ok": true, "issue", "title", "prompt":
 ;;        "sent" | "queued", "next"}: the issue given to the agent that asks,
-;;        as give does (take.el), its reply once bd has answered.  From an
-;;        agent only, one that holds no other
+;;        as give does (request-take.el), its reply once bd has answered.  From
+;;        an agent only, one that holds no other
 ;;   repository {"name": "agent-ui"} -> {"ok": true, "issue", "repository",
 ;;        "label", "worktree", "branch", "why", "next"}: the repository's
 ;;        label on the issue the agent that asks holds, and its worktree of it
-;;        (null: none, "why" if it was to have one; take.el)
+;;        (null: none, "why" if it was to have one; request-take.el)
 ;;   wake {"name": "linus"}, sleep {"name": "linus"} -> {"ok": true, "name",
 ;;        ...}: as Z does
 ;;   loop {"name": "linus", "on": true} -> {"ok": true, "name", ..., "loop"}:
@@ -213,10 +213,10 @@
 (declare-function agent-workspace--bd-ask "agent-workspace-issues")
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
 (declare-function agent-workspace-give-issue "agent-workspace-issues")
-(declare-function agent-workspace-finish "agent-workspace-finish")
-(declare-function agent-workspace-move "agent-workspace-finish")
-(declare-function agent-workspace-take "agent-workspace-take")
-(declare-function agent-workspace-add-repository "agent-workspace-take")
+(declare-function agent-workspace-finish "agent-workspace-request-finish")
+(declare-function agent-workspace-move "agent-workspace-request-finish")
+(declare-function agent-workspace-take "agent-workspace-request-take")
+(declare-function agent-workspace-add-repository "agent-workspace-request-take")
 (declare-function agent-workspace-loop-set "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace-pin "agent-workspace-pins")
 (declare-function agent-workspace-pinned-p "agent-workspace-pins")
