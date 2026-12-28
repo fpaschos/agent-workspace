@@ -178,7 +178,11 @@ A worktree a test left being removed is waited for: not in the next test."
 
 (defconst agent-workspace-test-frame-fixed
   (condition-case err
-      (progn (set-frame-size (selected-frame) 80 25) nil)
+      (progn (set-frame-size (selected-frame) 80 25)
+             ;; Pending as Emacs starts: put into effect by the first wait,
+             ;; it would undo the size the first test asks for.
+             (accept-process-output nil 0.01)
+             nil)
     (error (error-message-string err)))
   "Why this Emacs can't size its frame in batch mode, or nil.
 Emacs 32's batch frame is a tty's root frame, sized as its terminal:
