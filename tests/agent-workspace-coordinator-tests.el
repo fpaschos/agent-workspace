@@ -172,7 +172,7 @@ in the crew or not."
 names it; a workflow's step is still named as one."
   (pcase-dolist (`(,labels ,outcome ,to ,add ,remove ,whose)
                  '(("flow:shipped,review" "approved" "publish" ("step:publish") ("review")
-                    "the command scripts/publish.sh, which no agent runs")
+                    "the command scripts/publish.sh, which the coordinator runs")
                    ("flow:shipped,step:publish" "done" "merge" ("step:merge") ("step:publish")
                     "the merge, which the coordinator does")
                    ("flow:scanned,build" "done" "scan" ("step:scan") ("build")

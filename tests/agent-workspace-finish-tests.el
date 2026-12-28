@@ -116,7 +116,7 @@ where, that the crew has one, and why; the room and the log too."
   "On to a command, or to a merge: no agent is to take it, and what it waits
 for is named."
   (pcase-dolist (`(,labels ,outcome ,to ,waits)
-                 '(("flow:shipped,review" "approved" "publish" "it waits at publish for the command scripts/publish.sh, which no agent runs, and")
+                 '(("flow:shipped,review" "approved" "publish" "it waits at publish for the command scripts/publish.sh, which the coordinator runs, and")
                    ("flow:shipped,step:publish" "done" "merge" "it waits at merge for the merge, which the coordinator does, and")))
     (agent-workspace-test-finish (list agent-workspace-test-flows--shipped) nil
       (agent-workspace-test-finish--file labels "ada")

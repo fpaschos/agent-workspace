@@ -277,17 +277,12 @@ meanwhile, then follow the one they choose:" job))
                        ((plist-get spec :workflow)
                         (format "%s, a step of the workflow %s: ask the user to run it, then follow its outcome:" job
                                 (plist-get spec :workflow)))
-                       ((eq (plist-get spec :kind) 'merge)
+                       ((plist-get spec :kind)
                         (pcase-let ((`(,what . ,why) (agent-workspace--flow-own-told spec)))
                           (format "%s, %s, %s, once the issue is open and nobody's: do nothing of it, and hand it back: %s"
                                   job what why (agent-workspace--finish-told (plist-get issue :id) "hand-back"))))
-                       ((plist-get spec :kind)
-                        (pcase-let ((`(,what . ,why) (agent-workspace--flow-own-told spec)))
-                          (format "%s, %s, %s: ask the user to see to it, then follow its outcome%s:" job what why
-                                  (if (assoc "failed" (plist-get spec :outcomes)) ""
-                                    " (failed: ask them where the issue goes)"))))
                        (t (format "%s, your step%s:" job (if first " now" " then"))))))
-        (dolist (way (unless (eq (plist-get spec :kind) 'merge) (agent-workspace--flow-ways flow job)))
+        (dolist (way (unless (plist-get spec :kind) (agent-workspace--flow-ways flow job)))
           (pcase-let ((`(,text . ,kept) (agent-workspace--flow-outcome-told agent (plist-get issue :id) flow job way)))
             (setq told (concat told text))
             (dolist (next kept)

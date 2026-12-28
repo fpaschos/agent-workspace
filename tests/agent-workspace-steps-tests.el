@@ -8,9 +8,9 @@
 
 ;;; Commentary:
 
-;; A flow's merge done by the coordinator (steps.el): its claim, its queue,
-;; what comes of each result, its questions, a restart in the middle, the
-;; branch removed.  On the stand-in bd and real git; Agent workflow's merge
+;; A flow's merge and its command done by the coordinator (steps.el): its
+;; claim, its queue, what comes of each result, its questions, a restart in
+;; the middle, the branch removed.  On the stand-in bd and real git; Agent workflow's merge
 ;; stood in for by git's own, or by the result a test gives, but in the test
 ;; that merges with it.
 
@@ -337,23 +337,19 @@ its own heading in the issue list."
 
 (ert-deftest agent-workspace-steps/moved-there-by-hand ()
   "An issue moved to the merge by hand is picked up as .beads changes.
-One another issue blocks, one of another's, and one at a command wait."
+One of another's waits."
   (agent-workspace-test-steps
-    (let ((shipped (expand-file-name "shipped.yml" (file-name-directory file))))
-      (write-region agent-workspace-test-flows--shipped-file nil shipped nil 'silent)
-      (setq flows (append flows (list `("shipped" :file ,shipped ,@(cdr agent-workspace-test-flows--shipped))))))
     (agent-workspace-test-steps--bd "sam" "create" "--title" "Lexer" "--labels" "flow:ship,review")
     (agent-workspace-test-steps--bd "sam" "create" "--title" "Held" "--labels" "flow:ship,step:merge")
     (agent-workspace-test-steps--bd "ada" "update" "demo-2" "--claim")
-    (agent-workspace-test-steps--bd "sam" "create" "--title" "Dist" "--labels" "flow:shipped,step:publish")
     (agent-workspace-test-steps--look project)
     (should-not agent-workspace-test-steps--posts)
     (agent-workspace-test-steps--bd "sam" "update" "demo-1" "--remove-label" "review" "--add-label" "step:merge")
     ;; What the watch of .beads calls.
     (agent-workspace--loop-look-all project)
     (agent-workspace-test-steps--rest project)
-    (should (equal (mapcar (lambda (id) (car (agent-workspace-test-steps--now id))) '("demo-1" "demo-2" "demo-3"))
-                   '("closed" "in_progress" "open")))
+    (should (equal (mapcar (lambda (id) (car (agent-workspace-test-steps--now id))) '("demo-1" "demo-2"))
+                   '("closed" "in_progress")))
     (should (equal (cadr (agent-workspace-test-steps--now "demo-2")) "ada"))))
 
 (ert-deftest agent-workspace-steps/an-agent-moves-it-there ()
@@ -377,14 +373,16 @@ One another issue blocks, one of another's, and one at a command wait."
     (should (equal (agent-workspace-test-steps--now "demo-1") '("open" nil ("build" "flow:ship"))))))
 
 (ert-deftest agent-workspace-steps/not-without-its-merge ()
-  "Without Agent workflow's merge, or in a flow with none, nothing is asked."
+  "Without Agent workflow's merge, or in a flow with none, nothing is asked.
+A command needs no Agent workflow's."
   (agent-workspace-test-steps
     (let ((id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n"))
           (all flows))
-      (setq flows (list agent-workspace-test-flows--shipped))
       (cl-letf (((symbol-function 'agent-workflow-merge-branch) nil)
                 ((symbol-function 'require) (lambda (&rest _) nil)))
-        (should-not (agent-workspace--steps-p project)))
+        (should-not (agent-workspace--steps-p project))
+        (setq flows (list agent-workspace-test-flows--shipped))
+        (should (agent-workspace--steps-p project)))
       (setq flows agent-workspace-test-flows--data)
       (should-not (agent-workspace--steps-p project))
       (agent-workspace--steps-soon project)
@@ -647,6 +645,215 @@ its step runs again as the crew starts, nothing merged twice."
       (should (= (length (agent-workspace-test-steps--merged)) 1))
       (should-not (agent-workspace-questions project))
       (agent-workspace--beads-unwatch project))))
+
+;; ====== A COMMAND ======
+
+(defun agent-workspace-test-steps--runs (project file script &optional next)
+  "The flow ship of PROJECT, in FILE, with a command: publish, after review.
+SCRIPT: what scripts/publish.sh does.  NEXT: the jobs after it; none, it
+ends the flow."
+  (make-directory (expand-file-name "scripts" project) t)
+  (write-region (concat "#!/bin/sh\n" script "\n") nil (expand-file-name "scripts/publish.sh" project) nil 'silent)
+  (set-file-modes (expand-file-name "scripts/publish.sh" project) #o755)
+  (list (list "ship" :name "ship" :file file
+              :jobs `(,@(seq-take agent-workspace-test-steps--flow 2)
+                      ("publish" :name "publish" :needs ("review") :kind run :command "scripts/publish.sh"
+                       :outcomes (("done" . ,(if next 'continue 'end)) ("failed" rerun "build")))
+                      ,@next))))
+
+(defun agent-workspace-test-steps--publish (title)
+  "An issue TITLE, reviewed, at the command."
+  (agent-workspace-test-steps--bd "sam" "create" "--title" title "--labels" "flow:ship,step:publish"))
+
+(defun agent-workspace-test-steps--lines (file)
+  "The lines of FILE, nil if it isn't there."
+  (when (file-exists-p file)
+    (split-string (with-temp-buffer (insert-file-contents file) (buffer-string)) "\n" t)))
+
+(defconst agent-workspace-test-steps--tells
+  "echo \"$AGENT_WORKSPACE_ISSUE|$AGENT_WORKSPACE_BRANCH|$AGENT_WORKSPACE_PROJECT|$AGENT_WORKSPACE_STEP|$(pwd -P)\" >> ran"
+  "A script that notes its environment and its folder in the file ran.")
+
+(ert-deftest agent-workspace-steps/a-command-done ()
+  "A command: run once, in the main checkout, told of its issue in its
+environment, its branch's name no part of a command; exit 0 closes it."
+  (agent-workspace-test-steps
+    (setq flows (agent-workspace-test-steps--runs project file agent-workspace-test-steps--tells))
+    (agent-workspace-test-steps--publish "Lexer")
+    (agent-workspace-test-steps--publish "Talk")
+    (agent-workspace-test-steps--branch "task/demo-1-$(echo>pwned)" "lexer.el" "two\n")
+    (agent-workspace-test-steps--look project)
+    (agent-workspace-test-steps--look project)
+    (let ((dir (directory-file-name project)))
+      (should (equal (agent-workspace-test-steps--lines "ran")
+                     (list (format "demo-1|task/demo-1-$(echo>pwned)|%s|publish|%s" dir dir)
+                           (format "demo-2||%s|publish|%s" dir dir)))))
+    (should-not (file-exists-p "pwned"))
+    (should (equal (agent-workspace-test-steps--now "demo-1") '("closed" "coordinator" ("flow:ship" "step:publish"))))
+    (should (equal (agent-workspace-test-steps--get "demo-1" 'close_reason) "Ran scripts/publish.sh: it passed"))
+    (should (agent-workspace-test-steps--said "running scripts/publish.sh, for demo-1"))
+    (should (agent-workspace-test-steps--said "demo-1, at publish: Ran scripts/publish.sh: it passed"))
+    ;; Closed, its branch not merged: kept.
+    (should (equal (agent-workspace-test-steps--branches) '("task/demo-1-$(echo>pwned)")))
+    (should-not (agent-workspace-questions project))))
+
+(ert-deftest agent-workspace-steps/a-command-after-the-merge ()
+  "A merge, then a command that ends the flow: told the branch still, which
+goes as the issue is closed."
+  (agent-workspace-test-steps
+    (setq flows (list (list "ship" :name "ship" :file file
+                            :jobs '(("merge" :name "merge" :kind merge :outcomes (("done" . continue)))
+                                    ("load" :name "load" :needs ("merge") :kind run
+                                     :command "git merge-base --is-ancestor $AGENT_WORKSPACE_BRANCH main"
+                                     :outcomes (("done" . end)))))))
+    (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")
+    (agent-workspace-test-steps--look project)
+    (should (equal (agent-workspace-test-steps--now "demo-1") '("closed" "coordinator" ("flow:ship" "step:load"))))
+    (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace-test-steps--branches)))))))
+
+(ert-deftest agent-workspace-steps/a-command-its-branch-elsewhere ()
+  "An issue with no branch in the project, but one in a repository that its
+labels name: the command is told that one."
+  (agent-workspace-test-steps
+    (setq flows (agent-workspace-test-steps--runs project file agent-workspace-test-steps--tells))
+    (let ((other (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "steps-other-") t))))
+      (let ((default-directory other))
+        (agent-workspace-test--call "git" "init" "-q" "-b" "main")
+        (agent-workspace-test-git-user)
+        (agent-workspace-test-steps--commit "a.el" "one\n")
+        (agent-workspace-test--call "git" "branch" "fix/demo-1-parser")
+        (agent-workspace-test--call "git" "branch" "fix/demo-2-parser"))
+      (cl-letf (((symbol-function 'agent-workspace-roles)
+                 (lambda (&optional _) `(("builder" :labels ("build") :repositories ((:label "lib" :name "lib" :path ,other)))))))
+        (agent-workspace-test-steps--bd "sam" "create" "--title" "Lexer" "--labels" "flow:ship,step:publish,lib")
+        (agent-workspace-test-steps--publish "Talk")
+        (agent-workspace-test-steps--look project))
+      (should (equal (mapcar (lambda (line) (seq-take (split-string line "|") 2)) (agent-workspace-test-steps--lines "ran"))
+                     '(("demo-1" "fix/demo-1-parser") ("demo-2" "")))))))
+
+(ert-deftest agent-workspace-steps/a-command-fails-thrice ()
+  "Exit 1: back to build, why in the notes, its output in its log; the third
+time, you're asked."
+  (agent-workspace-test-steps
+    (setq flows (agent-workspace-test-steps--runs project file "seq 1 50; echo 'no network' >&2; exit 1"))
+    (agent-workspace-test-steps--publish "Lexer")
+    (dolist (n '(1 2))
+      (agent-workspace-test-steps--look project)
+      (should (equal (agent-workspace-test-steps--now "demo-1") '("open" nil ("build" "flow:ship"))))
+      (when (= n 1)
+        (let ((notes (agent-workspace-test-steps--get "demo-1" 'notes))
+              (log (expand-file-name ".agent-shell/agent-workspace/steps/demo-1.publish.log" project)))
+          (should (string-prefix-p (format "scripts/publish.sh failed: exit status 1.\nLog: %s\nThe end of its output:\n\n22\n" log)
+                                   notes))
+          (should (string-suffix-p "50\nno network" notes))
+          (should (= (length (agent-workspace-test-steps--lines log)) 51)))
+        (should (agent-workspace-test-steps--said "demo-1 failed at publish: scripts/publish.sh: exit status 1")))
+      (agent-workspace-test-steps--bd "ada" "update" "demo-1" "--claim")
+      (agent-workspace-test-steps--bd "ada" "update" "demo-1" "--status" "open" "--assignee" "" "--remove-label" "build"
+                                      "--add-label" "step:publish"))
+    (agent-workspace-test-steps--look project)
+    (should (equal (agent-workspace-test-steps--now "demo-1") '("in_progress" "coordinator" ("flow:ship" "step:publish"))))
+    (should (string-search "demo-1 (Lexer), at publish: it failed 3 times. scripts/publish.sh failed: exit status 1."
+                           (plist-get (agent-workspace-test-steps--question project) :text)))
+    (should (equal (agent-workspace-test-steps--labels project) '("Try again" "Return it anyway" "Leave it to me")))))
+
+(ert-deftest agent-workspace-steps/a-command-broken-asks ()
+  "Any other status, a signal (1 its number too), a script not there: you're
+asked, however often, and no failure is counted."
+  (agent-workspace-test-steps
+    (agent-workspace-test-steps--publish "Lexer")
+    (pcase-dolist (`(,script ,how) '(("echo 'no Emacs'; exit 3" "exit status 3") ("exit 2" "exit status 2")
+                                     ("kill -HUP $$; sleep 5" "killed by signal 1") (nil "exit status 127")))
+      (setq flows (agent-workspace-test-steps--runs project file (or script "")))
+      (unless script (delete-file "scripts/publish.sh"))
+      (if (agent-workspace-questions project)
+          (progn (should-not (agent-workspace-test-steps--answer project "Try again"))
+                 (should (agent-workspace-test-wait-for (lambda () (agent-workspace-questions project))))
+                 (agent-workspace-test-steps--rest project))
+        (agent-workspace-test-steps--look project))
+      (should (string-prefix-p (format "demo-1 (Lexer), at publish: scripts/publish.sh broke: %s.\nLog: " how)
+                               (plist-get (agent-workspace-test-steps--question project) :text)))
+      (should (equal (agent-workspace-test-steps--labels project) '("Try again" "Leave it to me"))))
+    (should (equal (agent-workspace-test-steps--now "demo-1") '("in_progress" "coordinator" ("flow:ship" "step:publish"))))
+    ;; The next failure is its first: it returns the issue.
+    (setq flows (agent-workspace-test-steps--runs project file "exit 1"))
+    (should-not (agent-workspace-test-steps--answer project "Try again"))
+    (should (agent-workspace-test-wait-for
+             (lambda () (equal (agent-workspace-test-steps--now "demo-1") '("open" nil ("build" "flow:ship"))))))
+    (agent-workspace-test-steps--rest project)))
+
+(ert-deftest agent-workspace-steps/a-command-with-no-log ()
+  "Its log can't be written: what it did counts all the same."
+  (agent-workspace-test-steps
+    (setq flows (agent-workspace-test-steps--runs project file "exit 0"))
+    (make-directory ".agent-shell/agent-workspace" t)
+    (write-region "" nil ".agent-shell/agent-workspace/steps" nil 'silent)
+    (agent-workspace-test-steps--publish "Lexer")
+    (agent-workspace-test-steps--look project)
+    (should (equal (car (agent-workspace-test-steps--now "demo-1")) "closed"))))
+
+(ert-deftest agent-workspace-steps/a-command-restarted-in-the-middle ()
+  "Emacs stopped in the middle of a command: it's killed, what it started
+too, and runs again as the crew starts."
+  (agent-workspace-test-steps
+    (setq flows (agent-workspace-test-steps--runs
+                 project file "echo $$ >> ran; [ -e again ] && exit 0; sleep 60 & echo $! > child; wait"))
+    (agent-workspace-test-steps--publish "Lexer")
+    (agent-workspace--steps-changed-h ken 'created)
+    (should (agent-workspace-test-wait-for (lambda () (agent-workspace-test-steps--lines "child"))))
+    (should (equal (agent-workspace-test-steps--now "demo-1") '("in_progress" "coordinator" ("flow:ship" "step:publish"))))
+    (agent-workspace--steps-closing-h project)
+    (dolist (pid (list (car (agent-workspace-test-steps--lines "ran")) (car (agent-workspace-test-steps--lines "child"))))
+      (should (agent-workspace-test-wait-for
+               (lambda () (member (alist-get 'state (process-attributes (string-to-number pid))) '(nil "Z"))))))
+    ;; What it says as it's killed is of nothing any more.
+    (agent-workspace-test-sleep 0.2)
+    (should-not (agent-workspace-questions project))
+    (should (equal (car (agent-workspace-test-steps--now "demo-1")) "in_progress"))
+    (write-region "" nil "again" nil 'silent)
+    (agent-workspace--steps-changed-h ken 'created)
+    (agent-workspace-test-steps--rest project)
+    (should (= (length (agent-workspace-test-steps--lines "ran")) 2))
+    (should (equal (car (agent-workspace-test-steps--now "demo-1")) "closed"))
+    (agent-workspace--loop-unwatch project)))
+
+(ert-deftest agent-workspace-steps/a-merge-then-a-command ()
+  "A merge and a command of two issues: one after the other."
+  (agent-workspace-test-steps
+    (setq flows (agent-workspace-test-steps--runs project file agent-workspace-test-steps--tells
+                                                  '(("merge" :name "merge" :needs ("publish") :kind merge
+                                                     :outcomes (("done" . end))))))
+    (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")
+    (agent-workspace-test-steps--publish "Parser")
+    (setq agent-workspace-test-steps--results '(hold))
+    (agent-workspace--steps-soon project)
+    (should (agent-workspace-test-wait-for (lambda () agent-workspace-test-steps--held)))
+    (agent-workspace--steps-soon project)
+    (agent-workspace-test-sleep 0.3)
+    (should-not (file-exists-p "ran"))
+    (should (equal (car (agent-workspace-test-steps--now "demo-2")) "open"))
+    (funcall (car agent-workspace-test-steps--held) '(:branch "task/demo-1-lexer" :into "main" :result nothing))
+    (agent-workspace-test-steps--rest project)
+    (should (= (length (agent-workspace-test-steps--lines "ran")) 1))
+    ;; And on from its command to its own merge.
+    (should (equal (agent-workspace-test-steps--now "demo-2") '("closed" "coordinator" ("flow:ship" "step:merge"))))))
+
+(ert-deftest agent-workspace-steps/an-untrusted-command ()
+  "A project you don't trust: its command doesn't run before your yes."
+  (agent-workspace-test-steps
+    (let ((agent-ui-trust-file (agent-workspace-test-tmp-file "steps-trust-run.eld"))
+          (agent-workspace-test-steps--trusted nil))
+      (when (file-exists-p agent-ui-trust-file) (delete-file agent-ui-trust-file))
+      (setq flows (agent-workspace-test-steps--runs project file agent-workspace-test-steps--tells))
+      (agent-workspace-test-steps--publish "Lexer")
+      (agent-workspace-test-steps--look project)
+      (should-not (file-exists-p "ran"))
+      (should (string-search "it runs a command that you haven't let run yet, from .agent-workspace/flows/ship.yml:\n\n\
+scripts/publish.sh\n\nRun it?" (plist-get (agent-workspace-test-steps--question project) :text)))
+      (should-not (agent-workspace-test-steps--answer project "Run it"))
+      (should (agent-workspace-test-wait-for (lambda () (equal (car (agent-workspace-test-steps--now "demo-1")) "closed"))))
+      (agent-workspace-test-steps--rest project)
+      (should (= (length (agent-workspace-test-steps--lines "ran")) 1)))))
 
 ;; ====== ITS BRANCH ======
 

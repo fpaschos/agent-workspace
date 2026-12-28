@@ -23,12 +23,13 @@
 
 ;;; Commentary:
 
-;; A step of a flow that no role has, and code does (uses: merge): the
-;; coordinator does it itself.  It looks for an issue that waits at one, open
-;; and nobody's, claims it as `agent-workspace-coordinator-name', does the
-;; step, and moves the issue on by its outcome, done or failed.  Which steps
-;; it can do is `agent-workspace--steps-doer': a merge, by Agent workflow
-;; (`agent-workflow-merge-branch').  An issue at another (run:) waits.
+;; A step of a flow that no role has, and code does (uses: merge, run:
+;; COMMAND): the coordinator does it itself.  It looks for an issue that waits
+;; at one, open and nobody's, claims it as `agent-workspace-coordinator-name',
+;; does the step, and moves the issue on by its outcome, done or failed.
+;; Which steps it can do is `agent-workspace--steps-doer': a merge, by Agent
+;; workflow (`agent-workflow-merge-branch'), and a command, run in the
+;; project's main checkout (A COMMAND).
 ;;
 ;; One step at a time in a project; the next issue is claimed only once the
 ;; one before is over, so in Beads in progress means at work, or waiting for
@@ -38,21 +39,23 @@
 ;;
 ;; Beads is the only record.  Emacs stopped in the middle of a step: the issue
 ;; is still the coordinator's, in progress, and the step runs again from its
-;; start.  A merge made already then has nothing to merge, and passes.
+;; start.  A merge made already then has nothing to merge, and passes; a
+;; command has to be safe to run twice.
 ;;
 ;; A step that fails sends its issue where failed leads, nobody's, why in its
 ;; notes.  How many times it failed before is counted in the issue's history;
 ;; after `agent-workspace--steps-returns' of them you're asked instead
 ;; (questions.el).  You're asked too when a merge waits for you: your changed
-;; files in its way, files that need your go, its suite's file not trusted
-;; yet.  None of those is a failure.  Meanwhile the issue stays the
+;; files in its way, files that need your go; when a command broke (an exit
+;; status but 0 and 1); when the flow's file, which says what a suite or a
+;; command runs, isn't trusted yet.  None of those is a failure.  Meanwhile the issue stays the
 ;; coordinator's, and the next one's step goes on.  A question isn't kept:
 ;; after a restart the step runs again, and asks again.
 ;;
 ;; "Leave it to me" makes the issue blocked and nobody's: the coordinator
 ;; doesn't look at it until you set it open again.
 ;;
-;; An issue closed by its merge has no more use of its branch: deleted, once
+;; An issue closed by its step has no more use of its branch: deleted, once
 ;; no agent works on it, unless it has commits the main branch hasn't.
 
 ;;; Code:
@@ -87,6 +90,7 @@
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
+(declare-function agent-workspace-roles "agent-workspace-roles")
 (declare-function agent-workspace-room-moved "agent-workspace-room")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 
@@ -109,7 +113,10 @@
   "How many times a move bd fails to make is tried before you're asked.")
 
 (defconst agent-workspace--steps-output 30
-  "How many lines of a failed suite's output, its last, go in the notes.")
+  "How many lines of a failed command's output, its last, go in the notes.")
+
+(defconst agent-workspace--steps-logs ".agent-shell/agent-workspace/steps/"
+  "Where the output of a step's command goes, in the project: a file each.")
 
 (defvar agent-workspace--steps (make-hash-table :test #'equal)
   "What the coordinator does in each project, by its root: a plist.
@@ -118,7 +125,7 @@ with :project, then, once it has an issue, :id, :job, :title and :since, and
 :stop, a function that stops it; :again, non-nil if something changed
 meanwhile: it looks again after;
 :go, the branches you agreed to merge though they change .agent-workflow/:
-\(ID . COMMIT) each; :trust, the questions about a suite's file not trusted:
+\(ID . COMMIT) each; :trust, the questions about a flow's file not trusted:
 \(QUESTION FILE HASH) each; :left, merged branches an agent still has.")
 
 (defun agent-workspace--steps-get (project key)
@@ -136,10 +143,11 @@ meanwhile: it looks again after;
   "The function that does SPEC, a flow's job, or nil: nothing here does it.
 Called with the work at hand and its issue.  A merge needs an Agent workflow
 that merges a branch out of a run."
-  (when (and (eq (plist-get spec :kind) 'merge)
-             (or (fboundp 'agent-workflow-merge-branch)
-                 (progn (require 'agent-workflow nil t) (fboundp 'agent-workflow-merge-branch))))
-    #'agent-workspace--steps-merge))
+  (pcase (plist-get spec :kind)
+    ('run #'agent-workspace--steps-run)
+    ((and 'merge (guard (or (fboundp 'agent-workflow-merge-branch)
+                            (progn (require 'agent-workflow nil t) (fboundp 'agent-workflow-merge-branch)))))
+     #'agent-workspace--steps-merge)))
 
 (defun agent-workspace--steps-p (project)
   "Non-nil if a flow of PROJECT has a step the coordinator does."
@@ -535,7 +543,7 @@ with nil, or with why it wasn't moved."
 
 (defun agent-workspace--steps-questions-look (project issues)
   "PROJECT's steps' questions that no longer hold, by ISSUES, closed.
-The issue moved, or its suite's file is trusted now: its step runs."
+The issue moved, or its flow's file is trusted now: its step runs."
   (let ((trust nil))
     (dolist (question (agent-workspace--steps-questions project))
       (let ((asked (assq question (agent-workspace--steps-get project :trust)))
@@ -596,7 +604,7 @@ Blocked, nobody's, WHY in its notes."
      (list (agent-workspace--steps-again-answer project)
            (agent-workspace--steps-leave-answer project id job why)))))
 
-;; ====== A SUITE'S TRUST ======
+;; ====== WHAT IT RUNS, TRUSTED ======
 
 (defun agent-workspace--steps-hash (file)
   "FILE's content's sha256, as Agent UI's trust has it, or nil."
@@ -606,20 +614,22 @@ Blocked, nobody's, WHY in its notes."
       (insert-file-contents-literally file)
       (secure-hash 'sha256 (current-buffer)))))
 
-(defun agent-workspace--steps-suite (work issue)
-  "The suite of WORK's step, where ISSUE is: (SUITE FILE HASH TRUSTED).
-FILE: its flow's, HASH its content's.  Hashed before the flow is read: one
-that changes in between isn't the one trusted.  No SUITE: trusted."
+(defun agent-workspace--steps-command (work issue)
+  "What WORK's step, where ISSUE is, runs: (COMMAND FILE HASH TRUSTED).
+COMMAND: a merge's suite, or a run's command.  FILE: its flow's, HASH its
+content's.  Hashed before the flow is read: one that changes in between
+isn't the one trusted.  No COMMAND: trusted."
   (pcase-let* ((project (plist-get work :project))
                (file (plist-get (car (agent-workspace--steps-at project issue)) :file))
                (hash (agent-workspace--steps-hash file))
                (`(,flow . ,job) (agent-workspace--steps-at project issue))
-               (suite (plist-get (agent-workspace--flow-job flow job) :suite)))
-    (list suite file hash
-          (or (not suite) (and hash (agent-ui-dashboard-trusted-p file hash) t)))))
+               (spec (agent-workspace--flow-job flow job))
+               (command (or (plist-get spec :suite) (plist-get spec :command))))
+    (list command file hash
+          (or (not command) (and hash (agent-ui-dashboard-trusted-p file hash) t)))))
 
-(defun agent-workspace--steps-trust-ask (work suite file hash)
-  "Ask you whether SUITE, the command of WORK's step, may run.
+(defun agent-workspace--steps-trust-ask (work command file hash)
+  "Ask you whether COMMAND, what WORK's step runs, may run.
 FILE, its flow's, has the content HASH: a yes lets that content run, no
 other."
   (pcase-let* (((map :project :id :job :title) work)
@@ -627,8 +637,8 @@ other."
                (question
                 (agent-workspace--steps-ask
                  work
-                 (format "%s, at %s: its merge runs a command that you haven't let run yet, from %s:\n\n%s\n\nRun it?"
-                         title job where (string-trim suite))
+                 (format "%s, at %s: it runs a command that you haven't let run yet, from %s:\n\n%s\n\nRun it?"
+                         title job where (string-trim command))
                  (list (agent-workspace--steps-again-answer
                         project "Run it" (format "%s is trusted as it is now; changed, you're asked again" where)
                         (lambda ()
@@ -655,7 +665,7 @@ other."
   "Merge ISSUE's branch, for WORK, whose step is a merge.
 Its suite's file not trusted yet: you're asked first.  No branch: nothing
 to merge, done."
-  (pcase-let ((`(,suite ,file ,hash ,trusted) (agent-workspace--steps-suite work issue))
+  (pcase-let ((`(,suite ,file ,hash ,trusted) (agent-workspace--steps-command work issue))
               ((map :project :id) work))
     (if (not trusted)
         (agent-workspace--steps-trust-ask work suite file hash)
@@ -773,13 +783,16 @@ BRANCH: merged, or nil."
   "How SUITE failed on the merge of BRANCH into INTO, by RESULT: (SAID . NOTES).
 SAID: a line.  NOTES: its exit status, its output's end and its log."
   (pcase-let* (((map :status :output :log) result)
-               (end (agent-workspace--steps-output-end output))
                (said (format "%s merged with %s doesn't pass %s: %s" branch into (agent-workspace--steps-line suite)
                              (if (eq status 'timeout) "stopped, it took too long" (format "exit status %s" status)))))
-    (cons said
-          (concat said ". Nothing was merged."
-                  (if log (format "\nLog: %s" log) "")
-                  (if (string-empty-p end) "\nIt printed nothing." (format "\nThe end of its output:\n\n%s" end))))))
+    (cons said (concat said ". Nothing was merged." (agent-workspace--steps-output-told log output)))))
+
+(defun agent-workspace--steps-output-told (log output)
+  "LOG, a file or nil, and the end of OUTPUT, a command's, in lines.
+Each after a newline: they follow what the command did."
+  (let ((end (agent-workspace--steps-output-end output)))
+    (concat (if log (format "\nLog: %s" log) "")
+            (if (string-empty-p end) "\nIt printed nothing." (format "\nThe end of its output:\n\n%s" end)))))
 
 (defun agent-workspace--steps-output-end (output)
   "The end of OUTPUT, a command's: its last lines, plain text.
@@ -787,6 +800,124 @@ SAID: a line.  NOTES: its exit status, its output's end and its log."
   (let* ((plain (replace-regexp-in-string "[^[:print:]\n\t]" "" (ansi-color-filter-apply (or output ""))))
          (end (string-join (last (split-string (string-trim plain "\n+" "[ \t\n]+") "\n") agent-workspace--steps-output) "\n")))
     (if (> (length end) 4000) (concat "…" (substring end -4000)) end)))
+
+;; ====== A COMMAND ======
+
+(defun agent-workspace--steps-repositories (project issue)
+  "The other repositories that ISSUE of PROJECT changes: their folders.
+Those its labels name, in PROJECT's roles (their :repositories)."
+  (seq-uniq
+   (cl-loop for (_ . role) in (agent-workspace-roles project)
+            append (cl-loop for repository in (plist-get role :repositories)
+                            for path = (expand-file-name (plist-get repository :path) project)
+                            when (and (member (plist-get repository :label) (plist-get issue :labels))
+                                      (file-directory-p path))
+                            collect (file-name-as-directory path)))))
+
+(iter-defun agent-workspace--steps-branch-name-steps (project issue)
+  "The steps finding the name of the branch ISSUE of PROJECT has, or nil.
+PROJECT's, or else another repository's that ISSUE changes: with nothing of
+its own in PROJECT, its branch there is gone once its agent left it."
+  (let ((places (cons project (agent-workspace--steps-repositories project issue)))
+        (branch nil))
+    (while (and places (not branch))
+      (setq branch (car (iter-yield-from (agent-workspace--steps-branch-steps (pop places) issue)))))
+    branch))
+
+(defun agent-workspace--steps-run (work issue)
+  "Run the command of WORK's step, where ISSUE is, in the main checkout.
+Its flow's file not trusted yet: you're asked first."
+  (pcase-let ((`(,command ,file ,hash ,trusted) (agent-workspace--steps-command work issue))
+              ((map :project) work))
+    (if (not trusted)
+        (agent-workspace--steps-trust-ask work command file hash)
+      (agent-workspace--git-go
+       (agent-workspace--steps-branch-name-steps project issue) project
+       (lambda (why branch)
+         (agent-workspace--steps-call
+          work
+          (lambda ()
+            (if why
+                (agent-workspace--steps-broken work (format "its branch can't be looked for: %s" why))
+              (agent-workspace--steps-run-go work command branch)))))))))
+
+(defun agent-workspace--steps-run-go (work command branch)
+  "Run COMMAND for WORK, whose issue has BRANCH, or none: nil.
+What it's told of the issue is in its environment alone: a branch's name is
+data, never a part of a command.  No time limit."
+  (pcase-let (((map :project :id :job) work))
+    (agent-workspace--steps-say project id job "started"
+                                (format "running %s, for %s" (agent-workspace--steps-line command) id))
+    (let ((process (agent-workspace--steps-process
+                    project command
+                    (list (concat "AGENT_WORKSPACE_ISSUE=" id)
+                          (concat "AGENT_WORKSPACE_BRANCH=" branch)
+                          (concat "AGENT_WORKSPACE_PROJECT=" (directory-file-name (expand-file-name project)))
+                          (concat "AGENT_WORKSPACE_STEP=" job))
+                    (lambda (status output)
+                      (agent-workspace--steps-call work #'agent-workspace--steps-run-over
+                                                   work command branch status output)))))
+      (plist-put work :stop (lambda () (delete-process process))))))
+
+(defun agent-workspace--steps-process (project command environment then)
+  "COMMAND run by bash in PROJECT, in the background: its process.
+ENVIRONMENT (\"NAME=VALUE\"...) is added to Emacs's.  THEN is called once it
+ended, with its exit status, or in words what killed it (\"killed by signal
+9\"), and with its output, its errors in it."
+  (let* ((default-directory (file-name-as-directory project))
+         (process-environment (append environment process-environment))
+         (output (generate-new-buffer " *agent-workspace-step*" t))
+         (process
+          (condition-case err
+              (make-process
+               :name "agent-workspace-step" :buffer output :command (list "bash" "-c" command)
+               :connection-type 'pipe :noquery t
+               :sentinel
+               (lambda (process _event)
+                 (unless (or (process-live-p process) (not (buffer-live-p output)))
+                   (let ((text (with-current-buffer output (buffer-string)))
+                         (status (process-exit-status process)))
+                     (kill-buffer output)
+                     ;; Killed, its status is the signal's number: not an exit's.
+                     (run-at-time 0 nil then
+                                  (if (eq (process-status process) 'signal) (format "killed by signal %d" status) status)
+                                  text)))))
+            (error (kill-buffer output)
+                   (signal (car err) (cdr err))))))
+    ;; Nothing to read: one that asks fails, and doesn't wait.  Ended
+    ;; already: no pipe to close.
+    (condition-case nil (process-send-eof process) (error nil))
+    process))
+
+(defun agent-workspace--steps-log (project id job output)
+  "OUTPUT of issue ID's step JOB of PROJECT written to its log: its file.
+Over the one of the step's last run.  nil if it can't be: what the command
+did counts all the same."
+  (let ((file (expand-file-name (format "%s.%s.log" id job) (expand-file-name agent-workspace--steps-logs project)))
+        (coding-system-for-write 'utf-8-unix))
+    (condition-case err
+        (progn (make-directory (file-name-directory file) t)
+               (write-region output nil file nil 'silent)
+               file)
+      (file-error (message "The log of %s, at %s, can't be written: %s" id job (error-message-string err))
+                  nil))))
+
+(defun agent-workspace--steps-run-over (work command branch status output)
+  "WORK's COMMAND ended with STATUS and OUTPUT: 0 is done, and 1 failed.
+Any other, or a signal, is a command that broke: you're asked, no failure
+counted.  BRANCH: its issue's, or nil."
+  (pcase-let* (((map :project :id :job :title) work)
+               (told (agent-workspace--steps-output-told (agent-workspace--steps-log project id job output) output))
+               (how (if (stringp status) status (format "exit status %d" status))))
+    (pcase status
+      (0 (agent-workspace--steps-done work (format "Ran %s: it passed" command) branch))
+      (1 (agent-workspace--steps-failed work (format "%s: %s" (agent-workspace--steps-line command) how)
+                                        (format "%s failed: %s.%s" command how told)))
+      (_ (let ((why (format "%s broke: %s.%s" command how told)))
+           (agent-workspace--steps-ask
+            work (format "%s, at %s: %s\n\nWhat now?" title job why)
+            (list (agent-workspace--steps-again-answer project)
+                  (agent-workspace--steps-leave-answer project id job why))))))))
 
 ;; ====== ITS BRANCH, MERGED ======
 

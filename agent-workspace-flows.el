@@ -34,9 +34,8 @@
 ;; goes.  Some ship with the package, to add to a project (flow-starters.el).
 ;;
 ;; A step is a role's, the user's or a workflow's, or one that code does
-;; (uses: merge, run: COMMAND).  The coordinator does a merge (steps.el);
-;; nothing runs a command yet, and an issue waits there as at a workflow's.
-;; Agent workflow gives those only to a reader that says it knows them
+;; (uses: merge, run: COMMAND): the coordinator does those (steps.el).  Agent
+;; workflow gives them only to a reader that says it knows them
 ;; (`agent-workspace--flows-parsed').
 ;;
 ;; Whoever files an issue asks which labels it gets, and its status, at each
@@ -323,7 +322,7 @@ a long command cut."
 \(\"the workflow scan\" . \"which no agent takes\")."
   (pcase (plist-get spec :kind)
     ('merge (cons "the merge" "which the coordinator does"))
-    ('run (cons (format "the command %s" (plist-get spec :command)) "which no agent runs"))
+    ('run (cons (format "the command %s" (plist-get spec :command)) "which the coordinator runs"))
     (_ (cons (format "the workflow %s" (plist-get spec :workflow)) "which no agent takes"))))
 
 ;; ====== A FLOW'S WAYS ======
