@@ -149,6 +149,26 @@ read from its file (a symbol)."
                               '(8 :kind open)
                               '(3 :kind step :state done :issue "a"))
                        "·····>·····>···"))
+        ;; Nor since the start of the issue's step before it, that ended.
+        (dolist (end '("done" "failed"))
+          (should (equal (cells '(13 :kind step :state "started" :issue "a" :step "publish")
+                                `(12 :kind step :state ,end :issue "a" :step "publish")
+                                '(3 :kind step :state "done" :issue "a" :step "merge"))
+                         "·>>········>···")))
+        ;; Asked with no start, after another step, or once that one asked.
+        (should (equal (cells '(13 :kind step :state "started" :issue "a" :step "publish")
+                              '(12 :kind step :state "done" :issue "a" :step "publish")
+                              '(3 :kind step :state "asked" :issue "a" :step "merge"))
+                       "·>>········!···"))
+        (should (equal (cells '(13 :kind step :state "started" :issue "a" :step "publish")
+                              '(12 :kind step :state "asked" :issue "a" :step "publish")
+                              '(3 :kind step :state "done" :issue "a" :step "merge"))
+                       "·>!········>···"))
+        ;; Asked about while it runs on: till its own end.
+        (should (equal (cells '(9 :kind step :state "started" :issue "a" :step "publish")
+                              '(6 :kind step :state "asked" :issue "a" :step "publish")
+                              '(3 :kind step :state "done" :issue "a" :step "publish"))
+                       "·····>>>!>>>···"))
         ;; Going now: from its start, long asked about too.
         (setq agent-workspace-test-lane--does
               (list :steps (list (agent-workspace-test-lane--step "a" "publish" "Lexer" (- now 240)))))

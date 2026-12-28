@@ -78,12 +78,13 @@ KIND: run, a step; gave, an issue; asked, you.  FROM, TO: `float-time's, a
 step's that began before SINCE too."
   (let ((spans (mapcar (lambda (step) (list 'run (plist-get step :since) now))
                        (agent-workspace-steps-going project)))
-        ;; The steps whose start is still to come: an issue's id to its end.
+        ;; The steps whose start is still to come: an issue's id to its
+        ;; step's name and end.
         (ends nil))
     ;; Newest first: a step's end before its start.
     (cl-loop
      for entry in (agent-workspace--log-recent project)
-     for (time kind id) = (list (plist-get entry :time) (plist-get entry :kind) (plist-get entry :issue))
+     for (time kind id step) = (mapcar (lambda (key) (plist-get entry key)) '(:time :kind :issue :step))
      ;; Past SINCE, only for the starts of the steps that ended after it.
      while (or (>= time since) ends)
      do (pcase kind
@@ -93,14 +94,16 @@ step's that began before SINCE too."
           ('step
            ;; As it's written, a string; read from its file, a symbol.
            (pcase (format "%s" (plist-get entry :state))
-             ("started" (push (list 'run time (alist-get id ends time nil #'equal)) spans)
+             ("started" (push (list 'run time (or (cddr (assoc id ends)) time)) spans)
               (setf (alist-get id ends nil t #'equal) nil))
              ((and state (or "done" "failed" "asked"))
               (when (equal state "asked") (push (list 'asked time time) spans))
               ;; Done at once, with nothing to run, it has no start.
               (unless (equal state "asked") (push (list 'run time time) spans))
-              ;; Asked while it runs on: it ends later, known already.
-              (unless (assoc id ends) (push (cons id time) ends)))))
+              ;; Asked while it runs on: it ends later, known already.  Else
+              ;; the end known is of a step after this one, with no start.
+              (unless (and (equal state "asked") (assoc id ends) (equal step (cadr (assoc id ends))))
+                (setf (alist-get id ends nil nil #'equal) (cons step time))))))
           ;; No step goes on past Emacs's end.
           ((or 'open 'close) (setq ends nil))))
     spans))
