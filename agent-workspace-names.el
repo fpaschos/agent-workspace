@@ -95,8 +95,8 @@ FOLDER."
       folder))
 
 (defvar agent-workspace--names-tick 0
-  "Counted up when an agent's worktree moves (renamed, its session
-starting).  A buffer's file's agent, kept
+  "Counted up when an agent's worktree moves.
+It's renamed, or its session starts.  A buffer's file's agent, kept
 \(`agent-workspace--buffer-where'), is then worked out again.")
 
 (defvar-local agent-workspace--where-kept nil
