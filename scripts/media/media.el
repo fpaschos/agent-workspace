@@ -35,6 +35,8 @@
 ;;             agents' bars, the pulse's, the monitors' and the Activity
 ;;             panel's: stage.png (the stage alone)
 ;;   pulse     the pulse's pane open on the stage, ada stalled: pulse.png
+;;   pulse-time   further down in it, the roles' hours and where an issue's
+;;             time goes: pulse-time.png
 ;;             (the stage alone)
 ;;   monitors  the monitors' pane open on the stage: monitors.png (the
 ;;             stage alone)
@@ -553,12 +555,34 @@ For AGENT on ISSUE, on EVENT, its TRY; SENT, what it did (a plist,
      (media--firing "stuck-on-issue" (media--ago 64) (media--ago 60) "ken" "demo-6" "stalled" 1
                     (agent-workspace--monitor-sent "sent ken" media--stuck-on-issue) "moved"))))
 
+(defun media--done-log (issues)
+  "What the crew's log has of those of ISSUES closed: entries, in no order.
+Each its assignee at work on it, waiting on its tests, at work again, and
+a builder's merged by the coordinator; then its flow's end."
+  (cl-loop for issue in issues
+           for closed = (plist-get issue :closed)
+           for id = (plist-get issue :id)
+           for name = (plist-get issue :assignee)
+           for role = (cadr (assoc name media--agents))
+           when (and closed role)
+           append (cl-flet ((at (share) (round (+ (plist-get issue :started)
+                                                  (* share (- closed (plist-get issue :started))))))
+                            (state (time state &optional id)
+                              (list :time time :kind "state" :agent name :role role :state state :issue id)))
+                    (append
+                     (list (state (at 0) "working" id) (state (at 0.35) "waiting" id) (state (at 0.65) "working" id)
+                           (state (at 0.8) "done"))
+                     (when (equal role "builder")
+                       (list (list :time (at 0.88) :kind "step" :issue id :step "merge" :does "merge" :state "started")
+                             (list :time (at 1) :kind "step" :issue id :step "merge" :does "merge" :state "done")))
+                     (list (list :time (1+ (at 1)) :kind "move" :issue id :outcome "done" :does "end" :flow "build"))))))
+
 (defun media--log (issues)
   "The crew's log over `agent-workspace-log-days', its ISSUES' turns in it:
 entries (plists), oldest first.  Each day open 14 to 15 hours, each agent's
 states hour by hour (`media--agents'), a turn's tokens and cost as it
 ends, the monitors' firings."
-  (let ((entries (media--firings)) (n 0))
+  (let ((entries (append (media--done-log issues) (media--firings))) (n 0))
     (dotimes (days (min 14 agent-workspace-log-days))
       (let ((start (media--day-start days))
             (end (media--day-end days)))
@@ -572,7 +596,11 @@ ends, the monitors' firings."
                                       (let ((issue (and (memq state '(working hand)) (media--issue-at issues name time)))
                                             (ended (min end (+ time (* 60 minutes)))))
                                         (push (list :time (round time) :kind "state" :agent name :role role
-                                                    :state (symbol-name state) :issue issue)
+                                                    :state (symbol-name state)
+                                                    ;; One closed is worked on when it's
+                                                    ;; claimed: `media--done-log'.
+                                                    :issue (unless (string-match-p "\\`demo-[2-9][0-9]" (or issue ""))
+                                                             issue))
                                               entries)
                                         ;; A turn's tokens and cost as it ends.
                                         (when (eq state 'working)
@@ -938,11 +966,28 @@ bd's own says all of it happened just now."
                   ;; Every history in.
                   (not (media--shows-p 'agent-workspace-flow-mode "…")))))
 
+(defun media-scene-pulse-time ()
+  "The pulse's pane, from the roles' work hour by hour on."
+  (let ((ready (media-scene-pulse)))
+    (lambda ()
+      (when (funcall ready)
+        (when-let* ((window (seq-find (lambda (window)
+                                        (eq (buffer-local-value 'major-mode (window-buffer window))
+                                            'agent-workspace-pulse-mode))
+                                      (window-list nil 'nomini))))
+          (with-selected-window window
+            (goto-char (point-min))
+            (search-forward "At work by role")
+            (forward-line -1)
+            (set-window-start window (point))))
+        t))))
+
 (defconst media-scenes
   '(("app" media-scene-app)
     ("issues" media-scene-issues :crop media--issues-windows)
     ("stage" media-scene-stage :crop media--stage-windows)
     ("pulse" media-scene-pulse :size (1500 . 1500) :crop media--stage-windows)
+    ("pulse-time" media-scene-pulse-time :size (1500 . 720) :crop media--stage-windows)
     ("monitors" media-scene-monitors :size (1500 . 1100) :crop media--stage-windows)
     ("activity" media-scene-activity :crop media--stage-windows)
     ("branches" media-scene-branches)

@@ -89,10 +89,10 @@ ready issues by themselves, hand work on to each other through the issues, and w
 
 - **A minimap**: what each agent did, minute by minute, and the files two agents change (a merge conflict later).
 - **The crew's pulse**: a bar after the agents' with the issues closed, how long they take, what they cost today, the
-  agent whose work has stalled and the worst bottleneck; its pane the agents stalled, the flow by role (when each
-  role's issues clear, and with one more agent), each agent (its state, for how long, what it closed and cost today),
-  the hands waiting on you, who did what hour by hour, closed a day, the tokens and cost by role, issue and day, and the
-  work sent back.
+  agent whose work has stalled and the worst bottleneck; its pane the agents stalled, the flow by role (when each role's
+  issues clear, and with one more agent), each agent (its state, for how long, its issue), the hands waiting on you,
+  each role's work hour by hour, where an issue's time goes, closed a day, the tokens and cost by role, issue and day,
+  and the work sent back.
 
 <p align="center">
   <img src="docs/images/pulse.png" width="480" alt="The pulse's pane on the stage: the issues closed today, how long they take, the hands waiting on you and today's cost as tiles, then the agent stalled, the flow by role, each agent and the hands waiting">
