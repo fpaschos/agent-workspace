@@ -151,11 +151,14 @@ and the functions with KEY read or answer that one. Without KEY, it's the latest
    (agent-workspace-hand-key ada)))
 ```
 
-### The step the coordinator does
+### What the coordinator does and waits for
 
 | Function | What it does |
 |---|---|
-| `(agent-workspace-steps-going PROJECT)` | The issue whose [merge](working-together.md#a-merge) or [command](working-together.md#a-command) the coordinator does now, or nil: a plist, its `:id`, its `:title`, the step's name, `:job`, and `:since`, when it began. |
+| `(agent-workspace-steps-going PROJECT)` | The issue whose [merge](working-together.md#a-merge) or [command](working-together.md#a-command) the coordinator does now, or nil: a plist, its `:id`, its `:title`, the step's name, `:job`, `:since`, when it began, and `:does`, `merge` or `run`. |
+| `(agent-workspace-steps-waiting PROJECT)` | The issues that wait for the coordinator to do their step, one at a time, the next first: a plist each, its `:issue` and the step's name, `:job`. As the app last fetched them; runs nothing. |
+| `(agent-workspace-dispatch-retries PROJECT)` | The agents the coordinator tries again after a failure, the next first: a plist each, its `:agent`, the `:issue` it holds, or nil, `:at`, when, and `:why`, what failed. |
+| `(agent-workspace-unfinished-reminded PROJECT)` | The agents [reminded](working-together.md#no-outcome-reported) of the issue they still hold, the latest first: a plist each, its `:agent`, `:issue` and `:at`, when. |
 
 ### The crew's questions to you
 
@@ -212,7 +215,7 @@ show it elsewhere. They aren't saved: after a restart, those that still hold are
 | `(agent-workspace-mode-line)` | In a buffer of an agent's worktree, the agent for its mode line: `"▌A ada · builder"`; else nil. The mode adds it to `mode-line-misc-info`. |
 | `(agent-workspace-tab-prefix BUFFER)` | BUFFER's tab's start, if it visits a file of an agent's worktree: its avatar and a space; else nil. For a tab bar of yours. |
 | `(agent-workspace-project-name ROOT)` | ROOT's project name if it's an agent's worktree: `"demo · ada"`. |
-| `(agent-workspace-log-entries PROJECT)` | Its crew's log ([the pulse's](the-app.md#the-crews-log)), the newest first: plists, each its `:time` (seconds) and `:kind` (`open`, `close`, `state`, `renamed`, `usage`, `command`, `move`, `scaling`), then `:agent`, `:role`, `:state`, `:issue`, `:from`, `:tokens`, `:cost`, `:currency`; a command's `:command`, `:seconds`, and, if it was a part of a step, `:part` and how it `:ended` (`failed`, `stopped`, `unknown`; nil, done); an issue's move, its `:outcome`, `:flow`, `:from`, `:to` (nil: closed) and `:why`, its `:agent` `"you"` for `x`; what [scaling](agents.md#scaling) did, its `:action` (`added`, `woken`, `started`, `removed`, `failed`, `held`) and `:why`. While it's read, what's read so far. |
+| `(agent-workspace-log-entries PROJECT)` | Its crew's log ([the pulse's](the-app.md#the-crews-log)), the newest first: plists, each its `:time` (seconds) and `:kind` (`open`, `close`, `state`, `renamed`, `usage`, `command`, `move`, `step`, `coordinator`, `scaling`), then `:agent`, `:role`, `:state`, `:issue`, `:from`, `:tokens`, `:cost`, `:currency`; a command's `:command`, `:seconds`, and, if it was a part of a step, `:part` and how it `:ended` (`failed`, `stopped`, `unknown`; nil, done); an issue's move, its `:outcome`, what that `:does` (`on`, `back`, `end`, `hand-back`...), `:flow`, `:from`, `:to` (nil: closed) and `:why`, its `:agent` `"you"` for `x`; a step the coordinator does, its `:step`, what it `:does` (`merge`, `run`), its `:state` (`started`, `done`, `failed`, `asked`, `left`) and `:why`; what else the coordinator did, its `:action` (`gave`, `reminded`, `asked`, `failed`), `:step` and `:why`; what [scaling](agents.md#scaling) did, its `:action` (`added`, `woken`, `started`, `removed`, `failed`, `held`) and `:why`. While it's read, what's read so far. |
 | `(agent-workspace-keymap-bindings MAP)` | MAP's own keys, a prefix's too, not its parent's nor evil's states': `(([113] . agent-workspace-branches-quit) ...)`. To bind in Vim's states ([With evil](the-app.md#with-evil)). |
 
 ```elisp
@@ -321,6 +324,7 @@ again.
 | `(agent-workspace-coordinator-give-back PROJECT NAME ID CALLBACK)` | Issue ID, claimed for its agent NAME, open again and nobody's, in the background: only if it's still NAME's in progress. Calls CALLBACK with `bd`'s result, `(STATUS . OUTPUT)`: 13, it's no longer NAME's, and nothing changed. Returns a function that stops it. |
 | `(agent-workspace-coordinator-rename PROJECT WAS NAME)` | WAS's issues in progress made NAME's, its new name, waiting for `bd`. One no longer WAS's is left as it is. Returns those `bd` failed to change, each `(ID . RESULT)`. |
 | `(agent-workspace-coordinator-merged PROJECT ID REASON CALLBACK)` | Issue ID, its branch merged by you, closed with REASON, whoever has it, in the background: only if it's open or in progress. Calls CALLBACK with STATE (`closed`; `left`, not one to close; `failed`) and, failed, `bd`'s result. |
+| `(agent-workspace-coordinator-waiting PROJECT)` | The ready issues the coordinator gives to no agent now, and why, as [the flow's pane](the-app.md#the-coordinator-in-the-flows-pane) shows them: a plist each, its `:issue`, the `:role` it's for, `:reason` (`paused`, `assignee`, `off`, `branch`, `role`) and `:why`, in words. By the issues the app last fetched. Changes nothing, and runs neither `bd` nor git. |
 | `(agent-workspace-coordinator-say MOVE)` | Says MOVE, made, in the Activity panel and in the crew's log, with why. |
 | `(agent-workspace-coordinator-label PROJECT ISSUE LABEL BY CALLBACK)` | Adds LABEL to ISSUE, an issue plist, as BY, the agent that holds it, and only while it does; said in the Activity panel. Calls CALLBACK with nil, or with why it wasn't added. |
 | `(agent-workspace-take AGENT ID ANSWER)` | AGENT is given the issue ID, unless it holds another or another has ID, as [`take`](command-line.md#take) does. ANSWER is called with the reply, a plist. |

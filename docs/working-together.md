@@ -20,6 +20,7 @@ project whose issues Beads tracks. It stays off for one whose role has none (a s
   while it loops.
 - The coordinator looks at the ready issues when an agent becomes free, an issue moves, the project's `.beads` changes,
   a loop is turned on, an agent joins or the crew resumes, and every 5 minutes. One look serves all the free agents.
+  [The flow's pane](the-app.md#the-coordinator-in-the-flows-pane) says why each issue it gives to nobody waits.
 - Once free, a looping agent is given the next issue: one you gave it first (`t`), then one assigned to it, then one it
   left with [changes not committed](#changes-not-committed). The other ready ones go by priority, the highest first,
   each to the agent of its role that has been free longest. One sent back is among those. One assigned to another agent
@@ -333,8 +334,9 @@ done with one. An issue that you move to such a step by hand is done too. One wi
 nothing, passes: there's nothing to merge. The branches it has in [other
 repositories](agents.md#its-worktrees-of-other-repositories) aren't merged.
 
-What it does shows in the Activity panel as it starts and as it ends, on a line under the minimap's lanes, and under
-`coordinator` in the issue list. The [crew's log](the-app.md#the-crews-log) keeps it.
+What it does shows in the Activity panel as it starts and as it ends, on a line under the minimap's lanes, under
+`coordinator` in the issue list, and in [the flow's pane](the-app.md#the-coordinator-in-the-flows-pane), with the issues
+that wait their turn. The [crew's log](the-app.md#the-crews-log) keeps it.
 
 **When it fails**, on a conflict or a `suite` that fails, nothing is merged. The issue goes where the
 step's `failed` leads, open and nobody's. Its notes say why: the files in conflict, or the suite's exit status, the end of
@@ -449,6 +451,8 @@ So:
   files the other issue first. `duplicate`: its agent names the one that stays open.
 - Emacs started again, or its agent put to sleep before it was reminded: you're asked, with no reminder, as its new
   session knows nothing of the issue.
+- [The flow's pane](the-app.md#the-coordinator-in-the-flows-pane) lists the agents reminded and the questions open, and
+  its bar counts these.
 
 A package can show these questions elsewhere, and answer them ([Lisp](lisp.md#the-crews-questions-to-you)).
 
