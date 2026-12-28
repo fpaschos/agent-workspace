@@ -69,7 +69,7 @@
 ;;
 ;; On the app's stage, the flow's bar says that too, and its pane what the
 ;; last look decided, and the crew's log's last scaling lines
-;; (flow-scaling.el).
+;; (flow-pane-scaling.el).
 ;;
 ;; A FAILURE
 ;; An agent that can't be made, or one started that's stuck (the coordinator's
@@ -122,7 +122,7 @@
 :timer, its next look; :soon, non-nil if that comes from a change; :said,
 the limits said, ((ROLE . LIMIT)...), ROLE nil for the pool's min;
 :decisions, the last look's, and :unknown, why the queues weren't known then,
-or nil: what the flow's pane says (flow-scaling.el); :held, the decisions a
+or nil: what the flow's pane says (flow-pane-scaling.el); :held, the decisions a
 limit stops now, issues waiting; :did, the last thing it did, (TIME . TEXT);
 :tries,
 \((ROLE . TRY)...), TRY a plist: :agent, the one started and not known to

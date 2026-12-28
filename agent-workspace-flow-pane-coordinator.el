@@ -1,4 +1,4 @@
-;;; agent-workspace-flow-coordinator.el --- What the coordinator does, in the flow's pane  -*- lexical-binding: t; -*-
+;;; agent-workspace-flow-pane-coordinator.el --- What the coordinator does, in the flow's pane  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -58,7 +58,7 @@
 (require 'agent-workspace-core)
 (require 'agent-workspace-log)
 (require 'agent-workspace-pulse)
-(require 'agent-workspace-flow-scaling)
+(require 'agent-workspace-flow-pane-scaling)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--flow-pane-id "agent-workspace-flow-pane")
@@ -379,6 +379,6 @@ ids; WIDTH, the pane's.  None: a muted line."
               rows)
       width))))
 
-(provide 'agent-workspace-flow-coordinator)
+(provide 'agent-workspace-flow-pane-coordinator)
 
-;;; agent-workspace-flow-coordinator.el ends here
+;;; agent-workspace-flow-pane-coordinator.el ends here

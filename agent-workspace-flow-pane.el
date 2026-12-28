@@ -26,8 +26,8 @@
 ;; The project's flows (flows.el) on its stage, and its open issues on
 ;; their steps: a bar after the pulse's that opens into its pane.  Only in
 ;; a project with flows, or with scaling on (scaling.el): what that waits for,
-;; its settings and what it did are in its pane too (flow-scaling.el), alone
-;; in one without flows.
+;; its settings and what it did are in its pane too (flow-pane-scaling.el),
+;; alone in one without flows.
 ;;
 ;; Folded, how the work moves: the issues moving (an agent on them), those
 ;; waiting for you, those sent back, those queued, those blocked; on its
@@ -41,7 +41,7 @@
 ;; under it, and the arrows its outcomes make, those to another flow dashed,
 ;; a legend saying what they mean under the graph; folded, a flow is a box
 ;; with its issues' count; what the coordinator does and waits for
-;; (flow-coordinator.el); what scaling waits for; what the checks of the
+;; (flow-pane-coordinator.el); what scaling waits for; what the checks of the
 ;; flows find, if anything (errors, warnings, information); every issue in a
 ;; flow, a row each; the open issues in no flow, listed under a line; what
 ;; the coordinator did, scaling's settings, then what it did, likewise.  All
@@ -81,8 +81,8 @@
 (require 'agent-workspace-flows)
 (require 'agent-workspace-flow-parts)
 (require 'agent-workspace-flow-chain)
-(require 'agent-workspace-flow-coordinator)
-(require 'agent-workspace-flow-scaling)
+(require 'agent-workspace-flow-pane-coordinator)
+(require 'agent-workspace-flow-pane-scaling)
 (require 'agent-workspace-stalls)
 (require 'agent-workspace-pulse)
 (require 'agent-workspace-scaling)

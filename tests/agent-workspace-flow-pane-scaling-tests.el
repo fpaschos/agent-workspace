@@ -1,10 +1,10 @@
-;;; agent-workspace-flow-scaling-tests.el --- Tests for Agent workspace: scaling in the flow's pane  -*- lexical-binding: t; -*-
+;;; agent-workspace-flow-pane-scaling-tests.el --- Tests for Agent workspace: scaling in the flow's pane  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-flow-scaling.el, and what flow-pane.el does with it: with
-;; scaling on, the crew's count on the flow's bar, a limit that holds on its
-;; hover; what it waits for under the graph, as its last look decided; its
+;; agent-workspace-flow-pane-scaling.el, and what flow-pane.el does with it:
+;; with scaling on, the crew's count on the flow's bar, a limit that holds on
+;; its hover; what it waits for under the graph, as its last look decided; its
 ;; settings in force, listed until folded, right before what it did; the
 ;; last 20 things it did at the bottom, listed until folded, from the log's
 ;; file, a new one shown by itself.  A project without flows has the bar for
@@ -13,11 +13,11 @@
 
 ;;; Code:
 
-(require 'agent-workspace-flow-scaling-helper)
+(require 'agent-workspace-flow-pane-scaling-helper)
 
 ;; ====== ON THE STAGE ======
 
-(ert-deftest agent-workspace-flow-scaling/without-flows-comes-and-goes-with-its-setting ()
+(ert-deftest agent-workspace-flow-pane-scaling/without-flows-comes-and-goes-with-its-setting ()
   "No flows: scaling on, the flow's bar, the count alone on it; off, no bar,
 its pane open too; on again, back.  Another of its options: its count."
   (agent-workspace-test-flow-scaling "setting"
@@ -47,7 +47,7 @@ its pane open too; on again, back.  Another of its options: its count."
       (agent-workspace-crew-setting-set project 'scaling 'enabled nil)
       (should-not (seq-some (lambda (name) (string-search "flow" name)) (funcall stage))))))
 
-(ert-deftest agent-workspace-flow-scaling/one-bar-with-flows ()
+(ert-deftest agent-workspace-flow-pane-scaling/one-bar-with-flows ()
   "With flows, one bar: the issues, then the count.  In the pane, what it
 waits for under the graph and its legend, its settings, then what it did,
 last.  Off, none is there, the rest as it was; on again, back: no restart, the pane open."
@@ -80,7 +80,7 @@ last.  Off, none is there, the rest as it was; on again, back: no restart, the p
                                                   scaling-settings scaling-settings-list scaling-did scaling-did-list)))
       (should (string-search "⇅" (agent-workspace-test-flow-scaling--header pane))))))
 
-(ert-deftest agent-workspace-flow-scaling/its-bar-without-flows-is-a-bar ()
+(ert-deftest agent-workspace-flow-pane-scaling/its-bar-without-flows-is-a-bar ()
   "TAB opens and folds it, killed, it's folded; j on the pulse's bar reaches
 it, j on it the first agent, k back."
   (agent-workspace-test-flow-scaling "open"
@@ -112,7 +112,7 @@ it, j on it the first agent, k back."
 
 ;; ====== ITS COUNT ON THE LINE ======
 
-(ert-deftest agent-workspace-flow-scaling/its-count-while-a-limit-holds ()
+(ert-deftest agent-workspace-flow-pane-scaling/its-count-while-a-limit-holds ()
   "In the warning colour, the limit on its hover, gone as it does; dimmed
 while the crew is paused.  The last thing it did isn't on the line."
   (agent-workspace-test-flow-scaling "line"
@@ -143,7 +143,7 @@ while the crew is paused.  The last thing it did isn't on the line."
 
 ;; ====== NOW ======
 
-(ert-deftest agent-workspace-flow-scaling/now-each-wait-with-its-end ()
+(ert-deftest agent-workspace-flow-pane-scaling/now-each-wait-with-its-end ()
   "What its last look decided: an idle role's agent and when it goes, issues
 waiting and when one more comes, a try after a failure, a limit.  A role
 with nothing to say isn't there; none, it says so."
@@ -190,7 +190,7 @@ with nothing to say isn't there; none, it says so."
       (agent-workspace--scaling-look project)
       (should (string-search "waits for nothing" (agent-workspace-test-flow-scaling--text pane))))))
 
-(ert-deftest agent-workspace-flow-scaling/now-why-one-that-may-go-stays ()
+(ert-deftest agent-workspace-flow-pane-scaling/now-why-one-that-may-go-stays ()
   "An agent idle for long enough: it goes at the next look, or why it stays,
 by what holds it, or its worktree till it's looked at again."
   (agent-workspace-test-flow-scaling "stays"
@@ -224,7 +224,7 @@ by what holds it, or its worktree till it's looked at again."
         (agent-workspace-forget ken 'tidy)
         (should-not (agent-workspace-test-flow-scaling--now project))))))
 
-(ert-deftest agent-workspace-flow-scaling/now-paused-or-not-known ()
+(ert-deftest agent-workspace-flow-pane-scaling/now-paused-or-not-known ()
   "The crew paused: that alone.  Its issues not known: why, once."
   (agent-workspace-test-flow-scaling "paused"
     (let ((pane "*flow · paused*"))
@@ -255,7 +255,7 @@ ID: general, (SETTING VALUE) each, or roles, (ROLE MIN MAX ...) each."
                                    (plist-get box :children))
                          :rows)))))
 
-(ert-deftest agent-workspace-flow-scaling/its-general-settings ()
+(ert-deftest agent-workspace-flow-pane-scaling/its-general-settings ()
   "All seven, those left at their defaults too, with no role that differs: a
 line says so, no table.  Another value set: there at once."
   (agent-workspace-test-flow-scaling "general"
@@ -280,7 +280,7 @@ line says so, no table.  Another value set: there at once."
                                         (vconcat (mapcar #'car (agent-workspace-roles project))))
       (should (string-search "No role of this project can scale." (agent-workspace-test-flow-scaling--text pane))))))
 
-(ert-deftest agent-workspace-flow-scaling/its-roles-that-differ ()
+(ert-deftest agent-workspace-flow-pane-scaling/its-roles-that-differ ()
   "A row for each role with a value in force that isn't the general one, that
 value alone: from crew.json, the Emacs option, or its file's max if lower.
 Its own the same as the general one: not shown.  An excluded role: no row."
@@ -322,7 +322,7 @@ Its own the same as the general one: not shown.  An excluded role: no row."
         (agent-workspace-crew-setting-set project 'scaling 'exclude_roles ["tester"])
         (should-not (funcall row "tester"))))))
 
-(ert-deftest agent-workspace-flow-scaling/its-settings-fold ()
+(ert-deftest agent-workspace-flow-pane-scaling/its-settings-fold ()
   "RET and a click on its line: folded, what scaling did still listed; kept
 so with the pane closed and opened again; unfolded.  Folded, not read."
   (agent-workspace-test-flow-scaling "fold"
@@ -352,7 +352,7 @@ so with the pane closed and opened again; unfolded.  Folded, not read."
       (should (equal (funcall parts pane)
                      '(coordinator-now scaling-now coordinator-did coordinator-did-list scaling-settings scaling-settings-list scaling-did scaling-did-list))))))
 
-(ert-deftest agent-workspace-flow-scaling/its-settings-read-again ()
+(ert-deftest agent-workspace-flow-pane-scaling/its-settings-read-again ()
   "crew.json edited by hand: its new values after gR, the pane open."
   (agent-workspace-test-flow-scaling "again"
     (let ((pane "*flow · again*")
@@ -370,7 +370,7 @@ so with the pane closed and opened again; unfolded.  Folded, not read."
       (should (equal (agent-workspace-test-flow-scaling--settings pane 'roles)
                      '(("builder" "–" "–" "3m")))))))
 
-(ert-deftest agent-workspace-flow-scaling/its-settings-in-a-narrow-pane ()
+(ert-deftest agent-workspace-flow-pane-scaling/its-settings-in-a-narrow-pane ()
   "At every width no line is wider, and no column left out: too narrow for
 them all, a role's own values are in one, and the general ones a line each.
 Every general one's value is there, a long list of roles excluded wrapped."
@@ -397,7 +397,7 @@ Every general one's value is there, a long list of roles excluded wrapped."
 
 ;; ====== WHAT IT DID ======
 
-(ert-deftest agent-workspace-flow-scaling/the-last-20-from-the-log ()
+(ert-deftest agent-workspace-flow-pane-scaling/the-last-20-from-the-log ()
   "25 lines in the log's file, others between them, read as Emacs starts: the
 last 20, the newest first, one of another day with its date; a new action
 shown by itself, first.  An agent renamed since by its new name."
@@ -449,7 +449,7 @@ shown by itself, first.  An agent renamed since by its new name."
         (should (string-match-p (format "[0-9:]+ added [^\n]*%s reviewer" name)
                                 (agent-workspace-test-flow-scaling--text pane)))))))
 
-(ert-deftest agent-workspace-flow-scaling/ret-and-a-click-open-the-agent ()
+(ert-deftest agent-workspace-flow-pane-scaling/ret-and-a-click-open-the-agent ()
   "On a line: its agent's pane, the cursor in it; one that left the crew, or
 a line about none, said, nothing opened.  On every line of a wrapped row."
   (agent-workspace-test-flow-scaling "visit"
@@ -490,7 +490,7 @@ a line about none, said, nothing opened.  On every line of a wrapped row."
         (agent-workspace-flow-click (list 'mouse-1 (list window pos '(0 . 0) 0))))
       (should (eq (agent-workspace--app-open app) ken)))))
 
-(ert-deftest agent-workspace-flow-scaling/the-cursor-stays-on-its-row ()
+(ert-deftest agent-workspace-flow-pane-scaling/the-cursor-stays-on-its-row ()
   "On a row of an agent that has another above it, as a new one comes first."
   (agent-workspace-test-flow-scaling "cursor"
     (let ((pane "*flow · cursor*"))
@@ -506,14 +506,14 @@ a line about none, said, nothing opened.  On every line of a wrapped row."
       (goto-char (window-point (get-buffer-window pane)))
       (should (string-search "first why" (buffer-substring (pos-bol) (pos-eol)))))))
 
-(ert-deftest agent-workspace-flow-scaling/with-no-log ()
+(ert-deftest agent-workspace-flow-pane-scaling/with-no-log ()
   "The log off: said, in place of what it did."
   (let ((agent-workspace-log-days 0))
     (agent-workspace-test-flow-scaling "no-log"
       (agent-workspace-test-flow-scaling--on " *bar · flow · no-log*" "RET")
       (should (string-search "the crew's log is off" (agent-workspace-test-flow-scaling--text "*flow · no-log*"))))))
 
-(ert-deftest agent-workspace-flow-scaling/no-work-for-what-isn-t-seen ()
+(ert-deftest agent-workspace-flow-pane-scaling/no-work-for-what-isn-t-seen ()
   "Its pane folded, or its app not shown: no waits worked out, no log read.
 What it did folded: the log not read.  It starts no timer."
   (agent-workspace-test-flow-scaling "quiet"
@@ -544,6 +544,6 @@ What it did folded: the log not read.  It starts no timer."
           (agent-workspace--redraw app))
         (should (equal (list waits reads) '(0 1)))))))
 
-(provide 'agent-workspace-flow-scaling-tests)
+(provide 'agent-workspace-flow-pane-scaling-tests)
 
-;;; agent-workspace-flow-scaling-tests.el ends here
+;;; agent-workspace-flow-pane-scaling-tests.el ends here

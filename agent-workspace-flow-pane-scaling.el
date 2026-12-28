@@ -1,4 +1,4 @@
-;;; agent-workspace-flow-scaling.el --- Scaling, in the flow's pane  -*- lexical-binding: t; -*-
+;;; agent-workspace-flow-pane-scaling.el --- Scaling, in the flow's pane  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -356,6 +356,6 @@ READING, the crew's log is still being read.  None: a muted line why."
                        "Not kept: the crew's log is off (agent-workspace-log-days 0).")
                       (t "Nothing yet: each agent it adds or removes shows here.")))))
 
-(provide 'agent-workspace-flow-scaling)
+(provide 'agent-workspace-flow-pane-scaling)
 
-;;; agent-workspace-flow-scaling.el ends here
+;;; agent-workspace-flow-pane-scaling.el ends here

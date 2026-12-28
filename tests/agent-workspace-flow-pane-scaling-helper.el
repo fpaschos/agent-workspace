@@ -1,4 +1,4 @@
-;;; agent-workspace-flow-scaling-helper.el --- A crew's flow's pane, for the tests of its parts  -*- lexical-binding: t; -*-
+;;; agent-workspace-flow-pane-scaling-helper.el --- A crew's flow's pane, for the tests of its parts  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -156,6 +156,6 @@ PART, another part's line."
   (goto-char (text-property-any (point-min) (point-max) 'agent-workspace-flow-part (or part 'scaling-did)))
   (call-interactively (key-binding (kbd "RET"))))
 
-(provide 'agent-workspace-flow-scaling-helper)
+(provide 'agent-workspace-flow-pane-scaling-helper)
 
-;;; agent-workspace-flow-scaling-helper.el ends here
+;;; agent-workspace-flow-pane-scaling-helper.el ends here

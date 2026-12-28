@@ -1,8 +1,8 @@
-;;; agent-workspace-flow-coordinator-tests.el --- Tests for Agent workspace: the coordinator in the flow's pane  -*- lexical-binding: t; -*-
+;;; agent-workspace-flow-pane-coordinator-tests.el --- Tests for Agent workspace: the coordinator in the flow's pane  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-flow-coordinator.el, and what flow-pane.el does with it:
+;; agent-workspace-flow-pane-coordinator.el, and what flow-pane.el does with it:
 ;; what the coordinator does now and waits for, a row each, under the graph,
 ;; or a line; the last 20 things it did, from the log's file, listed until
 ;; folded; its questions on the flow's bar.  RET and a click on an issue, an
@@ -13,7 +13,7 @@
 
 ;;; Code:
 
-(require 'agent-workspace-flow-scaling-helper)
+(require 'agent-workspace-flow-pane-scaling-helper)
 
 (defvar agent-workspace--activity-pane-shown)
 
@@ -118,7 +118,7 @@ ASSIGNEE's, or nobody's; STATUS: open."
 
 ;; ====== NOW ======
 
-(ert-deftest agent-workspace-flow-coordinator/now-nothing-to-say ()
+(ert-deftest agent-workspace-flow-pane-coordinator/now-nothing-to-say ()
   "Nothing to say: a line; the crew paused: a line, a row waiting or not;
 its issues not known: why.  The part is under the graph."
   (agent-workspace-test-flow-coordinator "quiet"
@@ -141,7 +141,7 @@ its issues not known: why.  The part is under the graph."
         (agent-workspace--redraw app)
         (should (string-search "it waits for the issues: bd didn't give its issues." (funcall now)))))))
 
-(ert-deftest agent-workspace-flow-coordinator/now-a-step-and-those-after-it ()
+(ert-deftest agent-workspace-flow-pane-coordinator/now-a-step-and-those-after-it ()
   "The merge or the command it does, for how long; the issues that wait their
 turn, one row for those at one step; with none at work, the next one starts."
   (agent-workspace-test-flow-coordinator "steps"
@@ -177,7 +177,7 @@ turn, one row for those at one step; with none at work, the next one starts."
       (should (equal (mapcar #'cadr (agent-workspace-test-flow-coordinator--now project))
                      '(("p-1") ("p-2" "p-4") ("p-3")))))))
 
-(ert-deftest agent-workspace-flow-coordinator/now-each-reason-an-issue-waits ()
+(ert-deftest agent-workspace-flow-pane-coordinator/now-each-reason-an-issue-waits ()
   "Each ready issue that goes to nobody, why, as the coordinator says it:
 those for one reason, one row, with their count and their ids."
   (agent-workspace-test-flow-coordinator "waits"
@@ -216,7 +216,7 @@ those for one reason, one row, with their count and their ids."
       (should (equal (nth 3 (car (agent-workspace-test-flow-coordinator--now project)))
                      "no worker is free: 1, 2, 3, 4, 5, 6, 7, 8 and 3 more")))))
 
-(ert-deftest agent-workspace-flow-coordinator/now-a-limit-and-the-last-place ()
+(ert-deftest agent-workspace-flow-pane-coordinator/now-a-limit-and-the-last-place ()
   "An issue that waits for its role's limit, or for the pool's last place, says
 which, in the pane too, a worker free or not."
   (agent-workspace-test-flow-coordinator "limits"
@@ -253,7 +253,7 @@ which, in the pane too, a worker free or not."
       (agent-workspace-test-flow-coordinator--issues project (funcall issue "p-3" "flow:ship review"))
       (should (string-search "no worker is free: the crew has 5 agents, and max_agents is 5" (funcall now))))))
 
-(ert-deftest agent-workspace-flow-coordinator/now-questions-reminders-retries ()
+(ert-deftest agent-workspace-flow-pane-coordinator/now-questions-reminders-retries ()
   "Each question it has open, in the warning colour; an agent it reminded,
 until it's asked about, or the issue isn't its; one it tries again, when and
 after what."
@@ -318,7 +318,7 @@ after what."
               (:kind coordinator :action failed :why "bd list failed")
               (:kind renamed :agent "bea" :from "ada")))))
 
-(ert-deftest agent-workspace-flow-coordinator/did-each-thing ()
+(ert-deftest agent-workspace-flow-pane-coordinator/did-each-thing ()
   "Every kind of thing it did, newest first, from the log's file: a step and
 the move after it one row; one you were asked about in between, its own.
 An agent renamed since, by its name now; a reason's first line."
@@ -349,7 +349,7 @@ An agent renamed since, by its name now; a reason's first line."
     (agent-workspace-test-flow-coordinator--settled pane)
     (should (string-search " gave 7 build " (agent-workspace-test-flow-coordinator--part pane 'coordinator-did-list)))))
 
-(ert-deftest agent-workspace-flow-coordinator/did-a-step-as-it-ends ()
+(ert-deftest agent-workspace-flow-pane-coordinator/did-a-step-as-it-ends ()
   "A merge that ends now, its lines in memory as they're written, is listed as
 one read from the log's file is."
   (agent-workspace-test-flow-coordinator "ends"
@@ -366,7 +366,7 @@ one read from the log's file is."
     (should (equal (agent-workspace-test-flow-coordinator--did pane)
                    '((merged "p-1" "merge → closed" "coordinator" "Merged it"))))))
 
-(ert-deftest agent-workspace-flow-coordinator/did-the-last-20-listed-until-folded ()
+(ert-deftest agent-workspace-flow-pane-coordinator/did-the-last-20-listed-until-folded ()
   "The last 20, the first of a pair not cut from its second; there after the
 log is read anew, as Emacs starts again.  Folded and listed again by RET and
 a click, kept so; folded, the log isn't read."
@@ -410,7 +410,7 @@ a click, kept so; folded, the log isn't read."
       (agent-workspace-flow-click (list 'mouse-1 (list (selected-window) (point) '(0 . 0) 0)))
       (should (string-search "why 21" (funcall did))))))
 
-(ert-deftest agent-workspace-flow-coordinator/did-nothing-yet-or-no-log ()
+(ert-deftest agent-workspace-flow-pane-coordinator/did-nothing-yet-or-no-log ()
   "Nothing in the log: a line says so.  No log kept: no part, what it does now
 there still."
   (agent-workspace-test-flow-coordinator "none"
@@ -423,7 +423,7 @@ there still."
 
 ;; ====== THE BAR ======
 
-(ert-deftest agent-workspace-flow-coordinator/its-questions-on-the-bar ()
+(ert-deftest agent-workspace-flow-pane-coordinator/its-questions-on-the-bar ()
   "The questions open, how many, in the warning colour, as they come and go;
 none: the bar as it was.  In a project with scaling alone too."
   (agent-workspace-test-flow-coordinator "bar"
@@ -450,7 +450,7 @@ none: the bar as it was.  In a project with scaling alone too."
 
 ;; ====== RET, A CLICK ======
 
-(ert-deftest agent-workspace-flow-coordinator/ret-on-an-issue-and-an-agent ()
+(ert-deftest agent-workspace-flow-pane-coordinator/ret-on-an-issue-and-an-agent ()
   "RET on a row reads its issue, a count's the first; on an agent's name, its
 pane, in both parts, in a narrow pane too; a click as RET."
   (agent-workspace-test-flow-coordinator "ret"
@@ -482,7 +482,7 @@ pane, in both parts, in a narrow pane too; a click as RET."
             (agent-workspace-flow-click (list 'mouse-1 (list (selected-window) (point) '(0 . 0) 0)))
             (should (equal did '("ken")))))))))
 
-(ert-deftest agent-workspace-flow-coordinator/ret-on-a-question-goes-to-it ()
+(ert-deftest agent-workspace-flow-pane-coordinator/ret-on-a-question-goes-to-it ()
   "RET on a question: the Activity panel, the cursor on its line, where its
 answers are, its filter off if it hides it.  Closed since: said."
   (agent-workspace-test-flow-coordinator "question"
@@ -505,7 +505,7 @@ answers are, its filter off if it hides it.  Closed since: said."
 
 ;; ====== DRAWN ======
 
-(ert-deftest agent-workspace-flow-coordinator/in-every-width-and-frame ()
+(ert-deftest agent-workspace-flow-pane-coordinator/in-every-width-and-frame ()
   "At every width no line is wider and nothing is left out, as text and in a
 graphical frame: too narrow for its columns, a row's are in the last."
   (agent-workspace-test-flow-coordinator "widths"
@@ -534,7 +534,7 @@ graphical frame: too narrow for its columns, a row's are in the last."
       ;; Its columns; its first ones and the last; one alone.
       (should (= (length kinds) 3)))))
 
-(ert-deftest agent-workspace-flow-coordinator/drawn-from-memory-only-what-changed ()
+(ert-deftest agent-workspace-flow-pane-coordinator/drawn-from-memory-only-what-changed ()
   "Both parts are drawn with no process run, whatever they show; of the pane,
 only those that changed are drawn.  Nothing is worked out for a pane that
 isn't shown."
@@ -569,6 +569,6 @@ isn't shown."
         (agent-workspace-test-flow-coordinator--settled pane)
         (should (= worked 0))))))
 
-(provide 'agent-workspace-flow-coordinator-tests)
+(provide 'agent-workspace-flow-pane-coordinator-tests)
 
-;;; agent-workspace-flow-coordinator-tests.el ends here
+;;; agent-workspace-flow-pane-coordinator-tests.el ends here
