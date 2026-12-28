@@ -301,16 +301,22 @@ times bd ran COMMAND on ID."
 
 (defun agent-workspace-test-dispatch--ask (agent id title)
   "Issue ID (its TITLE) given to AGENT in the background.
-A function: its outcome, (HOW WHY), waited for."
-  (let ((outcome nil))
-    (agent-workspace-give-issue agent id title "task" (lambda (how why) (push (list how why) outcome)))
+A function: its outcome, (HOW WHY), waited for.  It's no longer being given
+as that's said: looked at then, as one queued is given again once AGENT's
+turn ends, maybe before the wait is over."
+  (let ((outcome nil)
+        (giving nil))
+    (agent-workspace-give-issue agent id title "task"
+                                (lambda (how why)
+                                  (setq giving (agent-workspace--giving-id agent))
+                                  (push (list how why) outcome)))
     ;; Asked, not waited for.
     (should-not outcome)
     (should (equal (agent-workspace--giving-id agent) id))
     (lambda ()
       (should (agent-workspace-test-dispatch--wait (lambda () outcome) 30))
       (should (= (length outcome) 1))
-      (should-not (agent-workspace--giving-id agent))
+      (should-not giving)
       (car outcome))))
 
 (provide 'agent-workspace-coordinator-dispatch-helper)
