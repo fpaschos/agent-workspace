@@ -292,7 +292,7 @@ own crew, committed in `.agent-workspace/crew.json`, is read under it.
 
 ```sh
 make deps        # clone the dependencies into .deps/
-make compile     # byte-compile, warnings as errors
+make compile     # byte-compile, warnings as errors, several files at once (JOBS=1: one by one)
 make lint        # package-lint and checkdoc
 make test        # the unit tests, in emacs -Q, a file per Emacs (git, bd, perl on PATH; JOBS=1: in one)
 make AGENT_UI=~/dev/agent-ui test   # against a working copy of Agent UI
