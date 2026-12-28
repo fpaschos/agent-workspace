@@ -1,4 +1,4 @@
-;;; agent-workspace-stage.el --- The stage: every agent a pane  -*- lexical-binding: t; -*-
+;;; agent-workspace-app-stage.el --- The stage: every agent a pane  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -56,7 +56,7 @@
 (require 'agent-workspace)
 (require 'agent-workspace-core)
 (require 'agent-workspace-app)
-(require 'agent-workspace-look)
+(require 'agent-workspace-app-look)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-ui-canvas-part "agent-ui-agent")
@@ -94,14 +94,14 @@
 (defconst agent-workspace--open-rows 6 "An open pane, at least: its header line and 5 lines.")
 
 (defvar agent-workspace-bar-mode-map (make-sparse-keymap)
-  "Keys on a folded pane's bar (set in agent-workspace-keys.el).")
+  "Keys on a folded pane's bar (set in agent-workspace-app-keys.el).")
 
 (defvar-local agent-workspace--bar-of nil
   "In a bar's buffer: its agent.")
 
 (defvar agent-workspace-side-mode-map (make-sparse-keymap)
   "Keys in an agent's canvas or panel on the stage.
-Set in agent-workspace-keys.el.")
+Set in agent-workspace-app-keys.el.")
 
 ;; ====== A BAR ======
 
@@ -662,6 +662,6 @@ its agent's panels, if it's a crew's agent's."
     (agent-workspace-agent-panels agent)))
 
 
-(provide 'agent-workspace-stage)
+(provide 'agent-workspace-app-stage)
 
-;;; agent-workspace-stage.el ends here
+;;; agent-workspace-app-stage.el ends here

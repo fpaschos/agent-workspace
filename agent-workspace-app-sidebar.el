@@ -1,4 +1,4 @@
-;;; agent-workspace-sidebar.el --- The crew under treemacs, once you have left the app  -*- lexical-binding: t; -*-
+;;; agent-workspace-app-sidebar.el --- The crew under treemacs, once you have left the app  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -61,16 +61,16 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--app "agent-workspace-app")
-(declare-function agent-workspace--at-right-first "agent-workspace-look")
-(declare-function agent-workspace--at-right-room "agent-workspace-look")
-(declare-function agent-workspace--fit "agent-workspace-look")
+(declare-function agent-workspace--at-right-first "agent-workspace-app-look")
+(declare-function agent-workspace--at-right-room "agent-workspace-app-look")
+(declare-function agent-workspace--fit "agent-workspace-app-look")
 (declare-function agent-workspace--lanes "agent-workspace-minimap")
 (declare-function agent-workspace--lanes-draw "agent-workspace-minimap")
 (declare-function agent-workspace--lanes-size "agent-workspace-minimap")
 (declare-function agent-workspace--minimap-busy-p "agent-workspace-minimap")
 (declare-function agent-workspace--minimap-height "agent-workspace-minimap")
-(declare-function agent-workspace--percent-escaped "agent-workspace-look")
-(declare-function agent-workspace-tally "agent-workspace-look")
+(declare-function agent-workspace--percent-escaped "agent-workspace-app-look")
+(declare-function agent-workspace-tally "agent-workspace-app-look")
 (declare-function agent-workspace--pause-text "agent-workspace-pause")
 (declare-function agent-workspace--scaling-text "agent-workspace-scaling-act")
 (defvar agent-workspace--apps)
@@ -94,7 +94,7 @@ while treemacs shows its project (see THE CREW UNDER TREEMACS)."
     (define-key map [mouse-1] #'agent-workspace-sidebar-click)
     (define-key map [header-line mouse-1] #'agent-workspace-sidebar-click)
     map)
-  "Keys under treemacs (RET: agent-workspace-keys.el).")
+  "Keys under treemacs (RET: agent-workspace-app-keys.el).")
 
 (defvar-local agent-workspace--sidebar-project nil
   "Under treemacs: the crew's project.")
@@ -382,6 +382,6 @@ on a lane, the app with its agent selected; on the header line, the app."
                 (posn-point posn)
                 (get-text-property (posn-point posn) 'agent-workspace-minimap-agent))))))))
 
-(provide 'agent-workspace-sidebar)
+(provide 'agent-workspace-app-sidebar)
 
-;;; agent-workspace-sidebar.el ends here
+;;; agent-workspace-app-sidebar.el ends here

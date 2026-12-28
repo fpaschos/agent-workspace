@@ -69,7 +69,7 @@
 (require 'agent-workspace)
 (require 'agent-workspace-core)
 (require 'agent-workspace-app)
-(require 'agent-workspace-look)
+(require 'agent-workspace-app-look)
 (require 'agent-workspace-issues)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
@@ -154,7 +154,7 @@ longer issue scrolls."
   "How an issue's priority is drawn: ((PRIORITY WORDS FACE)...), as bd names them.")
 
 (defvar agent-workspace-reader-mode-map (make-sparse-keymap)
-  "Keys in the issue reader (set in agent-workspace-keys.el).")
+  "Keys in the issue reader (set in agent-workspace-app-keys.el).")
 
 (defvar agent-workspace-reader-link-map
   (let ((map (make-sparse-keymap)))

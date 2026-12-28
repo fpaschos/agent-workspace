@@ -1,4 +1,4 @@
-;;; agent-workspace-menu.el --- ?: the keys of where you are, as a menu  -*- lexical-binding: t; -*-
+;;; agent-workspace-app-menu.el --- ?: the keys of where you are, as a menu  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -125,6 +125,6 @@ runs its command in the view, on the issue or agent at point; q, ? or
            (and (slot-exists-p 'transient-prefix 'display-action)
                 (list :display-action agent-workspace--menu-display)))))
 
-(provide 'agent-workspace-menu)
+(provide 'agent-workspace-app-menu)
 
-;;; agent-workspace-menu.el ends here
+;;; agent-workspace-app-menu.el ends here

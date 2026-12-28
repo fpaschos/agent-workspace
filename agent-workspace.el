@@ -458,7 +458,7 @@ itself, waking one does."
 ;; the next; o moving it to the stage's place and back,
 ;; `agent-workspace-issue-view-place' where it's read first; q closing
 ;; it); - the stage
-;; (agent-workspace-stage.el): every agent a pane, its favourites first (in
+;; (agent-workspace-app-stage.el): every agent a pane, its favourites first (in
 ;; the order marked: a star before their names), then in role order; the
 ;; selected one's open (its session; below it its Agent UI, as in any session's pane
 ;; (agent-ui-pane.el): its canvases (its own, ask...) and panels laid out to
@@ -472,7 +472,7 @@ itself, waking one does."
 ;; goes on: see THE CREW UNDER TREEMACS below); Q, its workspace killed, or
 ;; quitting Emacs close it at once: every agent exits, no question asked.
 ;;
-;; THE CREW UNDER TREEMACS (agent-workspace-sidebar.el)
+;; THE CREW UNDER TREEMACS (agent-workspace-app-sidebar.el)
 ;; Once you've left the app, while treemacs shows the crew's project (in any
 ;; frame but the crew's), its lanes are under treemacs: a line an agent (its
 ;; avatar and role's icon, its last minutes that fit, its state), CREW ·
@@ -484,7 +484,7 @@ itself, waking one does."
 ;; the minimap's; `agent-workspace-mode-line-tally': needs-you, all (working
 ;; too) or nil.
 ;;
-;; Keys (agent-workspace-keys.el: Emacs's; evil's states yours to add):
+;; Keys (agent-workspace-app-keys.el: Emacs's; evil's states yours to add):
 ;;   the issues   j / k the next / previous issue, RET (l, o, a click) the
 ;;                issue below the list (on an epic's heading, the epic), t
 ;;                give it to an agent, c a new agent (for it), gr read them
@@ -557,7 +557,7 @@ the rest of the agent workspace is loaded; ? lists them there.")
   "The app's keys everywhere in it, a session too: M-], M-[, M-\\=`, M-*.
 On in every buffer while `agent-workspace-mode' is, each key bound only
 in the app's own windows, in its frame.  Its keys are bound once the rest
-of the agent workspace is loaded (agent-workspace-keys.el).")
+of the agent workspace is loaded (agent-workspace-app-keys.el).")
 
 ;; ====== WHERE IT IS ======
 

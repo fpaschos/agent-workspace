@@ -1,8 +1,8 @@
-;;; agent-workspace-sidebar-tests.el --- Tests for Agent workspace: sidebar  -*- lexical-binding: t; -*-
+;;; agent-workspace-app-sidebar-tests.el --- Tests for Agent workspace: sidebar  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-sidebar.el: the crew under treemacs once you've left
+;; agent-workspace-app-sidebar.el: the crew under treemacs once you've left
 ;; the app. Its lanes at treemacs's widths (too narrow for their words: more
 ;; cells in their place, the │ lined up, the state's glyph at the edge, the
 ;; words on hover; never past the edge); shown under treemacs's window while it
@@ -103,7 +103,7 @@ after; agents' sessions plain buffers, at the desk; treemacs stood in for
 
 ;; ====== ITS LINES ======
 
-(ert-deftest agent-workspace-sidebar/the-minimap-s-lines ()
+(ert-deftest agent-workspace-app-sidebar/the-minimap-s-lines ()
   "Under treemacs, the minimap's lines as the app shows them (doom-pbk.127):
 a lane each (its minutes, │, its state's glyph, where it is now; a quiet
 agent's all ·, no name), nothing under them, cut to treemacs's width,
@@ -146,7 +146,7 @@ hover (doom-pbk.232)."
 
 ;; ====== SHOWN UNDER TREEMACS ======
 
-(ert-deftest agent-workspace-sidebar/under-treemacs-while-it-shows-the-crew ()
+(ert-deftest agent-workspace-app-sidebar/under-treemacs-while-it-shows-the-crew ()
   "The app left: treemacs on the crew's project, its lanes under it (as wide,
 a line each and its header); the mode line's tally leaves this frame. treemacs
 on another project, or hidden: gone, the tally (what needs you) back. Not
@@ -192,7 +192,7 @@ while the crew isn't open, nor in the crew's own frame."
       (agent-workspace--changed ada 'state)
       (should (= (hash-table-count agent-workspace--sidebar-timers) 0)))))
 
-(ert-deftest agent-workspace-sidebar/drawn-again-as-agents-change ()
+(ert-deftest agent-workspace-app-sidebar/drawn-again-as-agents-change ()
   "Shown: a change drawn again in a moment (a timer), a new agent a line
 more (its window taller), a loop turned on its ↻; no agent doing
 anything: no redraw at the next minute (a lane of dots doesn't change)."
@@ -216,7 +216,7 @@ anything: no redraw at the next minute (a lane of dots doesn't change)."
       (agent-workspace--sidebar-draw project)
       (should (string-search "▌K ⚙ ↻ " (with-current-buffer (window-buffer window) (buffer-string)))))))
 
-(ert-deftest agent-workspace-sidebar/role-files-checked-once-a-second ()
+(ert-deftest agent-workspace-app-sidebar/role-files-checked-once-a-second ()
   "A draw under treemacs checks the role files once, however many lanes
 take their glyphs from roles; another within the second, not at all; a
 second on, once again (doom-ijuj.6: each glyph, and the lanes' order,
@@ -243,7 +243,7 @@ listed the role folders and read every file's time)."
         (agent-workspace--sidebar-draw project)
         (should (= checked 2))))))
 
-(ert-deftest agent-workspace-sidebar/drawn-again-when-its-windows-are-put-back ()
+(ert-deftest agent-workspace-app-sidebar/drawn-again-when-its-windows-are-put-back ()
   "Its windows taken away (another workspace: treemacs and the lanes gone)
 and put back as they were (that workspace's windows restored, not shown
 again by us): what changed meanwhile drawn, not the lanes as they were
@@ -275,7 +275,7 @@ the lanes said done until something else changed. Its state's glyph
           (should-not (string-search "│ ✓" (buffer-string)))
           (should (string-search "│ ○" (buffer-string))))))))
 
-(ert-deftest agent-workspace-sidebar/as-tall-as-the-minimap-s-lanes ()
+(ert-deftest agent-workspace-app-sidebar/as-tall-as-the-minimap-s-lanes ()
   "Under treemacs as tall as the minimap: its header line, a line an agent,
 nothing under them (quiet agents' too), its padding (a terminal's: a blank
 line under them), the cursor on a lane; twelve agents, 10 lanes
@@ -336,7 +336,7 @@ window split from the crew's, half each), a border dragged (doom-pbk.127)."
       (agent-workspace--sidebar-draw project)
       (should (= (window-total-height window) 12)))))
 
-(ert-deftest agent-workspace-sidebar/treemacs-gives-and-takes ()
+(ert-deftest agent-workspace-app-sidebar/treemacs-gives-and-takes ()
   "An agent more, taller; one forgotten, shorter: treemacs's window giving
 and taking it; another's window under it (a workflow's runs, slot 2)
 keeping its height."
@@ -368,7 +368,7 @@ keeping its height."
           (should (= (window-pixel-height runs) runs-height))
           (should (= (+ (window-pixel-height treemacs) (window-pixel-height window)) column)))))))
 
-(ert-deftest agent-workspace-sidebar/a-folder-made-a-repository ()
+(ert-deftest agent-workspace-app-sidebar/a-folder-made-a-repository ()
   "treemacs on a folder before it's a git repository: no crew there; git
 init, a commit, its crew opened and left: its lanes under treemacs
 \(doom-pbk.156: no repository kept for good, no lanes)."
@@ -390,7 +390,7 @@ init, a commit, its crew opened and left: its lanes under treemacs
       (let ((default-directory dir))
         (when (agent-workspace--app dir) (agent-workspace--close-app dir))))))
 
-(ert-deftest agent-workspace-sidebar/ret-opens-the-app-its-agent-selected ()
+(ert-deftest agent-workspace-app-sidebar/ret-opens-the-app-its-agent-selected ()
   (agent-workspace-test-sidebar "ret"
     (let ((_ada (agent-workspace-create :role "builder" :name "ada"))
           (ken (agent-workspace-create :role "builder" :name "ken"))
@@ -411,7 +411,7 @@ init, a commit, its crew opened and left: its lanes under treemacs
 
 ;; ====== THE TALLY ======
 
-(ert-deftest agent-workspace-sidebar/the-mode-line-s-tally ()
+(ert-deftest agent-workspace-app-sidebar/the-mode-line-s-tally ()
   "Elsewhere, the mode line says what needs you: hands raised, done, stuck
 \(not who works); all: who works too; nil: nothing."
   (agent-workspace-test-sidebar "tally"
@@ -430,6 +430,6 @@ init, a commit, its crew opened and left: its lanes under treemacs
       (setf (agent-workspace-agent-state ken) 'desk)
       (should (equal (agent-workspace--tally-mode-line) "")))))
 
-(provide 'agent-workspace-sidebar-tests)
+(provide 'agent-workspace-app-sidebar-tests)
 
-;;; agent-workspace-sidebar-tests.el ends here
+;;; agent-workspace-app-sidebar-tests.el ends here

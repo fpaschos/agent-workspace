@@ -57,7 +57,7 @@
 (declare-function agent-workspace-flow-part-runs "agent-workspace-flow-parts")
 (declare-function agent-workspace--flow-part-words "agent-workspace-flow-parts")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
-(declare-function agent-workspace--graphic-p "agent-workspace-look")
+(declare-function agent-workspace--graphic-p "agent-workspace-app-look")
 (declare-function agent-workspace--issue "agent-workspace-issues")
 (declare-function agent-workspace--log-reading-p "agent-workspace-log")
 (declare-function agent-workspace--pulse-context "agent-workspace-pulse")

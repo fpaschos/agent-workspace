@@ -74,8 +74,8 @@
 (require 'agent-workspace)
 (require 'agent-workspace-core)
 (require 'agent-workspace-app)
-(require 'agent-workspace-look)
-(require 'agent-workspace-stage)
+(require 'agent-workspace-app-look)
+(require 'agent-workspace-app-stage)
 (require 'agent-workspace-issues)
 (require 'agent-workspace-issues-reader)
 (require 'agent-workspace-flows)
@@ -118,7 +118,7 @@
   "The issues the graph shows on a step, at most; the table has them all.")
 
 (defvar agent-workspace-flow-mode-map (make-sparse-keymap)
-  "Keys in the flow's pane (set in agent-workspace-keys.el).")
+  "Keys in the flow's pane (set in agent-workspace-app-keys.el).")
 
 (defvar agent-workspace-flow-spot-map
   (let ((map (make-sparse-keymap)))
@@ -1309,7 +1309,7 @@ went (the first flow's file made, the last one's gone).  In
 ;; ====== ON THE STAGE ======
 
 (defun agent-workspace--flow-pane-show (window project open)
-  "PROJECT's flow in WINDOW, on its stage (stage.el's `agent-workspace--stack').
+  "PROJECT's flow in WINDOW, on its stage (`agent-workspace--stack').
 OPEN: its pane, its line its header line; else its bar.  The histories it
 lacks read, its figures worked out anew: what changed while the app wasn't
 shown too."

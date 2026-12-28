@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; agent-workspace-app.el, stage.el, issues.el and look.el: the crew's
+;; agent-workspace-app.el, app-stage.el, issues.el and app-look.el: the crew's
 ;; app. Its layout (the issues on the left, the stage: one pane open, the
 ;; others a bar each), selecting and folding, the crew changing, an agent's
 ;; canvas and panels as tabs in its pane (v, V, a click, its badge), the issue

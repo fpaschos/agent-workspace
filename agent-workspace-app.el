@@ -34,7 +34,7 @@
 ;; nothing asked.  Leaving it
 ;; (`agent-workspace-leave', q) goes back to the workspace you came from,
 ;; however you came (Doom's workspace keys too), or another there: the
-;; crew goes on, its lanes under treemacs (sidebar.el), what needs you in
+;; crew goes on, its lanes under treemacs (app-sidebar.el), what needs you in
 ;; the mode line (a click comes back).  Closing it (`agent-workspace-quit',
 ;; Q, or its workspace killed however) closes the crew at once
 ;; (core.el): every agent exits; then the app's windows, buffers and
@@ -56,24 +56,24 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-ui-canvas-shows-p "agent-ui-canvas")
-(declare-function agent-workspace--bar-buffer "agent-workspace-stage")
-(declare-function agent-workspace--bar-draw "agent-workspace-stage")
-(declare-function agent-workspace--bars-fit "agent-workspace-stage")
-(declare-function agent-workspace--canvas "agent-workspace-stage")
-(declare-function agent-workspace--canvas-agent "agent-workspace-stage")
-(declare-function agent-workspace--full-p "agent-workspace-stage")
-(declare-function agent-workspace--headers-stale "agent-workspace-stage")
-(declare-function agent-workspace--hint-buffer "agent-workspace-stage")
-(declare-function agent-workspace--hint-draw "agent-workspace-stage")
-(declare-function agent-workspace--pane-places "agent-workspace-stage")
+(declare-function agent-workspace--bar-buffer "agent-workspace-app-stage")
+(declare-function agent-workspace--bar-draw "agent-workspace-app-stage")
+(declare-function agent-workspace--bars-fit "agent-workspace-app-stage")
+(declare-function agent-workspace--canvas "agent-workspace-app-stage")
+(declare-function agent-workspace--canvas-agent "agent-workspace-app-stage")
+(declare-function agent-workspace--full-p "agent-workspace-app-stage")
+(declare-function agent-workspace--headers-stale "agent-workspace-app-stage")
+(declare-function agent-workspace--hint-buffer "agent-workspace-app-stage")
+(declare-function agent-workspace--hint-draw "agent-workspace-app-stage")
+(declare-function agent-workspace--pane-places "agent-workspace-app-stage")
 (defvar agent-workspace--pane-places)
-(declare-function agent-workspace--percent-escaped "agent-workspace-look")
+(declare-function agent-workspace--percent-escaped "agent-workspace-app-look")
 (declare-function agent-workspace--read-more "agent-workspace-new")
-(declare-function agent-workspace--stack "agent-workspace-stage")
-(declare-function agent-workspace--views-bare "agent-workspace-stage")
-(declare-function agent-workspace--views-window "agent-workspace-stage")
-(declare-function agent-workspace--views-windows "agent-workspace-stage")
-(declare-function agent-workspace-agent-tabs "agent-workspace-stage")
+(declare-function agent-workspace--stack "agent-workspace-app-stage")
+(declare-function agent-workspace--views-bare "agent-workspace-app-stage")
+(declare-function agent-workspace--views-window "agent-workspace-app-stage")
+(declare-function agent-workspace--views-windows "agent-workspace-app-stage")
+(declare-function agent-workspace-agent-tabs "agent-workspace-app-stage")
 (declare-function agent-workspace-merge "agent-workspace-worktree")
 (declare-function agent-workspace-no-crew-reason "agent-workspace-worktree")
 (declare-function agent-workspace-read-branch "agent-workspace-worktree")
@@ -82,7 +82,7 @@
 (declare-function agent-workspace-scaled-p "agent-workspace-scaling")
 (declare-function agent-workspace-review "agent-workspace-worktree")
 (declare-function agent-workspace-roles "agent-workspace-roles")
-(declare-function agent-workspace-tally "agent-workspace-look")
+(declare-function agent-workspace-tally "agent-workspace-app-look")
 (defvar agent-workspace--bar-of)
 (defvar agent-workspace--roles-checked)
 
@@ -1492,7 +1492,7 @@ none while no app is shown with an agent working."
   "What a crew's tally says in the mode line of a frame not showing it.
 
 What a crew's tally says in the mode line of a frame not showing it (the
-app, or its lanes under treemacs: sidebar.el): needs-you, its hands raised,
+app, or its lanes under treemacs: app-sidebar.el): needs-you, its hands raised,
 done and stuck (nothing when none); all, its working agents too; nil,
 nothing.  A crew paused has a ⏸ before it, with nothing else to say too, and
 in the frame showing it (but with nil)."
@@ -2076,7 +2076,7 @@ its agent selected, the cursor on what it asks."
 ;; issues, the issue reader, the minimap, the Activity panel's feed, the
 ;; branches, the inbox, the pulse, the monitors: its own map's),
 ;; grouped: the view's own, then the app's it has and doesn't bind to
-;; something else (menu.el), those of everywhere in the app with them
+;; something else (app-menu.el), those of everywhere in the app with them
 ;; (M-], M-[, M-`, M-*).  The keys are read from the view's map, so a
 ;; key bound elsewhere shows, and one a view lacks isn't listed; each
 ;; command once, its keys joined (j/k), named as below.  What's off stays

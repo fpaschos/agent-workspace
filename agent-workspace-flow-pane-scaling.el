@@ -56,7 +56,7 @@
 (require 'subr-x)
 (require 'agent-workspace)
 (require 'agent-workspace-core)
-(require 'agent-workspace-look)
+(require 'agent-workspace-app-look)
 (require 'agent-workspace-log)
 (require 'agent-workspace-pulse)
 (require 'agent-workspace-coordinator-agents)

@@ -47,7 +47,7 @@
 (require 'agent-workspace)
 (require 'agent-workspace-core)
 (require 'agent-workspace-app)
-(require 'agent-workspace-look)
+(require 'agent-workspace-app-look)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--branch-holder "agent-workspace-worktree")
@@ -159,7 +159,7 @@ merge only if it or MAIN moved since it was last worked out."
 ;; ====== ITS VIEW ======
 
 (defvar agent-workspace-branches-mode-map (make-sparse-keymap)
-  "Keys in the branches' view (set in agent-workspace-keys.el).")
+  "Keys in the branches' view (set in agent-workspace-app-keys.el).")
 
 (defvar-local agent-workspace--branches-project nil "In the branches' view: its project.")
 (defvar-local agent-workspace--branches-rows nil

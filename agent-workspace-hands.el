@@ -73,7 +73,7 @@
 (declare-function agent-workspace--room-feed "agent-workspace-room")
 (declare-function agent-workspace--room-redraw-soon "agent-workspace-room")
 (declare-function agent-workspace--session-shown "agent-workspace-app")
-(declare-function agent-workspace-agent-tabs "agent-workspace-stage")
+(declare-function agent-workspace-agent-tabs "agent-workspace-app-stage")
 (declare-function agent-workspace-next-hand "agent-workspace-app")
 (declare-function agent-workspace-send "agent-workspace-session")
 (defvar agent-workspace--room-entries)

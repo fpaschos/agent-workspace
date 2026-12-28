@@ -61,7 +61,7 @@
 (require 'agent-workspace)
 (require 'agent-workspace-core)
 (require 'agent-workspace-app)
-(require 'agent-workspace-look)
+(require 'agent-workspace-app-look)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--flow-missing "agent-workspace-flows")
@@ -106,7 +106,7 @@
 ;; ====== VARIABLES ======
 
 (defvar agent-workspace-issues-mode-map (make-sparse-keymap)
-  "Keys in the issue list (set in agent-workspace-keys.el).")
+  "Keys in the issue list (set in agent-workspace-app-keys.el).")
 
 (defvar agent-workspace-issues-fetched-functions nil
   "Called with a project and its issues as just fetched.

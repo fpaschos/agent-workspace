@@ -53,7 +53,7 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--bd "agent-workspace-issues")
-(declare-function agent-workspace--fit "agent-workspace-look")
+(declare-function agent-workspace--fit "agent-workspace-app-look")
 (declare-function agent-workspace--flow-leads "agent-workspace-flows")
 (declare-function agent-workspace--flow-of "agent-workspace-flows")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")

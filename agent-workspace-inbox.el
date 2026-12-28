@@ -68,8 +68,8 @@
 (require 'agent-workspace-app)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
-(declare-function agent-workspace--glyph-figure "agent-workspace-look")
-(declare-function agent-workspace--percent-escaped "agent-workspace-look")
+(declare-function agent-workspace--glyph-figure "agent-workspace-app-look")
+(declare-function agent-workspace--percent-escaped "agent-workspace-app-look")
 (declare-function agent-workspace--room-buffer "agent-workspace-room")
 (declare-function agent-workspace--room-feed "agent-workspace-room")
 (declare-function agent-workspace--activity-pane-bring "agent-workspace-room-pane")
@@ -933,7 +933,7 @@ wait)."
 ;; ====== THE INBOX'S VIEW ======
 
 (defvar agent-workspace-inbox-mode-map (make-sparse-keymap)
-  "Keys in the inbox's view (set in agent-workspace-keys.el).")
+  "Keys in the inbox's view (set in agent-workspace-app-keys.el).")
 
 (defvar-local agent-workspace--inbox-view-project nil "In the inbox's view: its project.")
 

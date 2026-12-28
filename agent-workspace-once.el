@@ -71,7 +71,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-ui-waiting "agent-ui-agent")
 (declare-function agent-workspace--background-p "agent-workspace-background")
-(declare-function agent-workspace-glyph "agent-workspace-look")
+(declare-function agent-workspace-glyph "agent-workspace-app-look")
 (declare-function agent-workspace--queued-p "agent-workspace-free")
 (declare-function agent-workspace--typed-p "agent-workspace-free")
 (declare-function agent-workspace--repositories-changed-h "agent-workspace-worktree-repositories")

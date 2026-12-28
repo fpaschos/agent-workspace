@@ -1,8 +1,8 @@
-;;; agent-workspace-keys-tests.el --- Tests for Agent workspace: keys  -*- lexical-binding: t; -*-
+;;; agent-workspace-app-keys-tests.el --- Tests for Agent workspace: keys  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-keys.el: a view's keys as bindings to add Vim's states
+;; agent-workspace-app-keys.el: a view's keys as bindings to add Vim's states
 ;; from (`agent-workspace-keymap-bindings'): its own and a prefix's, not its
 ;; parent's, nor what evil keeps in the map (its states' maps), so binding
 ;; them in evil's states again, each time the keys are bound (a reinstall, a
@@ -25,7 +25,7 @@ needed)."
           (define-key map (vector state) aux))
         (define-key aux keys command)))))
 
-(ert-deftest agent-workspace-keys/a-view-s-bindings ()
+(ert-deftest agent-workspace-app-keys/a-view-s-bindings ()
   "A view's bindings: its own over the app's, once each, a prefix's keys
 too (gr); not its parent's (`special-mode-map')."
   (let* ((map (let ((map (copy-keymap agent-workspace-branches-mode-map)))
@@ -45,7 +45,7 @@ too (gr); not its parent's (`special-mode-map')."
     (should (eq (lookup-key map "<") #'beginning-of-buffer))
     (should-not (rassq #'beginning-of-buffer bindings))))
 
-(ert-deftest agent-workspace-keys/evil-s-states-left-out ()
+(ert-deftest agent-workspace-app-keys/evil-s-states-left-out ()
   "Evil's states' maps in a view's map aren't its bindings: bound in evil's
 states again each time, the same keys, not a state deeper each time (the
 maps nested till ? and reloading the keys took minutes)."
@@ -59,4 +59,4 @@ maps nested till ? and reloading the keys took minutes)."
     (should-not (lookup-key map [normal-state normal-state]))
     (should-not (lookup-key map [normal-state motion-state]))))
 
-;;; agent-workspace-keys-tests.el ends here
+;;; agent-workspace-app-keys-tests.el ends here

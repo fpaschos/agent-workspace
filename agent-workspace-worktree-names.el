@@ -44,7 +44,7 @@
 (require 'agent-workspace-core)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
-(declare-function agent-workspace--percent-escaped "agent-workspace-look")
+(declare-function agent-workspace--percent-escaped "agent-workspace-app-look")
 (declare-function agent-workspace--select-from-anywhere "agent-workspace-app")
 (declare-function agent-workspace--worktree-agent-name "agent-workspace-worktree")
 (defvar agent-workspace-worktrees-directory)

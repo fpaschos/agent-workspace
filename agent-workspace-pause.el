@@ -66,7 +66,7 @@
 (require 'subr-x)
 (require 'agent-workspace)
 (require 'agent-workspace-core)
-(require 'agent-workspace-look)
+(require 'agent-workspace-app-look)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--app "agent-workspace-app")

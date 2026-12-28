@@ -27,7 +27,7 @@
 ;; (pulse.el): a bar that opens into its pane.
 ;;
 ;; A bar on the stage after the pulse's, last, always in view: the stage's
-;; last row when the bars are more than fit (stage.el).  Only while the
+;; last row when the bars are more than fit (app-stage.el).  Only while the
 ;; project has monitors.  "◎ monitors", an icon where an agent's avatar
 ;; is, so it isn't read as one: folded, how many monitors are on, off
 ;; and paused (and not trusted or refused, standing out); on its right the
@@ -67,8 +67,8 @@
 (require 'agent-workspace)
 (require 'agent-workspace-core)
 (require 'agent-workspace-app)
-(require 'agent-workspace-look)
-(require 'agent-workspace-stage)
+(require 'agent-workspace-app-look)
+(require 'agent-workspace-app-stage)
 (require 'agent-workspace-log)
 (require 'agent-workspace-monitors)
 (require 'agent-workspace-pulse)
@@ -109,7 +109,7 @@ Customize while an app runs, it's laid out again at once."
   "The recent firings the monitors' pane shows, at most.")
 
 (defvar agent-workspace-monitors-mode-map (make-sparse-keymap)
-  "Keys in the monitors' pane (set in agent-workspace-keys.el).")
+  "Keys in the monitors' pane (set in agent-workspace-app-keys.el).")
 
 ;; In the monitors' pane's buffer: what it shows, its bar's too.
 (defvar-local agent-workspace--monitors-kept nil

@@ -84,9 +84,9 @@ exceeds `max-lisp-eval-depth')."
     (unwind-protect
         (progn
           (funcall take)
-          (load "agent-workspace-stage" nil t)
+          (load "agent-workspace-app-stage" nil t)
           (funcall take)
-          (load "agent-workspace-stage" nil t)
+          (load "agent-workspace-app-stage" nil t)
           (agent-ui-display canvas)
           (should (equal opened (list canvas))))
       (kill-buffer canvas))))

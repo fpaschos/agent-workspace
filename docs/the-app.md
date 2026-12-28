@@ -912,7 +912,7 @@ compose line in insert state:
     (kbd "RET") #'agent-workspace-compose-send))
 
 (with-eval-after-load 'evil
-  (with-eval-after-load 'agent-workspace-keys
+  (with-eval-after-load 'agent-workspace-app-keys
     (my/agent-workspace-evil-keys)))
 ```
 

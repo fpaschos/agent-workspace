@@ -75,10 +75,10 @@
 (defvar agent-workspace-roles-directory)
 (defvar agent-workspace-worktrees-directory)
 
-;; look.el's and issues.el's, loaded after.
-(declare-function agent-workspace-glyph "agent-workspace-look")
-(declare-function agent-workspace-mode-label "agent-workspace-look")
-(declare-function agent-workspace--fit "agent-workspace-look")
+;; app-look.el's and issues.el's, loaded after.
+(declare-function agent-workspace-glyph "agent-workspace-app-look")
+(declare-function agent-workspace-mode-label "agent-workspace-app-look")
+(declare-function agent-workspace--fit "agent-workspace-app-look")
 (declare-function agent-workspace-issues-ready "agent-workspace-issues")
 (declare-function agent-workspace-crew-members "agent-workspace-saved")
 (declare-function agent-workspace--once-lasting-members "agent-workspace-once")

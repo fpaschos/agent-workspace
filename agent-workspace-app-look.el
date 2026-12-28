@@ -1,4 +1,4 @@
-;;; agent-workspace-look.el --- How an agent looks in the app  -*- lexical-binding: t; -*-
+;;; agent-workspace-app-look.el --- How an agent looks in the app  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -66,7 +66,7 @@
 (declare-function agent-ui-color "agent-ui-core")
 (declare-function agent-ui-background "agent-ui-core")
 (declare-function agent-workspace-agent-panels "agent-workspace-panels")
-(declare-function agent-workspace--tab-name "agent-workspace-stage")
+(declare-function agent-workspace--tab-name "agent-workspace-app-stage")
 (declare-function agent-workspace--background-words "agent-workspace-background")
 (declare-function agent-workspace--favourite-mark "agent-workspace-favourites")
 (declare-function agent-workspace--held "agent-workspace-worktree")
@@ -604,6 +604,6 @@ STATES: only those (`hand', `done', `stuck': what needs you)."
                 parts))))
     (when parts (string-join (nreverse parts) " "))))
 
-(provide 'agent-workspace-look)
+(provide 'agent-workspace-app-look)
 
-;;; agent-workspace-look.el ends here
+;;; agent-workspace-app-look.el ends here

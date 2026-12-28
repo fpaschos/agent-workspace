@@ -210,7 +210,7 @@ For example, an issue shown with `bd show` in a buffer:
 To change a key, bind it in a view's map once the agent workspace is loaded:
 
 ```elisp
-(with-eval-after-load 'agent-workspace-keys
+(with-eval-after-load 'agent-workspace-app-keys
   (define-key agent-workspace-issues-mode-map (kbd "n") #'agent-workspace-issue-next)
   (define-key agent-workspace-issues-mode-map (kbd "p") #'agent-workspace-issue-previous))
 ```

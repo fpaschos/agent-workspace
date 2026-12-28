@@ -70,7 +70,7 @@
 (require 'agent-workspace)
 (require 'agent-workspace-core)
 (require 'agent-workspace-app)
-(require 'agent-workspace-look)
+(require 'agent-workspace-app-look)
 (declare-function agent-workspace--removal-heard-h "agent-workspace-coordinator-agents")
 (declare-function agent-workspace--pad "agent-workspace-worktree-branches")
 (declare-function agent-workspace--pause-heard-h "agent-workspace-pause")
@@ -111,10 +111,10 @@ past them, it scrolls."
   :group 'agent-workspace)
 
 (defvar agent-workspace-room-mode-map (make-sparse-keymap)
-  "Keys in the room's feed, its Activity panel (set in agent-workspace-keys.el).")
+  "Keys in the room's feed, its Activity panel (agent-workspace-app-keys.el).")
 
 (defvar agent-workspace-compose-mode-map (make-sparse-keymap)
-  "Keys in the room's compose line (set in agent-workspace-keys.el).")
+  "Keys in the room's compose line (set in agent-workspace-app-keys.el).")
 
 (defvar-local agent-workspace--room-project nil "In the room's buffers: its project.")
 (defvar-local agent-workspace--room-entries nil "In the feed: its entries, the oldest first.")

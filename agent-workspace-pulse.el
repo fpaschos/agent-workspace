@@ -27,7 +27,7 @@
 ;; waits, for a crew too big for its bars and the minimap to tell.
 ;;
 ;; A bar on the stage after every agent's, always in view: the stage's last
-;; row when the bars are more than fit (stage.el).  "∑ pulse", an icon and
+;; row when the bars are more than fit (app-stage.el).  "∑ pulse", an icon and
 ;; no avatar: folded, the issues closed today, the median time from claimed
 ;; to closed (the last 7 days), the agents working, napping and with a hand
 ;; raised, what the agents cost today (if it fits); on its right, in the
@@ -84,8 +84,8 @@
 (require 'agent-workspace)
 (require 'agent-workspace-core)
 (require 'agent-workspace-app)
-(require 'agent-workspace-look)
-(require 'agent-workspace-stage)
+(require 'agent-workspace-app-look)
+(require 'agent-workspace-app-stage)
 (require 'agent-workspace-issues)
 (require 'agent-workspace-issues-reader)
 (require 'agent-workspace-log)
@@ -149,7 +149,7 @@ Fewer: the pulse doesn't say when its queue clears.")
   "What the pulse's line says on hover, where its parts say nothing else.")
 
 (defvar agent-workspace-pulse-mode-map (make-sparse-keymap)
-  "Keys in the pulse's pane (set in agent-workspace-keys.el).")
+  "Keys in the pulse's pane (set in agent-workspace-app-keys.el).")
 
 (defvar agent-workspace--pulse-hands (make-hash-table :test #'eq :weakness 'key)
   "When each agent's hand was raised: an agent to a `float-time'.")
@@ -1696,7 +1696,7 @@ Its role files checked once (`agent-workspace--roles-checked')."
 ;; ====== ON THE STAGE ======
 
 (defun agent-workspace--pulse-show (window project open)
-  "PROJECT's pulse in WINDOW, on its stage (stage.el's `agent-workspace--stack').
+  "PROJECT's pulse in WINDOW, on its stage (`agent-workspace--stack').
 OPEN: its pane, its line its header line; else its bar.  The histories it
 lacks read (`agent-workspace--pulse-read': folded, the ready issues')."
   (set-window-dedicated-p window nil)

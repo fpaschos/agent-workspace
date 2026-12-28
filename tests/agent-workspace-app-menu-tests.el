@@ -1,8 +1,8 @@
-;;; agent-workspace-menu-tests.el --- Tests for Agent workspace: ?'s menu  -*- lexical-binding: t; -*-
+;;; agent-workspace-app-menu-tests.el --- Tests for Agent workspace: ?'s menu  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-menu.el: ? opens a menu (transient's) of the keys of the
+;; agent-workspace-app-menu.el: ? opens a menu (transient's) of the keys of the
 ;; view it's pressed in, grouped, its keys read from the view's map: across
 ;; the bottom of the frame, its full width, whatever
 ;; `transient-display-buffer-action' says (other menus still where it puts
@@ -56,7 +56,7 @@ Other menus open below the selected window, as Doom has them."
   (mapcar (lambda (w) (list (buffer-name (window-buffer w)) (window-total-width w) (window-total-height w)))
           (window-list nil 'nomini (frame-first-window))))
 
-(ert-deftest agent-workspace-menu/across-the-frame-s-bottom ()
+(ert-deftest agent-workspace-app-menu/across-the-frame-s-bottom ()
   "? opens the menu across the bottom of the frame, its full width (under
 the issue list too), its groups side by side, though other menus open
 below the selected window; C-g closes it, the windows as they were."
@@ -91,7 +91,7 @@ below the selected window; C-g closes it, the windows as they were."
         (should (< (window-total-width window) (window-total-width (frame-root-window))))
         (should (eq (window-in-direction 'above window) (get-buffer-window "*a view*")))))))
 
-(ert-deftest agent-workspace-menu/its-rows ()
+(ert-deftest agent-workspace-app-menu/its-rows ()
   "Each row: its keys joined (j/k, RET/l/o) and padded to its group's
 widest, the labels lined up; q's row saying q closes the menu, and what q
 does once it's closed."
@@ -114,7 +114,7 @@ does once it's closed."
       ;; ? itself isn't a row: it closes the menu.
       (should-not (seq-find (lambda (line) (string-search "these keys" line)) lines)))))
 
-(ert-deftest agent-workspace-menu/a-key-runs-its-command-there ()
+(ert-deftest agent-workspace-app-menu/a-key-runs-its-command-there ()
   "A key in the menu runs its command in the view ? was pressed in, the
 cursor where it was, the menu closed first: a row's first key, its others
 (k of j/k, o of RET/l/o), one of the app's."
@@ -138,7 +138,7 @@ cursor where it was, the menu closed first: a row's first key, its others
                        '((give "*a view*" 2) (previous "*a view*" 2) (open "*a view*" 2 nil)
                          (interrupt "*a view*" 2))))))))
 
-(ert-deftest agent-workspace-menu/q-and-?-close-it ()
+(ert-deftest agent-workspace-app-menu/q-and-?-close-it ()
   "q and ? close the menu, nothing run: not the view's q (the stage again,
 in the branches' view), nor ? again."
   (let ((ran nil))
@@ -159,7 +159,7 @@ in the branches' view), nor ? again."
           (execute-kbd-macro "q")
           (should (equal ran '(quit))))))))
 
-(ert-deftest agent-workspace-menu/in-an-agent-s-session ()
+(ert-deftest agent-workspace-app-menu/in-an-agent-s-session ()
   "In an agent's session, the menu has its prefix map's keys: ] and [ the
 next and previous agent, the app's."
   (with-temp-buffer
@@ -169,4 +169,4 @@ next and previous agent, the app's."
                       (cdr (assoc "Here" groups))))
       (should (member '((("q" . transient-quit-one)) "close; then q: leave") (cdr (assoc "The app" groups)))))))
 
-;;; agent-workspace-menu-tests.el ends here
+;;; agent-workspace-app-menu-tests.el ends here

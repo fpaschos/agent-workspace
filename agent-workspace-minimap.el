@@ -69,7 +69,7 @@
 (require 'agent-workspace)
 (require 'agent-workspace-core)
 (require 'agent-workspace-app)
-(require 'agent-workspace-look)
+(require 'agent-workspace-app-look)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace-activity "agent-workspace-minimap-activity")
@@ -139,7 +139,7 @@ its GLYPHs drawn a column wide there, else its last.")
 \(FONT (KIND GLYPH . FACE)...), FONT what they were measured with.")
 
 (defvar agent-workspace-minimap-mode-map (make-sparse-keymap)
-  "Keys in the minimap (set in agent-workspace-keys.el).")
+  "Keys in the minimap (set in agent-workspace-app-keys.el).")
 
 (defvar agent-workspace--minimap-shown (make-hash-table :test #'equal)
   "A project's minimap shown (t) or hidden (:hidden);
@@ -177,7 +177,7 @@ lanes.")
               header-line-format '(:eval (agent-workspace--minimap-header))))
 
 ;; ====== A CREW'S LANES' WINDOW ======
-;; The minimap's and the crew's under treemacs (sidebar.el) alike: the
+;; The minimap's and the crew's under treemacs (app-sidebar.el) alike: the
 ;; minimap's lines, as wide as its window, padded, the cursor on its lane; a
 ;; side window as tall as they are, its header line and its padding, to the
 ;; pixel, its height kept.

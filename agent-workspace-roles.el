@@ -151,8 +151,8 @@ elsewhere).")
 (declare-function agent-workspace-flow-problems "agent-workspace-flows")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 
-;; stage.el's, loaded after.
-(declare-function agent-workspace--headers-stale "agent-workspace-stage")
+;; app-stage.el's, loaded after.
+(declare-function agent-workspace--headers-stale "agent-workspace-app-stage")
 
 (defvar agent-workspace--roles-cache (make-hash-table :test #'equal)
   "A project's roles, as last read.

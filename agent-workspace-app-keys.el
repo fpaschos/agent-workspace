@@ -1,4 +1,4 @@
-;;; agent-workspace-keys.el --- The app's keys  -*- lexical-binding: t; -*-
+;;; agent-workspace-app-keys.el --- The app's keys  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -45,7 +45,7 @@
 (require 'agent-workspace-core)
 
 ;; The views whose maps it binds.
-(require 'agent-workspace-stage)
+(require 'agent-workspace-app-stage)
 (require 'agent-workspace-issues)
 (require 'agent-workspace-room)
 (require 'agent-workspace-inbox)
@@ -56,7 +56,7 @@
 (require 'agent-workspace-flow-pane)
 (require 'agent-workspace-monitors-pane)
 (require 'agent-workspace-room-pane)
-(require 'agent-workspace-sidebar)
+(require 'agent-workspace-app-sidebar)
 
 (defconst agent-workspace-app-keys
   '(("c" . agent-workspace-new-here) ("i" . agent-workspace-interrupt-here)
@@ -270,6 +270,6 @@ Else nil."
               `(menu-item "" ,command
                           :filter ,(if graphic #'agent-workspace--in-app-graphic #'agent-workspace--in-app))))
 
-(provide 'agent-workspace-keys)
+(provide 'agent-workspace-app-keys)
 
-;;; agent-workspace-keys.el ends here
+;;; agent-workspace-app-keys.el ends here
