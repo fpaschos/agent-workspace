@@ -96,8 +96,8 @@ FOLDER."
 
 (defvar agent-workspace--names-tick 0
   "Counted up when an agent's worktree moves (renamed, its session
-starting).  A buffer's file's agent, kept (`agent-workspace--buffer-where'), is then
-worked out again.")
+starting).  A buffer's file's agent, kept
+\(`agent-workspace--buffer-where'), is then worked out again.")
 
 (defvar-local agent-workspace--where-kept nil
   "The buffer's file's agent as last worked out: a plist.
