@@ -24,11 +24,14 @@
 ;;; Commentary:
 
 ;; The coordinator: plain code that decides what happens next to an issue,
-;; from the outcome its step had.  It decides two things here: where the
+;; from the outcome its step had.  It decides three things here: where the
 ;; outcome leads, with the labels, the status, the assignee and the note
 ;; that come with it (`agent-workspace-coordinator-work-out', which changes
-;; nothing); and, when the issue isn't as it was read, whether the move
-;; still holds (`agent-workspace-coordinator-make', which makes it).
+;; nothing); when the issue isn't as it was read, whether the move
+;; still holds (`agent-workspace-coordinator-make', which makes it); and which
+;; ready issue goes to which free agent, with why for each that goes to none
+;; (`agent-workspace-coordinator-match', which changes nothing: the agents'
+;; loops, loops.el, still take their issues themselves).
 ;;
 ;; How each thing is done is other files': reading the flows and an issue's
 ;; steps so far (flows.el), a step's labels (flow-prompt.el),
@@ -94,6 +97,7 @@
 (require 'agent-workspace-flow-prompt)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--at-rest-p "agent-workspace-free")
 (declare-function agent-workspace--bd-ask "agent-workspace-issues")
 (declare-function agent-workspace--bd-issue "agent-workspace-issues")
 (declare-function agent-workspace--bd-now "agent-workspace-issues")
@@ -110,6 +114,7 @@
 (declare-function agent-workspace--flow-starts "agent-workspace-flows")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
 (declare-function agent-workspace--issue "agent-workspace-issues")
+(declare-function agent-workspace--issue-left-id "agent-workspace-repositories")
 (declare-function agent-workspace--issue-role "agent-workspace-issues")
 (declare-function agent-workspace--log-open "agent-workspace-log")
 (declare-function agent-workspace--log-write "agent-workspace-log")
@@ -119,10 +124,15 @@
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-hands-to "agent-workspace-handover")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
+(declare-function agent-workspace-once-p "agent-workspace-once")
+(declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (declare-function agent-workspace-room-moved "agent-workspace-room")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (defvar agent-workspace-flows-directory)
+;; roles.el's; scaling-decide.el's.
+(defvar agent-workspace--roles-checked)
+(defvar agent-workspace--scaling-rested)
 
 ;; ====== A FLOW IN MEMORY ======
 
@@ -956,6 +966,131 @@ the coordinator does itself: it looks (steps.el)."
                                               :role (and agent (agent-workspace-agent-role agent))
                                               :issue id :outcome outcome :flow flow :from from :to to :why why))
     (agent-workspace--steps-soon project)))
+
+;; ====== WHICH READY ISSUE GOES TO WHICH AGENT ======
+;; The order is the one the agents' loops take issues in: an agent's own first
+;; (one you assigned to it), then the one it left with changes not committed,
+;; which its worktree is on still, then those nobody has, as bd ready lists
+;; them.  Only the last are shared out between a role's agents.
+
+(defun agent-workspace--coordinator-queue-role (project issue)
+  "The role whose agents ISSUE of PROJECT, a ready one, is for, or nil.
+By its step in its flow, else by its labels.  nil for one no agent does: an
+epic, or one at a step of yours or one that code does."
+  (let* ((labels (plist-get issue :labels))
+         (flow (car (agent-workspace--flow-of project labels)))
+         (role (if flow
+                   (plist-get (agent-workspace--flow-place project flow labels) :role)
+                 (agent-workspace--issue-role project labels))))
+    (unless (or (equal (plist-get issue :type) "epic") (equal role "user"))
+      role)))
+
+(defun agent-workspace--coordinator-free (project)
+  "PROJECT's agents that can start on an issue now, the one free longest first.
+At rest, on no issue, whether their loop is on or not.  Since when isn't
+known of one: last.  Free as long: in the crew's order.  Not one made for
+one job: it takes no issue of the queue."
+  (let ((since (lambda (agent) (or (gethash agent agent-workspace--scaling-rested) 1.0e+INF))))
+    (sort (seq-filter (lambda (agent)
+                        (and (agent-workspace-live-p agent)
+                             (agent-workspace--at-rest-p agent)
+                             (not (agent-workspace-agent-issue agent))
+                             (not (agent-workspace-once-p agent))))
+                      (agent-workspace-agents project))
+          (lambda (a b) (< (funcall since a) (funcall since b))))))
+
+(defun agent-workspace--coordinator-held (held issue agent)
+  "Why AGENT can't have ISSUE's branch, by HELD, or nil.
+HELD: as `agent-workspace-coordinator-match' takes it."
+  (nth 2 (seq-find (pcase-lambda (`(,id ,name . ,_))
+                     (and (equal id (plist-get issue :id)) (equal name (agent-workspace-agent-name agent))))
+                   held)))
+
+(defun agent-workspace--coordinator-waits (project issue role free held)
+  "Why ISSUE of PROJECT, for ROLE, goes to no agent: (REASON . WHY).
+FREE: the agents free, those given another issue too.  HELD, and what REASON
+and WHY are: `agent-workspace-coordinator-match'."
+  (let* ((name (plist-get issue :assignee))
+         (yours (not (member name '(nil ""))))
+         (agent (and yours (agent-workspace-agent name project)))
+         (able (seq-filter (lambda (other) (if yours (eq other agent) (equal (agent-workspace-agent-role other) role)))
+                           free))
+         (on (seq-filter #'agent-workspace-agent-loop able))
+         (branch (seq-some (lambda (other) (agent-workspace--coordinator-held held issue other)) on)))
+    (cond
+     ((agent-workspace-paused-p project) '(paused . "the crew is paused"))
+     ((and yours (not agent)) (cons 'assignee (format "it's assigned to %s, who isn't in the crew" name)))
+     ((and yours (not (equal (agent-workspace-agent-role agent) role)))
+      (cons 'assignee (format "it's assigned to %s, whose role is %s, and it's for the %ss"
+                              name (agent-workspace-agent-role agent) role)))
+     (branch (cons 'branch branch))
+     ((and able (not on))
+      (cons 'off (if yours (format "it's assigned to %s, whose loop is off" name)
+                   (format "the loop of every free %s is off" role))))
+     (yours (cons 'assignee (format (if on "it's assigned to %s, who gets another issue first"
+                                      "it's assigned to %s, who isn't free")
+                                    name)))
+     (t (cons 'role (format "no %s is free" role))))))
+
+(defun agent-workspace-coordinator-match (project issues &optional held)
+  "Work out which of ISSUES, PROJECT's ready ones, goes to which free agent.
+
+ISSUES: issue plists, in the order bd ready lists them, P0 first.  HELD: the
+branches that git says can't be had yet, an (ID NAME WHY) each: the agent
+NAME can't have issue ID's, as another uses it, or has changes not committed
+on it.  For example, (\"demo-1\" \"bob\" \"task/demo-1 is ada's: it's working
+on it\").  git isn't asked here: ask it of the pairs, then call this again
+with what it held.
+
+Return a plist:
+:pairs, those to make, an (ISSUE . AGENT) each, an agent in one at most;
+:waiting, the others, a plist each: :issue, :role, the one it's for,
+:reason, and :why, in words, \"no builder is free\".  REASON is one of:
+paused, the crew is;
+assignee, it's assigned to an agent that isn't free, that gets another
+first, or that isn't one for it;
+off, the loop of each agent free for it is;
+branch, HELD says so of an agent free for it;
+role, no agent of its role is free, or those that are get other issues.
+Both in ISSUES' order.  An issue that no agent does (an epic, a step of
+yours, or one that code does) is in neither.
+
+An issue assigned to an agent goes to that agent only, before any other.
+Then an agent gets the one it left with changes not committed.  Each of the
+rest goes to the agent of its role that has been free longest.  Changes
+nothing, and runs neither bd nor git."
+  (let* ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
+         (queue (seq-keep (lambda (issue)
+                            (when-let* ((role (agent-workspace--coordinator-queue-role project issue)))
+                              (cons issue role)))
+                          issues))
+         (free (agent-workspace--coordinator-free project))
+         (left (unless (agent-workspace-paused-p project)
+                 (seq-filter #'agent-workspace-agent-loop free)))
+         (pairs nil))
+    (cl-flet ((give (fits)
+                ;; Each issue not given yet, to the first agent left that
+                ;; FITS says it may go to.
+                (pcase-dolist (`(,issue . ,role) queue)
+                  (when-let* (((not (assq issue pairs)))
+                              (agent (seq-find (lambda (agent)
+                                                 (and (equal (agent-workspace-agent-role agent) role)
+                                                      (funcall fits issue agent)
+                                                      (not (agent-workspace--coordinator-held held issue agent))))
+                                               left)))
+                    (push (cons issue agent) pairs)
+                    (setq left (remq agent left)))))
+              (nobodys-p (issue) (member (plist-get issue :assignee) '(nil ""))))
+      (give (lambda (issue agent) (equal (plist-get issue :assignee) (agent-workspace-agent-name agent))))
+      (give (lambda (issue agent)
+              (and (nobodys-p issue) (equal (plist-get issue :id) (agent-workspace--issue-left-id agent)))))
+      (give (lambda (issue _) (nobodys-p issue))))
+    (list :pairs (seq-keep (lambda (entry) (assq (car entry) pairs)) queue)
+          :waiting (cl-loop for (issue . role) in queue
+                            unless (assq issue pairs)
+                            collect (pcase-let ((`(,reason . ,why)
+                                                 (agent-workspace--coordinator-waits project issue role free held)))
+                                      (list :issue issue :role role :reason reason :why why))))))
 
 (provide 'agent-workspace-coordinator)
 

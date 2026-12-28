@@ -341,6 +341,43 @@ A move, a plist:
 - `:others`, for an outcome that leads to another flow: the issues it goes on as, each `:id` (if filed), `:flow`, `:job`, `:role`, `:labels`,
   `:status` and `:link`.
 
+### Which agent gets a ready issue
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-coordinator-match PROJECT ISSUES &optional HELD)` | Works out which of PROJECT's ready ISSUES goes to which free agent, and why each of the others goes to none, as below. Changes nothing, and runs neither `bd` nor `git`. ISSUES: issue plists, in the order `bd ready` lists them. HELD: the branches that `git` says an agent can't have yet, `(ID NAME WHY)` each: issue ID's, for the agent NAME. |
+
+Nothing calls it yet: the agents' [loops](working-together.md#loops) still take their issues themselves, in the same
+order.
+
+1. An issue assigned to an agent goes to that agent only, before any other issue.
+2. An agent gets the issue that it left with changes not committed.
+3. Each of the rest, the highest priority first, goes to the agent of its role that has been free longest.
+
+It returns a plist:
+
+- `:pairs`, `(ISSUE . AGENT)` each. An agent is in one at most.
+- `:waiting`, the issues that go to nobody, a plist each: `:issue`; `:role`, the one it's for; `:reason`, and `:why`, the
+  same in words.
+
+| `:reason` | Why it goes to nobody |
+|---|---|
+| `paused` | The crew is paused. |
+| `assignee` | The agent it's assigned to isn't free, gets another issue first, has another role, or isn't in the crew. |
+| `off` | The agents free for it have their loop off. |
+| `branch` | HELD has it for an agent free for it: another agent still uses its branch, or has changes not committed on it. |
+| `role` | No agent of its role is free, or those that are get other issues. |
+
+An issue that no agent does is in neither: an epic, or one at a step of yours or one that code does.
+
+```elisp
+;; Say why each ready issue waits, as the issues were last fetched.
+(add-hook 'agent-workspace-issues-fetched-functions
+          (lambda (project data)
+            (dolist (waiting (plist-get (agent-workspace-coordinator-match project (plist-get data :ready)) :waiting))
+              (message "%s: %s" (plist-get (plist-get waiting :issue) :id) (plist-get waiting :why)))))
+```
+
 ## The Activity panel
 
 The [Activity panel](the-app.md#the-activity-panel)'s feed is the crew's room: each entry a plist, its `:kind` talk
