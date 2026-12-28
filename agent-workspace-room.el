@@ -386,7 +386,7 @@ first lines, TAB showing it whole: a one-job agent's result)."
 (defun agent-workspace--room-width (project windows)
   "The width PROJECT's feed is drawn to: the first of WINDOWS's (its own).
 None: the stage's in its app's frame (the selected one without), where
-its Activity panel goes: the frame's width, the issue list's off; 90 in
+its Activity panel goes: the frame's width, the issue list's off; 117 in
 a frame 180 wide."
   (if windows
       (window-body-width (car windows))
