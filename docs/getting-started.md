@@ -18,8 +18,9 @@ where the crew talks to you. From a shell, one command does the same: `bin/agent
   (`hands-to`). The text after it is their instructions.
 - A **crew file** lists the agents a crew should have: `agents: scribe, builder 2, reviewer`. Picking it makes those
   the crew lacks.
-- The **issues** are the project's [Beads](https://github.com/gastownhall/beads) issues, read and written with `bd`.
-  An agent takes one you give it, or, when it **loops**, the next ready issue its role's labels say.
+- The **issues** are the project's [Beads](https://github.com/gastownhall/beads) issues, read and written with `bd`. An
+  agent gets one you give it, or, when its **loop** is on, the next ready issue its role's labels say, from the crew's
+  **coordinator** (code, not an agent).
 - The **app** shows the issues on the left (with the **minimap** under them), and the **stage** beside them: a pane per
   agent, the selected one open, and the **Activity panel**, the crew's chat and all it does, its bar last.
 - You review each branch and merge it, or the crew's reviewer does. Agents never push.
@@ -166,9 +167,10 @@ In a git repository with a commit, whose issues Beads tracks (`bd init`):
 3. `#` opens the Activity panel on the stage, the cursor in its compose line, at its bottom:
    `#scribe we need string escapes in the lexer`. The scribe writes the issue with you, with `bd`, labelled for the
    builders.
-4. The issue shows under **Ready**, for the builders. The builder, free and looping, takes it: it claims it as itself,
-   its worktree goes on the branch `feat/demo-a1b-lexer-string-escapes`, and its fresh session gets
-   `Work on demo-a1b: Lexer: string escapes`. The issue moves to **In progress**, with the builder on it.
+4. The issue shows under **Ready**, for the builders. The builder is free, its loop on: the crew's coordinator gives it
+   the issue, claimed as the builder. Its worktree goes on the branch `feat/demo-a1b-lexer-string-escapes`, and its
+   fresh session gets `Work on demo-a1b: Lexer: string escapes`. The issue moves to **In progress**, with the builder on
+   it.
 5. When it wants to run a command its role doesn't allow, it raises its hand: the Activity panel, its bar and its
    pane's header line show the options as buttons. `a` goes to the next raised hand, `A` answers it.
 6. Done, the builder hands the issue to the reviewers. The reviewer reviews its branch. Changes asked go back to the
@@ -216,12 +218,12 @@ A crew's agent is told, in its system prompt, after agent-shell's (`agent-shell-
 - that it works for you: its work comes from you, in its session, the Activity panel or an issue you give it;
 - where it works: its own worktree, never your checkout; on the branch made for it, never switching, making or renaming
   one; its `bd` commands run as itself (`BEADS_ACTOR`);
-- that it holds one issue at a time: the one the crew gave it (its loop, or you with `t` or `give`). It never takes
-  another itself while it holds one. When another must come first, it says
-  so, in its answer or with its hand raised: it finishes the one it holds or hands it back
-  ([`finish --outcome hand-back`](command-line.md#finish)), and the crew gives it the next, in a fresh session on a
-  branch of its own. Holding none, it [takes](command-line.md#take) an issue you ask it, in its conversation, to work
-  on, and only then. The Activity panel says it when an agent holds two anyway;
+- that it holds one issue at a time: the one the crew gave it (the coordinator, or you with `t` or `give`). It never
+  takes another itself while it holds one. When another must come first, it says so, in its answer or with its hand
+  raised: it finishes the one it holds or hands it back ([`finish --outcome hand-back`](command-line.md#finish)), and
+  the crew gives it the next, in a fresh session on a branch of its own. Holding none, it [takes](command-line.md#take)
+  an issue you ask it, in its conversation, to work on, and only then. The Activity panel says it when an agent holds
+  two anyway;
 - that it never changes an issue's labels, status or assignee with `bd`, nor closes, reopens or deletes one: those
   commands are [denied it](roles.md#issues-moved-by-the-crews-commands-alone);
 - the project's roles and the labels of the issues each is for;

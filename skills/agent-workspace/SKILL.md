@@ -9,31 +9,32 @@ description: >-
 
 # Agent workspace
 
-A **crew** is several coding agents at work on one project, run from Emacs. Each has a name, a **role**, and a git
-worktree of its own, on a branch made for each piece of its work. The project's issues, in Beads (`bd`), carry the work
-between them: an agent finishes its part, hands the issue to the next role, and a free agent of that role takes it.
+A **crew** is several coding agents on one project, run from Emacs. Each has a name, a **role**, and a git
+worktree of its own, on a branch made for each piece of work. The project's issues, in Beads (`bd`), carry the work
+between them: its part done, an agent hands the issue to the next role, and a free agent of it gets it.
 
 | Word | What it is |
 |---|---|
 | Role | What a kind of agent does and may do: a file, its rules, then its instructions. It says which issues are its (`labels`) and where they go next (`hands-to`, `returns-to`) |
-| Loop | An agent taking issues by itself, one after the other: those labelled for its role |
+| Coordinator | Code, no agent: gives out ready issues, does a flow's merges, commands |
+| Loop | An agent's switch: on, the coordinator gives it issues; off, only the user |
 | Hand-over | An issue moved to another role: its labels changed, open again, what's needed next in its notes |
 | Flow | A file saying how one kind of issue moves, step by step. Optional |
-| Monitor | A file that acts on the crew by itself, on a schedule or when something happens |
-| Crew file | A list of roles and how many of each, made at once |
+| Monitor | A file that acts on the crew by itself, on a schedule or as something happens |
+| Crew file | Roles and how many of each, made at once |
 | Lead | The one role that runs the crew (gives issues, wakes, adds agents), only on the user's word |
 
 ## How an issue moves
 
 1. **It's filed**, with a role's label. That label sends it to the role: there's no other queue.
 2. **It's ready** once it's open, nobody's, and what it depends on is closed.
-3. **It's taken.** A looping agent of the role, once free, claims the highest priority one ready: in progress, assigned
-   to it. The user can give one to an agent too, and so can the lead when they ask. The agent starts on it in
-   a fresh session, on the issue's branch, and holds no other meanwhile. Asked by
-   the user to work on one, an agent that holds none runs `agent-workspace take ID` and ends its turn.
+3. **It's given.** The coordinator gives the highest priority one ready to a free agent of the role, its loop on: in
+   progress, assigned to it. No agent looks for one. The user can give one too, or the lead when they ask. The agent
+   starts on it in a fresh session, on its branch, and holds no other. Asked by the user to work on one, an agent that
+   holds none runs `agent-workspace take ID` and ends its turn.
 4. **It's handed on.** Its part done, the agent runs `agent-workspace finish --outcome NAME --notes "..."`. That moves
-   the issue to the next role: its role's labels off, the next role's on, status `open`, no assignee, and its notes
-   saying what the next one needs. `bd`'s own commands for this (`bd close`...) are
+   the issue to the next role: its role's labels off, the next role's on, `open`, no assignee, its notes saying
+   what the next one needs. `bd`'s own commands for this (`bd close`...) are
    [denied all but a lead](../../docs/roles.md#issues-moved-by-the-crews-commands-alone). The next role is:
    - in a flow (a `flow:` label): the next step of the flow, by the outcome the agent's step had. The message that gave
      it the issue says each outcome, with its command (its system prompt does, if its session started again since). At a
@@ -43,8 +44,8 @@ between them: an agent finishes its part, hands the issue to the next role, and 
    - in no flow, `hands-to: any` (a triager): the outcome is a role, a flow's step (`FLOW/STEP`), or `duplicate`
      (closed, `--filed` the one that stays open).
 5. **It's sent back** the same way when something must change: open and unassigned, by the flow's `rerun`, which gives it
-   back the label it had there, or the role's `returns-to` (the outcome `changes`). Any free agent of that role takes it,
-   on its branch, with its commits: the notes must say all it needs. Once fixed, it's handed on as in 4.
+   back the label it had there, or the role's `returns-to` (the outcome `changes`). Any free agent of that role gets it,
+   on its branch, with its commits: the notes must say all it needs.
 6. **It's closed** by the agent whose step is the last: in a flow, at an outcome with no step after it, or one that goes
    on as another issue; after a flow's `uses: merge` or `run`, by the crew; in no flow, by the starter reviewer, once it
    merged.

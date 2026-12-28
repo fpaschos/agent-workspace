@@ -210,7 +210,7 @@ is optional, and leaving it out keeps how things work today. The check (`agent-w
 
 ### Move substantial functionality to separate files
 
-The code is split by concern (`agent-workspace-app.el`, `agent-workspace-room.el`, `agent-workspace-loops.el`...).
+The code is split by concern (`agent-workspace-app.el`, `agent-workspace-room.el`, `agent-workspace-dispatch.el`...).
 When adding substantial new functionality, put it in a file of its own, and add it to `agent-workspace-parts.el`.
 
 ### Avoid premature customization
@@ -292,13 +292,13 @@ tests share:
 
 - throwaway git and Beads projects (`agent-workspace-test-bd-init`);
 - a stand-in bd (`tests/stand-in-bd.pl`, `agent-workspace-test-with-stand-in-bd`): bd's commands the agent workspace
-  runs, answered at once from a JSON file, for the tests of what it does with bd's answers (a loop's). A few tests
-  stay on the real bd, end to end: its answers are what the stand-in copies;
+  runs, answered at once from a JSON file, for the tests of what it does with bd's answers (the coordinator's). A few
+  tests stay on the real bd, end to end: its answers are what the stand-in copies;
 - a stand-in agent (`tests/stand-in.el`, run through agent-shell's mock agent kind), so no real agent runs;
 - the four first starter roles and two crews (`tests/fixtures/`, `agent-workspace-test-with-four-starters`), so a
   starter added doesn't change what the tests of how roles are listed expect;
-- crews on those stand-ins, for the tests of loops and of issues given, in a file those tests require
-  (`tests/agent-workspace-loops-helper.el`);
+- crews on those stand-ins, for the tests of the issues the coordinator and you give, in a file those tests require
+  (`tests/agent-workspace-dispatch-helper.el`);
 - no file watches: a test that changes what one watches calls its callback itself.
 
 Test files run side by side (below): a test waits for what it's waiting for (a state, an event:

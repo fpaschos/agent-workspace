@@ -6,8 +6,10 @@ ask each other questions. An agent always works with you: the others, and events
 
 ## Loops
 
-An agent can work through the project's issues by itself. A new agent whose role has `labels` (a builder, a reviewer)
-loops from the start, in a project whose issues Beads tracks. An agent whose role has none (a scribe) doesn't.
+The crew's coordinator, code and not an agent, gives the project's ready issues to its free agents. An agent's **loop**
+says whether it's given any: with it on, it works through the issues of its role, one after the other; with it off, it
+gets only what you give it. It's on from the start for a new agent whose role has `labels` (a builder, a reviewer), in a
+project whose issues Beads tracks. It stays off for one whose role has none (a scribe).
 
 | Key or command | Action |
 |---|---|
@@ -16,11 +18,14 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
 
 - The Activity panel says so as a looping agent joins. Its bar and its [minimap](the-app.md#the-minimap) lane show `↻`
   while it loops.
-- Once free, a looping agent takes the next issue: one you gave it first (`t`), then one assigned to it, then one it
-  left with [changes not committed](#changes-not-committed), else the next ready one its role's `labels` say, the
-  highest priority first. One sent back is among those, for any free agent of the role. One assigned to another agent
+- The coordinator looks at the ready issues when an agent becomes free, an issue moves, the project's `.beads` changes,
+  a loop is turned on, an agent joins or the crew resumes, and every 5 minutes. One look serves all the free agents.
+- Once free, a looping agent is given the next issue: one you gave it first (`t`), then one assigned to it, then one it
+  left with [changes not committed](#changes-not-committed). The other ready ones go by priority, the highest first,
+  each to the agent of its role that has been free longest. One sent back is among those. One assigned to another agent
   is that agent's alone.
-- It claims the issue as itself (`bd ready --claim`), so two looping agents never get the same one.
+- The issue is claimed as the agent, so nobody else gets it. If someone else claimed it first (you in a shell, another
+  Emacs), the agent is given the next one.
 - Its session starts again for each issue, with a fresh context, on the issue's [branch](agents.md#its-branches). It
   gets the issue as `t` gives it: "Work on demo-a1b: ...".
 - One issue at a time: an agent is told to hold only the one the crew gave it, and never claim another itself while it
@@ -30,17 +35,17 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
   the pulse's agents table shows both on its row.
 - It's free once its turn has ended, nothing of it runs in the background (it's
   [waiting](agents.md#waiting-on-its-background-work) meanwhile), and its issue is closed or handed over. An agent
-  whose turn ends with its issue still in progress takes no other: it's reminded once to say how its part ended, then
+  whose turn ends with its issue still in progress is given no other: it's reminded once to say how its part ended, then
   you're asked ([No outcome reported](#no-outcome-reported)). A raised hand waits for you too.
 - When no issue is left, it naps: `☾ napping: nothing to do`. The Activity panel says so once (and
-  `agent-workspace-nap-functions` are called). It wakes when an issue for it comes: it looks when the project's
-  `.beads` changes, and every 5 minutes. A look that finds nothing says nothing. A message to a napping agent starts a
-  turn, and it naps again after, quietly, if nothing came.
-- It tries again 30 seconds later, with the same issue in its session, if its turn stops on an error, its session
-  doesn't start, `bd` fails, or its worktree has uncommitted changes (no issue is claimed then).
+  `agent-workspace-nap-functions` are called). It wakes when an issue for it comes. A look that finds nothing says
+  nothing. A message to a napping agent starts a turn, and it naps again after, quietly, if nothing came.
+- After a failure, the coordinator tries the agent again 30 seconds later, with the same issue in its session: its turn
+  stopped on an error, its session didn't start, `bd` failed, or its worktree had uncommitted changes (the issue is
+  given back then).
 - An issue whose branch another agent still uses is no failure. That agent's turn on it isn't over, it has uncommitted
   changes there, or a command still runs in its [worktree of another
-  repository](agents.md#its-worktrees-of-other-repositories). The issue is left for later and the next ready one taken,
+  repository](agents.md#its-worktrees-of-other-repositories). The issue is left for later and the next ready one given,
   the Activity panel saying so once: `leaves demo-a1b for later: feat/demo-a1b-… of agent-ui is ken's: it's working on
   it`. It's looked at again as an agent's turn or background work ends, `.beads` changes, and every 5 minutes. With only
   such issues left, the agent doesn't nap.
@@ -49,21 +54,22 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
   back`), or no longer the agent's.
 - After 3 failures in a row it stops: stuck, saying why. A turn that ends without an error resets the count. To start it
   again:
-  - `L` twice (its loop off, then on), or `bin/agent-workspace loop NAME on`: it goes on with the issue it holds, or
-    takes the next ready one. `bd` is asked in the background which: `stuck on demo-a1b: waiting for bd` when it's slow.
-  - `r`, `Z` twice (asleep, then woken), or `bin/agent-workspace wake NAME`: a fresh session. It takes the next ready
+  - `L` twice (its loop off, then on), or `bin/agent-workspace loop NAME on`: it goes on with the issue it holds, or is
+    given the next ready one. `bd` is asked in the background which: `stuck on demo-a1b: waiting for bd` when it's slow.
+  - `r`, `Z` twice (asleep, then woken), or `bin/agent-workspace wake NAME`: a fresh session. It's given the next ready
     issue, or waits for you if it holds one.
 - Its loop is kept in the [saved crew](agents.md#the-saved-crew). A crew started again brings a looping agent back
-  awake, and it takes the next ready issue. One you put to sleep (`Z`) stays asleep.
-- A role without `labels` has no issues to take, and a project without Beads has none either: their agents can't loop.
+  awake, and it's given the next ready issue. One you put to sleep (`Z`) stays asleep.
+- A role without `labels` has no issues to be given, and a project without Beads has none either: their agents can't
+  loop.
 - If a role's labels go while its agents loop (its file saved mid-edit, or missing on the branch checked out), they
   pause, saying so, until the labels are back.
 
 | Option | Default | What it does |
 |---|---|---|
-| `agent-workspace-loop` | `t` | nil: loops wait for you. A new agent starts with its loop off (`L` turns it on), and a crew started again brings a looping agent back asleep: wake it (`Z`) and it loops |
-| `agent-workspace-loop-check` | `5` | Minutes between looks at the issues, for a napping agent; nil: none |
-| `agent-workspace-loop-retry` | `30` | Seconds before trying again after a failure |
+| `agent-workspace-loop` | `t` | nil: agents wait for you. A new agent starts with its loop off (`L` turns it on), and a crew started again brings a looping agent back asleep: wake it (`Z`) and it loops |
+| `agent-workspace-loop-check` | `5` | Minutes between the coordinator's looks at the ready issues, besides those a change brings; nil: none |
+| `agent-workspace-loop-retry` | `30` | Seconds before the coordinator tries an agent again after a failure |
 | `agent-workspace-loop-failures` | `3` | Failures in a row before it stops, stuck |
 
 ## Work handed on through issues
@@ -111,7 +117,7 @@ How an issue is handed on:
 - The issue's labels are then changed from its role's (all of them) to the next role's. It's open and unassigned,
   handed on or sent back. The agent changes none of this itself, and is told where the issue went.
 - An agent that can't go on hands the issue back, `--outcome hand-back`: it's open and unassigned in the same queue, with
-  its notes. An agent of that role whose loop is on may take it again, the same one too.
+  its notes. An agent of that role whose loop is on may be given it again, the same one too.
 - An agent that ends its turn holding an issue, with no outcome, [is reminded, then you're
   asked](#no-outcome-reported).
 - It's done with `bd`, as the agent, so Beads' history says who did what. The agent itself is
@@ -119,11 +125,11 @@ How an issue is handed on:
 - The Activity panel says each hand-over, with why: `◆ handed demo-3 to the builders: done at investigator leads on to
   builder, ...`. [The crew's log](the-app.md#the-crews-log) keeps it.
 - When an issue is ready for a role and one of its agents is free, the Activity panel offers it once:
-  `demo-3 is ready for the builders: ken is free`, with `[Give it to ken]`. An agent that loops takes it itself, and
-  isn't offered it.
+  `demo-3 is ready for the builders: ken is free`, with `[Give it to ken]`. One whose loop is on is given it by the
+  coordinator, and isn't offered it.
 - Two agents claiming one issue at once never both get it: bd's claim is atomic.
-- An issue you give (`t`, `[Give it to ken]`) is claimed for its agent at once, so no loop takes it while that agent
-  finishes its turn. An issue another agent already has isn't given.
+- An issue you give (`t`, `[Give it to ken]`) is claimed for its agent at once, so no other agent is given it while
+  that one finishes its turn. An issue another agent already has isn't given.
   - Asked in its conversation to work on an issue, an agent that holds none takes it itself, with
     [`agent-workspace take`](command-line.md#take): it's given it the same way.
   - `bd` is asked in the background: Emacs goes on meanwhile, and the agent's line says `being given demo-3`, then
@@ -133,17 +139,18 @@ How an issue is handed on:
   - Until then, giving that issue again, or another one to that agent, is refused, saying so. An agent you put to sleep,
     kill or remove meanwhile doesn't get it: the issue is open again.
   - Not given, the echo area and the Activity panel say why.
-- The agent gets it in a fresh session, as a looping agent gets each issue it takes: its session starts again first if
-  it had a turn, and the Activity panel says so (`started again, fresh: given demo-3`). An issue given back to the
+- The agent gets it in a fresh session, as it does each issue the coordinator gives it: its session starts again first
+  if it had a turn, and the Activity panel says so (`started again, fresh: given demo-3`). An issue given back to the
   session that worked on it keeps that session, with its work.
   - Given while the agent works, waits on its background work or has a prompt queued, the fresh start waits for it to
-    rest: nothing it's doing is cut. Its loop takes nothing meanwhile, and another issue given to it then is refused.
+    rest: nothing it's doing is cut. The coordinator gives it nothing meanwhile, and another issue given to it then is
+    refused.
   - Given while you have text typed at its prompt, not sent, it's refused, saying so: send the text or clear it, then
     give the issue again. Text you type at its prompt while the issue is being given is kept: the issue waits until you
     send it or clear it.
 - An issue sent back (a reviewer's changes) is ready for its role like any other, and
   [scaling](agents.md#scaling) counts it. Who worked on it before stays in its history and its notes. To have
-  one agent do it, assign it to that agent (`bd update demo-3 --assignee ken`): only that one's loop takes it, and with
+  one agent do it, assign it to that agent (`bd update demo-3 --assignee ken`): only that one is given it, and with
   its loop off you're offered it once the agent is free: `demo-3 is assigned to ken, free now`.
 
 With `agent-workspace-agents-talk` set to nil, nothing is handed on. An agent whose role hands on is told to leave the
@@ -157,10 +164,10 @@ Whoever takes an issue next gets its branch, so what isn't committed there would
 - `finish` is refused while the agent's worktrees for the issue (its own, and those of the role's other repositories)
   have changes not committed. The error names the files.
 - An issue may leave its agent another way: you give it back, or move it in Beads. With changes not committed on its
-  branch, no other agent gets it, by a loop or from you. You're told once, as the agent rests, in the Activity panel and
-  the echo area: `left demo-3 with changes not committed (lexer.el in ~/dev/demo/.agent-shell/worktrees/builder-ken): no
-  other agent gets it until they're committed there, or dropped`.
-- That agent's loop takes it again before others. Or commit or drop the changes there yourself: then any agent can take
+  branch, no other agent gets it, from the coordinator or from you. You're told once, as the agent rests, in the
+  Activity panel and the echo area: `left demo-3 with changes not committed (lexer.el in
+  ~/dev/demo/.agent-shell/worktrees/builder-ken): no other agent gets it until they're committed there, or dropped`.
+- That agent is given it again before others. Or commit or drop the changes there yourself: then any agent can take
   it.
 
 ## Flows
@@ -233,7 +240,7 @@ Flow section:
 - **Off its path:** moved, begun or closed where its flow doesn't say (`review doesn't lead to merge`). It's said, never
   refused.
 
-An agent is told where its issue goes next with the issue itself, whether you give it or its loop takes it. For the
+An agent is told where its issue goes next with the issue itself, whether you give it or the coordinator does. For the
 flow above, the reviewer's first message goes on, after `Work on demo-a1b: TITLE`:
 
 ```text
@@ -673,7 +680,7 @@ A pause stops the whole crew at once, and Resume sets it going as it was. No age
 
 While the crew is paused:
 
-- No loop takes an issue, and scaling adds, wakes and removes nobody.
+- The coordinator gives no issue, and scaling adds, wakes and removes nobody.
 - The coordinator starts no [merge](#a-merge) and no [command](#a-command). The one going ends.
 - [Monitors](monitors.md#pausing) fire nothing, and don't make up for it at Resume.
 - Messages between agents, and events from outside, wait until Resume ([the inbox](#the-inbox)). Only the result of an

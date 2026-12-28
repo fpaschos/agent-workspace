@@ -483,7 +483,7 @@ agent-workspace give ISSUE --to NAME
 
 Gives ISSUE to the agent NAME, as `t` does: claimed in `bd` as the agent, its branch opened in its worktree, and
 `Work on ISSUE: TITLE` sent now, or after its turn if it's working. If the agent's session had a turn, it starts again
-first, fresh, as a looping agent's does for each issue; an issue given back to the session that worked on it keeps that
+first, fresh, as for each issue the coordinator gives; an issue given back to the session that worked on it keeps that
 session.
 
 ```json
@@ -652,8 +652,8 @@ agent-workspace loop NAME on|off   # -> {"ok": true, "name": "linus", ..., "loop
 Turns the agent's loop on or off, as `L` does ([Loops](working-together.md#loops)). It's refused for a role with no
 labels, and in a project whose issues Beads doesn't track. The Activity panel says it only if it did something.
 
-`on` for a stuck agent starts it again, whether its loop was on or off: it goes on with the issue it holds, or takes the
-next ready one. If it can't start, the reply's `state` is `stuck`.
+`on` for a stuck agent starts it again, whether its loop was on or off: it goes on with the issue it holds, or is
+given the next ready one. If it can't start, the reply's `state` is `stuck`.
 
 ## pin
 

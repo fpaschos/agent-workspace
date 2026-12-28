@@ -99,10 +99,10 @@ To have you or an agent do it, give the step a role in place of `uses: merge` or
 
 | Option | Default | What it does |
 |---|---|---|
-| `agent-workspace-loop` *(always)* | `t` | Loops run without you: a new agent whose role has labels loops from the start, and a crew started again brings its looping agents back awake, taking ready issues. nil: a new agent doesn't loop (`L` turns its loop on), and a crew started again brings its looping agents back asleep: waking one starts it. |
-| `agent-workspace-loop-check` | `5` | Minutes between two looks at the project's issues for its napping agents, besides one each time its `.beads` changes. nil: none. |
-| `agent-workspace-loop-retry` | `30` | Seconds a looping agent waits after a failure, before it tries again. |
-| `agent-workspace-loop-failures` | `3` | Failures in a row after which a looping agent stops: stuck, saying why. |
+| `agent-workspace-loop` *(always)* | `t` | The coordinator gives out ready issues without you: a new agent whose role has labels has its [loop](working-together.md#loops) on from the start, and a crew started again brings its looping agents back awake. nil: a new agent doesn't loop (`L` turns its loop on), and a crew started again brings its looping agents back asleep: waking one starts it. |
+| `agent-workspace-loop-check` | `5` | Minutes between two looks of the coordinator at the project's ready issues, besides one each time its `.beads` changes. nil: none. |
+| `agent-workspace-loop-retry` | `30` | Seconds after a looping agent's failure before the coordinator tries it again. |
+| `agent-workspace-loop-failures` | `3` | Failures in a row after which a looping agent is given no more issues: stuck, saying why. |
 
 ## Scaling
 

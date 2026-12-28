@@ -61,7 +61,7 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
   goes under its nearest epic, and issues of no epic come last.
 - **Blocked:** grouped by what blocks them. bd's `blocked` status counts too.
 - **Deferred:** put off with bd's `deferred` status, by priority. Folded when the app opens, and not there with none.
-  No loop takes one: opened again (`bd undefer ID`), it's under Ready.
+  No agent is given one: opened again (`bd undefer ID`), it's under Ready.
 - **Done today:** who closed each, and when. Folded when the app opens: its heading alone, with its count
   (`▸ DONE TODAY (10)`).
 - bd's pinned and hooked issues aren't shown.
@@ -530,7 +530,7 @@ they don't fit either.
 | Several | Which one, each with where it leads: `changes: back to build, for the builders` |
 
 - It then changes the issue in Beads, as you: its labels, its status and its assignee, as the flow says. The next role's
-  looping agent can take it. The Activity panel says it, with why.
+  looping agent can be given it. The Activity panel says it, with why.
 - Work sent back goes to any free agent of that step's role. You're asked for a note saying what it needs; leave it empty for none. An outcome that reruns your own step keeps the issue there, and its note says so
   even if you write nothing: `Again at approve`.
 - An outcome that ends the flow closes the issue, with a reason you're asked for.
@@ -750,7 +750,7 @@ and an agent's canvas have keys of their own only.
 | `v` | anywhere | Its Agent UI, the cursor in its first view; there, the next view |
 | `V` | anywhere | Its Agent UI full size, the session keeping its last lines; again: back. On the Activity panel's bar, the panel full size |
 | `I` | anywhere | Its issue |
-| `L` | anywhere | Its [loop](working-together.md#loops) on or off: once free, it takes the next ready issue by itself |
+| `L` | anywhere | Its [loop](working-together.md#loops) on or off: once free, the coordinator gives it the next ready issue |
 | `*` | anywhere | Mark it a [favourite](#favourites), first on the stage, or unmark it |
 | `p` | anywhere | [Pin it](agents.md#pinning-one), so that scaling never removes it, or unpin it. In the issue read and on the monitors, `p` is their own |
 | `a` / `A` | anywhere | The next [raised hand](#raised-hands) / answer it |
@@ -888,8 +888,8 @@ order.
   avatar: waking, asleep, gone home. Hover either for the agent's name and role, `ada · builder`.
 - A `⚠` in the icon's place: the agent rests behind your branch, which it can't follow, as on its bar. Hover it for
   why.
-- A `↻` after the icon: the agent [loops](working-together.md#loops), as on its bar. Once free, it takes the next ready
-  issue by itself. The `↻` is in the agent's colour, dimmed with its icon; hover it for what it means. An agent that
+- A `↻` after the icon: the agent [loops](working-together.md#loops), as on its bar. Once free, it's given the next
+  ready issue. The `↻` is in the agent's colour, dimmed with its icon; hover it for what it means. An agent that
   doesn't loop has two blank columns there, so the bars still line up. `L` on a lane turns its loop on or off, and the
   lane shows it at once.
 - A `➀` in the `↻`'s place: the agent was [made for one job](agents.md#made-for-one-job), as on its bar. Hover it for

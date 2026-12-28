@@ -95,8 +95,9 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-colour-face COLOUR)` | COLOUR's face, its foreground the colour: `agent-workspace-colour-orange` for one of the agent workspace's own, else the theme's ANSI face (`ansi-color-blue`). `(agent-workspace-agent-face AGENT)`: an agent's. |
 | `(agent-workspace-rename AGENT NAME)` | Renames it: its session, its worktree and its rest branch too. Not while it works. |
 | `(agent-workspace-set-role AGENT ROLE)` | Gives it ROLE: its worktree moved after it. Not while it works. |
-| `(agent-workspace-loop-set AGENT ON &optional WHY)` | Turns its loop ON (non-nil) or off. ON for a stuck one starts it again, its loop on already or not. WHY is said in the Activity panel. |
-| `(agent-workspace-loop-p AGENT)` | Non-nil if it loops. |
+| `(agent-workspace-loop-set AGENT ON &optional WHY)` | Turns its [loop](working-together.md#loops) ON (non-nil: the coordinator gives it issues) or off. ON for a stuck one starts it again, its loop on already or not. WHY is said in the Activity panel. |
+| `(agent-workspace-loop-p AGENT)` | Non-nil if its loop is on. |
+| `(agent-workspace-loop-wake AGENT)` | The coordinator looks for an issue for it now, if it naps. Non-nil if it was napping. |
 | `(agent-workspace-close &optional PROJECT)` | Closes PROJECT's crew at once: every agent exits, asking nothing, no process of theirs left. Their worktrees and branches stay. Returns their processes. |
 | `(agent-workspace-close-all)` | Closes every crew, as Emacs quits. |
 
@@ -345,10 +346,11 @@ A move, a plist:
 
 | Function | What it does |
 |---|---|
-| `(agent-workspace-coordinator-match PROJECT ISSUES &optional HELD)` | Works out which of PROJECT's ready ISSUES goes to which free agent, and why each of the others goes to none, as below. Changes nothing, and runs neither `bd` nor `git`. ISSUES: issue plists, in the order `bd ready` lists them. HELD: the branches that `git` says an agent can't have yet, `(ID NAME WHY)` each: issue ID's, for the agent NAME. |
+| `(agent-workspace-coordinator-match PROJECT ISSUES &optional HELD AGENTS)` | Works out which of PROJECT's ready ISSUES goes to which free agent, and why each of the others goes to none, as below. Changes nothing, and runs neither `bd` nor `git`. ISSUES: issue plists, in the order `bd ready` lists them. HELD: the branches that `git` says an agent can't have yet, `(ID NAME WHY)` each: issue ID's, for the agent NAME. AGENTS: the agents that may get one now; nil: every free one. |
+| `(agent-workspace-coordinator-claim-for AGENT ID CALLBACK &optional ASK)` | Issue ID claimed in `bd` for AGENT, as AGENT, in the background. CALLBACK is called with WHY, nil once it's claimed, else why not, and the issue as `bd` has it. ASK runs `bd`, `agent-workspace--bd-ask` by default. It starts nothing: to give an issue, use `agent-workspace-give-issue`. |
 
-Nothing calls it yet: the agents' [loops](working-together.md#loops) still take their issues themselves, in the same
-order.
+The coordinator gives out the ready issues by it, to the agents whose [loop](working-together.md#loops) is on. It asks
+`git` about the branch of each pair before it claims the issue.
 
 1. An issue assigned to an agent goes to that agent only, before any other issue.
 2. An agent gets the issue that it left with changes not committed.

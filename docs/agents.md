@@ -6,8 +6,8 @@ branch of its own for each piece of work. Its role says what it does and may do 
 ## Making one
 
 `c` in the app, or `M-x agent-workspace-new` in the project, makes an agent. It asks for its role (or a crew), then its
-name. The agent gets its worktree and its session starts; then it waits for you, or, if it loops, takes the next ready
-issue of its role.
+name. The agent gets its worktree and its session starts; then it waits for you, or, if its
+[loop](working-together.md#loops) is on, the crew's coordinator gives it the next ready issue of its role.
 
 | Key or command | Action |
 |---|---|
@@ -158,7 +158,7 @@ Each agent has its own session, permission mode, worktree, colour and name.
 | done, have a look | its turn ended; once you show its session, it's at the desk |
 | waiting | its turn ended, and work it left running in the background goes on: its bar says on what, `⧖ 2 commands` |
 | napping | it [loops](working-together.md#loops) and no issue is ready for it: "napping: nothing to do" |
-| being given demo-3 | at rest, an issue is on its way to it, from you or its loop: `bd` is asked first (": waiting for bd" when it's slow), then its branch opened (": opening its branch") |
+| being given demo-3 | at rest, an issue is on its way to it, from you or the coordinator: `bd` is asked first (": waiting for bd" when it's slow), then its branch opened (": opening its branch") |
 | stuck | an error stopped it |
 | asleep | you stopped it; it stays in the crew |
 | gone home | killed, or its process ended |
@@ -167,7 +167,7 @@ A state follows its session's events: it's never polled, but for what a waiting 
 its glyph and words, never by colour alone.
 
 - A command or a monitor an agent left running in the background can wake it after its turn, with no prompt of yours.
-  It's working then too, and its [loop](working-together.md#loops) and [the inbox](working-together.md#the-inbox)'s
+  It's working then too: [the next issue](working-together.md#loops) and [the inbox](working-together.md#the-inbox)'s
   events wait for it. Once it stops, it's done (napping again if it loops).
 - Such a turn is over when its agent says it ended: Claude Code does, and a kind whose adapter has a way to say it
   (its `:turn-end-meta` in `agent-workspace-kinds`). Otherwise, it's over once the session has been quiet for 2 minutes
@@ -195,8 +195,8 @@ work, so its processes say it.
   tool calls are a sub-agent's (Claude Code's).
 - Once none is left, it's at the desk again, or done if you haven't looked at it since its turn ended. Its next turn
   (your prompt, or the one its background work wakes it for) makes it working, and that turn's end looks again.
-- While it waits, its [loop](working-together.md#loops) takes no issue, but a message or an event reaches it, as one
-  at the desk.
+- While it waits, the coordinator [gives it no issue](working-together.md#loops), but a message or an event reaches it,
+  as one at the desk.
 - Waiting is work: it counts as working in the tally (`▶`), in [the pulse](the-app.md#the-pulse)'s `▶` and its
   hours, and in the [minimap](the-app.md#the-minimap), a command each minute it waits. Its bar still says what on.
 
@@ -222,7 +222,7 @@ branch it's on.
 `M-x agent-workspace-review` and `M-x agent-workspace-merge` are there once the agent workspace is loaded (the app
 opened once).
 
-- **An issue** given to it (`t`, the Activity panel's `[Give it to ken]`, its [loop](working-together.md#loops),
+- **An issue** given to it (`t`, the Activity panel's `[Give it to ken]`, [the coordinator](working-together.md#loops),
   `:issue` as it's made) gets a branch named after its type, id and title: `fix/demo-a1b-minimap-dividers-line-up`. The
   prefix is `fix/` for a bug, `feat/` for a feature, else the issue's type (`task/`, `chore/`). Then come the title's
   first 4 words, leaving out small ones like "a" or "the".
@@ -487,8 +487,8 @@ again, its worktree is on the branch it was on.
 - Started again, every agent is fresh, each in its worktree, with its role as it is now. Its panels open again there,
   fetched afresh.
 - Asleep agents stay asleep, and their panels open when they wake.
-- Looping agents come back awake and take the next ready issue (asleep, with `agent-workspace-loop` set to nil). The
-  others wait for you.
+- Looping agents come back awake and are given the next ready issue (asleep, with `agent-workspace-loop` set to nil).
+  The others wait for you.
 - An agent made while the crew isn't running (`M-x agent-workspace-new`, `bin/agent-workspace new` or `crew`) is added
   to it. The saved agents stay in it, and start beside the new one when the app opens.
 - An agent whose worktree is gone gets a new one, made in the background as [one you make](#making-one)'s is.
@@ -535,7 +535,7 @@ Your `crew.json` is read over it:
 - The layout and the settings key by key (the settings by package, then key): yours, else the project's. So are `talk`
   and `sources_off`, whichever of the two places each file has them in.
 - With no `crew.json` of yours, the crew is the project's. Opening the app starts it as it would start yours: each agent
-  in its worktree, made if it isn't there yet, looping agents taking ready issues as `agent-workspace-loop` allows.
+  in its worktree, made if it isn't there yet, looping agents given ready issues as `agent-workspace-loop` allows.
 
 Every change to the crew goes to your `crew.json`. Only Save as the project's crew writes the project's: `c`, then its
 row after the crews, `M-x agent-workspace-crew-save-project`, or `agent-workspace crew-save`
@@ -564,8 +564,8 @@ While [the crew is paused](working-together.md#pausing-the-crew), it adds, wakes
 
 - **When it looks:** a moment after the issues or the crew change, and every minute, while the crew runs here with its
   app open (shown or not). It starts one agent at a time, then looks again.
-- **A new agent** has a name of its own, its role's settings, and its loop on, whatever `agent-workspace-loop` says: it
-  takes the issue by itself. The agent you're looking at stays the one selected. Its worktree is made in the
+- **A new agent** has a name of its own, its role's settings, and its loop on, whatever `agent-workspace-loop` says: the
+  coordinator gives it the issue. The agent you're looking at stays the one selected. Its worktree is made in the
   background, as [one you make](#making-one)'s is: it's said as added once that's there.
 - **One issue never starts two:** an agent that starts, or is free, counts as there to take it, and an issue an agent
   has just taken isn't waiting any more. The new agent is written to `crew.json` at once, so it's counted after a
@@ -573,9 +573,9 @@ While [the crew is paused](working-together.md#pausing-the-crew), it adds, wakes
 - **An asleep agent is woken before one is added,** pinned or yours too: it's no reason to leave issues waiting. One
   that's stuck without an issue is started again likewise. Only an agent whose loop is on: turn its loop off (`L`) to
   keep it asleep, and a new agent comes instead.
-- **An agent that doesn't start** isn't tried again and again. Its loop's own tries over, the Activity panel says why,
-  and the role's next try comes 10 minutes later, then 20, 40, and an hour at most. It's the same agent that's started
-  again, not another one beside it.
+- **An agent that doesn't start** isn't tried again and again. The coordinator's tries over, the Activity panel says
+  why, and the role's next try comes 10 minutes later, then 20, 40, and an hour at most. It's the same agent that's
+  started again, not another one beside it.
 - **Turned off,** it stops at once. The agents it added stay, and nobody is removed.
 
 While scaling is on, the [minimap](the-app.md#the-minimap)'s header line shows `⇅` and the crew's agents of
@@ -771,7 +771,7 @@ agent names those that may go. Which one does is up to [what each has unfinished
   goes after its down_to_one_after_minutes in roles (20)`.
 - **Ready issues** are those a new agent could take: one sent back is, one assigned to somebody (an agent, or
   you) isn't.
-- **A free agent** would take the next issue by itself: its loop on, at rest (nothing typed at its prompt, queued or in
+- **A free agent** would be given the next issue: its loop on, at rest (nothing typed at its prompt, queued or in
   the background), and holding no issue. One whose turn ended with its issue still in progress isn't free: it's
   reminded, then you're asked ([No outcome reported](working-together.md#no-outcome-reported)).
 - **The bottleneck** is the role whose issues have waited longest, of those that may still get an agent. Only it gets
