@@ -125,9 +125,11 @@ It's the same reader in both places, with the same keys: what follows holds for 
   Agent UI draws it: headings, lists, task lists, code blocks in their language.
 - It's read-only. It works in a terminal too, each icon with its glyph.
 
-**At its top.** The header line keeps the issue's type, id and title in view as it scrolls, with its badges: its type,
-its priority (`P1 high`) and its status (`◐ in progress`). A title too long for it is shown whole under it. Then:
+**At its top.** The header line has the issue's number alone (`gdm0`), in view as the text scrolls, with a `⟳` after it
+while the issue is fetched. The text starts with:
 
+- Its title, whole, in bold, wrapped to the window.
+- Its badges: its status (`◐ in progress`), its type and its priority (`P1 high`).
 - Its labels as chips: the one that says which role it's for in that role's colour, named
   (`[agent-workspace · for the maintainers]`), the others dimmed.
 - Who holds it: an agent of the crew with its avatar, name and role, what it's doing now (working, where in its turn:

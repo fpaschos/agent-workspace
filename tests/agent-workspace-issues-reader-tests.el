@@ -222,6 +222,49 @@ progress before, the last closed first."
     ;; bd not answering: none.
     (should-not (agent-workspace--reader-children 'error))))
 
+(ert-deftest agent-workspace-issues-reader/its-header-line-the-number-alone ()
+  "The header line: the issue's short number, ⟳ after it only while it's
+fetched or about to be; nothing without an issue."
+  (with-temp-buffer
+    (cl-letf (((symbol-function 'agent-workspace--reader-prefix) (lambda (&rest _) "proj-")))
+      (should-not (agent-workspace--reader-header))
+      (setq-local agent-workspace--reader-id "proj-a1b"
+                  agent-workspace--reader-data '(:issue ((id . "proj-a1b") (title . "The parser") (status . "open")
+                                                         (issue_type . "task") (priority . 1))))
+      (should (equal (substring-no-properties (agent-workspace--reader-header)) " a1b"))
+      (let ((agent-workspace--reader-fetch '(:id "proj-a1b")))
+        (should (equal (substring-no-properties (agent-workspace--reader-header)) " a1b  ⟳")))
+      (let ((agent-workspace--reader-soon t))
+        (should (equal (substring-no-properties (agent-workspace--reader-header)) " a1b  ⟳"))))))
+
+(ert-deftest agent-workspace-issues-reader/its-title-then-its-badges-first ()
+  "The text starts with the title, whole and bold, at any width, wrapped
+where it's too long; then the status, the type and the priority; then the
+labels."
+  (cl-letf (((symbol-function 'agent-workspace--reader-prefix) (lambda (&rest _) "p-"))
+            ((symbol-function 'agent-workspace-label-role) #'ignore)
+            ((symbol-function 'agent-workspace--reader-holder) #'ignore)
+            ((symbol-function 'agent-workspace--reader-trail) #'ignore)
+            ((symbol-function 'agent-workspace--flow-missing) #'ignore)
+            ((symbol-function 'agent-workspace--reader-flow-section) #'ignore)
+            ((symbol-function 'agent-workspace--chain-section) #'ignore)
+            ((symbol-function 'agent-workspace--reader-epic-line) #'ignore)
+            ((symbol-function 'agent-workspace--reader-story-text) #'ignore))
+    (let* ((issue '((id . "p-1") (title . "Keep the place of the list as it is drawn again") (status . "blocked")
+                    (issue_type . "feature") (priority . 3) (labels "lexer")))
+           (drawn (lambda (width)
+                    (with-temp-buffer
+                      (agent-workspace--reader-text "/p/" "p-1" (list :issue issue) width nil))))
+           (wide (funcall drawn 80)))
+      (should (string-prefix-p (concat " Keep the place of the list as it is drawn again\n"
+                                       " [⊘ blocked] [f feature] [P3 low]\n [lexer]\n")
+                               (substring-no-properties wide)))
+      (should (eq (get-text-property 1 'face wide) 'bold))
+      (should (eq (get-text-property (string-search "[⊘" wide) 'face wide) 'error))
+      (should (string-prefix-p (concat " Keep the place of the list as\n it is drawn again\n"
+                                       " [⊘ blocked]")
+                               (substring-no-properties (funcall drawn 30)))))))
+
 (ert-deftest agent-workspace-issues-reader/an-epic-s-children-and-a-closed-one-s-reason ()
   "An epic: its children section, counted, each with its status; a closed
 issue: its close reason first in its story; folded: a section's heading

@@ -2653,10 +2653,9 @@ the list."
             (should (funcall fetched "b-1"))
             (with-current-buffer buffer
               (should buffer-read-only)
-              (let ((header (agent-workspace-test-app--reader-header window)))
-                (dolist (part '("b-1" "Build the lexer" "[f feature]" "[P1 high]" "[○ open]"))
-                  (should (string-search part header))))
+              (should (equal (agent-workspace-test-app--reader-header window) " b-1"))
               (let ((text (buffer-substring-no-properties (point-min) (point-max))))
+                (should (string-prefix-p " Build the lexer\n [○ open] [f feature] [P1 high]\n [build" text))
                 (dolist (part '("[build · for the builders] [lexer]" "▾ Description" "The lexer, so the parser has tokens."
                                 "• its errors" "▾ Design" "A table of states." "▾ Acceptance · 1 of 2"
                                 "□ It lexes every file of the tests." "✓ It's quick" "▾ Notes" "Started on it."
@@ -2676,7 +2675,8 @@ the list."
             (should (eq (selected-window) list))
             (should (equal (buffer-local-value 'agent-workspace--reader-id buffer) "b-2"))
             (should (funcall fetched "b-2"))
-            (should (string-search "Fix the parser" (agent-workspace-test-app--reader-header window)))
+            (should (equal (agent-workspace-test-app--reader-header window) " b-2"))
+            (should (string-prefix-p " Fix the parser\n" (with-current-buffer buffer (buffer-string))))
             ;; Its holder: ada, in the crew, at the desk.
             (should (string-search "ada · builder" (with-current-buffer buffer (buffer-string))))
             ;; n and p: the list's order (b-2, in progress, before b-1), its cursor too.
@@ -2904,10 +2904,9 @@ gives it, d its branch's changes."
                          (set-window-point window (point))))))
             (should (eq (agent-workspace--app-view app) 'reader))
             (should (funcall fetched "r-1"))
-            (let ((header (agent-workspace-test-app--reader-header window)))
-              (dolist (part '("r-1" "Parse the headers" "[t task]" "[P0 critical]" "[◐ in progress]"))
-                (should (string-search part header))))
+            (should (equal (agent-workspace-test-app--reader-header window) " r-1"))
             (let ((text (funcall text)))
+              (should (string-prefix-p " Parse the headers\n [◐ in progress] [t task] [P0 critical]\n [build" text))
               (dolist (part '("[build · for the builders] [parser]"
                               "ada · builder"
                               "builder ● ─▶ tester ○ ─▶ closed ○"
@@ -3062,11 +3061,10 @@ cursor in it."
             ;; The same reader: its header line, labels, sections, keys.
             (with-current-buffer buffer
               (should buffer-read-only)
-              (let ((header (agent-workspace-test-app--reader-header window)))
-                (dolist (part '("b-1" "[f feature]" "[P1 high]" "[○ open]"))
-                  (should (string-search part header))))
+              (should (equal (agent-workspace-test-app--reader-header window) " b-1"))
               (let ((text (buffer-substring-no-properties (point-min) (point-max))))
-                (dolist (part '("Build the lexer" "[build · for the builders] [lexer]" "▾ Description"
+                (should (string-prefix-p " Build the lexer\n [○ open] [f feature] [P1 high]\n [build" text))
+                (dolist (part '("[build · for the builders] [lexer]" "▾ Description"
                                 "The lexer, so the parser has tokens." "▾ Design" "▾ Acceptance · 1 of 2"
                                 "□ It lexes every file of the tests." "▾ Notes" "▾ Story" "filed it"))
                   (should (string-search part text)))
@@ -3089,7 +3087,7 @@ cursor in it."
             (should (eq (selected-window) list))
             (should (equal (buffer-local-value 'agent-workspace--reader-id buffer) "b-2"))
             (should (funcall fetched "b-2"))
-            (should (string-search "b-2" (agent-workspace-test-app--reader-header window)))
+            (should (equal (agent-workspace-test-app--reader-header window) " b-2"))
             ;; Laid out again: still there.
             (agent-workspace-layout app)
             (should (equal (mapcar #'car (agent-workspace-test-app--left))

@@ -39,18 +39,19 @@
 ;; the next or the previous issue in the list's order; l and r back and
 ;; forward through the links followed, as in help.
 ;;
-;; Its header line keeps the issue's type, id and title and its type,
-;; priority and status in view as it scrolls.  Under it: its labels (the one
-;; saying which role it's for coloured and named), who holds it and what
-;; they're doing now, the roles it went through (from bd's history of its
-;; labels), its epic's progress.  Then its sections, each folding with TAB:
-;; its steps in its flow, in place of the roles' line, if it's in one
+;; Its header line has the issue's number alone, in view as it scrolls (and
+;; a ⟳ while it's fetched).  Its text starts with the title, in full; then
+;; its status, type and priority, its labels (the one saying which role it's
+;; for coloured and named), who holds it and what they're doing now, the
+;; roles it went through (from bd's history of its labels), its epic's
+;; progress.  Then its sections, each folding with TAB: its steps in its
+;; flow, in place of the roles' line, if it's in one
 ;; (issues-reader-flow.el), and the issues its work came from and led to
 ;; (flow-chain.el); its description, design, acceptance criteria (as
 ;; checkboxes, counted) and notes, as Markdown (Agent UI's), about 80
-;; columns wide; an epic's children; its story (bd's events, its notes
-;; split at each "NAME, DATE:", its comments, in time order); its branch;
-;; its links.  In the text, an issue's id opens it here, a commit Magit,
+;; columns wide; an epic's children; its story (bd's events, its notes split
+;; at each "NAME, DATE:", its comments, in time order); its branch; its
+;; links.  In the text, an issue's id opens it here, a commit Magit,
 ;; path:line the file at its line, a URL the browser.
 ;;
 ;; c comments on it, t gives it to an agent, # asks the lead about it, e
@@ -450,46 +451,43 @@ KIND `issue' (TARGET its id: shown here), `commit' (a hash: Magit),
     (if face (propertize chip 'face face) chip)))
 
 (defun agent-workspace--reader-badges (issue)
-  "ISSUE's badges (bd show's alist): its type, priority and status, chips.
-\"[◆ feature] [P1 high] [◐ in progress]\"."
+  "ISSUE's badges (bd show's alist): its status, type and priority, chips.
+\"[◐ in progress] [◆ feature] [P1 high]\"."
   (let* ((type (alist-get 'issue_type issue))
          (status (alist-get 'status issue))
          (priority (alist-get 'priority issue))
          (named (assq priority agent-workspace--reader-priorities)))
     (string-join
      (delq nil
-           (list (and type (agent-workspace--reader-chip
+           (list (and status
+                      (pcase-let ((`(,glyph ,face ,words) (agent-workspace--reader-status status)))
+                        (agent-workspace--reader-chip (concat glyph " " words) face)))
+                 (and type (agent-workspace--reader-chip
                             (concat (agent-workspace-type-glyph type) " " type)
                             (nth 2 (agent-workspace--type-look type))))
                  (and (numberp priority)
                       (agent-workspace--reader-chip (format "P%d %s" priority (or (nth 1 named) ""))
-                                                    (nth 2 named)))
-                 (and status
-                      (pcase-let ((`(,glyph ,face ,words) (agent-workspace--reader-status status)))
-                        (agent-workspace--reader-chip (concat glyph " " words) face)))))
+                                                    (nth 2 named)))))
      " ")))
 
 (defun agent-workspace--reader-header ()
-  "The reader's header line: its issue's type, id and title, its badges.
-Kept in view as a long issue scrolls; its title cut to fit (in full
-under it then); ⟳ while it's fetched."
+  "The reader's header line: its issue's number, ⟳ while it's fetched.
+The number as the issue list has it (\"pbk.196\"); the rest about the
+issue is in the text."
   (when-let* ((id agent-workspace--reader-id))
-    (let* ((issue (agent-workspace--reader-issue))
-           (prefix (agent-workspace--reader-prefix agent-workspace--reader-project)))
-      (agent-workspace--percent-escaped
-       (agent-workspace--at-right
-        (concat " " (agent-workspace-type-glyph (alist-get 'issue_type issue)) " "
-                (propertize (agent-workspace--short-id id prefix) 'face 'shadow) "  "
-                (if (or agent-workspace--reader-fetch agent-workspace--reader-soon) (propertize "⟳ " 'face 'shadow) "")
-                (propertize (or (alist-get 'title issue) "") 'face 'bold))
-        (concat (if issue (agent-workspace--reader-badges issue) "") " ")
-        (window-total-width))))))
+    (agent-workspace--percent-escaped
+     (concat " "
+             (propertize (agent-workspace--short-id
+                          id (agent-workspace--reader-prefix agent-workspace--reader-project))
+                         'face 'shadow)
+             (when (or agent-workspace--reader-fetch agent-workspace--reader-soon)
+               (propertize "  ⟳" 'face 'shadow))))))
 
-(defun agent-workspace--reader-title-cut-p (issue id window)
-  "Non-nil if WINDOW's header line cuts ISSUE's title (ID's): too long."
-  (let ((title (or (alist-get 'title issue) "")))
-    (> (+ 8 (string-width id) (string-width title) (string-width (agent-workspace--reader-badges issue)))
-       (if window (window-total-width window) agent-workspace--reader-width))))
+(defun agent-workspace--reader-title (issue width)
+  "ISSUE's title in full, bold, wrapped to WIDTH.
+Its rows after the first indented as the text is."
+  (propertize (string-replace "\n" "\n " (agent-ui-wrap (or (alist-get 'title issue) "") (- width 1)))
+              'face 'bold))
 
 (defun agent-workspace--reader-labels (project issue)
   "ISSUE's labels as chips, the one of PROJECT's roles named.
@@ -949,11 +947,12 @@ closed first."
 
 (defun agent-workspace--reader-text (project id data width window)
   "Issue ID of PROJECT as the reader draws it from DATA, WIDTH wide: a string.
-Its title in full when WINDOW's header line cuts it; its labels, who
-holds it, the roles it went through (in a flow, its Flow section says it;
-in none of its project's, why under them),
-its epic; then its sections (see `agent-workspace--reader-section'), those
-folded as `agent-workspace--reader-folded' says."
+Its title in full; its badges; its labels, who holds it, the roles it went
+through (in a flow, its Flow section says it; in none of its project's, why
+under them), its epic; then its sections (see
+`agent-workspace--reader-section'), those folded as
+`agent-workspace--reader-folded' says.  WINDOW: the one it's shown in, or
+nil."
   (let ((issue (plist-get data :issue))
         (prefix (agent-workspace--reader-prefix project))
         (folded agent-workspace--reader-folded)
@@ -969,11 +968,8 @@ folded as `agent-workspace--reader-folded' says."
               (links (agent-workspace--reader-links-of issue dependents))
               (flow (agent-workspace--reader-flow-section project data width window (memq 'flow folded)))
               (head (delq nil
-                          (list (and (agent-workspace--reader-title-cut-p issue id window)
-                                     (propertize (string-join (split-string (agent-ui-wrap (alist-get 'title issue) (- width 1))
-                                                                            "\n")
-                                                              "\n ")
-                                                 'face 'bold))
+                          (list (agent-workspace--reader-title issue width)
+                                (agent-workspace--reader-badges issue)
                                 (agent-workspace--reader-labels project issue)
                                 (when-let* ((holder (agent-workspace--reader-holder project issue)))
                                   (propertize holder 'agent-workspace-reader-holder t))
