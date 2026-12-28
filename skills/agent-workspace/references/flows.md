@@ -117,7 +117,9 @@ jobs:
   - Its exit status: 0 is `done`. 1 is `failed`, for what a builder can fix: the issue goes where `failed` leads, with
     the command, its output's end and its log's path in the notes. Any other means that the script broke (no network,
     say): the user is asked, and it's no failure.
-  - Write it safe to run twice: after a restart it runs again from its start. It gets no input, and has no time limit.
+  - Write it safe to run twice: after a restart it runs again from its start. It gets no input.
+- Neither a `suite` nor a `run` is stopped for taking long: after an hour (`agent-workspace-step-limit`) the user is
+  asked whether to wait or stop it. Stopped, it's no failure, and the issue waits for the user's answer.
 - A `suite` or a `run` runs only if the user trusts the flow's file. Changed, the file waits for their yes again: tell
   them.
 - Both packages must know them. An error `uses: not in a flow` means that agent-workflow is too old, and `too old to

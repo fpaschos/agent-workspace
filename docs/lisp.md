@@ -160,7 +160,7 @@ and the functions with KEY read or answer that one. Without KEY, it's the latest
 
 The coordinator asks you what to do when it can't tell: an agent that [reports no
 outcome](working-together.md#no-outcome-reported), or [a merge](working-together.md#a-merge) or [a
-command](working-together.md#a-command) that waits for you or failed too often. Each question is in the Activity panel,
+command](working-together.md#a-command) that waits for you, runs for long, was stopped or failed too often. Each question is in the Activity panel,
 with a button for each answer. `agent-workspace-question-functions` ([Hooks](#hooks)) says when one opens and closes, to
 show it elsewhere. They aren't saved: after a restart, those that still hold are asked again.
 

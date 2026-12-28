@@ -318,7 +318,7 @@ repositories](agents.md#its-worktrees-of-other-repositories) aren't merged.
 What it does shows in the Activity panel as it starts and as it ends, on a line under the minimap's lanes, and under
 `coordinator` in the issue list. The [crew's log](the-app.md#the-crews-log) keeps it.
 
-**When it fails**, on a conflict or a `suite` that fails or takes too long, nothing is merged. The issue goes where the
+**When it fails**, on a conflict or a `suite` that fails, nothing is merged. The issue goes where the
 step's `failed` leads, open and nobody's. Its notes say why: the files in conflict, or the suite's exit status, the end of
 its output and its log's path.
 
@@ -331,9 +331,10 @@ its output and its log's path.
 | Files you changed in your checkout are in the merge's way | `Try again`, `Leave it to me` |
 | The branch changes `.agent-workflow/`, what your project's workflows run | `Merge it`, `Send it back`, `Leave it to me` |
 | The flow's file isn't trusted, so its `suite` doesn't run. The question shows the command | `Run it`, `Leave it to me` |
-| The merge couldn't be tried at all | `Try again`, `Leave it to me` |
+| The merge couldn't be tried at all, or you [stopped it](#a-step-that-takes-too-long) | `Try again`, `Leave it to me` |
+| It has run for an hour. It goes on meanwhile | `Keep waiting`, `Stop it` |
 
-- The issue stays the coordinator's until you answer, and the next issue's merge goes on. Only a conflict or a failing
+- The issue stays the coordinator's until you answer, and the next issue's merge goes on, unless this one still runs. Only a conflict or a failing
   suite counts as a failure. They're counted from the issue's history in Beads.
 - `Merge it` is for the branch as it is then. With a commit more, you're asked again.
 - `Run it` trusts the flow's file as it is, as for [the monitors](monitors.md#trusting-a-monitor). Changed, you're asked again. To
@@ -374,9 +375,29 @@ Its exit status says what comes next:
 - **It runs only if you trust the flow's file**, as a merge's `suite` does. Otherwise you're asked, with the command
   shown: `Run it` or `Leave it to me`. Your yes is for the flow's file as it is, not for what's in the scripts it names.
 - Its output goes to `.agent-shell/agent-workspace/steps/ISSUE.STEP.log` once it ends, over that of the step's last run.
-- It gets no input, so a script that asks something fails. It has no time limit: one that hangs keeps the other issues'
-  steps waiting. Closing the crew kills it, with what it started.
+- It gets no input, so a script that asks something fails. One that hangs keeps the other issues' steps waiting, so
+  [you're asked](#a-step-that-takes-too-long). Closing the crew kills it, with what it started.
 - When it closes the issue, the issue's branch is deleted as after a merge, if your branch has all its commits.
+
+### A step that takes too long
+
+The coordinator does one step at a time, so a merge or a command that hangs holds back the others. It's never stopped by
+itself. After an hour (`agent-workspace-step-limit`, [in minutes](customization.md#steps-that-code-does)) you're asked, in
+the Activity panel, while it goes on:
+
+| Answer | What happens |
+|---|---|
+| `Keep waiting` | It goes on. You're asked again after another hour |
+| `Stop it` | It's stopped |
+
+The question closes by itself if the step ends first. You don't have to wait for it: `S` on the issue stops its step at
+any time, in [the flow's pane](the-app.md#the-flow), the issue list and the issue reader. It asks you to confirm.
+
+- Stopping ends the merge's `suite`, or the command, with what it started, and removes the worktree the merge was tried
+  in. Nothing is merged. What a command did already isn't undone, and a process it detached from itself, a daemon, stays.
+- The issue stays the coordinator's, and you're asked what now: `Try again` or `Leave it to me`. It isn't a failure of the
+  step. The next issue's step begins meanwhile.
+- A merge that's moving your branch already isn't stopped: it's done.
 
 ### No outcome reported
 

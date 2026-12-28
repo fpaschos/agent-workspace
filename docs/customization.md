@@ -76,20 +76,24 @@ hands, usage and commands' times, for [the pulse](the-app.md#the-pulse), and wha
 
 ## Steps that code does
 
-There's no option for them. The crew's coordinator does [a merge](working-together.md#a-merge) and [a
+The crew's coordinator does [a merge](working-together.md#a-merge) and [a
 command](working-together.md#a-command) by itself, once a flow of the project has a step with `uses: merge` or
 `run: COMMAND`:
 
 - What tests a merge is the step's `suite`, in the flow's file. It runs only if you trust that file, or its project. So
   does a `run` step's command.
-- A `suite` is stopped after `agent-workflow-script-timeout` seconds, Agent workflow's option (30 minutes). A command
-  has no limit.
+- Neither is stopped by itself, however long it takes: you're asked, as the option below says. Agent workflow's
+  `agent-workflow-script-timeout` doesn't apply to a `suite` here.
 - A command gets `AGENT_WORKSPACE_ISSUE`, `AGENT_WORKSPACE_BRANCH`, `AGENT_WORKSPACE_PROJECT` and `AGENT_WORKSPACE_STEP`
   in its environment. Exit status 0 is `done`, 1 is `failed`, and any other asks you.
 - Two failures of the step return an issue to the step its `failed` leads to. At the third, you're asked.
 - No agent can be named `coordinator`: that's who has the issue in Beads meanwhile.
 
 To have you or an agent do it, give the step a role in place of `uses: merge` or `run`.
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-step-limit` | `60` | Minutes a merge or a command runs before you're asked whether to keep waiting or [stop it](working-together.md#a-step-that-takes-too-long). Keep waiting, and you're asked again after as many. Set it well above what your whole test suite takes. nil: you aren't asked. |
 
 ## Loops
 
