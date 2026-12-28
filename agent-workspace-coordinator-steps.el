@@ -465,15 +465,16 @@ free."
   (agent-workspace--issues-refresh-soon project nil 0)
   (agent-workspace--lanes-soon project))
 
-(defun agent-workspace--steps-say (project id job state text)
+(defun agent-workspace--steps-say (project id job state text &optional running)
   "Say TEXT, of issue ID of PROJECT at its step JOB, in the room and the log.
-STATE: started, done, failed or asked."
+STATE: started, done, failed, asked or left.  RUNNING: asked as the step
+goes on."
   ;; What it asks is a line of the room's already, with its answers.
   (unless (equal state "asked")
     (agent-workspace-room-post project :kind 'issue :agent agent-workspace-coordinator-name :issue-id id :text text))
   (agent-workspace--log-write project (list :kind 'step :agent agent-workspace-coordinator-name :issue id
                                             :step job :does (plist-get (agent-workspace--steps-work project id) :does)
-                                            :state state :why text)))
+                                            :state state :running running :why text)))
 
 ;; ====== THE NEXT ONES ======
 
@@ -910,7 +911,7 @@ It goes on meanwhile, and the question closes once it ends."
                                  (format "that need %s"
                                          (mapconcat (lambda (dir) (file-name-nondirectory (directory-file-name dir)))
                                                     holds " or "))))))
-      (agent-workspace--steps-say project id job "asked" text)
+      (agent-workspace--steps-say project id job "asked" text t)
       (plist-put
        work :question
        (agent-workspace-question-open
