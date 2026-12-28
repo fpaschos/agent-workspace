@@ -56,10 +56,8 @@ desk; bd not run (`issues': what it answers, plists of bd's JSON)."
             (default-directory project)
             (agent-workspace--crews (make-hash-table :test #'equal))
             (agent-workspace--apps (make-hash-table :test #'equal))
-            (agent-workspace-new-asked nil)
             ;; The stage's layout, the minimap off (the minimap's tests have it).
             (agent-workspace-minimap nil))
-       (ignore agent-workspace-new-asked)
        (agent-workspace-test-frame-size 220 40)
        (cl-letf (((symbol-function 'agent-workspace--start)
                   (lambda (agent)
