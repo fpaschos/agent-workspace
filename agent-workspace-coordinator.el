@@ -130,7 +130,7 @@
 (declare-function agent-workspace--flow-starts "agent-workspace-flows")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
 (declare-function agent-workspace--issue "agent-workspace-issues")
-(declare-function agent-workspace--issue-left-id "agent-workspace-repositories")
+(declare-function agent-workspace--issue-left-id "agent-workspace-worktree-repositories")
 (declare-function agent-workspace--issue-role "agent-workspace-issues")
 (declare-function agent-workspace--log-open "agent-workspace-log")
 (declare-function agent-workspace--log-write "agent-workspace-log")

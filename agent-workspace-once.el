@@ -74,7 +74,7 @@
 (declare-function agent-workspace-glyph "agent-workspace-look")
 (declare-function agent-workspace--queued-p "agent-workspace-free")
 (declare-function agent-workspace--typed-p "agent-workspace-free")
-(declare-function agent-workspace--repositories-changed-h "agent-workspace-repositories")
+(declare-function agent-workspace--repositories-changed-h "agent-workspace-worktree-repositories")
 (declare-function agent-workspace-crew-members "agent-workspace-saved")
 (declare-function agent-workspace-inbox-add "agent-workspace-inbox")
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")

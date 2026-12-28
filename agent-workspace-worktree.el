@@ -53,20 +53,20 @@
 (declare-function agent-workspace--bd-issue "agent-workspace-issues")
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
 (declare-function agent-workspace-coordinator-merged "agent-workspace-coordinator")
-(declare-function agent-workspace--repositories-given "agent-workspace-repositories")
-(declare-function agent-workspace--repositories-move "agent-workspace-repositories")
-(declare-function agent-workspace--repositories-move-blocker "agent-workspace-repositories")
+(declare-function agent-workspace--repositories-given "agent-workspace-worktree-repositories")
+(declare-function agent-workspace--repositories-move "agent-workspace-worktree-repositories")
+(declare-function agent-workspace--repositories-move-blocker "agent-workspace-worktree-repositories")
 (defvar agent-workspace-claim-timeout)
-(declare-function agent-workspace--repositories-changed-h "agent-workspace-repositories")
-(declare-function agent-workspace--repositories-late "agent-workspace-repositories")
-(declare-function agent-workspace--issue-branch-p "agent-workspace-repositories")
+(declare-function agent-workspace--repositories-changed-h "agent-workspace-worktree-repositories")
+(declare-function agent-workspace--repositories-late "agent-workspace-worktree-repositories")
+(declare-function agent-workspace--issue-branch-p "agent-workspace-worktree-repositories")
 ;; Steps (iter-defun), no defun to find.
-(declare-function agent-workspace--repositories-check "agent-workspace-repositories" t t)
-(declare-function agent-workspace--repositories-gone-steps "agent-workspace-repositories" t t)
-(declare-function agent-workspace--repositories-held "agent-workspace-repositories" t t)
-(declare-function agent-workspace--repositories-open "agent-workspace-repositories" t t)
-(declare-function agent-workspace--repositories-plan-go "agent-workspace-repositories" t t)
-(declare-function agent-workspace--repositories-tidy-steps "agent-workspace-repositories" t t)
+(declare-function agent-workspace--repositories-check "agent-workspace-worktree-repositories" t t)
+(declare-function agent-workspace--repositories-gone-steps "agent-workspace-worktree-repositories" t t)
+(declare-function agent-workspace--repositories-held "agent-workspace-worktree-repositories" t t)
+(declare-function agent-workspace--repositories-open "agent-workspace-worktree-repositories" t t)
+(declare-function agent-workspace--repositories-plan-go "agent-workspace-worktree-repositories" t t)
+(declare-function agent-workspace--repositories-tidy-steps "agent-workspace-worktree-repositories" t t)
 
 ;; ====== VARIABLES ======
 
@@ -545,8 +545,8 @@ already."
 AGENT's worktree moved to the folder of NAME, the branch it rests on
 renamed after NAME (agent/NAME; those of its work keep their names, now
 NAME's), its lock's reason too (AGENT renamed meanwhile); its worktrees
-of other repositories with it (repositories.el).  NAME may be the one it
-has: its worktree in another folder brought to its own.  The branch it's
+of other repositories with it (worktree-repositories.el).  NAME may be the one
+it has: its worktree in another folder brought to its own.  The branch it's
 on is kept.  Its session must not run.  git failing midway: what was done
 put back, its worktree locked again, AGENT as it was, the error
 signalled."
@@ -1062,7 +1062,7 @@ The steps putting AGENT's worktree on the branch of ISSUE, of TYPE, titled
 TITLE (`agent-workspace--issue-branch-for-steps'), made from the main
 checkout's branch if need be; none for it: at rest, on agent/NAME.  Then its
 worktrees of the other repositories ISSUE's labels name, on its branch
-there (repositories.el): each checked first, nothing changed if one
+there (worktree-repositories.el): each checked first, nothing changed if one
 can't be had."
   (let ((branch (iter-yield-from (agent-workspace--issue-branch-for-steps agent issue type title)))
         (project (agent-workspace-agent-project agent))
@@ -1098,9 +1098,9 @@ branch (`agent-workspace-issue-branch': TYPE/ID-SLUG), made from the main
 checkout's branch as it is then, or checked out again (the issue given
 back, whatever its branch's words); for an agent that can't edit, only one
 there already (see NO BRANCH FOR ONE THAT CAN'T EDIT); its worktrees of the
-other repositories ISSUE's labels name with it (repositories.el: its labels
-asked of bd now).  Now, or if AGENT is working, as its next turn starts (the
-issue's prompt, queued).  A user error if it can't be now
+other repositories ISSUE's labels name with it (worktree-repositories.el: its
+labels asked of bd now).  Now, or if AGENT is working, as its next turn starts
+\(the issue's prompt, queued).  A user error if it can't be now
 \(`agent-workspace-branch-open').  Nothing without its worktree."
   (when (agent-workspace--worktree-live agent)
     (agent-workspace--opening-wait agent)
@@ -1513,9 +1513,9 @@ SHOWN: what it was known to hold, or nil: nothing."
   "The steps of what becomes of AGENT's worktrees as it's forgotten: HOW.
 HOW: as `agent-workspace-forget' has it.  `remove': if its worktree holds no
 more than SHOWN, what it was known to hold.  Its worktrees of other
-repositories too (repositories.el).  They return a plist, :holds (the work
-found, its worktree kept), :stay (the branches with work, in words) and :why
-\(what failed)."
+repositories too (worktree-repositories.el).  They return a plist, :holds (the
+work found, its worktree kept), :stay (the branches with work, in words) and
+:why (what failed)."
   (let ((project (agent-workspace-agent-project agent))
         holds stay why)
     (condition-case err

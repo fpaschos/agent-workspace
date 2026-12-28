@@ -35,9 +35,9 @@
 ;; - agent-workspace repository NAME: the issue it holds changes another
 ;;   repository too.  That one's label goes on the issue, with the guard of a
 ;;   move (`agent-workspace-coordinator-label'), and the agent gets its
-;;   worktree of it (repositories.el), if its role has that repository.  NAME
-;;   is one that any role of the project lists: a planner adds a label for the
-;;   builder's.
+;;   worktree of it (worktree-repositories.el), if its role has that
+;;   repository.  NAME is one that any role of the project lists: a planner
+;;   adds a label for the builder's.
 ;;
 ;; What it holds is what bd says now, not what the crew last fetched: it may
 ;; have finished its issue a second ago.
@@ -51,7 +51,7 @@
 (require 'agent-workspace-core)
 (require 'agent-workspace-coordinator)
 (require 'agent-workspace-request-finish)
-(require 'agent-workspace-repositories)
+(require 'agent-workspace-worktree-repositories)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--bd-ask "agent-workspace-issues")

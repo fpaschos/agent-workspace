@@ -73,9 +73,9 @@
 (require 'agent-workspace-issues)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
-(declare-function agent-workspace--branch-counts "agent-workspace-branches")
-(declare-function agent-workspace--branch-merges "agent-workspace-branches")
-(declare-function agent-workspace--branch-tips "agent-workspace-branches")
+(declare-function agent-workspace--branch-counts "agent-workspace-worktree-branches")
+(declare-function agent-workspace--branch-merges "agent-workspace-worktree-branches")
+(declare-function agent-workspace--branch-tips "agent-workspace-worktree-branches")
 (declare-function agent-workspace--git-lines "agent-workspace-worktree")
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
 (declare-function agent-workspace-review-branch "agent-workspace-worktree")

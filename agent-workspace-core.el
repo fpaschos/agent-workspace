@@ -59,7 +59,7 @@
 (declare-function agent-workspace-crew-members "agent-workspace-saved")
 (declare-function agent-workspace-crew-saved "agent-workspace-saved")
 (declare-function agent-workspace--bd-give-back "agent-workspace-issues")
-(declare-function agent-workspace--issue-left "agent-workspace-repositories")
+(declare-function agent-workspace--issue-left "agent-workspace-worktree-repositories")
 (declare-function agent-workspace--bd-claim "agent-workspace-issues")
 (declare-function agent-workspace-coordinator-claim-for "agent-workspace-coordinator")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
@@ -1915,12 +1915,12 @@ Return FUNCTION's value."
   (if title (format "Work on %s: %s" issue title) (format "Work on %s" issue)))
 
 (declare-function agent-workspace--flow-prompt "agent-workspace-flow-prompt")
-(declare-function agent-workspace--repositories-prompt "agent-workspace-repositories")
+(declare-function agent-workspace--repositories-prompt "agent-workspace-worktree-repositories")
 
 (defun agent-workspace--issue-prompt-to (agent issue &optional title)
   "Your message giving AGENT ISSUE (with its TITLE).
 `agent-workspace-issue-prompt''s, then where its worktrees of other
-repositories are, if it gets any (repositories.el): \"Work on proj-a1b:
+repositories are, if it gets any (worktree-repositories.el): \"Work on proj-a1b:
 Lexer\\n\\nIts changes to other repositories go in your worktrees of
 them...\"; then, if it's in a flow, its step there and where each outcome
 leads (flow-prompt.el)."

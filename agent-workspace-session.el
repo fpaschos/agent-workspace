@@ -390,7 +390,7 @@ own default."
 ;; name, {command} bin/agent-workspace's full path (`agent-workspace-command'),
 ;; {agent-workflow} agent-workflow's command (bin/agent-workflow), once that
 ;; package is loaded, {worktree:NAME} the agent's worktree of its role's
-;; repository NAME (repositories.el: where it is or goes, whatever its
+;; repository NAME (worktree-repositories.el: where it is or goes, whatever its
 ;; issue); and what other packages add
 ;; (`agent-workspace-role-placeholders'). Each is filled in, shell-quoted, as
 ;; its session starts. A rule then names the exact command, with no * where
@@ -402,7 +402,7 @@ own default."
 ;; is. Any other {word} is left as it is.
 
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
-(declare-function agent-workspace--worktree-placeholder "agent-workspace-repositories")
+(declare-function agent-workspace--worktree-placeholder "agent-workspace-worktree-repositories")
 
 (defvar agent-workspace-role-placeholders
   `(("main" . ,(lambda (agent) (directory-file-name (agent-workspace-agent-project agent))))

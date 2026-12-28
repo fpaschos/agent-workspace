@@ -187,7 +187,7 @@
 (declare-function agent-workspace-crew-save-project "agent-workspace-saved")
 (declare-function agent-workspace-no-crew-reason "agent-workspace-worktree")
 (declare-function agent-workspace--held "agent-workspace-worktree")
-(declare-function agent-workspace-agent-repositories "agent-workspace-repositories")
+(declare-function agent-workspace-agent-repositories "agent-workspace-worktree-repositories")
 (declare-function agent-workspace-pool-name "agent-workspace-new")
 (declare-function agent-workspace-once-done "agent-workspace-once")
 (declare-function agent-workspace--once-check-maker "agent-workspace-once")

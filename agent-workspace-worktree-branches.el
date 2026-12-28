@@ -1,4 +1,4 @@
-;;; agent-workspace-branches.el --- The branches waiting to be merged  -*- lexical-binding: t; -*-
+;;; agent-workspace-worktree-branches.el --- The branches waiting to be merged  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -58,7 +58,7 @@
 (declare-function agent-workspace--worktree-agent-name "agent-workspace-worktree")
 (declare-function agent-workspace--worktrees "agent-workspace-worktree")
 (declare-function agent-workspace-agent-branches "agent-workspace-worktree")
-(declare-function agent-workspace-avatar "agent-workspace-names")
+(declare-function agent-workspace-avatar "agent-workspace-worktree-names")
 (declare-function agent-workspace-branch-commits "agent-workspace-worktree")
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
 (declare-function agent-workspace-merge "agent-workspace-worktree")
@@ -587,6 +587,6 @@ as it does something, nor as its context's usage changes (`activity',
       (agent-workspace--branches-draw project))))
 
 
-(provide 'agent-workspace-branches)
+(provide 'agent-workspace-worktree-branches)
 
-;;; agent-workspace-branches.el ends here
+;;; agent-workspace-worktree-branches.el ends here

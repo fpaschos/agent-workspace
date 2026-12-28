@@ -53,7 +53,7 @@
 (require 'agent-ui-dashboards)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
-(declare-function agent-workspace-worktree-of "agent-workspace-names")
+(declare-function agent-workspace-worktree-of "agent-workspace-worktree-names")
 
 (declare-function agent-ui-error-message "agent-ui-core")
 

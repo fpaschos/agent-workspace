@@ -59,7 +59,8 @@
 ;;   Another kind's sub-agents can't be told from its agent at work.
 ;;
 ;; A folder's commands are looked for too (AT WORK IN A FOLDER), whoever's
-;; they are: a worktree one still runs in isn't taken (repositories.el).
+;; they are: a worktree one still runs in isn't taken
+;; (worktree-repositories.el).
 ;;
 ;; Waiting, it isn't free for an issue (it's given none:
 ;; coordinator-dispatch.el), but a message or an event reaches it as one at the

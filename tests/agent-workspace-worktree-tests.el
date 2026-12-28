@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; agent-workspace-worktree.el and names.el: every agent's own git
+;; agent-workspace-worktree.el and worktree-names.el: every agent's own git
 ;; worktree, named after it (.agent-shell/worktrees/NAME, agent/NAME, its lock's
 ;; reason), in throwaway git repositories; a branch there for each piece of
 ;; its work (an issue's, TYPE/ID from the main branch, renamed by its agent

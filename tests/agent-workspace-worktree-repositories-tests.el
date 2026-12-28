@@ -1,17 +1,17 @@
-;;; agent-workspace-repositories-tests.el --- Tests for Agent workspace: repositories  -*- lexical-binding: t; -*-
+;;; agent-workspace-worktree-repositories-tests.el --- Tests for Agent workspace: repositories  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-repositories.el: a role's other repositories, an agent's
-;; worktree of each its issue's labels name (.agent-shell/repositories/AGENT/NAME,
-;; on the issue's branch from the repository's main branch, locked with its
-;; name); the next issue's branch there; refused, nothing changed; taken
-;; from another agent at rest; only one there already for an agent that
-;; can't edit; the issue's prompt naming them, status listing them,
-;; {worktree:NAME} filled in; tidied once the issue is no longer its (as its
-;; turn ends) and when it's forgotten, kept and said when it holds work;
-;; moved with it, renamed.  In throwaway git repositories, the issues the
-;; stand-in bd's.
+;; agent-workspace-worktree-repositories.el: a role's other repositories, an
+;; agent's worktree of each its issue's labels name
+;; (.agent-shell/repositories/AGENT/NAME, on the issue's branch from the
+;; repository's main branch, locked with its name); the next issue's branch
+;; there; refused, nothing changed; taken from another agent at rest; only one
+;; there already for an agent that can't edit; the issue's prompt naming them,
+;; status listing them, {worktree:NAME} filled in; tidied once the issue is no
+;; longer its (as its turn ends) and when it's forgotten, kept and said when it
+;; holds work; moved with it, renamed.  In throwaway git repositories, the
+;; issues the stand-in bd's.
 
 ;;; Code:
 
@@ -128,7 +128,7 @@ its worktree made."
 
 ;; ====== MADE FOR AN ISSUE ======
 
-(ert-deftest agent-workspace-repositories/made-for-an-issue ()
+(ert-deftest agent-workspace-worktree-repositories/made-for-an-issue ()
   "An issue labelled ui: a worktree of the ui repository, in
 .agent-shell/repositories/NAME/, on the issue's branch (its own
 worktree's too) from ui's main, locked with the agent's name; none of
@@ -177,7 +177,7 @@ as ever."
         (agent-workspace-give grace three "Docs" "task")
         (should (equal (agent-workspace--issue-prompt-to grace three "Docs") (format "Work on %s: Docs" three)))))))
 
-(ert-deftest agent-workspace-repositories/the-next-issue-s-branch ()
+(ert-deftest agent-workspace-worktree-repositories/the-next-issue-s-branch ()
   "The next issue naming it: its worktree on that issue's branch, from
 main; the branch it leaves kept, said, with commits main hasn't, deleted
 without.  The issue given back: its branch checked out again, its work
@@ -204,7 +204,7 @@ there."
       (should (equal (agent-workspace-test-repositories--head dir) (format "task/%s-lexer" one)))
       (should (file-exists-p (expand-file-name "lexer" dir))))))
 
-(ert-deftest agent-workspace-repositories/refused-nothing-changed ()
+(ert-deftest agent-workspace-worktree-repositories/refused-nothing-changed ()
   "Its worktree of ui with changes not committed, on another branch: the
 issue refused, saying so, nothing changed (its own worktree's branch, its
 issue).  A repository not there, or the project itself: refused."
@@ -240,7 +240,7 @@ issue).  A repository not there, or the project itself: refused."
                              (abbreviate-file-name (directory-file-name project)))))
       (should (equal (agent-workspace-test-repositories--head (agent-workspace-agent-worktree ada)) "agent/ada")))))
 
-(ert-deftest agent-workspace-repositories/given-while-it-works ()
+(ert-deftest agent-workspace-worktree-repositories/given-while-it-works ()
   "Given an issue while it works: its worktrees as they are until its next
 turn starts, then on the issue's branch, as its own."
   (agent-workspace-test-repositories--with "while" (agent-workspace-test-repositories--lib ui flow)
@@ -254,7 +254,7 @@ turn starts, then on the issue's branch, as its own."
       (agent-workspace--event grace `((:event . input-submitted) (:data (:prompt . ,(format "Work on %s: Lexer" one)))))
       (should (equal (agent-workspace-test-repositories--head dir) (format "task/%s-lexer" one))))))
 
-(ert-deftest agent-workspace-repositories/taken-from-another ()
+(ert-deftest agent-workspace-worktree-repositories/taken-from-another ()
   "The issue handed on to another agent of the role: the branch taken from
 the one at rest, its worktree of ui removed, its work on the branch.  One
 at work keeps it: refused, saying why."
@@ -277,7 +277,7 @@ at work keeps it: refused, saying why."
       (should (equal (agent-workspace-test-repositories--head his) branch))
       (should (file-exists-p (expand-file-name "lexer" his))))))
 
-(ert-deftest agent-workspace-repositories/taken-from-one-on-another-issue ()
+(ert-deftest agent-workspace-worktree-repositories/taken-from-one-on-another-issue ()
   "The branch in the worktree of an agent at work on another issue: taken
 from it.  Not with changes not committed there, a command still running
 there, the system listing no process (what runs isn't known), that other issue waiting for its next turn, or no issue known."
@@ -323,7 +323,7 @@ there, the system listing no process (what runs isn't known), that other issue w
       (should-not (file-exists-p hers))
       (should (file-exists-p (expand-file-name "lexer" (agent-workspace-test-repositories--dir ada ui)))))))
 
-(ert-deftest agent-workspace-repositories/one-that-can-t-edit ()
+(ert-deftest agent-workspace-worktree-repositories/one-that-can-t-edit ()
   "An agent that can't edit: a worktree only where the issue's branch is
 there already."
   (agent-workspace-test-repositories--with "no-edit" (agent-workspace-test-repositories--lib ui flow)
@@ -371,7 +371,7 @@ first): (NAME TEXT) each."
                   'queued)))
        ,@body)))
 
-(ert-deftest agent-workspace-repositories/a-label-added ()
+(ert-deftest agent-workspace-worktree-repositories/a-label-added ()
   "A label added to the issue it holds, naming another of its role's
 repositories: as the issues are next fetched, its worktree of it made on
 the issue's branch from that repository's main, locked, said; it told
@@ -427,7 +427,7 @@ your worktrees of them, each on its branch: %s's at %s."
         (should (= (length told) 1))
         (should (equal (cdr (gethash grace agent-workspace--repositories-labels)) '("ui" "flow" "docs")))))))
 
-(ert-deftest agent-workspace-repositories/a-label-added-refused ()
+(ert-deftest agent-workspace-worktree-repositories/a-label-added-refused ()
   "A label added whose worktree can't be had (its worktree of flow with
 changes not committed, on another issue's branch): nothing changed, it
 told why once; made at a fetch once that's fixed, it told where."
@@ -465,7 +465,7 @@ You get it once that changes, and you're told." one name why)))))
 
 ;; ====== NO LONGER NEEDED ======
 
-(ert-deftest agent-workspace-repositories/tidied-once-no-longer-its ()
+(ert-deftest agent-workspace-worktree-repositories/tidied-once-no-longer-its ()
   "Its issue no longer its (closed): its worktree holding nothing ui's main
 hasn't removed, its branch deleted, said.  One holding commits main hasn't
 kept, said once; merged since, removed at the next change.  In a turn:
@@ -502,7 +502,7 @@ as it ends."
       (should-not (file-exists-p dir))
       (should (equal (agent-workspace-test-repositories--branches ui) '("main"))))))
 
-(ert-deftest agent-workspace-repositories/forgotten ()
+(ert-deftest agent-workspace-worktree-repositories/forgotten ()
   "Forgotten: its worktrees holding nothing their main hasn't removed, one
 with work kept, said; its own worktree as you chose."
   (agent-workspace-test-repositories--with "forgotten" (agent-workspace-test-repositories--lib ui flow)
@@ -524,7 +524,7 @@ with work kept, said; its own worktree as you chose."
 
 ;; ====== RENAMED ======
 
-(ert-deftest agent-workspace-repositories/moved-with-it ()
+(ert-deftest agent-workspace-worktree-repositories/moved-with-it ()
   "Renamed: its worktrees moved to NEW, locked with its new name, the old
 folder gone.  A folder there already: refused, before anything moves."
   (agent-workspace-test-repositories--with "moved" (agent-workspace-test-repositories--lib ui flow)
@@ -565,7 +565,7 @@ ROLE-NAME, their locks naming the role.  The folder of REPOSITORY's."
     (setf (agent-workspace-agent-worktree agent) own)
     its-old))
 
-(ert-deftest agent-workspace-repositories/named-as-before-moved ()
+(ert-deftest agent-workspace-worktree-repositories/named-as-before-moved ()
   "Its worktrees named as before (ROLE-NAME), changes not committed in both:
 found there until its session starts, its issue's prompt naming them; all
 moved then, on their branches, with their changes, the prompt naming where
@@ -604,7 +604,7 @@ they are now.  Started again from crew.json, likewise."
           (should (string-search (abbreviate-file-name (directory-file-name its))
                                  (agent-workspace--repositories-prompt grace one))))))))
 
-(ert-deftest agent-workspace-repositories/named-as-before-failing-midway ()
+(ert-deftest agent-workspace-worktree-repositories/named-as-before-failing-midway ()
   "git refusing to move its worktree of another repository, named as before:
 both where they were, locked, their changes there, said; it goes on there."
   (agent-workspace-test-repositories--with "before-midway" (agent-workspace-test-repositories--lib ui flow)
@@ -631,7 +631,7 @@ both where they were, locked, their changes there, said; it goes on there."
 
 ;; ====== NAMED ======
 
-(ert-deftest agent-workspace-repositories/named-in-its-role-and-status ()
+(ert-deftest agent-workspace-worktree-repositories/named-in-its-role-and-status ()
   "{worktree:NAME} in its role's tools, deny and instructions: its worktree
 of the repository NAME, there or to come, ~/ for the home folder; naming
 none of its repositories, a tools entry left out, the instructions
@@ -660,6 +660,6 @@ keeping it.  Status lists its worktrees, with their repository and branch."
                                    :worktree (directory-file-name (agent-workspace-test-repositories--dir grace ui))
                                    :branch (format "task/%s-lexer" one))))))))
 
-(provide 'agent-workspace-repositories-tests)
+(provide 'agent-workspace-worktree-repositories-tests)
 
-;;; agent-workspace-repositories-tests.el ends here
+;;; agent-workspace-worktree-repositories-tests.el ends here

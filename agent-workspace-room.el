@@ -72,7 +72,7 @@
 (require 'agent-workspace-app)
 (require 'agent-workspace-look)
 (declare-function agent-workspace--removal-heard-h "agent-workspace-coordinator-agents")
-(declare-function agent-workspace--pad "agent-workspace-branches")
+(declare-function agent-workspace--pad "agent-workspace-worktree-branches")
 (declare-function agent-workspace--pause-heard-h "agent-workspace-pause")
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).

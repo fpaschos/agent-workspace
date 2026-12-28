@@ -1,4 +1,4 @@
-;;; agent-workspace-repositories.el --- A role's other repositories, an agent's worktree of each  -*- lexical-binding: t; -*-
+;;; agent-workspace-worktree-repositories.el --- A role's other repositories, an agent's worktree of each  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -865,6 +865,6 @@ moved put back, the error signalled."
       (agent-workspace--repositories-dir-drop from)
       (remhash agent agent-workspace--repositories-planned))))
 
-(provide 'agent-workspace-repositories)
+(provide 'agent-workspace-worktree-repositories)
 
-;;; agent-workspace-repositories.el ends here
+;;; agent-workspace-worktree-repositories.el ends here

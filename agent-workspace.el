@@ -294,7 +294,7 @@ itself, waking one does."
 ;; rest (not while it works or has changes not committed: M again later).
 ;; Both on the branch it's on, or asked which when others of its hold work.
 ;; b in the app: the branches waiting to be merged, in the stage's place
-;; (agent-workspace-branches.el; the issues, minimap and room stay):
+;; (agent-workspace-worktree-branches.el; the issues, minimap and room stay):
 ;; each crew agent's with commits the main branch hasn't (in the stage's
 ;; order, the one it's on first), then those kept from forgotten agents
 ;; (noted as theirs; dimmed). A row: its agent, the branch (cut with … to
@@ -309,7 +309,7 @@ itself, waking one does."
 ;; on a timer.
 
 ;; ITS NAME ON IT, IN EMACS
-;; (agent-workspace-names.el) Its worktree's files belong to the
+;; (agent-workspace-worktree-names.el) Its worktree's files belong to the
 ;; project "PROJECT · NAME"; their mode line shows the agent ("▌A ada ·
 ;; builder", in its colour; a click selects it) and their tab starts with its
 ;; avatar. A worktree a forgotten agent left shows its name dimmed.

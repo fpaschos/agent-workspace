@@ -66,7 +66,7 @@
 ;;                                   other repositories its work changes,
 ;;                                   each LABEL: PATH: an issue labelled
 ;;                                   LABEL gets its agent a worktree of PATH
-;;                                   (repositories.el); a YAML list too
+;;                                   (worktree-repositories.el); a YAML list too
 ;;   icon: md-hammer ⚙               a nerd icon (GUI), a glyph (terminal)
 ;;   colour: blue                    its agents' colour, while it's free
 ;;   ---

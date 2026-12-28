@@ -1,4 +1,4 @@
-;;; agent-workspace-names.el --- An agent's name on its worktree  -*- lexical-binding: t; -*-
+;;; agent-workspace-worktree-names.el --- An agent's name on its worktree  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -225,6 +225,6 @@ the agent's avatar (a forgotten one's dimmed), then a space.  Else nil."
   (when-let* ((where (agent-workspace--buffer-where buffer)))
     (concat (agent-workspace-avatar (or (nth 2 where) (cadr where))) " ")))
 
-(provide 'agent-workspace-names)
+(provide 'agent-workspace-worktree-names)
 
-;;; agent-workspace-names.el ends here
+;;; agent-workspace-worktree-names.el ends here

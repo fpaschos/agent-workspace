@@ -49,7 +49,7 @@
 (require 'agent-workspace-issues)
 (require 'agent-workspace-room)
 (require 'agent-workspace-inbox)
-(require 'agent-workspace-branches)
+(require 'agent-workspace-worktree-branches)
 (require 'agent-workspace-issues-reader)
 (require 'agent-workspace-minimap)
 (require 'agent-workspace-pulse)

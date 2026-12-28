@@ -83,7 +83,7 @@
 (require 'agent-workspace)
 (require 'agent-workspace-core)
 (require 'agent-workspace-worktree)
-(require 'agent-workspace-repositories)
+(require 'agent-workspace-worktree-repositories)
 (require 'agent-workspace-pins)
 (require 'agent-workspace-coordinator)
 (require 'agent-workspace-coordinator-queue)

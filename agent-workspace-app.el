@@ -103,11 +103,11 @@
 (declare-function agent-workspace--issues-refresh "agent-workspace-issues")
 (declare-function agent-workspace--issues-goto-agent "agent-workspace-issues")
 (declare-function agent-workspace--issues-agent-at "agent-workspace-issues")
-(declare-function agent-workspace--branches-place "agent-workspace-branches")
+(declare-function agent-workspace--branches-place "agent-workspace-worktree-branches")
 (declare-function agent-workspace--reader-place "agent-workspace-issues-reader")
 (declare-function agent-workspace--reader-below-place "agent-workspace-issues-reader")
 (declare-function agent-workspace--reader-holder-update "agent-workspace-issues-reader")
-(declare-function agent-workspace--branches-agent-at "agent-workspace-branches")
+(declare-function agent-workspace--branches-agent-at "agent-workspace-worktree-branches")
 (declare-function agent-workspace--pulse-open "agent-workspace-pulse")
 (declare-function agent-workspace--pulse-redraw "agent-workspace-pulse")
 (declare-function agent-workspace--pulse-toggle "agent-workspace-pulse")
@@ -1018,7 +1018,8 @@ shown)."
     (setf (agent-workspace--app-windows app)
           (cond
            ((not base) nil)
-           ;; The branches to merge in the stage's place (b: branches.el).
+           ;; The branches to merge in the stage's place (b:
+           ;; worktree-branches.el).
            ((and (eq (agent-workspace--app-view app) 'branches) (fboundp 'agent-workspace--branches-place))
             (agent-workspace--branches-place app base anew)
             nil)

@@ -1,8 +1,8 @@
-;;; agent-workspace-branches-tests.el --- Tests for Agent workspace: branches  -*- lexical-binding: t; -*-
+;;; agent-workspace-worktree-branches-tests.el --- Tests for Agent workspace: branches  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-branches.el: the branches waiting to be merged, in
+;; agent-workspace-worktree-branches.el: the branches waiting to be merged, in
 ;; a view of their own in the stage's place (b; q gives the stage back), in
 ;; throwaway git repositories with the agents' real worktrees (their sessions
 ;; plain buffers): which (each crew agent's with commits main hasn't, the one
@@ -164,7 +164,7 @@ now (no idle time in batch Emacs): non-nil if there was one."
 
 ;; ====== WHICH ======
 
-(ert-deftest agent-workspace-branches/which ()
+(ert-deftest agent-workspace-worktree-branches/which ()
   "Each crew agent's branches with commits main hasn't, in the stage's
 order, the one it's on first; then those kept from a forgotten agent (noted
 as hers in git's config). Not a branch with nothing to merge (agent/NAME at
@@ -179,7 +179,7 @@ rest, hers she's on), nor one of yours."
                      ("ada" "feat/demo-1-strings-escapes" 2 0 cleanly nil)
                      ("mia" "feat/demo-9-comments" 1 0 cleanly t))))))
 
-(ert-deftest agent-workspace-branches/none-to-merge ()
+(ert-deftest agent-workspace-worktree-branches/none-to-merge ()
   "Nothing to merge (agents at rest): no row; the view says so, its count 0."
   (agent-workspace-test-branches "none"
     (agent-workspace-test-branches--agent "ada")
@@ -192,7 +192,7 @@ rest, hers she's on), nor one of yours."
 
 ;; ====== THE COLUMNS ======
 
-(ert-deftest agent-workspace-branches/behind-and-conflicts ()
+(ert-deftest agent-workspace-worktree-branches/behind-and-conflicts ()
   "Main moved on (a commit of yours): every branch behind it by one; one
 changing the same file as yours merges with conflicts (git merge-tree,
 nothing in your checkout touched), the others cleanly. A git without
@@ -221,7 +221,7 @@ merge-tree --write-tree: nothing said in that column."
 
 ;; ====== THE VIEW ======
 
-(ert-deftest agent-workspace-branches/the-view ()
+(ert-deftest agent-workspace-worktree-branches/the-view ()
   "b: the view in the stage's place (the issue list stays), the cursor in it; its header (the project → main, how many); a row a branch, its
 columns lined up, a long name cut with …; a forgotten agent's dimmed,
 forgotten; its agent's state as its bar says it (working, its issue alone),
@@ -298,7 +298,7 @@ q: the stage back as it was."
           (should (equal (agent-workspace-test-branches--windows) laid-out))
           (should (eq (window-buffer (selected-window)) from)))))))
 
-(ert-deftest agent-workspace-branches/no-row-past-a-terminal-s-edge ()
+(ert-deftest agent-workspace-worktree-branches/no-row-past-a-terminal-s-edge ()
   "In a terminal, no row of the branches view as wide as its window (its
 last column a $), however long its agent's state; the GUI's to the edge
 \(doom-pbk.83)."
@@ -315,7 +315,7 @@ last column a $), however long its agent's state; the GUI's to the edge
           (dolist (line (split-string (buffer-substring-no-properties (point-min) (point-max)) "\n" t))
             (should (< (string-width line) (window-body-width window)))))))))
 
-(ert-deftest agent-workspace-branches/from-the-activity-panel-full-size ()
+(ert-deftest agent-workspace-worktree-branches/from-the-activity-panel-full-size ()
   "b from the Activity panel full size (V): the view in its place; q, the
 panel full size again."
   (agent-workspace-test-branches "activity"
@@ -333,7 +333,7 @@ panel full size again."
       (should (get-buffer-window (agent-workspace--room-buffer project)))
       (should-not (get-buffer-window (agent-workspace-test-branches--view project))))))
 
-(ert-deftest agent-workspace-branches/killed-closes-as-q ()
+(ert-deftest agent-workspace-worktree-branches/killed-closes-as-q ()
   "The view killed (C-x k, any `kill-buffer'): closed as q closes it, the
 stage back as it was, the cursor where it was; b again works them out anew."
   (agent-workspace-test-branches "killed"
@@ -358,7 +358,7 @@ stage back as it was, the cursor where it was; b again works them out anew."
 
 (require 'magit nil t)
 
-(ert-deftest agent-workspace-branches/its-keys ()
+(ert-deftest agent-workspace-worktree-branches/its-keys ()
   "j / k move between branches; RET its commits (magit's log, main..BRANCH)
 and d its changes (main...BRANCH), the app left as d does; M merges it
 without asking which: a crew agent's (it's told, back at rest, its branch
@@ -446,7 +446,7 @@ out again after each. The app's other keys act on the branch's agent."
       (should-not agent-workspace-test-branches--told)
       (should (equal (agent-workspace-test-branches--shown project) '("feat/demo-1-strings-escapes"))))))
 
-(ert-deftest agent-workspace-branches/drawn-for-what-its-rows-show ()
+(ert-deftest agent-workspace-worktree-branches/drawn-for-what-its-rows-show ()
   "The view drawn again as an agent's state changes, not as it does
 something nor as its context's usage changes (each of its tool calls)."
   (agent-workspace-test-branches "drawn"
@@ -463,7 +463,7 @@ something nor as its context's usage changes (each of its tool calls)."
           (agent-workspace--set-state ken 'working)
           (should (> draws 0)))))))
 
-(ert-deftest agent-workspace-branches/when-it-s-worked-out ()
+(ert-deftest agent-workspace-worktree-branches/when-it-s-worked-out ()
   "Worked out as the view opens, on gr, and at an agent's turn's end while
 it's shown; not as an agent starts working, nor while it isn't shown;
 nothing on a timer."
@@ -509,7 +509,7 @@ nothing on a timer."
             (agent-workspace-test-wait-for #'ignore 1.5))
           (should (= runs 0)))))))
 
-(ert-deftest agent-workspace-branches/only-what-moved ()
+(ert-deftest agent-workspace-worktree-branches/only-what-moved ()
   "A turn's end with the view shown and nothing moved: git asked for the
 main branch, the branches, the worktrees and the notes, once each, whatever
 the crew; no branch counted or merged again. A commit on one branch: that
@@ -546,6 +546,6 @@ branch alone counted and merged again; main moved: each (doom-pbk.38)."
                        (hash-table-count (gethash (agent-workspace--root project) agent-workspace--branch-known))))
             (should (> (seq-count (lambda (call) (equal call "rev-list")) again) 4))))))))
 
-(provide 'agent-workspace-branches-tests)
+(provide 'agent-workspace-worktree-branches-tests)
 
-;;; agent-workspace-branches-tests.el ends here
+;;; agent-workspace-worktree-branches-tests.el ends here
