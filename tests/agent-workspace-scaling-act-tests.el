@@ -58,8 +58,9 @@
   "BODY in a new project NAME (`project'), scaling on, its app open.
 A lead, lea, alone in its crew.  An idle worker goes after 15 minutes, the
 last after 60: not the defaults, so that none goes by itself while a test
-runs, and which of the two it went by shows.  Its looks and its loops' only when called
-\(`agent-workspace-test-act--look'), or by a loop's own changes."
+runs, and which of the two it went by shows.  Its looks and its loops'
+only when called (`agent-workspace-test-act--look'), or by a loop's own
+changes."
   (declare (indent 1))
   `(agent-workspace-test-with-stand-in-bd
      (agent-workspace-test-with-reset
