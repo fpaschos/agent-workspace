@@ -540,7 +540,7 @@ ended with its issue still in progress, by its own or by bd's, nor one with
 something typed, queued, in the background or given: its role gets one
 more, and as a later role it holds the work up."
   (agent-workspace-test-decide nil
-    (let* ((agent-workspace--loop-given (make-hash-table :test #'eq))
+    (let* ((agent-workspace--given (make-hash-table :test #'eq))
            (held nil)
            (ken (agent-workspace-test-decide--agent "ken" "builder" 'desk))
            (data (list :ready (list (agent-workspace-test-decide--issue "b-2" "builder" "build" 90))))
@@ -553,7 +553,7 @@ more, and as a later role it holds the work up."
            (doing (list (agent-workspace-test-decide--issue "b-1" nil "build" 900 "ken"))))
       (puthash "b-2" (list :updated "") history)
       (cl-letf (((symbol-function 'agent-workspace-once-p) #'ignore)
-                ((symbol-function 'agent-workspace--loop-idle-p) (lambda (_) (not held))))
+                ((symbol-function 'agent-workspace--idle-p) (lambda (_) (not held))))
         (should (= (funcall free) 0))
         (setf (agent-workspace-agent-loop ken) t)
         (dolist (state '(desk done nap))
@@ -577,9 +577,9 @@ more, and as a later role it holds the work up."
           (setq held t)
           (should (= (funcall free) 0))
           (setq held nil)
-          (puthash ken '("b-9" "Given" nil) agent-workspace--loop-given)
+          (puthash ken '("b-9" "Given" nil) agent-workspace--given)
           (should (= (funcall free) 0))
-          (clrhash agent-workspace--loop-given))
+          (clrhash agent-workspace--given))
         ;; Handed back to it: it takes that one, not the queue's next.
         (push (agent-workspace-test-decide--issue "b-7" "builder" "build" 900 "ken") (plist-get data :ready))
         (should (= (funcall free) 0))))))

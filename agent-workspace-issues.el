@@ -47,7 +47,7 @@
 ;; Fetched again when the app opens, gr, after an agent's bd command (that
 ;; agent noted with what's fetched: the room says what it did, room.el), at
 ;; the end of each of its turns, and when the project's .beads changes, by
-;; anyone (loops.el's watch, while the app is open); asked while a fetch
+;; anyone (beads-watch.el, while the app is open); asked while a fetch
 ;; runs, once it's done.  One gr asked for says in the echo area that it
 ;; ended, with the sections' counts.  Drawn again only when what it shows
 ;; changed, and while a window shows it: otherwise once one does.
@@ -75,17 +75,17 @@
 (declare-function agent-workspace--chain-deps "agent-workspace-flow-chain")
 (declare-function agent-workspace-coordinator-give-back "agent-workspace-coordinator")
 (declare-function agent-workspace-coordinator-rename "agent-workspace-coordinator")
-(declare-function agent-workspace--loop-changed "agent-workspace-loops")
-(declare-function agent-workspace--loop-fresh-p "agent-workspace-loops")
+(declare-function agent-workspace--beads-changed "agent-workspace-beads-watch")
+(declare-function agent-workspace--needs-fresh-p "agent-workspace-free")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
-(declare-function agent-workspace--loop-beads-p "agent-workspace-loops")
+(declare-function agent-workspace--beads-p "agent-workspace-beads-watch")
 (declare-function agent-workspace--loop-soon "agent-workspace-loops")
-(declare-function agent-workspace--loop-give "agent-workspace-loops")
-(declare-function agent-workspace--loop-give-later "agent-workspace-loops")
-(declare-function agent-workspace--loop-resting-p "agent-workspace-loops")
+(declare-function agent-workspace--give-fresh "agent-workspace-give")
+(declare-function agent-workspace--give-later "agent-workspace-give")
+(declare-function agent-workspace--resting-p "agent-workspace-free")
 (declare-function agent-workspace-room-post "agent-workspace-room")
-(declare-function agent-workspace--loop-given-id "agent-workspace-loops")
-(declare-function agent-workspace--loop-typed-p "agent-workspace-loops")
+(declare-function agent-workspace--given-id "agent-workspace-give")
+(declare-function agent-workspace--typed-p "agent-workspace-free")
 (declare-function agent-workspace--pause-slept-p "agent-workspace-pause")
 (declare-function agent-workspace--pause-rouse "agent-workspace-pause")
 (declare-function agent-workspace--issue-branch-then "agent-workspace-worktree")
@@ -1288,7 +1288,7 @@ CALLBACK with what `agent-workspace--bd-now' would return: run again when it
 fails for a moment, stopped after `agent-workspace-claim-timeout' seconds in
 all; nil without bd or Beads there (called at once then).  Return a function
 that stops it, CALLBACK then never called."
-  (if (not (agent-workspace--loop-beads-p project))
+  (if (not (agent-workspace--beads-p project))
       (progn (funcall callback nil) #'ignore)
     (let ((end (+ (float-time) agent-workspace-claim-timeout))
           (tries agent-workspace-bd-tries)
@@ -1491,7 +1491,7 @@ Else tried again."
        (agent-workspace--give-back-end agent id)
        (when (and said (eql (car result) 0))
          (agent-workspace--give-back-say agent (format "gave %s back" id))
-         (agent-workspace--loop-changed (agent-workspace-agent-project agent)))))
+         (agent-workspace--beads-changed (agent-workspace-agent-project agent)))))
     (`(timeout . ,_)
      (agent-workspace--give-back-failed agent id (format "bd didn't answer in %ss" agent-workspace-claim-timeout)))
     (`(,_ . ,output) (agent-workspace--give-back-failed agent id (agent-workspace--bd-why output)))))
@@ -1508,7 +1508,7 @@ Else tried again."
 Tried again every `agent-workspace-loop-retry' seconds, in the
 background, AGENT still in its crew or not, until it's made or ID is no
 longer AGENT's; or AGENT is given ID again (`agent-workspace--bd-claim',
-`agent-workspace--loop-take')."
+`agent-workspace--start-issue')."
   (let ((entry (or (agent-workspace--give-back-of agent id)
                    (car (push (list :agent agent :id id :said nil :timer nil :stop nil :then nil)
                               agent-workspace--give-backs)))))
@@ -1528,7 +1528,7 @@ once, so no looping agent takes it meanwhile; its branch for it
 \(`agent-workspace-give'); then sent \"Work on ID: TITLE\", now if AGENT
 is free, after its turn if it's working (`queued' then).  Its session
 had a turn, none on ID: it starts again first, fresh, as its loop's
-does for each issue (loops.el); ID given back to the session that
+does for each issue (give.el); ID given back to the session that
 worked on it keeps it.
 
 THEN, a function: bd is asked, then its branch opened, in the background,
@@ -1568,9 +1568,9 @@ woken for it."
     (when-let* ((other (seq-find (lambda (other) (equal (agent-workspace--giving-id other) id))
                                  (agent-workspace-agents (agent-workspace-agent-project agent)))))
       (user-error "%s not given to %s: it's being given to %s already" id name (agent-workspace-agent-name other)))
-    (when-let* ((waiting (agent-workspace--loop-given-id agent)))
+    (when-let* ((waiting (agent-workspace--given-id agent)))
       (user-error "%s not given to %s: it gets %s once its turn ends, given it already" id name waiting))
-    (when (and (agent-workspace--loop-fresh-p agent id) (agent-workspace--loop-typed-p agent))
+    (when (and (agent-workspace--needs-fresh-p agent id) (agent-workspace--typed-p agent))
       (user-error "%s not given to %s: its prompt has text typed, not sent, that its fresh session would lose: \
 send it or clear it first" id name))))
 
@@ -1659,11 +1659,11 @@ An error, ID given back, if its session didn't start."
       (error (agent-workspace--give-back agent)
              (signal (car err) (cdr err)))))
   (cond
-   ((agent-workspace--loop-fresh-p agent id)
-    (agent-workspace--loop-give agent id title))
+   ((agent-workspace--needs-fresh-p agent id)
+    (agent-workspace--give-fresh agent id title))
    ;; Sent now, the text you're typing at its prompt would go with it.
-   ((and (agent-workspace--loop-typed-p agent) (agent-workspace--loop-resting-p agent))
-    (agent-workspace--loop-give-later agent id title t))
+   ((and (agent-workspace--typed-p agent) (agent-workspace--resting-p agent))
+    (agent-workspace--give-later agent id title t))
    (t
     (agent-workspace-send agent (agent-workspace--issue-prompt-to agent id title) :submit t))))
 

@@ -755,7 +755,7 @@ inbox)."
             (should (equal (plist-get (agent-workspace-agent-ask agent) :id) "q1"))
             (should (equal (plist-get (gethash agent agent-workspace--self-turns) :ask)
                            (agent-workspace-agent-ask agent)))
-            (should-not (agent-workspace--loop-at-rest-p agent))
+            (should-not (agent-workspace--at-rest-p agent))
             (should-not (agent-workspace--inbox-free-p agent))
             ;; A tool running holds it; then quiet: over, the hand kept.
             (agent-workspace-test-core--tool agent "t1" "in_progress")
@@ -867,15 +867,15 @@ issue, the inbox no event. Over, it's free again."
            (agent-workspace-quiet-turn 60))
       (unwind-protect
           (progn
-            (should (agent-workspace--loop-at-rest-p agent))
+            (should (agent-workspace--at-rest-p agent))
             (should (agent-workspace--inbox-free-p agent))
             (agent-workspace-test-core--emit agent 'agent-message-chunk '((:text-chunk . "Still running.")))
             (should (eq (agent-workspace-agent-state agent) 'working))
-            (should-not (agent-workspace--loop-at-rest-p agent))
+            (should-not (agent-workspace--at-rest-p agent))
             (should-not (agent-workspace--inbox-free-p agent))
             (agent-workspace-test-core--emit agent 'usage-update '((:meta . ((_claude/origin . ((kind . "task-notification")))))))
             (should (eq (agent-workspace-agent-state agent) 'done))
-            (should (agent-workspace--loop-at-rest-p agent))
+            (should (agent-workspace--at-rest-p agent))
             (should (agent-workspace--inbox-free-p agent)))
         (agent-workspace--self-turn-stop agent)
         (kill-buffer buffer)))))

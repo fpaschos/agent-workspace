@@ -297,6 +297,8 @@ tests share:
 - a stand-in agent (`tests/stand-in.el`, run through agent-shell's mock agent kind), so no real agent runs;
 - the four first starter roles and two crews (`tests/fixtures/`, `agent-workspace-test-with-four-starters`), so a
   starter added doesn't change what the tests of how roles are listed expect;
+- crews on those stand-ins, for the tests of loops and of issues given, in a file those tests require
+  (`tests/agent-workspace-loops-helper.el`);
 - no file watches: a test that changes what one watches calls its callback itself.
 
 Test files run side by side (below): a test waits for what it's waiting for (a state, an event:

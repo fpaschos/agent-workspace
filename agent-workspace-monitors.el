@@ -157,8 +157,8 @@
 (declare-function agent-workspace-message-send "agent-workspace-messages")
 (declare-function agent-workspace--inbox-for "agent-workspace-inbox")
 (declare-function agent-workspace--inbox-waiting "agent-workspace-inbox")
-(declare-function agent-workspace--loop-queued-p "agent-workspace-loops")
-(declare-function agent-workspace--loop-typed-p "agent-workspace-loops")
+(declare-function agent-workspace--queued-p "agent-workspace-free")
+(declare-function agent-workspace--typed-p "agent-workspace-free")
 (declare-function agent-workspace-loop-p "agent-workspace-loops")
 (declare-function agent-workspace--background-p "agent-workspace-background")
 (declare-function agent-workspace--background-since "agent-workspace-background")
@@ -1373,9 +1373,9 @@ background work waited on, text typed at its prompt and not sent:
            "its turn started since")
           ((agent-workspace--inbox-for agent (agent-workspace--inbox-waiting (agent-workspace-agent-project agent)))
            "an event is queued for it")
-          ((agent-workspace--loop-queued-p agent) "a prompt waits in its queue")
+          ((agent-workspace--queued-p agent) "a prompt waits in its queue")
           ((agent-workspace--background-p agent) "it waits on its background work")
-          ((agent-workspace--loop-typed-p agent) "its prompt has text typed, not sent"))))
+          ((agent-workspace--typed-p agent) "its prompt has text typed, not sent"))))
 
 (defun agent-workspace--monitor-why (event)
   "Why EVENT's agent is started again, said with it: \"10m idle\", \"stuck\"."

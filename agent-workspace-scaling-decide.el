@@ -83,7 +83,7 @@
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-reached "agent-workspace-flows")
 (declare-function agent-workspace--loop-active-p "agent-workspace-loops")
-(declare-function agent-workspace--loop-at-rest-p "agent-workspace-loops")
+(declare-function agent-workspace--at-rest-p "agent-workspace-free")
 (declare-function agent-workspace--loop-get "agent-workspace-loops")
 (declare-function agent-workspace--scaling-tried-until "agent-workspace-scaling-act")
 (declare-function agent-workspace-flows "agent-workspace-flows")
@@ -128,7 +128,7 @@ Its loop on, at rest as its loop has it, holding no issue of DATA's, the
 issues as fetched.  Done with its turn, its issue still in progress (it
 asked you something in its reply, say), it isn't: its loop waits for you."
   (and (agent-workspace--loop-active-p agent)
-       (agent-workspace--loop-at-rest-p agent)
+       (agent-workspace--at-rest-p agent)
        (not (agent-workspace--scaling-holds-p agent data))))
 
 (defun agent-workspace--scaling-startable-p (agent data)

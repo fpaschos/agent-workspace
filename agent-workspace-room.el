@@ -378,6 +378,11 @@ first lines, TAB showing it whole: a one-job agent's result)."
     (run-hook-with-args 'agent-workspace-room-post-functions project entry)
     entry))
 
+(defun agent-workspace--room-say (agent kind text)
+  "TEXT said in AGENT's room, an entry of KIND."
+  (agent-workspace-room-post (agent-workspace-agent-project agent)
+                             :kind kind :agent (agent-workspace-agent-name agent) :text text))
+
 (defun agent-workspace--room-width (project windows)
   "The width PROJECT's feed is drawn to: the first of WINDOWS's (its own).
 None: the stage's in its app's frame (the selected one without), where

@@ -339,7 +339,7 @@ there already keeps its loop as it was; the room says only who was made
 \(doom-pbk.137: no crew file loop: any more)."
   (agent-workspace-test-crews "loop"
     (let ((looped nil))
-      (cl-letf (((symbol-function 'agent-workspace--loop-beads-p) #'always)
+      (cl-letf (((symbol-function 'agent-workspace--beads-p) #'always)
                 ((symbol-function 'agent-workspace-loop-set)
                  (lambda (agent on &rest _)
                    ;; Not its watch, nor its look.

@@ -200,7 +200,7 @@ folded instead); a write changing nothing leaves it as it is
  \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"ken\", \"open\": false, \"minimap\": false, \"talk\": \"on\", \"sources_off\": [[\"ci\", \"#reviewer\"]]}}
 ")
     (cl-letf (((symbol-function 'agent-workspace--loop-soon) #'ignore)
-              ((symbol-function 'agent-workspace--loop-watch-update) #'ignore))
+              ((symbol-function 'agent-workspace--beads-watch-update) #'ignore))
       (agent-workspace-open t)
       (agent-workspace-recolour (agent-workspace-agent "ken" project) "cyan")
       (let ((text (with-temp-buffer (insert-file-contents (agent-workspace-test-saved--path project)) (buffer-string))))
@@ -443,7 +443,7 @@ and read again (gR), it's an agent of the crew (doom-pbk.61)."
         (agent-workspace-test-saved--write project (replace-regexp-in-string "gold" "green" (agent-workspace-test-saved--file project)))
         (cl-letf (((symbol-function 'y-or-n-p) #'always)
                   ((symbol-function 'agent-workspace--loop-soon) #'ignore)
-                  ((symbol-function 'agent-workspace--loop-watch-update) #'ignore))
+                  ((symbol-function 'agent-workspace--beads-watch-update) #'ignore))
           (with-current-buffer (agent-workspace--issues-buffer project)
             (agent-workspace-crew-reload)))
         (should (equal (agent-workspace-agent-colour (agent-workspace-agent "ken" project)) "green"))
@@ -647,7 +647,7 @@ asleep ones asleep, its layout applied; crew.json then as the app has it
     ;; The app opened: the saved ones start beside sam.
     (setq started nil)
     (cl-letf (((symbol-function 'agent-workspace--loop-soon) #'ignore)
-              ((symbol-function 'agent-workspace--loop-watch-update) #'ignore))
+              ((symbol-function 'agent-workspace--beads-watch-update) #'ignore))
       (let ((app (agent-workspace-open t)))
         (should (equal started '("tim")))
         (should (equal (mapcar #'agent-workspace-agent-name (agent-workspace-agents project))
@@ -716,7 +716,7 @@ the three run, none asleep for its role's max."
     ;; The app opened: the kept ones start beside them, none over its max.
     (setq started nil)
     (cl-letf (((symbol-function 'agent-workspace--loop-soon) #'ignore)
-              ((symbol-function 'agent-workspace--loop-watch-update) #'ignore))
+              ((symbol-function 'agent-workspace--beads-watch-update) #'ignore))
       (agent-workspace-open t)
       (should (equal (sort started #'string<) '("ada" "grace")))
       (should (equal (sort (mapcar #'agent-workspace-agent-name (agent-workspace-agents project)) #'string<)
@@ -903,7 +903,7 @@ off, applied."
     ;; by a later test's `read-event', made a question there (a panel's
     ;; trust) ask forever.
     (cl-letf (((symbol-function 'agent-workspace--loop-soon) #'ignore)
-              ((symbol-function 'agent-workspace--loop-watch-update) #'ignore))
+              ((symbol-function 'agent-workspace--beads-watch-update) #'ignore))
       (agent-workspace-open t)
       (let ((ada (agent-workspace-create :role "builder" :name "ada"))
             (ken (agent-workspace-create :role "builder" :name "ken")))
@@ -1231,7 +1231,7 @@ Activity panel folded), talk and sources_off; written again after, the same text
           (agent-workspace--minimap-shown (make-hash-table :test #'equal)))
       ;; Its looks and its watch on .beads not here (see its-loops-read-again).
       (cl-letf (((symbol-function 'agent-workspace--loop-soon) #'ignore)
-                ((symbol-function 'agent-workspace--loop-watch-update) #'ignore))
+                ((symbol-function 'agent-workspace--beads-watch-update) #'ignore))
         (agent-workspace-open t)
         (let ((ada (agent-workspace-create :role "builder" :name "ada" :model "opus" :mode "plan"))
               (ken (agent-workspace-create :role "builder" :name "ken" :colour "green"))
@@ -1417,7 +1417,7 @@ nothing marked; written again, no favourites in it, the same crew."
         ;; Its loops' looks and its watch on .beads not here (see
         ;; its-loops-read-again).
         (cl-letf (((symbol-function 'agent-workspace--loop-soon) #'ignore)
-                  ((symbol-function 'agent-workspace--loop-watch-update) #'ignore)
+                  ((symbol-function 'agent-workspace--beads-watch-update) #'ignore)
                   ((symbol-function 'display-warning) (lambda (_type message &rest _) (push message warnings))))
           (let* ((app (agent-workspace-open t))
                  (ada (agent-workspace-agent "ada" project)))
@@ -1989,7 +1989,7 @@ This Emacs's favourites forgotten, crew.json's and the project file's read."
   (clrhash agent-workspace--favourites)
   (clrhash agent-workspace--favourites-project)
   (cl-letf (((symbol-function 'agent-workspace--loop-soon) #'ignore)
-            ((symbol-function 'agent-workspace--loop-watch-update) #'ignore))
+            ((symbol-function 'agent-workspace--beads-watch-update) #'ignore))
     (agent-workspace-open t))
   (sort (mapcar #'agent-workspace-agent-name (agent-workspace-agents project)) #'string<))
 
@@ -2030,7 +2030,7 @@ file left as it was."
                      '("lea" "ada" "sam")))
       (setq started nil)
       (cl-letf (((symbol-function 'agent-workspace--loop-soon) #'ignore)
-                ((symbol-function 'agent-workspace--loop-watch-update) #'ignore))
+                ((symbol-function 'agent-workspace--beads-watch-update) #'ignore))
         (agent-workspace-open t)
         ;; ada loops, and loops wait for you here (`agent-workspace-loop'
         ;; nil): asleep, her loop on.

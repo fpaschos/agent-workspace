@@ -223,7 +223,7 @@ Then, without them, he's reminded; BODY before that."
 
 (ert-deftest agent-workspace-unfinished/not-while-a-message-is-queued ()
   "A prompt queued in its session, or an event in the inbox: not reminded."
-  (agent-workspace-test-unfinished--held (((symbol-function 'agent-workspace--loop-queued-p) (lambda (_) t))))
+  (agent-workspace-test-unfinished--held (((symbol-function 'agent-workspace--queued-p) (lambda (_) t))))
   (agent-workspace-test-unfinished--held
       (((symbol-function 'agent-workspace--inbox-waiting) (lambda (_) '((:id 1 :to "ken" :text "Hello"))))))
   ;; Another's holds nothing.
@@ -261,7 +261,7 @@ at: you're asked once it's back, as its session remembers nothing."
 
 (ert-deftest agent-workspace-unfinished/not-while-you-type ()
   "Text typed at its prompt: not reminded."
-  (agent-workspace-test-unfinished--held (((symbol-function 'agent-workspace--loop-typed-p) (lambda (_) t)))))
+  (agent-workspace-test-unfinished--held (((symbol-function 'agent-workspace--typed-p) (lambda (_) t)))))
 
 (ert-deftest agent-workspace-unfinished/not-with-its-hand-raised ()
   "A question on its canvas, asked as its turn ends, a question or a

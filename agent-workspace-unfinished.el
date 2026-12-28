@@ -73,7 +73,7 @@
 (declare-function agent-workspace--inbox-waiting "agent-workspace-inbox")
 (declare-function agent-workspace--issue "agent-workspace-issues")
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
-(declare-function agent-workspace--loop-at-rest-p "agent-workspace-loops")
+(declare-function agent-workspace--at-rest-p "agent-workspace-free")
 (declare-function agent-workspace--loop-get "agent-workspace-loops")
 (declare-function agent-workspace--pulse-duration "agent-workspace-pulse")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
@@ -195,11 +195,11 @@ After `agent-shell' is done with its turn: a message queued goes first."
 
 (defun agent-workspace--unfinished-over-p (agent)
   "Non-nil if AGENT's turn is over, and it waits for nothing.
-At rest (`agent-workspace--loop-at-rest-p': its hand not raised, nothing in
+At rest (`agent-workspace--at-rest-p': its hand not raised, nothing in
 the background, queued or typed), its crew not paused, no event queued.
 Nor while its loop has a bd command running: a claim made in bd already is
 the agent's there before the loop knows it, and gives it the issue."
-  (and (agent-workspace--loop-at-rest-p agent)
+  (and (agent-workspace--at-rest-p agent)
        (not (agent-workspace--loop-get agent :busy))
        (agent-workspace-live-p agent)
        (not (agent-workspace-paused-p (agent-workspace-agent-project agent)))

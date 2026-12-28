@@ -138,7 +138,7 @@ without --once is told nothing of it."
       (make-directory roles t)
       (write-region "---\ndescription: builds\nlabels: build\nmax: 1\n---\nBuild.\n" nil
                     (expand-file-name "builder.md" roles)))
-    (let ((bob (cl-letf (((symbol-function 'agent-workspace--loop-beads-p) #'always))
+    (let ((bob (cl-letf (((symbol-function 'agent-workspace--beads-p) #'always))
                  (let ((agent-workspace-loop t))
                    (agent-workspace-test-once--new max "hold")))))
       (should (agent-workspace-once-p bob))

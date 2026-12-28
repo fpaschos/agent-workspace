@@ -641,12 +641,12 @@ its step runs again as the crew starts, nothing merged twice."
         (should-not (agent-workspace--steps-get project :work)))
       (agent-workspace--steps-changed-h ken 'created)
       ;; No agent loops, and no app is open: .beads is watched all the same.
-      (should (gethash project agent-workspace--loop-watches))
+      (should (gethash project agent-workspace--beads-watches))
       (agent-workspace-test-steps--rest project)
       (should (equal (car (agent-workspace-test-steps--now id)) "closed"))
       (should (= (length (agent-workspace-test-steps--merged)) 1))
       (should-not (agent-workspace-questions project))
-      (agent-workspace--loop-unwatch project))))
+      (agent-workspace--beads-unwatch project))))
 
 ;; ====== ITS BRANCH ======
 

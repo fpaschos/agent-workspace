@@ -712,7 +712,7 @@ not idle.  Its turn started since the event (or working): held back."
              (rest t0))
         (unwind-protect
             (cl-letf (((symbol-function 'agent-workspace--inbox-waiting) (lambda (_project) waiting))
-                      ((symbol-function 'agent-workspace--loop-typed-p) (lambda (_agent) typed)))
+                      ((symbol-function 'agent-workspace--typed-p) (lambda (_agent) typed)))
               (agent-ui-dashboard-trust file)
               (agent-workspace-test-monitors--start project)
               (pcase-dolist (`(,why ,on)
@@ -778,7 +778,7 @@ whatever it holds (its prompt's typed text), its restart saying why
         (dolist (agent (list linus ken))
           (agent-workspace-test-monitors--with-session agent))
         (unwind-protect
-            (cl-letf (((symbol-function 'agent-workspace--loop-typed-p) #'always))
+            (cl-letf (((symbol-function 'agent-workspace--typed-p) #'always))
               (agent-ui-dashboard-trust file)
               (agent-workspace-test-monitors--start project)
               (agent-workspace-test-monitors--run project t0)

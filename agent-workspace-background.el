@@ -72,10 +72,10 @@
 (require 'subr-x)
 (require 'agent-workspace-core)
 
-;; session.el's and loops.el's, loaded with it (agent-workspace-parts.el).
+;; session.el's and free.el's, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--session-process "agent-workspace-session")
 (declare-function agent-workspace--system-processes "agent-workspace-session")
-(declare-function agent-workspace--loop-rested "agent-workspace-loops")
+(declare-function agent-workspace--rested "agent-workspace-free")
 (declare-function agent-workspace--once-rested "agent-workspace-once")
 (declare-function agent-workspace--pause-rested "agent-workspace-pause")
 (declare-function agent-workspace--flow-parts-none-left "agent-workspace-flow-parts")
@@ -547,7 +547,7 @@ waiting, said again if its counts changed; none left, no longer
 followed, and back at the desk (or done, if you haven't looked since its
 turn's end).  Its look at its turn's end finding none: its loop looks for
 its next issue, and an issue you gave it meanwhile gets its fresh session
-\(both waited for that look: `agent-workspace--loop-rested'); made for
+\(both waited for that look: `agent-workspace--rested'); made for
 one job, it's reminded of it, or leaves; its crew paused, it sleeps."
   (when-let* ((entry (gethash agent agent-workspace--background)))
     (plist-put entry :subagents
@@ -562,7 +562,7 @@ one job, it's reminded of it, or leaves; its crew paused, it sleeps."
        ((string-empty-p words)
         (agent-workspace--background-forget agent)
         (when (memq state '(desk done))
-          (agent-workspace--loop-rested agent)
+          (agent-workspace--rested agent)
           (agent-workspace--once-rested agent)
           (agent-workspace--pause-rested agent)))
        ((eq state 'waiting)

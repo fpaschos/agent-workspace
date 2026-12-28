@@ -49,7 +49,7 @@
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-flow-problems "agent-workspace-flows")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
-(declare-function agent-workspace--loop-beads-p "agent-workspace-loops")
+(declare-function agent-workspace--beads-p "agent-workspace-beads-watch")
 (declare-function agent-workspace--drawn-once "agent-workspace-app")
 (declare-function agent-workspace--roles-checked-now "agent-workspace-roles")
 (declare-function agent-workspace--background-list "agent-workspace-background")
@@ -221,7 +221,7 @@ It's told its flow then (`agent-workspace--flow-context'), not known yet."
     (and (condition-case nil
              (or (agent-workspace-flows project) (agent-workspace-flow-problems project))
            (error nil))
-         (agent-workspace--loop-beads-p project))))
+         (agent-workspace--beads-p project))))
 
 (defun agent-workspace--start-ask (agent)
   "AGENT's session started once bd has said where its issue is in its flow.

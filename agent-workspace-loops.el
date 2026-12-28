@@ -43,30 +43,18 @@
 ;; isn't at rest.  Free, it takes the next issue: one you gave it first (t:
 ;; sent to it at once, or after its turn), else the next ready one its role's
 ;; labels say, P0 first, then P1..., claimed as itself (bd ready --claim, as
-;; BEADS_ACTOR): atomic, so two looping agents never get the same one.  Its
-;; branch for it is opened in its worktree (`agent-workspace-give': none
-;; while its worktree has changes not committed, a failure: nothing claimed),
-;; its session starts again for it (a fresh context per issue; not if it had
-;; no turn yet), then it's given the issue as t gives one: "Work on ID:
-;; TITLE".
+;; BEADS_ACTOR): atomic, so two looping agents never get the same one.  Then
+;; it's started on it, on its branch, in a fresh session (start-issue.el).
 ;;
-;; An issue you give (t, an offer's button, bin/agent-workspace give:
-;; issues.el), looping or not, gets a fresh session the same way: its
-;; session started again if it had a turn, none on that issue (one given
-;; back to the session that worked on it keeps it), the room saying so
-;; ("started again, fresh: given ID").  Not while it works, waits on its
-;; background work, or has a prompt queued or text typed: once it rests,
-;; its loop taking nothing meanwhile.  Text typed at its prompt as you
-;; give it: refused, nothing given.
+;; Not the loop's own: whether an agent is free (free.el), an issue you give
+;; (give.el), the watch on .beads (beads-watch.el).
 ;;
 ;; None left: it naps, "napping: nothing to do" (☾), said once in the room
 ;; and to `agent-workspace-nap-functions' (a notification), not again until it
 ;; took an issue.  It wakes when one comes: its project's .beads changing
-;; (file-notify, debounced), a look every `agent-workspace-loop-check' minutes
+;; (beads-watch.el), a look every `agent-workspace-loop-check' minutes
 ;; (none while one runs: its answer is as new), or another part calling
 ;; `agent-workspace-loop-wake'.  A look that finds nothing says nothing.
-;; The same watch, while the crew's app is open (an agent looping or not),
-;; fetches its issue list again as .beads changes (issues.el).
 ;; A napping agent is free: a message to it starts a turn, and it naps
 ;; again after, quietly, if nothing came.
 ;;
@@ -99,45 +87,37 @@
 (require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
-(require 'filenotify)
-(require 'map)
 (require 'agent-workspace)
 (require 'agent-workspace-core)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
-(declare-function agent-shell--input "agent-shell")
-(declare-function agent-workspace--app "agent-workspace-app")
-(declare-function agent-workspace--background-p "agent-workspace-background")
-(declare-function agent-workspace--bd-give-back "agent-workspace-issues")
-(declare-function agent-workspace--give-back-end "agent-workspace-issues")
-(declare-function agent-workspace--give-back-of "agent-workspace-issues")
-(declare-function agent-workspace--current "agent-workspace-app")
+(declare-function agent-workspace--at-rest-p "agent-workspace-free")
 (declare-function agent-workspace--bd-ask "agent-workspace-issues")
+(declare-function agent-workspace--bd-give-back "agent-workspace-issues")
 (declare-function agent-workspace--bd-issue "agent-workspace-issues")
+(declare-function agent-workspace--beads-p "agent-workspace-beads-watch")
+(declare-function agent-workspace--beads-unwatch "agent-workspace-beads-watch")
+(declare-function agent-workspace--beads-watch-update "agent-workspace-beads-watch")
+(declare-function agent-workspace--current "agent-workspace-app")
+(declare-function agent-workspace--give-back-of "agent-workspace-issues")
+(declare-function agent-workspace--give-due "agent-workspace-give")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
-(declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
-(declare-function agent-workspace--processes-then "agent-workspace-session")
-(declare-function agent-workspace--roles-checked-now "agent-workspace-roles")
+(declare-function agent-workspace--issue-left-id "agent-workspace-repositories")
+(declare-function agent-workspace--issues-held-then "agent-workspace-worktree")
+(declare-function agent-workspace--note-turn "agent-workspace-free")
+(declare-function agent-workspace--room-say "agent-workspace-room")
 (declare-function agent-workspace--start "agent-workspace-session")
-(declare-function agent-workspace--steps-p "agent-workspace-steps")
+(declare-function agent-workspace--start-issue "agent-workspace-start-issue")
+(declare-function agent-workspace--start-issue-prompt "agent-workspace-start-issue")
 (declare-function agent-workspace--steps-soon "agent-workspace-steps")
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
-(declare-function agent-workspace--issues-held-then "agent-workspace-worktree")
-(declare-function agent-workspace--issue-left-id "agent-workspace-repositories")
-(declare-function agent-workspace--issue-branch-then "agent-workspace-worktree")
-(declare-function agent-workspace--issue-branch-undo "agent-workspace-worktree")
-(declare-function agent-workspace-room-post "agent-workspace-room")
-(declare-function agent-workspace-send "agent-workspace-session")
-
-(defvar agent-shell--state)
 
 ;; agent-workspace.el's; saved.el's, loaded after.
 (defvar agent-workspace-loop)
 (defvar agent-workspace--crew-loading)
-;; roles.el's, session.el's.
-(defvar agent-workspace--roles-checked)
-(defvar agent-workspace--processes-listed)
+;; give.el's.
+(defvar agent-workspace--given)
 
 ;; ====== VARIABLES ======
 
@@ -164,10 +144,6 @@ Minutes between two looks at the project's issues for its napping agents
   "Called with a looping agent that found no issue left for it: it naps.
 Once, until it takes an issue again.")
 
-(defconst agent-workspace--loop-debounce 1.0
-  "Seconds after the last change to a project's .beads:
-when its looping agents look (a burst of changes: one look).")
-
 (defvar agent-workspace--loop-runs (make-hash-table :test #'eq :weakness 'key)
   "A looping agent's run, a plist:
 :failures (in a row), :busy (its bd command running), :again (a look
@@ -176,29 +152,6 @@ asked of its issue, for that try), :stopped
 \(too many failures), :napped (its nap said), :paused (its role without
 labels: said), :held (the issues left for later, their branch used by
 another agent: (ID TYPE TITLE LABELS) each).")
-
-(defvar agent-workspace--loop-turned (make-hash-table :test #'eq :weakness 'key)
-  "An agent to its session that had a turn, and the issues it had one on.
-\(BUFFER ID...): its next issue needs a fresh session, unless it's one of
-those (given back to the session that worked on it).")
-
-(defvar agent-workspace--loop-given (make-hash-table :test #'eq :weakness 'key)
-  "An agent given an issue by you while it wasn't at rest, its session used.
-\(ID TITLE TIMER ASKING KEEP): its session starts again, fresh, and gets the
-issue once it rests (TIMER: its next look, while what it would lose holds
-it; ASKING: it rests, and bd is asked of the issue).  KEEP: its session
-kept, not started again; only text typed at its prompt held the issue.")
-
-(defconst agent-workspace--loop-given-every 3
-  "Seconds between two looks at an agent given an issue, at rest but held.
-Held by what a fresh session would lose: text typed at its prompt, a
-prompt queued.")
-
-(defvar agent-workspace--loop-watches (make-hash-table :test #'equal)
-  "A project to its watch, while its app is open or an agent of it loops:
-a plist, :notify (file-notify's descriptors and their files), :timer
-\(its look every few minutes, while one loops), :soon (a look to come,
-.beads changed).")
 
 (defvar agent-workspace--loop-starting nil
   "Non-nil while a loop starts its agent's session:
@@ -241,78 +194,9 @@ paused."
        (agent-workspace-live-p agent)
        (not (agent-workspace--loop-get agent :stopped))))
 
-(defun agent-workspace--loop-queued-p (agent)
-  "Non-nil if a message waits for AGENT's next turn (agent-shell's queue)."
-  (when-let* ((buffer (agent-workspace-agent-buffer agent)))
-    (and (buffer-live-p buffer)
-         (local-variable-p 'agent-shell--state buffer)
-         (map-elt (buffer-local-value 'agent-shell--state buffer) :pending-prompts))))
-
-(defun agent-workspace--loop-typed-p (agent)
-  "Non-nil if text is typed at AGENT's prompt, not sent:
-a fresh session would lose it.  Asked of an `agent-shell' buffer only:
-elsewhere `agent-shell--input' looks for a shell, and offers to make one
-\(asking: a GUI Emacs waits for the answer)."
-  (when-let* ((buffer (agent-workspace-agent-buffer agent))
-              ((buffer-live-p buffer))
-              ((fboundp 'agent-shell--input)))
-    (with-current-buffer buffer
-      (and (derived-mode-p 'agent-shell-mode)
-           (condition-case nil (agent-shell--input) (error nil))))))
-
-(defun agent-workspace--loop-at-rest-p (agent)
-  "Non-nil if AGENT rests:
-at the desk, done or napping, nothing queued, nothing typed at its
-prompt (you're writing to it: its loop waits), nothing of it in the
-background (waiting on it, or looking for it as its turn ended:
-background.el), no issue being given it, nor one you gave it waiting for
-its session to start again (`agent-workspace--loop-give')."
-  (and (memq (agent-workspace-agent-state agent) '(desk done nap))
-       (not (agent-workspace--giving-id agent))
-       (not (gethash agent agent-workspace--loop-given))
-       (agent-workspace--loop-idle-p agent)))
-
-(defun agent-workspace--loop-idle-p (agent)
-  "Non-nil if AGENT's session would lose nothing, started again now.
-Nothing of it in the background, nothing queued, nothing typed at its
-prompt.  Its state asked apart."
-  (not (or (agent-workspace--background-p agent)
-           (agent-workspace--loop-queued-p agent)
-           (agent-workspace--loop-typed-p agent))))
-
-(defun agent-workspace--loop-used-p (agent)
-  "Non-nil if AGENT's session had a turn: its next issue needs a fresh one."
-  (let ((buffer (agent-workspace-agent-buffer agent)))
-    (and buffer (eq (car (gethash agent agent-workspace--loop-turned)) buffer))))
-
-(defun agent-workspace--loop-fresh-p (agent id)
-  "Non-nil if issue ID, given AGENT, needs a fresh session.
-Its session had a turn, none on ID: ID coming back to the session that
-worked on it keeps that session, its work there."
-  (and (agent-workspace--loop-used-p agent)
-       (not (member id (cdr (gethash agent agent-workspace--loop-turned))))))
-
-(defun agent-workspace--loop-turn (agent)
-  "AGENT's turn starts: its session noted as used, on its issue if it has one."
-  (let* ((buffer (agent-workspace-agent-buffer agent))
-         (turned (gethash agent agent-workspace--loop-turned))
-         (issues (and (eq (car turned) buffer) (cdr turned)))
-         (issue (agent-workspace-agent-issue agent)))
-    (puthash agent (cons buffer (if (and issue (not (member issue issues))) (cons issue issues) issues))
-             agent-workspace--loop-turned)))
-
 (defun agent-workspace--loop-labels (agent)
   "AGENT's role's labels: the issues it's for."
   (plist-get (agent-workspace-role agent) :labels))
-
-(defun agent-workspace--loop-beads-p (project)
-  "Non-nil if PROJECT's issues are tracked with Beads (bd there to take them)."
-  (and (executable-find "bd") (file-directory-p (expand-file-name ".beads" project))))
-
-(defun agent-workspace--loop-say (agent kind text)
-  "TEXT said in AGENT's room, an entry of KIND."
-  (agent-workspace-room-post (agent-workspace-agent-project agent)
-                             :kind kind :agent (agent-workspace-agent-name agent) :text text))
 
 ;; ====== BD ======
 
@@ -393,7 +277,7 @@ free, it takes one or naps; its issue still in progress, it waits (for
 you to look).  POLL: its look every few minutes, nothing while its bd
 command runs."
   (cond
-   ((not (and (agent-workspace--loop-active-p agent) (agent-workspace--loop-at-rest-p agent))))
+   ((not (and (agent-workspace--loop-active-p agent) (agent-workspace--at-rest-p agent))))
    ;; Its bd command running: it looks again once that answers (.beads
    ;; changed meanwhile: its answer may be old). Not for its look every
    ;; few minutes, which knows of no change: that one's answer is as new,
@@ -417,7 +301,7 @@ command runs."
            (progn
              (agent-workspace--loop-put agent :busy nil)
              (when (and (agent-workspace--loop-active-p agent)
-                        (agent-workspace--loop-at-rest-p agent))
+                        (agent-workspace--at-rest-p agent))
                (agent-workspace--loop-safely
                 agent
                 (lambda ()
@@ -494,14 +378,14 @@ status for every napping agent at each change)."
       (progn
         (when (agent-workspace--loop-get agent :paused)
           (agent-workspace--loop-put agent :paused nil)
-          (agent-workspace--loop-say agent 'note (format "▶ goes on: its role, %s, has labels again"
+          (agent-workspace--room-say agent 'note (format "▶ goes on: its role, %s, has labels again"
                                                          (agent-workspace-agent-role agent))))
         (if (not (agent-workspace--loop-get agent :held))
             (agent-workspace--loop-claim-next agent labels)
           (agent-workspace--loop-put agent :busy t)
           (agent-workspace--loop-held-then
            agent (lambda ()
-                   (if (and (agent-workspace--loop-active-p agent) (agent-workspace--loop-at-rest-p agent))
+                   (if (and (agent-workspace--loop-active-p agent) (agent-workspace--at-rest-p agent))
                        (agent-workspace--loop-claim-next agent labels)
                      (agent-workspace--loop-answered agent))))))
     ;; Its role without labels now (its file being edited, broken, gone from
@@ -522,7 +406,7 @@ See `agent-workspace--loop-claim'."
                  (lambda ()
                    (let ((issue (and (eq (car answer) 'ok) (car (cdr answer)))))
                      (cond
-                      ((not (and (agent-workspace--loop-active-p agent) (agent-workspace--loop-at-rest-p agent)))
+                      ((not (and (agent-workspace--loop-active-p agent) (agent-workspace--at-rest-p agent)))
                        ;; No longer free (its loop turned off, given a message,
                        ;; put to sleep, its crew closed): the issue claimed for
                        ;; it given back.
@@ -531,7 +415,7 @@ See `agent-workspace--loop-claim'."
                       ((and listed (eq (car answer) 'error) (string-search "already claimed" (cdr answer)))
                        (agent-workspace--loop-put agent :again t))
                       ((eq (car answer) 'error) (agent-workspace--loop-failed agent (cdr answer)))
-                      (issue (agent-workspace--loop-take agent issue)
+                      (issue (agent-workspace--start-issue agent issue)
                              (setq taking t))
                       (t (agent-workspace--loop-nap agent))))))
               ;; Taking one, it's busy until it has it.
@@ -565,116 +449,8 @@ its next look, its role's labels back, goes on
     (agent-workspace--set-state agent 'nap))
   (unless (agent-workspace--loop-get agent :paused)
     (agent-workspace--loop-put agent :paused t)
-    (agent-workspace--loop-say agent 'note (format "⏸ paused: its role, %s, has no labels now; goes on once it has"
+    (agent-workspace--room-say agent 'note (format "⏸ paused: its role, %s, has no labels now; goes on once it has"
                                                    (agent-workspace-agent-role agent)))))
-
-(defun agent-workspace--loop-take (agent issue)
-  "AGENT takes ISSUE (bd's alist), claimed for it:
-its branch for it, its session fresh (if it had a turn), then given it
-as t gives one.  bd is asked for its history first, if it's in a flow, in
-the background: AGENT no longer free by then, the issue is given back.
-Its loop has a bd command running until it's done
-\(`agent-workspace--loop-answered')."
-  (let ((id (alist-get 'id issue)))
-    ;; Claimed anew: an older give-back of it, not made yet, isn't to be.
-    (agent-workspace--give-back-end agent id)
-    (agent-workspace--giving-put agent id)
-    (agent-workspace--issue-know
-     agent id issue
-     (lambda (known)
-       (agent-workspace--giving-put agent nil)
-       (if (and (agent-workspace--loop-active-p agent) (agent-workspace--loop-at-rest-p agent))
-           (agent-workspace--loop-take-now agent issue known)
-         (agent-workspace--loop-not-taken agent id))))))
-
-(defun agent-workspace--loop-not-taken (agent id &optional then)
-  "Issue ID, claimed for AGENT's loop, given back; THEN, a function, called.
-Its loop goes on once that's done: before, still its in bd, its next look
-could find nothing and nap, its failures never adding up, or take the issue
-as no longer ready (`agent-workspace--loop-next')."
-  (if (not then)
-      (progn (agent-workspace--bd-give-back agent id)
-             (agent-workspace--loop-answered agent))
-    (agent-workspace--bd-give-back
-     agent id
-     (lambda ()
-       (when (agent-workspace--loop-active-p agent)
-         (funcall then))
-       (agent-workspace--loop-answered agent)))))
-
-(defun agent-workspace--loop-take-now (agent issue known)
-  "AGENT, free, takes ISSUE (bd's alist), claimed for it, bd having said KNOWN.
-KNOWN: `agent-workspace--issue-known'.  Its branch opened in the
-background first: AGENT no longer free by then, the issue is given back.
-Its branch not opened (changes there since): given back too, a failure.
-Its branch still used by another agent (one handing the issue on, its turn
-not over yet): given back, no failure: left for later, said once, and it
-looks for the next one."
-  (let ((id (alist-get 'id issue))
-        (type (alist-get 'issue_type issue))
-        (title (alist-get 'title issue))
-        (labels (alist-get 'labels issue))
-        (children nil)
-        (agent-workspace--issue-known known))
-    (agent-workspace--giving-put agent id)
-    (agent-workspace--giving-for agent "opening its branch")
-    (agent-workspace--issue-branch-then
-     agent id type title
-     (lambda (why held)
-       (agent-workspace--giving-put agent nil)
-       (cond
-        (why (agent-workspace--issue-branch-undo agent id)
-             (agent-workspace--loop-not-taken agent id (lambda () (agent-workspace--loop-failed agent why))))
-        (held
-         (agent-workspace--loop-not-taken
-          agent id (lambda ()
-                     (agent-workspace--loop-put
-                      agent :held (cons (list id type title labels) (agent-workspace--loop-get agent :held)))
-                     (agent-workspace--loop-say agent 'note (format "leaves %s for later: %s" id held))
-                     (agent-workspace--loop-put agent :again t))))
-        ((not (and (agent-workspace--loop-active-p agent) (agent-workspace--loop-at-rest-p agent)))
-         (agent-workspace--issue-branch-undo agent id)
-         (agent-workspace--loop-not-taken agent id))
-        (t (let ((agent-workspace--issue-known known)
-                 (agent-workspace--processes-listed children))
-             ;; Its already: a failure is its session's.
-             (agent-workspace--loop-safely
-              agent (lambda () (agent-workspace--loop-take-1 agent id title))))
-           (agent-workspace--loop-answered agent))))
-     :take (list labels)
-     ;; What its session runs, which its start stops: listed while a message
-     ;; sent to it still finds its branch opening.
-     :before (lambda (end)
-               (if (agent-workspace--loop-used-p agent)
-                   (agent-workspace--processes-then (lambda (listed)
-                                                      (setq children listed)
-                                                      (funcall end)))
-                 (funcall end))))))
-
-(defun agent-workspace--loop-take-1 (agent id title)
-  "AGENT takes issue ID (its TITLE), claimed for it, its branch open."
-  (let ((woke (eq (agent-workspace-agent-state agent) 'nap))
-        ;; Its role files checked once, for all it takes.
-        (agent-workspace--roles-checked (agent-workspace--roles-checked-now (agent-workspace-agent-project agent))))
-    (agent-workspace--loop-put agent :napped nil)
-    (agent-workspace--note-issue agent id title)
-    (agent-workspace--loop-say agent 'issue (format "%s %s: %s" (if woke "woke up, took" "took") id title))
-    (when (agent-workspace--loop-used-p agent)
-      (let ((agent-workspace--loop-starting t)
-            (agent-workspace--issue-prompt-follows t))
-        (agent-workspace--start agent)))
-    ;; Its session not started: stuck, a failure (tried again).
-    (when (agent-workspace-live-p agent)
-      (agent-workspace--loop-prompt agent))))
-
-(defun agent-workspace--loop-prompt (agent)
-  "AGENT given its issue, as t gives one: \"Work on ID: TITLE\".
-Not sent, a failure."
-  (condition-case err
-      (agent-workspace-send agent (agent-workspace--issue-prompt-to agent (agent-workspace-agent-issue agent)
-                                                                   (agent-workspace-agent-issue-title agent))
-                            :submit t)
-    (error (agent-workspace--loop-failed agent (concat "its prompt: " (error-message-string err))))))
 
 (defun agent-workspace--loop-nap (agent)
   "AGENT, free, found no issue for it: it naps, said once.
@@ -684,123 +460,8 @@ One left for later: there's something to do still, it stays as it is."
       (agent-workspace--set-state agent 'nap))
     (unless (agent-workspace--loop-get agent :napped)
       (agent-workspace--loop-put agent :napped t)
-      (agent-workspace--loop-say agent 'note (concat "☾ " (agent-workspace-state-text agent)))
+      (agent-workspace--room-say agent 'note (concat "☾ " (agent-workspace-state-text agent)))
       (run-hook-with-args 'agent-workspace-nap-functions agent))))
-
-;; ====== AN ISSUE YOU GIVE ======
-
-(defun agent-workspace--loop-given-id (agent)
-  "The issue given AGENT that waits for its session to start again, or nil."
-  (car (gethash agent agent-workspace--loop-given)))
-
-(defun agent-workspace--loop-rested (agent)
-  "AGENT at rest, its turn's end's look at its background work finding none.
-Its loop looks for its next issue; an issue you gave it meanwhile gets
-its fresh session.  Both waited for that look (background.el)."
-  (when (agent-workspace-agent-loop agent)
-    (agent-workspace--loop-soon agent))
-  (when (gethash agent agent-workspace--loop-given)
-    (run-at-time 0 nil #'agent-workspace--loop-give-due agent)))
-
-(defun agent-workspace--loop-give-ready-p (agent)
-  "Non-nil if AGENT's session can start again now, losing nothing.
-At the desk, done, napping or stuck, and idle
-\(`agent-workspace--loop-idle-p')."
-  (and (memq (agent-workspace-agent-state agent) '(desk done nap stuck))
-       (agent-workspace--loop-idle-p agent)))
-
-(defun agent-workspace--loop-give (agent id title)
-  "AGENT, given issue ID (its TITLE) by you, needs a fresh session for it.
-Started again, then sent \"Work on ID: TITLE\", as its loop takes one:
-now if it rests (`sent'), else once it does (`queued'): its turn over,
-nothing of it left in the background, queued or typed at its prompt.
-A user error, ID given back, if its session didn't start now."
-  (if (agent-workspace--loop-give-ready-p agent)
-      (progn (agent-workspace--loop-give-start agent id title t)
-             'sent)
-    (agent-workspace--loop-give-later agent id title)))
-
-(defun agent-workspace--loop-resting-p (agent)
-  "Non-nil if AGENT is at rest, or stuck: nothing it does ends by itself."
-  (memq (agent-workspace-agent-state agent) '(desk done nap stuck)))
-
-(defun agent-workspace--loop-give-later (agent id title &optional keep)
-  "AGENT, given issue ID (its TITLE), gets it once it can: `queued'.
-KEEP: in the session it has, once nothing's typed at its prompt."
-  (puthash agent (list id title nil nil keep) agent-workspace--loop-given)
-  ;; At rest already: no change of its state looks again.
-  (when (agent-workspace--loop-resting-p agent)
-    (agent-workspace--loop-give-due agent))
-  'queued)
-
-(defun agent-workspace--loop-give-start (agent id title &optional now keep)
-  "AGENT's session started again, fresh, for issue ID; then sent it.
-TITLE, its title.  The room says it: \"started again, fresh: given ID\".
-Its session not started (AGENT stuck, saying why): ID given back, a user
-error if NOW (given now), else said in the room.  KEEP: the session it has
-kept, only sent it."
-  (if (or keep
-          (let ((agent-workspace--issue-prompt-follows t))
-            (agent-workspace-restart agent (concat "given " id))))
-      (condition-case err
-          (agent-workspace-send agent (agent-workspace--issue-prompt-to agent id title) :submit t)
-        (error (if now
-                   (signal (car err) (cdr err))
-                 (agent-workspace--loop-say agent 'note (format "didn't get %s: %s" id (error-message-string err))))))
-    (agent-workspace--give-back agent)
-    (if now
-        (user-error "%s not given to %s: its session didn't start" id (agent-workspace-agent-name agent))
-      (agent-workspace--loop-say agent 'note (format "gave %s back: its session didn't start" id)))))
-
-(defun agent-workspace--loop-give-due (agent)
-  "AGENT, given an issue while it wasn't at rest: started again for it if it is.
-Out of its crew, asleep (the issue given back), gone home, or the issue no
-longer its (given back, closed): no more.  Working, its hand raised, waiting
-on its background work: its next state looks again.  At rest, but text typed
-at its prompt or a prompt queued: looked at again in a few seconds.  What
-its prompt says of the issue is asked of bd first, in the background."
-  (pcase-let ((`(,id ,title ,timer ,asking ,keep) (gethash agent agent-workspace--loop-given)))
-    (when timer
-      (cancel-timer timer))
-    (cond
-     ((not id))
-     ;; Asked for it already: that answer looks again.
-     ((and asking (agent-workspace--up-p agent)))
-     ((not (and (memq agent (agent-workspace-agents (agent-workspace-agent-project agent)))
-                (agent-workspace--up-p agent)
-                (equal id (agent-workspace-agent-issue agent))))
-      (remhash agent agent-workspace--loop-given)
-      ;; Put to sleep before it was told of it: nobody would work on it. Its
-      ;; crew paused, it gets it as that goes on.
-      (when (and (eq (agent-workspace-agent-state agent) 'asleep)
-                 (equal id (agent-workspace-agent-issue agent))
-                 (not (agent-workspace-paused-p (agent-workspace-agent-project agent))))
-        (agent-workspace--give-back agent)
-        (agent-workspace--loop-say agent 'note (format "gave %s back: put to sleep before it got it" id))))
-     ((agent-workspace--loop-give-ready-p agent)
-      (let ((entry (list id title nil t keep)))
-        (puthash agent entry agent-workspace--loop-given)
-        (agent-workspace--giving-put agent id)
-        (agent-workspace--issue-know
-         agent id nil
-         (lambda (known)
-           (agent-workspace--giving-put agent nil)
-           (when (eq entry (gethash agent agent-workspace--loop-given))
-             (if (and (agent-workspace--loop-give-ready-p agent)
-                      (agent-workspace-live-p agent)
-                      (equal id (agent-workspace-agent-issue agent)))
-                 (let ((agent-workspace--issue-known known))
-                   (remhash agent agent-workspace--loop-given)
-                   (agent-workspace--loop-give-start agent id title nil keep))
-               ;; At work again, asleep, the issue no longer its...
-               (puthash agent (list id title nil nil keep) agent-workspace--loop-given)
-               (agent-workspace--loop-give-due agent)))))))
-     ((memq (agent-workspace-agent-state agent) '(desk done nap stuck))
-      (puthash agent (list id title (run-at-time agent-workspace--loop-given-every nil
-                                                 #'agent-workspace--loop-give-due agent)
-                           nil keep)
-               agent-workspace--loop-given))
-     (t (puthash agent (list id title nil nil keep) agent-workspace--loop-given)))))
 
 ;; ====== FAILURES ======
 
@@ -812,7 +473,7 @@ it tries again in a moment, or stops after too many in a row."
     (if (>= n agent-workspace-loop-failures)
         (agent-workspace--loop-stop agent n why)
       (agent-workspace--loop-cancel agent)
-      (agent-workspace--loop-say agent 'note (format "↻ tries again in %ss: %d of %d failures in a row"
+      (agent-workspace--room-say agent 'note (format "↻ tries again in %ss: %d of %d failures in a row"
                                                      agent-workspace-loop-retry n agent-workspace-loop-failures))
       (agent-workspace--loop-put agent :timer (run-at-time agent-workspace-loop-retry nil
                                                            #'agent-workspace--loop-retry agent)))))
@@ -866,7 +527,7 @@ just said it."
           (agent-workspace--issue-prompt-follows t))
       (agent-workspace--start agent)))
   (when (and (agent-workspace-agent-issue agent) (agent-workspace-live-p agent))
-    (agent-workspace--loop-prompt agent)))
+    (agent-workspace--start-issue-prompt agent)))
 
 (defun agent-workspace--loop-start-again (agent)
   "AGENT, stuck, its loop turned on by you: tried again now, as after a failure.
@@ -908,10 +569,10 @@ this file)."
     (setf (agent-workspace-agent-error agent) text)
     (if (eq (agent-workspace-agent-state agent) 'stuck)
         (progn (agent-workspace--changed agent 'state)
-               (agent-workspace--loop-say agent 'stuck (concat "stuck: " text)))
+               (agent-workspace--room-say agent 'stuck (concat "stuck: " text)))
       ;; Said by the room as it's stuck.
       (agent-workspace--set-state agent 'stuck))
-    (agent-workspace--loop-watch-update (agent-workspace-agent-project agent))))
+    (agent-workspace--beads-watch-update (agent-workspace-agent-project agent))))
 
 ;; ====== WATCHING ITS ISSUES ======
 
@@ -924,100 +585,8 @@ finds nothing says nothing).  POLL: their look every few minutes
 too (steps.el)."
   (agent-workspace--steps-soon project)
   (dolist (agent (agent-workspace-agents project))
-    (when (and (agent-workspace--loop-active-p agent) (agent-workspace--loop-at-rest-p agent))
+    (when (and (agent-workspace--loop-active-p agent) (agent-workspace--at-rest-p agent))
       (agent-workspace--loop-look agent poll))))
-
-(defun agent-workspace--loop-changed (project)
-  "PROJECT's .beads changed, by anyone:
-its looping agents look in a moment, and its app's issue list is fetched
-again (a burst of changes: once each)."
-  (when-let* ((watch (gethash project agent-workspace--loop-watches)))
-    (agent-workspace--loop-notify project watch)
-    ;; The list's own timer: a crew agent's bd command, also in the burst,
-    ;; puts it sooner, its fetch noted as that agent's (the room says what
-    ;; it did), and fetches once.
-    (agent-workspace--issues-refresh-soon project nil agent-workspace--loop-debounce)
-    (when-let* ((timer (plist-get watch :soon)))
-      (cancel-timer timer))
-    (puthash project (plist-put watch :soon (run-at-time agent-workspace--loop-debounce nil
-                                                         #'agent-workspace--loop-look-all project))
-             agent-workspace--loop-watches)))
-
-(defun agent-workspace--loop-notify-event (project entry event)
-  "EVENT of ENTRY, one of PROJECT's .beads watches (DESCRIPTOR . FILE).
-
-EVENT of ENTRY, one of PROJECT's .beads watches (DESCRIPTOR . FILE): its
-.beads changed.  ENTRY ended (its file removed or replaced): forgotten at
-once, as its descriptor, a number with kqueue, is then given to the next
-watch made, another project's maybe; its file watched again once
-file-notify is done with it.  One ended by us, forgotten already:
-nothing."
-  (if (not (eq (nth 1 event) 'stopped))
-      (agent-workspace--loop-changed project)
-    (when-let* ((watch (gethash project agent-workspace--loop-watches))
-                ((memq entry (plist-get watch :notify))))
-      (plist-put watch :notify (delq entry (plist-get watch :notify)))
-      (run-at-time 0 nil #'agent-workspace--loop-changed project))))
-
-(defun agent-workspace--loop-notify (project watch)
-  "WATCH's file-notify watches of PROJECT's .beads.
-
-WATCH's file-notify watches of PROJECT's .beads (the folder: files made
-there; its last-touched: what bd changes), added where missing or gone."
-  (let* ((beads (expand-file-name ".beads" project))
-         (watches (seq-filter (lambda (entry) (file-notify-valid-p (car entry))) (plist-get watch :notify))))
-    (dolist (file (list beads (expand-file-name "last-touched" beads)))
-      (when (and (file-exists-p file) (not (rassoc file watches)))
-        (let ((entry (cons nil file)))
-          (when-let* ((descriptor (condition-case nil
-                                      (file-notify-add-watch
-                                       file '(change)
-                                       (lambda (event) (agent-workspace--loop-notify-event project entry event)))
-                                    (error nil))))
-            (setcar entry descriptor)
-            (push entry watches)))))
-    (puthash project (plist-put watch :notify watches) agent-workspace--loop-watches)))
-
-(defun agent-workspace--loop-watch-update (project)
-  "PROJECT's .beads watched while needed, looked at every few minutes.
-
-PROJECT's .beads watched while its app is open (its issue list fetched
-again as it changes), an agent of it loops (its session running), or one
-of its flows has a step the coordinator does (steps.el), one watch for
-all; looked at every few minutes but for the app alone.  None: not
-watched."
-  (let* ((key (agent-workspace--root project))
-         (agents (agent-workspace-agents key))
-         (looping (or (seq-some #'agent-workspace--loop-active-p agents)
-                      (and agents (agent-workspace--steps-p key))))
-         (watch (gethash key agent-workspace--loop-watches))
-         (timer (plist-get watch :timer)))
-    (cond
-     ((not (or looping (agent-workspace--app key)))
-      (agent-workspace--loop-unwatch key))
-     ((and looping (not timer))
-      (let ((minutes agent-workspace-loop-check))
-        (puthash key (plist-put watch :timer (and (numberp minutes) (> minutes 0)
-                                                  (run-at-time (* 60 minutes) (* 60 minutes)
-                                                               #'agent-workspace--loop-look-all key 'poll)))
-                 agent-workspace--loop-watches)))
-     ((and timer (not looping))
-      (cancel-timer timer)
-      (puthash key (plist-put watch :timer nil) agent-workspace--loop-watches))
-     ((not watch)
-      (puthash key (list :timer nil) agent-workspace--loop-watches)))
-    (when (and (not watch) (gethash key agent-workspace--loop-watches))
-      (agent-workspace--loop-notify key (gethash key agent-workspace--loop-watches)))))
-
-(defun agent-workspace--loop-unwatch (project)
-  "PROJECT's .beads no longer watched."
-  (when-let* ((watch (gethash project agent-workspace--loop-watches)))
-    (dolist (entry (plist-get watch :notify))
-      (condition-case nil (file-notify-rm-watch (car entry)) (error nil)))
-    (dolist (key '(:timer :soon))
-      (when-let* ((timer (plist-get watch key)))
-        (cancel-timer timer)))
-    (remhash project agent-workspace--loop-watches)))
 
 ;; ====== ITS HOOKS ======
 
@@ -1032,11 +601,11 @@ branch); stuck, a failure.  In
       (when (agent-workspace--loop-get other :held)
         (agent-workspace--loop-soon other))))
   (when (eq new 'working)
-    (agent-workspace--loop-turn agent))
+    (agent-workspace--note-turn agent))
   ;; After `agent-shell' is done with its turn, as its loop's look: a
   ;; message queued for it goes first.
-  (when (gethash agent agent-workspace--loop-given)
-    (run-at-time 0 nil #'agent-workspace--loop-give-due agent))
+  (when (gethash agent agent-workspace--given)
+    (run-at-time 0 nil #'agent-workspace--give-due agent))
   (when (agent-workspace-agent-loop agent)
     (when (memq new '(working hand asleep home))
       (agent-workspace--loop-cancel agent))
@@ -1049,7 +618,7 @@ branch); stuck, a failure.  In
       ;; Its error is set after: read then.
       ('stuck (unless (agent-workspace--loop-get agent :stopped)
                 (run-at-time 0 nil #'agent-workspace--loop-stuck agent))))
-    (agent-workspace--loop-watch-update (agent-workspace-agent-project agent))))
+    (agent-workspace--beads-watch-update (agent-workspace-agent-project agent))))
 
 (defun agent-workspace--loop-changed-h (agent what)
   "AGENT's WHAT changed: a session you started, its run begun again;
@@ -1061,12 +630,12 @@ gone from its crew, its run ended.  In
        (agent-workspace--loop-reset agent)))
     ((or 'forgotten 'closed)
      (agent-workspace--loop-cancel agent)
-     (agent-workspace--loop-watch-update (agent-workspace-agent-project agent)))))
+     (agent-workspace--beads-watch-update (agent-workspace-agent-project agent)))))
 
 (defun agent-workspace--loop-closing-h (project)
   "PROJECT's crew closing: its issues no longer watched.
 In `agent-workspace-closing-functions'."
-  (agent-workspace--loop-unwatch (agent-workspace--root project)))
+  (agent-workspace--beads-unwatch (agent-workspace--root project)))
 
 (defun agent-workspace--loop-created-h (agent what)
   "AGENT just made (c, a crew, bin/agent-workspace new, Lisp; WHAT: `created'):
@@ -1081,7 +650,7 @@ from crew.json: its loop as crew.json says.  In
              (not (agent-workspace-agent-loop agent))
              (not (agent-workspace-once-p agent))
              (agent-workspace--loop-labels agent)
-             (agent-workspace--loop-beads-p (agent-workspace-agent-project agent)))
+             (agent-workspace--beads-p (agent-workspace-agent-project agent)))
     (agent-workspace-loop-set agent t)))
 
 ;; After the others: the room says it joined first, crew.json keeps it.
@@ -1104,7 +673,7 @@ a stuck one, its loop on already or not: started again
       (unless (agent-workspace--loop-labels agent)
         (user-error "%s's role, %s, has no labels: no issue is its to take"
                     (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)))
-      (unless (agent-workspace--loop-beads-p project)
+      (unless (agent-workspace--beads-p project)
         (user-error "%s doesn't track its issues with Beads: a loop takes them"
                     (file-name-nondirectory (directory-file-name project)))))
     (when (or changed again)
@@ -1112,7 +681,7 @@ a stuck one, its loop on already or not: started again
       (agent-workspace--loop-reset agent)
       (when changed
         (agent-workspace--changed agent 'loop))
-      (agent-workspace--loop-say
+      (agent-workspace--room-say
        agent 'note (cond ((not on) (concat "stopped looping" (if why (concat ": " why) "")))
                          (changed (format "↻ loops: once free, takes the next ready %s issue"
                                           (string-join (agent-workspace--loop-labels agent) " or ")))
@@ -1120,7 +689,7 @@ a stuck one, its loop on already or not: started again
       (cond (again (agent-workspace--loop-start-again agent))
             (on (agent-workspace--loop-soon agent))
             ((eq (agent-workspace-agent-state agent) 'nap) (agent-workspace--set-state agent 'desk)))
-      (agent-workspace--loop-watch-update project))
+      (agent-workspace--beads-watch-update project))
     on))
 
 (defun agent-workspace-loop-here ()

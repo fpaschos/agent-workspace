@@ -83,13 +83,13 @@
 (declare-function agent-workspace--inbox-held-back-p "agent-workspace-inbox")
 (declare-function agent-workspace--inbox-waiting "agent-workspace-inbox")
 (declare-function agent-workspace-event-text "agent-workspace-inbox")
-(declare-function agent-workspace--loop-beads-p "agent-workspace-loops")
+(declare-function agent-workspace--beads-p "agent-workspace-beads-watch")
 (declare-function agent-workspace--loop-get "agent-workspace-loops")
-(declare-function agent-workspace--loop-queued-p "agent-workspace-loops")
+(declare-function agent-workspace--queued-p "agent-workspace-free")
 (declare-function agent-workspace--loop-soon "agent-workspace-loops")
-(declare-function agent-workspace--loop-typed-p "agent-workspace-loops")
-(declare-function agent-workspace--loop-used-p "agent-workspace-loops")
-(declare-function agent-workspace--loop-watch-update "agent-workspace-loops")
+(declare-function agent-workspace--typed-p "agent-workspace-free")
+(declare-function agent-workspace--used-p "agent-workspace-free")
+(declare-function agent-workspace--beads-watch-update "agent-workspace-beads-watch")
 (declare-function agent-workspace--monitors-soon "agent-workspace-monitors")
 (declare-function agent-workspace--once-get "agent-workspace-once")
 (declare-function agent-workspace--process-table "agent-workspace-session")
@@ -106,7 +106,7 @@
 (declare-function agent-workspace-send "agent-workspace-session")
 
 (defvar agent-workspace--event-turns)
-(defvar agent-workspace--loop-given)
+(defvar agent-workspace--given)
 (defvar agent-workspace--loop-starting)
 (defvar agent-workspace--sent)
 (defvar agent-workspace--crew-loading)
@@ -291,7 +291,7 @@ app sent it as it started too; one not there yet, those kept for it."
             ((buffer-live-p buffer)))
       (with-current-buffer buffer
         (delete-dups
-         (append (and (not (agent-workspace--loop-used-p agent)) (reverse agent-workspace--sent))
+         (append (and (not (agent-workspace--used-p agent)) (reverse agent-workspace--sent))
                  (seq-filter #'stringp (agent-workspace--queued)))))
     (agent-workspace--start-asked-texts agent)))
 
@@ -309,7 +309,7 @@ you gave it or a result on its way to it, or its one job not over."
      (and (or (agent-workspace--background-p agent)
               (agent-workspace--pause-prompts agent)
               (agent-workspace--giving-id agent)
-              (gethash agent agent-workspace--loop-given)
+              (gethash agent agent-workspace--given)
               (gethash agent agent-workspace--event-turns)
               ;; Done: it leaves in a moment.  Not done, not reminded: it's
               ;; about to be.
@@ -324,7 +324,7 @@ you gave it or a result on its way to it, or its one job not over."
   "Why AGENT, at rest, isn't put to sleep yet, or nil.
 Seconds: looked at again then; t: until it did something for you."
   (let ((ended (gethash agent agent-workspace--turn-ends)))
-    (cond ((agent-workspace--loop-typed-p agent) agent-workspace--pause-again)
+    (cond ((agent-workspace--typed-p agent) agent-workspace--pause-again)
           ((not (plist-get (agent-workspace--pause-entry agent) :yours)) nil)
           ;; You woke it, or made it: it waits for your word.
           ((not ended) t)
@@ -491,7 +491,7 @@ nil, you.  A user error if no crew runs there.  Return its state
                                             "")))
                        (working (format "⏸ Pause now: interrupted %s" (agent-workspace--pause-names working)))
                        (t "⏸ Pause now: nobody was working"))))
-        (agent-workspace--loop-watch-update project)
+        (agent-workspace--beads-watch-update project)
         (agent-workspace--pause-look project)))
     (agent-workspace-crew-pause-state project)))
 
@@ -512,7 +512,7 @@ is paused or not; :typed, those of them whose prompt has text typed and
 not sent, which is lost.  Example: (:names (\"ken\" \"ada\") :typed (\"ada\"))."
   (when-let* ((working (seq-filter #'agent-workspace--pause-at-work-p (agent-workspace--pause-held project))))
     (list :names (mapcar #'agent-workspace-agent-name working)
-          :typed (mapcar #'agent-workspace-agent-name (seq-filter #'agent-workspace--loop-typed-p working)))))
+          :typed (mapcar #'agent-workspace-agent-name (seq-filter #'agent-workspace--typed-p working)))))
 
 ;; ====== RESUME ======
 
@@ -520,7 +520,7 @@ not sent, which is lost.  Example: (:names (\"ken\" \"ada\") :typed (\"ada\"))."
   "What bd is asked for the issues in progress in PROJECT, or nil: nothing.
 If one of ENTRIES has an issue, tracked by Beads."
   (and (seq-some (lambda (entry) (plist-get entry :issue)) entries)
-       (agent-workspace--loop-beads-p project)
+       (agent-workspace--beads-p project)
        (list "list" "--status" "in_progress" "--json" "--limit" "0")))
 
 (defun agent-workspace--pause-doing (result)
@@ -703,7 +703,7 @@ what bd said of those of the agents interrupted, ((NAME . KNOWN)...)."
       (dolist (agent (agent-workspace-agents project))
         (when (and (agent-workspace-agent-loop agent) (agent-workspace-live-p agent))
           (agent-workspace--loop-soon agent)))
-      (agent-workspace--loop-watch-update project)
+      (agent-workspace--beads-watch-update project)
       (agent-workspace--inbox-deliver project)
       (agent-workspace--scaling-soon project)
       (agent-workspace--monitors-soon project)

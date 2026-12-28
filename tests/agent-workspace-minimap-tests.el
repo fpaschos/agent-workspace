@@ -493,9 +493,9 @@ fewer minutes, the header's count its lanes'."
       (agent-workspace-open t)
       (should (string-match-p "^  ?▌A ⚙ ↻ " (agent-workspace-test-minimap--text project)))
       ;; L on ken's lane: its ↻ drawn; on ada's: gone.
-      (cl-letf (((symbol-function 'agent-workspace--loop-beads-p) #'always)
+      (cl-letf (((symbol-function 'agent-workspace--beads-p) #'always)
                 ((symbol-function 'agent-workspace--loop-soon) #'ignore)
-                ((symbol-function 'agent-workspace--loop-watch-update) #'ignore))
+                ((symbol-function 'agent-workspace--beads-watch-update) #'ignore))
         (agent-workspace-test-minimap--goto project "▌K")
         (call-interactively #'agent-workspace-loop-here)
         (should (agent-workspace-agent-loop ken))

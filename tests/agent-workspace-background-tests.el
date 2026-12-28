@@ -89,7 +89,7 @@ process; ended after."
 pushed to CALLS (a variable) instead."
   (declare (indent 2))
   `(let ((agent-workspace--crews (make-hash-table :test #'equal))
-         (agent-workspace--loop-watches (make-hash-table :test #'equal))
+         (agent-workspace--beads-watches (make-hash-table :test #'equal))
          (agent-workspace-loop-check nil))
      (setf (agent-workspace-agent-loop ,agent) t)
      (puthash (agent-workspace--root (agent-workspace-agent-project ,agent)) (list ,agent)
@@ -122,14 +122,14 @@ the desk (you looked meanwhile), its loop looking for its next issue."
                 ;; Done as it's looked for: not free for its loop yet.
                 (should (eq (agent-workspace-agent-state agent) 'done))
                 (should (agent-workspace--background-p agent))
-                (should-not (agent-workspace--loop-at-rest-p agent))
+                (should-not (agent-workspace--at-rest-p agent))
                 (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state agent) 'waiting))))
                 (should (equal (agent-workspace-state-text agent) "waiting on 1 command"))
                 (should (equal (substring-no-properties (agent-workspace-state-words agent)) "1 command"))
                 (let ((status (agent-workspace--request-agent-status agent)))
                   (should (equal (plist-get status :state) "waiting"))
                   (should (equal (plist-get status :words) "1 command")))
-                (should-not (agent-workspace--loop-at-rest-p agent))
+                (should-not (agent-workspace--at-rest-p agent))
                 (should (agent-workspace--inbox-free-p agent))
                 ;; Looked at again and again: still waiting, no issue taken.
                 (agent-workspace-test-sleep 0.7)
@@ -205,7 +205,7 @@ waiting; its loop looks for its next issue once that's known."
       (agent-workspace-test-background--looping agent calls
         (agent-workspace-test-background--with-tree nil
           (agent-workspace-test-background--emit agent 'turn-complete '((:stop-reason . "end_turn")))
-          (should-not (agent-workspace--loop-at-rest-p agent))
+          (should-not (agent-workspace--at-rest-p agent))
           (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace--background-p agent)))))
           (should (agent-workspace-test-wait-for (lambda () calls)))
           (should (eq (agent-workspace-agent-state agent) 'done))
