@@ -158,6 +158,35 @@ empty): not watched, its file watches removed."
         (should made)
         (should (seq-set-equal-p removed (number-sequence 1 (length made))))))))
 
+(ert-deftest agent-workspace-beads-watch/reading-an-issue-changes-nothing-watched ()
+  "The real bd: bd show writes .beads/last-touched, which is watched; run
+by the agent workspace, each way it runs bd, it doesn't."
+  (agent-workspace-test-dispatch--with-crew "read-only"
+    :real-bd
+    (let* ((id (agent-workspace-test-dispatch--issue project "read" "build" 2))
+           (file (expand-file-name ".beads/last-touched" project))
+           (old (encode-time '(0 0 0 1 1 2020 nil nil t)))
+           (args (list "show" id "--json"))
+           ;; A busy machine: bd given its time.
+           (agent-workspace-claim-timeout 60)
+           (untouched (lambda () (time-equal-p (file-attribute-modification-time (file-attributes file)) old)))
+           (answer nil))
+      (set-file-times file old)
+      (agent-workspace--bd project args (lambda (json) (setq answer json)))
+      (should (agent-workspace-test-dispatch--wait (lambda () answer)))
+      (should (equal (alist-get 'id (car answer)) id))
+      (should (funcall untouched))
+      (setq answer nil)
+      (agent-workspace--bd-ask project "ada" args (lambda (result) (setq answer result)))
+      (should (agent-workspace-test-dispatch--wait (lambda () answer)))
+      (should (eql (car answer) 0))
+      (should (funcall untouched))
+      (should (eql (car (agent-workspace--bd-now project "ada" args)) 0))
+      (should (funcall untouched))
+      ;; What it's for: bd's own, not read-only.
+      (apply #'agent-workspace-test-dispatch--run "bd" args)
+      (should-not (funcall untouched)))))
+
 (provide 'agent-workspace-beads-watch-tests)
 
 ;;; agent-workspace-beads-watch-tests.el ends here

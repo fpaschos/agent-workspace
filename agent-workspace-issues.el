@@ -255,6 +255,16 @@ click does."
 
 ;; ====== FETCHING ======
 
+(defun agent-workspace--bd-command (args)
+  "The command running bd with ARGS: (\"bd\" \"list\" \"--json\").
+bd show read-only, (\"bd\" \"show\" \"--readonly\" \"demo-1\"): else it writes
+the .beads/last-touched that's watched (agent-workspace-beads-watch.el),
+and the issue the reader shows was fetched again for its own fetch,
+without end."
+  (if (equal (car args) "show")
+      (append '("bd" "show" "--readonly") (cdr args))
+    (cons "bd" args)))
+
 (defun agent-workspace--bd (dir args callback)
   "Run bd with ARGS in DIR, in the background;
 CALLBACK with its JSON (a list of alists), or the symbol `error' and its
@@ -265,7 +275,7 @@ output.  The process, marked with its project
          (process
           (make-process
            :name "agent-workspace-bd" :buffer output
-           :command (cons "bd" args) :connection-type 'pipe :noquery t
+           :command (agent-workspace--bd-command args) :connection-type 'pipe :noquery t
            :stderr (get-buffer-create " *agent-workspace bd errors*")
            :sentinel (lambda (process _event)
                        (unless (process-live-p process)
@@ -1186,7 +1196,7 @@ false): the next bd that writes makes it."
                               ;; exited reads its own and returns (another's
                               ;; kept it from running till the deadline).
                               (process (make-process :name "agent-workspace-bd-now" :buffer (current-buffer)
-                                                     :command (cons "bd" args)
+                                                     :command (agent-workspace--bd-command args)
                                                      :connection-type 'pipe :noquery t :stderr stderr
                                                      :sentinel #'ignore)))
                          (unwind-protect
@@ -1285,7 +1295,8 @@ it, CALLBACK then never called."
       (condition-case err
           (setq stderr (make-pipe-process :name "agent-workspace-bd-ask errors" :buffer errors
                                           :noquery t :sentinel #'look)
-                process (make-process :name "agent-workspace-bd-ask" :buffer output :command (cons "bd" args)
+                process (make-process :name "agent-workspace-bd-ask" :buffer output
+                                      :command (agent-workspace--bd-command args)
                                       :connection-type 'pipe :noquery t :stderr stderr :sentinel #'look)
                 timers (list (run-at-time (max 0 seconds) nil #'late)))
         (error

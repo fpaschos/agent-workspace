@@ -2745,6 +2745,46 @@ SENT-BACK: sent back from there, being built again."
                       (event 45 "claimed" "ken"
                              :new_value "{\"assignee\":\"ken\",\"status\":\"in_progress\"}")))))))
 
+(ert-deftest agent-workspace-app/the-reader-s-fetch-sets-off-no-other ()
+  "An issue read, as it opens and with gr: .beads/last-touched, which the
+watch follows, as it was, so its fetch doesn't cause another.  The issue
+changed by someone: the file is touched, and the list's next fetch brings
+the change to the reader."
+  (agent-workspace-test-with-stand-in-bd
+    (agent-workspace-test-app "reader-loop"
+      (agent-workspace-test-app--crew '("ada" "builder"))
+      (agent-workspace-test-app--stand-in-issues
+       '((:id "l-1" :title "Lex" :status "open" :priority 1 :issue_type "task")))
+      (let* ((agent-workspace-issue-view-place 'below)
+             (old (encode-time '(0 0 0 1 1 2020 nil nil t)))
+             (touched (lambda () (file-attribute-modification-time (file-attributes ".beads/last-touched"))))
+             (buffer nil)
+             (fetched (lambda ()
+                        (agent-workspace-test-wait-for
+                         (lambda ()
+                           (let ((data (buffer-local-value 'agent-workspace--reader-data buffer)))
+                             (and (not (buffer-local-value 'agent-workspace--reader-fetch buffer))
+                                  (consp (plist-get data :issue))
+                                  (alist-get 'title (plist-get data :issue)))))))))
+        (write-region "" nil ".beads/last-touched" nil 'silent)
+        (set-file-times ".beads/last-touched" old)
+        (agent-workspace-open t)
+        (setq buffer (agent-workspace--reader-show project "l-1" t))
+        (should (equal (funcall fetched) "Lex"))
+        (should (time-equal-p (funcall touched) old))
+        (with-current-buffer buffer (agent-workspace-reader-refresh))
+        (should (equal (funcall fetched) "Lex"))
+        (should (time-equal-p (funcall touched) old))
+        ;; Changed from a shell.
+        (agent-workspace-test--call "bd" "update" "l-1" "--status" "blocked")
+        (should-not (time-equal-p (funcall touched) old))
+        ;; The list fetched again, as the watch has it.
+        (agent-workspace--reader-fetched-h project '(:issues nil))
+        (should (agent-workspace-test-wait-for
+                 (lambda ()
+                   (equal (alist-get 'status (plist-get (buffer-local-value 'agent-workspace--reader-data buffer) :issue))
+                          "blocked"))))))))
+
 (ert-deftest agent-workspace-app/the-reader-s-flow-in-either-place ()
   "An issue in a flow, read below the list: its Flow section; the issue sent
 back and fetched again: its new round there, the cursor on the line it was;

@@ -14,7 +14,7 @@
 # claims at once never take the same issue. The commands, as bd has them:
 #
 #   create --title T [--labels L,..] [--priority N] [--type T] [--description D]
-#   show ID... [--include-comments]
+#   show ID... [--include-comments] [--readonly]
 #   list [--status S] [--assignee A] [--closed-after YYYY-MM-DD] [--all] [--brief]
 #   ready [--assignee A] [--label-any L,..] [--exclude-type T] [--claim]
 #   update ID [--claim] [--status S] [--assignee A] [--add-label L]
@@ -87,7 +87,12 @@ sub save {
   print $out $json->encode($db);
   close $out;
   rename("$file.new", $file) or fail(1, "Error: $file: $!");
-  # bd touches it as it writes (the app's watch).
+  touched();
+}
+
+# bd touches it as it writes, and as it shows an issue but with --readonly
+# (the app's watch).
+sub touched {
   if (open(my $touched, '>', "$beads/last-touched")) { close $touched; }
 }
 
@@ -144,7 +149,7 @@ fail(2, "stand-in bd: a command: create, show, list, ready, update, close, confi
 
 # Its options: (NAME => [VALUE...]) and the other words. A flag (no value):
 # those named in FLAGS.
-my %flags = map { $_ => 1 } qw(json claim force all include-comments events by-status brief);
+my %flags = map { $_ => 1 } qw(json claim force all include-comments events by-status brief readonly);
 my (%opt, @words);
 while (@args) {
   my $arg = shift @args;
@@ -171,7 +176,7 @@ sub opt { my ($name) = @_; my $values = $opt{$name}; return $values ? $values->[
 
 my %known = (
   create => [qw(json title labels priority type description)],
-  show   => [qw(json include-comments)],
+  show   => [qw(json include-comments readonly)],
   list   => [qw(json status assignee closed-after all limit brief)],
   ready  => [qw(json assignee label-any exclude-type claim limit)],
   update => [qw(json claim status assignee add-label remove-label append-notes if-assignee if-status if-revision)],
@@ -223,6 +228,7 @@ sub linked {
 if ($command eq 'show') {
   fail(1, "Error: an issue id is required") unless @words;
   my @issues = map { find_issue($_) || fail(1, "Issue $_ not found") } @words;
+  touched() unless opt('readonly');
   my @answers = map {
     my $issue = $_;
     my $copy = shown($issue);

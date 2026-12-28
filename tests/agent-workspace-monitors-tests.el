@@ -1508,7 +1508,7 @@ exits 0.  Neither is an agent's event: :send needs :to."
         (agent-workspace-test-monitors--run project (+ t0 1))
         (should (equal (mapcar (lambda (run) (list (nth 0 run) (nth 1 run) (nth 2 run))) (reverse runs))
                        (list (list project "built" "test -f built")
-                             (list project "closed" '("bd" "show" "p-9" "--json")))))
+                             (list project "closed" '("bd" "show" "--readonly" "p-9" "--json")))))
         ;; Open, and failing: nothing fired, nothing run again before its time.
         (funcall (nth 3 (car runs)) 0 "[{\"id\": \"p-9\", \"status\": \"open\"}]" "")
         (funcall (nth 3 (cadr runs)) 1 "" "")

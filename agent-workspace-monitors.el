@@ -148,6 +148,7 @@
 (declare-function agent-ui-trust-project "agent-ui-trust" (root))
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--bd-command "agent-workspace-issues")
 (declare-function agent-workspace--recipients "agent-workspace-room")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-send "agent-workspace-session")
@@ -1778,8 +1779,10 @@ ends); its crew's monitors look again once it ends."
                                         :at (plist-get check :at)))
         (condition-case err
             (plist-put (plist-get monitor :check) :process
-                       (agent-workspace--monitor-process root name (if issue (list "bd" "show" issue "--json")
-                                                                     (cadr when))
+                       (agent-workspace--monitor-process root name (if issue
+                                                                         (agent-workspace--bd-command
+                                                                          (list "show" issue "--json"))
+                                                                       (cadr when))
                                                          agent-workspace--monitor-run-timeout done))
           (file-error
            (message "Agent workspace: monitor %s: its check didn't start: %s" name (error-message-string err))
