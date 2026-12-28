@@ -21,7 +21,7 @@
   "What came of the removals, the last first: (NAME STATE MORE) each.")
 
 (defmacro agent-workspace-test-agents (name &rest body)
-  "BODY in a new project NAME with two builders, ada and ken, their loops off.
+  "BODY in a new project NAME with two workers, ada and ken, their loops off.
 Their worktrees hold nothing."
   (declare (indent 1))
   `(agent-workspace-test-dispatch--with-crew ,name
@@ -61,7 +61,7 @@ Their worktrees hold nothing."
 its worktree made in the background, then THEN called."
   (agent-workspace-test-agents "added"
     (let* ((made nil)
-           (new (agent-workspace-coordinator-add project "builder" :kind 'mock :loop t
+           (new (agent-workspace-coordinator-add project nil :worker t :loop t
                                                  :then (lambda (agent why) (push (list agent why) made)))))
       (should (memq new (agent-workspace-agents project)))
       (should-not made)
@@ -71,7 +71,7 @@ its worktree made in the background, then THEN called."
       (should (equal made (list (list new nil))))
       (should (file-directory-p (agent-workspace-agent-worktree new)))
       (should-not (agent-workspace-agent-loop
-                   (agent-workspace-coordinator-add project "builder" :kind 'mock :name "zed"))))))
+                   (agent-workspace-coordinator-add project nil :worker t :name "zed"))))))
 
 (ert-deftest agent-workspace-coordinator-agents/one-woken ()
   "Asleep, it's started again; being removed, that's called off."

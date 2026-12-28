@@ -87,9 +87,11 @@ the agents started, `said' what the room was told (its notes)."
          ,@body))))
 
 (defun agent-workspace-test-crews--agent (project name &optional role state)
-  "An agent record NAME (ROLE, STATE) put in PROJECT's crew."
-  (let ((agent (agent-workspace--make-agent :name name :role (or role "builder") :colour "blue"
-                                            :state (or state 'desk) :project project)))
+  "An agent record NAME (ROLE, STATE) put in PROJECT's crew.
+ROLE worker: a worker."
+  (let ((agent (agent-workspace--make-agent :name name :role (if (eq role 'worker) nil (or role "builder"))
+                                            :colour "blue" :state (or state 'desk) :project project)))
+    (agent-workspace--worker-set agent (eq role 'worker))
     (puthash project (append (gethash project agent-workspace--crews) (list agent))
              agent-workspace--crews)
     agent))
@@ -252,36 +254,40 @@ Emacs's about their levels, which stay as they are in the problems."
 ;; ====== WHAT A CREW LACKS ======
 
 (ert-deftest agent-workspace-crews/what-a-crew-lacks ()
-  "For each of its roles, its count less the crew's agents of that role,
-asleep and gone home ones counting; none below 0; in its file's order."
+  "For each of its roles with no labels, its count less the crew's agents of
+that role; for the others together, as many workers less the crew's.  Asleep
+and gone home ones count; none below 0; in its file's order.  One with such
+a role of its own is no worker."
   (agent-workspace-test-crews "lacks"
     (let ((review (alist-get "review" (agent-workspace-crew-specs project) nil nil #'equal)))
       (should (equal (agent-workspace-crew-missing project review)
-                     '(("scribe" . 1) ("builder" . 2) ("reviewer" . 1))))
+                     '(("scribe" . 1) (nil . 3))))
       (agent-workspace-test-crews--agent project "ada" "scribe")
-      (agent-workspace-test-crews--agent project "ken" "builder" 'asleep)
-      (should (equal (agent-workspace-crew-missing project review) '(("builder" . 1) ("reviewer" . 1))))
-      (agent-workspace-test-crews--agent project "sam" "builder" 'home)
+      (agent-workspace-test-crews--agent project "ken" 'worker 'asleep)
+      (should (equal (agent-workspace-crew-missing project review) '((nil . 2))))
+      (should (equal (agent-workspace-crew-agents-text (agent-workspace-crew-missing project review)) "worker 2"))
+      (agent-workspace-test-crews--agent project "sam" 'worker 'home)
       (agent-workspace-test-crews--agent project "tom" "builder")
       (agent-workspace-test-crews--agent project "ian" "investigator")
-      (should (equal (agent-workspace-crew-missing project review) '(("reviewer" . 1))))
-      (agent-workspace-test-crews--agent project "rob" "reviewer" 'asleep)
+      (should (equal (agent-workspace-crew-missing project review) '((nil . 1))))
+      (agent-workspace-test-crews--agent project "rob" 'worker 'asleep)
       (should-not (agent-workspace-crew-missing project review)))))
 
 ;; ====== MAKING IT ======
 
 (ert-deftest agent-workspace-crews/made ()
   "On an empty stage: each agent of the crew made and started, in its
-file's order, named from the pool as c names one, its role's colour; the
-room told who. Again: nothing to add, nothing made, nothing said."
+file's order, named from the pool as c names one, its role's colour; a
+worker for each of a role with labels; the room told who. Again: nothing to add, nothing made, nothing said."
   (agent-workspace-test-crews "made"
     (pcase-let ((`(,made ,failed ,text) (agent-workspace-crew-make project "review")))
       (should (equal (mapcar #'agent-workspace-agent-name made) '("ada" "grace" "linus" "ken")))
       (should-not failed)
-      (should (equal text "crew review: + scribe ada, builder grace, builder linus, reviewer ken"))
+      (should (equal text "crew review: + scribe ada, worker grace, worker linus, worker ken"))
       (should (equal said (list text))))
     (should (equal (agent-workspace-test-crews--crew project)
-                   '(("ada" "scribe") ("grace" "builder") ("linus" "builder") ("ken" "reviewer"))))
+                   '(("ada" "scribe") ("grace" nil) ("linus" nil) ("ken" nil))))
+    (should (equal (mapcar #'agent-workspace-worker-p (agent-workspace-agents project)) '(nil t t t)))
     (should (equal (reverse started) '("ada" "grace" "linus" "ken")))
     (should (equal (mapcar #'agent-workspace-agent-colour (agent-workspace-agents project))
                    '("cyan" "blue" "magenta" "green")))
@@ -310,31 +316,30 @@ nobody)."
       (dolist (name '("ada" "grace" "linus" "ken"))
         (should (equal (cdr (assoc name told)) '("ada" "grace" "linus" "ken"))))
       (let ((agent-workspace-agents-talk t))
-        (should (string-search "Your crew as your session started: grace (builder), linus (builder), ken (reviewer)."
+        (should (string-search "Your crew as your session started: grace (worker), linus (worker), ken (worker)."
                                (agent-workspace--message-context (agent-workspace-agent "ada" project))))))))
 
 (ert-deftest agent-workspace-crews/only-adds ()
   "It adds what's missing and leaves the crew's agents as they are: a
-builder beyond its count, an investigator it doesn't list, one asleep."
+worker beyond its count, an investigator it doesn't list, one asleep."
   (agent-workspace-test-crews "only-adds"
     (agent-workspace-test-crews--agent project "ada" "scribe" 'asleep)
-    (agent-workspace-test-crews--agent project "bob" "builder")
+    (agent-workspace-test-crews--agent project "bob" 'worker)
     (agent-workspace-test-crews--agent project "ian" "investigator")
     (pcase-let ((`(,made ,_ ,text) (agent-workspace-crew-make project "review")))
       (should (equal (mapcar #'agent-workspace-agent-name made) '("grace" "linus")))
-      (should (equal text "crew review: + builder grace, reviewer linus")))
+      (should (equal text "crew review: + worker grace, worker linus")))
     (should (equal (agent-workspace-test-crews--crew project)
-                   '(("ada" "scribe") ("bob" "builder") ("ian" "investigator") ("grace" "builder")
-                     ("linus" "reviewer"))))
+                   '(("ada" "scribe") ("bob" nil) ("ian" "investigator") ("grace" nil) ("linus" nil))))
     (should (eq (agent-workspace-agent-state (agent-workspace-agent "ada" project)) 'asleep))
-    ;; A third builder kept: nothing for review to add.
-    (agent-workspace-test-crews--agent project "tom" "builder")
+    ;; A fourth worker kept: nothing for review to add.
+    (agent-workspace-test-crews--agent project "tom" 'worker)
     (should (equal (agent-workspace-crew-make project "review") '(nil nil nil)))
     (should (= (length (agent-workspace-agents project)) 6))))
 
 (ert-deftest agent-workspace-crews/its-agents-loop-as-any-new-one ()
-  "A crew's new agents loop as any new agent does (`agent-workspace-loop',
-dispatch.el: a role with labels, a project whose issues Beads tracks); one
+  "A crew's new workers loop as any new one does (`agent-workspace-loop',
+dispatch.el: a project whose issues Beads tracks); one
 there already keeps its loop as it was; the room says only who was made
 \(doom-pbk.137: no crew file loop: any more)."
   (agent-workspace-test-crews "loop"
@@ -345,19 +350,19 @@ there already keeps its loop as it was; the room says only who was made
                    ;; Not its watch, nor its look.
                    (push (agent-workspace-agent-name agent) looped)
                    (setf (agent-workspace-agent-loop agent) on))))
-        (agent-workspace-test-crews--agent project "bob" "builder")
+        (agent-workspace-test-crews--agent project "bob" 'worker)
         (agent-workspace-test-crews--quietly
           (pcase-let ((`(,made ,_ ,text) (agent-workspace-crew-make project "review")))
-            (should (equal (mapcar #'agent-workspace-agent-role made) '("scribe" "builder" "reviewer")))
-            ;; The builder and the reviewer loop; the scribe's role has no labels.
+            (should (equal (mapcar #'agent-workspace-agent-role made) '("scribe" nil nil)))
+            ;; The workers loop; the scribe gets only what you give it.
             (should (equal (mapcar #'agent-workspace-agent-loop made) '(nil t t)))
             (should (equal (sort looped #'string<)
                            (sort (mapcar #'agent-workspace-agent-name (cdr made)) #'string<)))
-            (should (string-match-p "\\`crew review: \\+ scribe [a-z]+, builder [a-z]+, reviewer [a-z]+\\'" text))))
+            (should (string-match-p "\\`crew review: \\+ scribe [a-z]+, worker [a-z]+, worker [a-z]+\\'" text))))
         (should-not (agent-workspace-agent-loop (agent-workspace-agent "bob" project)))))))
 
 (ert-deftest agent-workspace-crews/one-failing ()
-  "One whose worktree can't be made isn't made, said (the next of its role
+  "One whose worktree can't be made isn't made, said (the next worker
 takes its name); one whose session doesn't start is stuck, saying why; the
 others are made."
   (agent-workspace-test-crews "failing"
@@ -371,22 +376,22 @@ others are made."
                               (agent-workspace--set-state agent 'stuck)
                               nil)
                      (funcall start agent))))
-                ;; The first builder's worktree not made.
+                ;; The first worker's worktree not made.
                 ((symbol-function 'agent-workspace-worktree-ensure)
                  (lambda (agent)
-                   (if (and (equal (agent-workspace-agent-role agent) "builder") (not failed-once))
+                   (if (and (agent-workspace-worker-p agent) (not failed-once))
                        (progn (setq failed-once t) (error "git worktree add: no room"))
                      (funcall ensure agent)))))
         (pcase-let ((`(,made ,failed ,text) (agent-workspace-crew-make project "review")))
           (should (equal (mapcar #'agent-workspace-agent-name made) '("ada" "grace" "linus")))
-          (should (equal (mapcar #'car failed) '("builder")))
+          (should (equal (mapcar #'car failed) '("worker")))
           (should (string-match-p "\\`grace.s worktree: git worktree add: no room\\'" (cdar failed)))
-          (should (string-match-p (concat "\\`crew review: \\+ scribe ada, builder grace, reviewer linus; "
-                                          "builder not made: grace.s worktree: git worktree add: no room\\'")
+          (should (string-match-p (concat "\\`crew review: \\+ scribe ada, worker grace, worker linus; "
+                                          "worker not made: grace.s worktree: git worktree add: no room\\'")
                                   text)))
         (should (eq (agent-workspace-agent-state (agent-workspace-agent "ada" project)) 'stuck))
         (should (eq (agent-workspace-agent-state (agent-workspace-agent "grace" project)) 'desk))
-        ;; Made again: the builder it lacks.
+        ;; Made again: the worker it lacks.
         (pcase-let ((`(,made ,_ ,_) (agent-workspace-crew-make project "review")))
           (should (equal (mapcar #'agent-workspace-agent-name made) '("ken"))))))))
 

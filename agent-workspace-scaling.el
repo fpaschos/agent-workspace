@@ -45,13 +45,17 @@
 ;;       "max_test_suites": 2,
 ;;       "exclude_roles": ["designer"],
 ;;       "roles": {"builder": {"max": 2, "add_after_minutes": 2},
-;;                 "reviewer": {"min": 1, "down_to_one_after_minutes": 20}}
+;;                 "reviewer": {"min": 1}}
 ;;     }
 ;;   }
 ;;
-;; "roles" has a role's own: max, in place of max_per_role; min, the fewest
-;; agents it's left with, or added up to; the three waiting times, each in
-;; place of the crew's.
+;; The agents scaled are the crew's workers, one pool for every role
+;; (workers.el).  "roles" has a role's own: max, in place of max_per_role;
+;; add_after_minutes, in place of the crew's; min, how many workers the pool
+;; keeps, or is added up to, for it: the pool never has fewer than the sum of
+;; its roles' mins.  A worker with no issue has no role, so how long an idle one
+;; stays is the pool's alone: a role's own down_to_one_after_minutes or
+;; down_to_zero_after_minutes, of before workers, is ignored, with a warning.
 ;;
 ;; Four layers, key by key, the first that says a right value: yours
 ;; (.agent-shell/agent-workspace/crew.json), the project's committed one
@@ -94,31 +98,33 @@
 Only said, if a project still has it.")
 
 (defcustom agent-workspace-scaling-add-after-minutes 10
-  "Minutes a role's issues wait, ready, before one more agent is added."
+  "Minutes a role's issues wait, ready, before one more worker is added."
   :type 'number
   :group 'agent-workspace)
 
 (defcustom agent-workspace-scaling-down-to-one-after-minutes 15
-  "Minutes an agent is idle before it goes, while its role has several.
+  "Minutes a worker is idle before it goes, while the crew has several.
 Each counts its own, from when it became idle itself; those at work count
-among the several.  The last one of a role waits for
+among the several.  The last worker waits for
 `agent-workspace-scaling-down-to-zero-after-minutes'."
   :type 'number
   :group 'agent-workspace)
 
 (defcustom agent-workspace-scaling-down-to-zero-after-minutes 60
-  "Minutes the last agent of a role is idle before it goes too."
+  "Minutes the crew's last worker is idle before it goes too."
   :type 'number
   :group 'agent-workspace)
 
 (defcustom agent-workspace-scaling-max-per-role 3
-  "The most agents of one role scaling goes up to."
+  "The most agents of one role at once, while scaling is on.
+Workers with an issue of it: a ready one waits rather than go over."
   :type 'natnum
   :group 'agent-workspace)
 
 (defcustom agent-workspace-scaling-max-agents 8
   "The most agents in the whole crew scaling goes up to.
-Everyone counts, the lead and pinned agents too."
+Everyone counts, the lead and pinned agents too.  Its last place is kept for
+a role with no worker busy: with builds waiting, a review gets one at once."
   :type 'natnum
   :group 'agent-workspace)
 
@@ -129,27 +135,27 @@ Those of the scripts that ask for a place (bin/agent-workspace suite)."
   :group 'agent-workspace)
 
 (defcustom agent-workspace-scaling-exclude-roles nil
-  "The roles that never scale, by name: (\"designer\")."
+  "The roles whose issues never add a worker, by name: (\"designer\").
+One that's free takes them all the same."
   :type '(repeat string)
   :group 'agent-workspace)
 
 (defcustom agent-workspace-scaling-roles nil
   "What a single role has of its own: ((\"builder\" :max 3 :min 1)).
 
-:max, the most agents of it, in place of
-`agent-workspace-scaling-max-per-role'; :min, the fewest: scaling never
-leaves it with fewer, and adds up to it with no issue waiting, within the
-limits (default: 0).
+:max, the most agents of it at once, in place of
+`agent-workspace-scaling-max-per-role'; :min, the workers the crew keeps for
+it: it never has fewer than the sum of the roles', and is added up to that
+with no issue waiting, within the limits (default: 0); :add-after-minutes, how
+long its issues wait, in place of `agent-workspace-scaling-add-after-minutes'.
 
-:add-after-minutes, :down-to-one-after-minutes and
-:down-to-zero-after-minutes, its waiting times, each in place of the
-crew's (`agent-workspace-scaling-add-after-minutes'...)."
+:down-to-one-after-minutes and :down-to-zero-after-minutes are obsolete, and
+do nothing: a worker with no issue has no role, so an idle one goes by the
+crew's."
   :type '(alist :key-type (string :tag "Role")
                 :value-type (plist :options ((:max natnum)
                                              (:min natnum)
-                                             (:add-after-minutes number)
-                                             (:down-to-one-after-minutes number)
-                                             (:down-to-zero-after-minutes number))))
+                                             (:add-after-minutes number))))
   :group 'agent-workspace)
 
 (defconst agent-workspace--scaling-keys
@@ -169,11 +175,13 @@ KEY as `agent-workspace-scaling-options' has it (crew.json's with _ for
 (defconst agent-workspace--scaling-role-keys
   '((:max count)
     (:min least)
-    (:add-after-minutes minutes)
-    (:down-to-one-after-minutes minutes)
-    (:down-to-zero-after-minutes minutes))
+    (:add-after-minutes minutes))
   "What a role may have of its own, under :roles: (KEY TYPE) each.
 As `agent-workspace--scaling-keys' has them.")
+
+(defconst agent-workspace--scaling-role-keys-gone '(:down-to-one-after-minutes :down-to-zero-after-minutes)
+  "What a role had of its own before workers, and does nothing now.
+Said where a file or your Emacs settings have one, and left out.")
 
 (defconst agent-workspace--scaling-types
   '((minutes . "a number of minutes, 0 or more")
@@ -219,8 +227,24 @@ A count: 3; names: (\"designer\"); limits: ((\"reviewer\" :max 2 :min 1))."
                                       (cl-evenp (length (cdr limit)))
                                       (cl-loop for (key own) on (cdr limit) by #'cddr
                                                for type = (cadr (assq key agent-workspace--scaling-role-keys))
-                                               always (and type (agent-workspace--scaling-right-p type own)))))
+                                               always (or (memq key agent-workspace--scaling-role-keys-gone)
+                                                          (and type (agent-workspace--scaling-right-p type own))))))
                                value)))))
+
+(defun agent-workspace--scaling-gone-text (role key)
+  "Why KEY, one of ROLE's own that does nothing any more, doesn't, in words."
+  (format "roles' %s's %s does nothing: an idle worker has no role, so it goes by the crew's %s: ignored"
+          role key key))
+
+(defun agent-workspace--scaling-gone-out (roles variable problem)
+  "ROLES, the value of VARIABLE, without what does nothing any more.
+Each said with PROBLEM, as `agent-workspace--scaling-settings' takes it."
+  (mapcar (pcase-lambda (`(,role . ,own))
+            (cons role (cl-loop for (key value) on own by #'cddr
+                                if (memq key agent-workspace--scaling-role-keys-gone)
+                                do (funcall problem "%s: %s" variable (agent-workspace--scaling-gone-text role key))
+                                else append (list key value))))
+          roles))
 
 (defun agent-workspace--scaling-settings (problem)
   "The options your Emacs settings give, a plist of every key.
@@ -229,7 +253,9 @@ default instead."
   (cl-loop for (key variable type) in agent-workspace--scaling-keys
            for value = (symbol-value variable)
            append (list key (if (agent-workspace--scaling-right-p type value)
-                                value
+                                (if (eq type 'limits)
+                                    (agent-workspace--scaling-gone-out value variable problem)
+                                  value)
                               (funcall problem "%s: %S isn't %s: its default instead" variable value
                                        (alist-get type agent-workspace--scaling-types))
                               (eval (car (get variable 'standard-value)) t)))))
@@ -282,7 +308,10 @@ left out, the others kept."
                        for (json value) on limit by #'cddr
                        for text = (agent-workspace--scaling-key-name json)
                        for (key type) = (agent-workspace--scaling-key-find text agent-workspace--scaling-role-keys)
-                       if (not key)
+                       if (agent-workspace--scaling-key-find
+                           text (mapcar #'list agent-workspace--scaling-role-keys-gone))
+                       do (funcall problem "%s" (agent-workspace--scaling-gone-text name text))
+                       else if (not key)
                        do (funcall problem "roles' %s: unknown key %s: ignored" name
                                    (agent-workspace--scaling-shown text))
                        else if (agent-workspace--scaling-right-p type value)

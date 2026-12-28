@@ -44,15 +44,30 @@
 ;;   An agent hands its issue on in the middle of a turn: the rest of it has
 ;;   the same rules, and its log's lines the role the work was done in.
 ;;
-;; A role's max counts the workers in it.  crew.json keeps that an agent is a
-;; worker, and its role while it holds an issue (saved.el).
+;; How many of a role there may be at once is the pool's to say
+;; (coordinator-pool.el).  crew.json keeps that an agent is a worker, and its
+;; role while it holds an issue (saved.el).
+;;
+;; AN AGENT THAT BECOMES ONE
+;; Before workers, an agent with a role took the ready issues of that role, its
+;; loop on.  Such an agent becomes a worker as its crew starts from crew.json
+;; (saved.el), or at once in a crew at work as this is loaded (the end of
+;; dispatch.el), if a worker can take its role.  It keeps its name, its colour,
+;; its pin, its worktrees with what's in them, and its conversation; the issue
+;; it holds too, and its role until that leaves it.  A model, a mode or a kind
+;; given it by hand goes: a worker has its role's.  The room says so, once: it's
+;; a worker from then on.  Every other agent stays as it was, its loop off: it
+;; gets only what you give it.
 
 ;;; Code:
 
+(require 'cl-lib)
+(require 'map)
 (require 'seq)
 (require 'subr-x)
 (require 'agent-workspace)
 (require 'agent-workspace-core)
+(require 'agent-workspace-coordinator-pool)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--coordinator-queue-role "agent-workspace-coordinator")
@@ -61,6 +76,7 @@
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 (declare-function agent-workspace-issues-data "agent-workspace-issues")
 (declare-function agent-workspace-roles "agent-workspace-roles")
+(declare-function agent-workspace-room-post "agent-workspace-room")
 
 ;; ====== THE ROLES A WORKER CAN TAKE ======
 
@@ -99,23 +115,6 @@ ROLE nil: no worker can take it, and WHY, in words."
       '(nil . "it's at a step no agent does"))
      (t '(nil . "it has no role's label: a worker takes its role from its issue")))))
 
-(defun agent-workspace--worker-full (project role &optional worker more)
-  "Why no worker can take ROLE of PROJECT now, as its max run, or nil.
-Those in it already, and the workers being given an issue of it, but WORKER,
-the one asked for; and MORE."
-  (when-let* ((max (plist-get (agent-workspace--project-role project role) :max))
-              (running (seq-count
-                        (lambda (agent)
-                          (let ((taking (gethash agent agent-workspace--worker-taking)))
-                            (and (not (eq agent worker))
-                                 (not (memq (agent-workspace-agent-state agent) '(asleep home)))
-                                 (or (equal (agent-workspace-agent-role agent) role)
-                                     (and (equal (cdr taking) role)
-                                          (equal (car taking) (agent-workspace--giving-id agent)))))))
-                        (agent-workspace-agents project)))
-              ((>= (+ running (or more 0)) max)))
-    (format "%d %s%s run already, as many as the role allows" max role (if (= max 1) "" "s"))))
-
 ;; ====== TAKEN WITH AN ISSUE ======
 
 (defun agent-workspace--worker-take (worker issue)
@@ -126,7 +125,7 @@ its (`agent-workspace--note-issue')."
         (issue (agent-workspace--issue issue)))
     (pcase-let ((`(,role . ,why) (agent-workspace--worker-role-for project issue)))
       (or why
-          (agent-workspace--worker-full project role worker)
+          (cdr (agent-workspace--pool-full (agent-workspace--pool project :but worker) role))
           (progn (agent-workspace--worker-taking-put worker (plist-get issue :id) role)
                  nil)))))
 
@@ -164,6 +163,119 @@ the role, and bd says which issue it's for."
                                  (equal (plist-get issue :assignee) (agent-workspace-agent-name worker))))
                           issues)))
       (agent-workspace--note-issue worker (plist-get held :id) (plist-get held :title)))))
+
+;; ====== AN AGENT THAT BECOMES ONE ======
+
+(defun agent-workspace--worker-becomes-p (project role)
+  "Non-nil if an agent of ROLE whose loop is on becomes a worker in PROJECT."
+  (member role (agent-workspace--worker-roles project)))
+
+(defun agent-workspace--worker-dropped (name kind model mode)
+  "What NAME, that becomes a worker, no longer has of its own, in words, or nil.
+KIND, MODEL, MODE: those given it by hand, strings, nil for none:
+\"ada's model opus and mode plan\"."
+  (when-let* ((given (seq-keep (pcase-lambda (`(,what . ,value)) (and value (concat what " " value)))
+                               (list (cons "kind" kind) (cons "model" model) (cons "mode" mode)))))
+    (format "%s's %s" name (string-join given " and "))))
+
+(defun agent-workspace--workers-moved-say (project names dropped off)
+  "Say in PROJECT's room that the agents NAMES are workers from now on.
+DROPPED: what each had of its own and hasn't any more, in words.  OFF: the
+names of those that don't become one, whose loop was on.  Nothing if none."
+  (when names
+    (agent-workspace-room-post
+     project :kind 'note
+     :text (concat (format "%s now %s: once free, %s given the next ready issue, of any role"
+                           (if (cdr names) (concat (string-join names ", ") " are") (concat (car names) " is"))
+                           (if (cdr names) "workers" "a worker")
+                           (if (cdr names) "each is" "it's"))
+                   (and dropped
+                        (format ". A worker has its issue's role's kind, model and mode, so %s went"
+                                (string-join dropped ", "))))))
+  (when off
+    (agent-workspace-room-post
+     project :kind 'note
+     :text (format "the loop of %s is off: only a worker takes the ready issues by itself" (string-join off ", ")))))
+
+(defun agent-workspace--worker-become (agent)
+  "Make AGENT, which has a role and loops, a worker.  See the top of this file.
+Its session goes on, in the role it started with, until its next issue; its
+role stays while it holds one.  Return what it had of its own, in words, or
+nil."
+  (let* ((role (agent-workspace-agent-role agent))
+         (giving (agent-workspace--giving-id agent))
+         (dropped (agent-workspace--worker-dropped
+                   (agent-workspace-agent-name agent)
+                   (and (agent-workspace-agent-kind-given agent) (symbol-name (agent-workspace-agent-kind agent)))
+                   (agent-workspace-agent-model agent) (agent-workspace-agent-mode agent))))
+    (agent-workspace--worker-set agent t)
+    (when (buffer-live-p (agent-workspace-agent-buffer agent))
+      (puthash agent (cons role (agent-workspace-agent-issue agent)) agent-workspace--session-roles))
+    (when giving
+      (agent-workspace--worker-taking-put agent giving role))
+    ;; Its kind is its session's until that ends: then its issue's role's.
+    (setf (agent-workspace-agent-kind-given agent) nil
+          (agent-workspace-agent-model agent) nil
+          (agent-workspace-agent-mode agent) nil)
+    (unless (or giving (agent-workspace-agent-issue agent))
+      (setf (agent-workspace-agent-role agent) nil))
+    (agent-workspace--changed agent 'role)
+    dropped))
+
+(defun agent-workspace--workers-move (project)
+  "Make workers of the agents of PROJECT's crew, at work, that loop with a role.
+Those whose role a worker can't take keep it, their loop off; one whose role
+the project hasn't got now (its file being edited, say) is left as it is.
+Said in the room."
+  (let ((roles (agent-workspace-roles project)) names dropped off)
+    (dolist (agent (agent-workspace-agents project))
+      (let ((name (agent-workspace-agent-name agent))
+            (role (agent-workspace-agent-role agent)))
+        (when (and (agent-workspace-agent-loop agent)
+                   (not (agent-workspace-worker-p agent))
+                   (assoc role roles))
+          (if (agent-workspace--worker-becomes-p project role)
+              (progn (push name names)
+                     (push (agent-workspace--worker-become agent) dropped))
+            (push name off)
+            (setf (agent-workspace-agent-loop agent) nil)
+            (agent-workspace--changed agent 'loop)))))
+    (agent-workspace--workers-moved-say project (nreverse names) (delq nil (nreverse dropped)) (nreverse off))))
+
+(defun agent-workspace--worker-entry-becomes-p (project entry)
+  "Non-nil if ENTRY of PROJECT's crew.json, as read, is one that becomes a worker."
+  (and (plist-get entry :loop)
+       (not (plist-get entry :worker))
+       (agent-workspace--worker-becomes-p project (plist-get entry :role))))
+
+(defun agent-workspace--worker-entries-move (project entries)
+  "ENTRIES of PROJECT's crew.json, as read, those from before workers moved over.
+As `agent-workspace--workers-move' does it: with their role, as bd says which
+issue it's for once the issues are fetched (`agent-workspace--worker-settle').
+Return (ENTRIES . SAY), SAY a function that says it in the room, or nil: none
+moved."
+  (let ((roles (agent-workspace-roles project)) names dropped off)
+    (let ((moved
+           (mapcar
+            (lambda (entry)
+              (pcase-let (((map :name :role :kind :model :mode) entry))
+                (cond
+                 ((agent-workspace--worker-entry-becomes-p project entry)
+                  (push name names)
+                  (push (agent-workspace--worker-dropped name (and kind (symbol-name kind)) model mode) dropped)
+                  (append (list :name name :worker t)
+                          (cl-loop for (key value) on entry by #'cddr
+                                   unless (memq key '(:name :worker :kind :model :mode)) append (list key value))))
+                 ((and (plist-get entry :loop) (not (plist-get entry :worker)) (assoc role roles))
+                  (push name off)
+                  (plist-put (copy-sequence entry) :loop nil))
+                 (t entry))))
+            entries)))
+      (cons moved
+            (when (or names off)
+              (lambda ()
+                (agent-workspace--workers-moved-say project (nreverse names) (delq nil (nreverse dropped))
+                                                    (nreverse off))))))))
 
 (provide 'agent-workspace-workers)
 

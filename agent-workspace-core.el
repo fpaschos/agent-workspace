@@ -1615,7 +1615,7 @@ has it by then: killed meanwhile, it was given back); ISSUE (an id, and
 ISSUE-TITLE, ISSUE-TYPE), the issue it's for (its branch for it opened
 in its worktree: `agent-workspace-give'): its first message unless
 PROMPT, \"Work on ID: TITLE\", claimed in bd as it first (as t does: no
-looping agent takes it meanwhile).  ONCE: it's made for one job, PROMPT
+looping worker takes it meanwhile).  ONCE: it's made for one job, PROMPT
 \(required), by MAKER (an agent of the crew; nil: you), and leaves once
 it's done (once.el).  WORKER: it's a worker, which takes the role of each
 issue it's given (workers.el): made without ROLE, MODEL, MODE, KIND, ISSUE

@@ -19,8 +19,10 @@
   "The time the tests ask at.")
 
 (defun agent-workspace-test-queue--agent (name role state &optional issue)
-  "An agent NAME of ROLE in STATE, its loop on, holding ISSUE."
-  (agent-workspace--make-agent :name name :role role :state state :issue issue :project "/p/" :loop t))
+  "A worker NAME in STATE, its loop on, holding ISSUE, of ROLE (nil: none)."
+  (let ((agent (agent-workspace--make-agent :name name :role role :state state :issue issue :project "/p/" :loop t)))
+    (agent-workspace--worker-set agent t)
+    agent))
 
 (defun agent-workspace-test-queue--issue (id labels &optional assignee type)
   "Issue ID with LABELS, ASSIGNEE's, of TYPE, as the issue list has it.
@@ -45,32 +47,39 @@ Its :role is by its labels alone."
   (let ((its (seq-find (lambda (one) (equal (plist-get one :role) role)) (plist-get queue :roles))))
     (append (cl-loop for key in '(:ready :doing)
                      append (list key (mapcar (lambda (issue) (plist-get issue :id)) (plist-get its key))))
-            (cl-loop for key in '(:agents :free :starting :startable)
-                     append (list key (mapcar #'agent-workspace-agent-name (plist-get its key))))
-            (list :idle (mapcar (lambda (idle) (agent-workspace-agent-name (car idle))) (plist-get its :idle))))))
+            (list :agents (mapcar #'agent-workspace-agent-name (plist-get its :agents))))))
+
+(defun agent-workspace-test-queue--workers (queue)
+  "QUEUE's workers by what they do, by their names."
+  (append (cl-loop for key in '(:workers :free :starting :startable)
+                   append (list key (mapcar #'agent-workspace-agent-name (plist-get queue key))))
+          (list :idle (mapcar (lambda (idle) (agent-workspace-agent-name (car idle))) (plist-get queue :idle)))))
 
 ;; ====== THE QUEUE ======
 
 (ert-deftest agent-workspace-coordinator-queue/what-waits-and-who-is-there ()
-  "A role's: its ready issues nobody has, those in progress and whose, its
-agents by what they do; another role's apart; one made for one job left out."
+  "A role's: its ready issues nobody has, those in progress and whose, those
+busy with one; another role's apart.  Then the workers by what they do, of
+all roles; not an agent with a role of its own, nor one made for one job."
   (agent-workspace-test-queue nil
-    (let* ((job (agent-workspace-test-queue--agent "job" "builder" 'working))
+    (let* ((job (agent-workspace--make-agent :name "job" :role "builder" :state 'working :project "/p/"))
+           (rob (agent-workspace--make-agent :name "rob" :role "reviewer" :state 'desk :project "/p/"))
            (agents (list (agent-workspace-test-queue--agent "ada" "builder" 'working "b-1")
-                         (agent-workspace-test-queue--agent "bob" "builder" 'nap)
-                         (agent-workspace-test-queue--agent "cid" "builder" 'stuck)
-                         (agent-workspace-test-queue--agent "dan" "builder" 'asleep)
-                         (agent-workspace-test-queue--agent "eve" "builder" 'waking)
-                         (agent-workspace-test-queue--agent "ivy" "builder" 'desk)
-                         (agent-workspace-test-queue--agent "rob" "reviewer" 'desk)
-                         job))
+                         (agent-workspace-test-queue--agent "bob" nil 'nap)
+                         (agent-workspace-test-queue--agent "cid" nil 'stuck)
+                         (agent-workspace-test-queue--agent "dan" nil 'asleep)
+                         (agent-workspace-test-queue--agent "eve" nil 'waking)
+                         (agent-workspace-test-queue--agent "ivy" nil 'desk)
+                         ;; An issue assigned to it is on its way to it.
+                         (agent-workspace-test-queue--agent "kim" nil 'desk)
+                         rob job))
            (ivy (nth 5 agents))
            (data (list :ready (list (agent-workspace-test-queue--issue "b-2" '("build"))
+                                    (agent-workspace-test-queue--issue "r-1" '("review"))
                                     (agent-workspace-test-queue--issue "b-3" '("build") "")
-                                    (agent-workspace-test-queue--issue "b-4" '("build") "rob")
+                                    (agent-workspace-test-queue--issue "b-4" '("build") "kim")
                                     ;; ada just took it.
                                     (agent-workspace-test-queue--issue "b-1" '("build"))
-                                    (agent-workspace-test-queue--issue "r-1" '("review"))
                                     (agent-workspace-test-queue--issue "n-1" '("none")))
                        :doing (list (agent-workspace-test-queue--issue "b-5" '("build") "you"))
                        :updated '(("b-2" . "new") ("b-3" . "new"))))
@@ -83,23 +92,28 @@ agents by what they do; another role's apart; one made for one job left out."
         (cl-flet ((queue () (agent-workspace--queue-of "/p/" data agents nil history agent-workspace-test-queue--now)))
           (let ((queue (queue)))
             (should (equal (agent-workspace-test-queue--role queue "builder")
-                           '(:ready ("b-2" "b-3") :doing ("b-5")
-                             :agents ("ada" "bob" "cid" "dan" "eve" "ivy") :free ("bob" "ivy") :starting ("eve")
-                             :startable ("dan" "cid") :idle ("dan" "bob" "ivy"))))
+                           '(:ready ("b-2" "b-3") :doing ("b-5") :agents ("ada"))))
             (should (equal (agent-workspace-test-queue--role queue "reviewer")
-                           ;; An issue assigned to rob is on its way to it.
-                           '(:ready ("r-1") :doing nil :agents ("rob") :free nil :starting nil :startable nil :idle nil)))
+                           '(:ready ("r-1") :doing nil :agents ("rob"))))
+            (should (equal (agent-workspace-test-queue--workers queue)
+                           '(:workers ("ada" "bob" "cid" "dan" "eve" "ivy" "kim") :free ("bob" "ivy") :starting ("eve")
+                             :startable ("dan" "cid") :idle ("dan" "bob" "ivy"))))
+            ;; In the order they're given out, whatever their role.
+            (should (equal (mapcar (lambda (issue) (cons (plist-get issue :id) (plist-get issue :role)))
+                                   (plist-get queue :ready))
+                           '(("b-2" . "builder") ("r-1" . "reviewer") ("b-3" . "builder"))))
             (let ((builder (car (plist-get queue :roles))))
               (should (equal (plist-get builder :labels) '("build")))
               (should (equal (mapcar #'car (plist-get builder :since)) '("b-2")))
               (should (equal (plist-get (car (plist-get builder :doing)) :assignee) "you")))
             (should (equal (plist-get queue :agents) agents))
-            (should (equal (mapcar #'agent-workspace-agent-name (plist-get queue :running)) '("ada" "bob" "eve" "ivy" "rob" "job"))))
+            (should (equal (mapcar #'agent-workspace-agent-name (plist-get queue :running))
+                           '("ada" "bob" "eve" "ivy" "kim" "rob" "job"))))
           ;; Being removed: there, but not to be given an issue.
           (puthash ivy (list :going nil) agent-workspace--removals)
-          (let ((builder (agent-workspace-test-queue--role (queue) "builder")))
-            (should (equal (plist-get builder :free) '("bob")))
-            (should (member "ivy" (plist-get builder :agents)))))))))
+          (let ((workers (agent-workspace-test-queue--workers (queue))))
+            (should (equal (plist-get workers :free) '("bob")))
+            (should (member "ivy" (plist-get workers :workers)))))))))
 
 (ert-deftest agent-workspace-coordinator-queue/what-no-agent-does ()
   "An issue at a step that code does, a script or a merge, or at one of yours,
@@ -121,14 +135,16 @@ added for them.  At its role's step, an issue is in that role's."
         (should (equal (plist-get (agent-workspace-test-queue--role build "builder") :ready) '("s-4")))
         (cl-flet ((actions (queue)
                     (mapcar (lambda (decision) (plist-get decision :action))
-                            (agent-workspace--scaling-decide
-                             (list :roles (agent-workspace--scaling-rows "/p/" queue agent-workspace-test-queue--now)
-                                   :agents 0 :up 0)
-                             '(:add-after-minutes 0 :down-to-one-after-minutes 15 :down-to-zero-after-minutes 60
-                               :max-per-role 3 :max-agents 8)
-                             agent-workspace-test-queue--now))))
-          (should (equal (actions code) '(stay stay stay stay)))
-          (should (equal (actions build) '(add stay stay stay))))))))
+                            (let ((options '(:add-after-minutes 0 :down-to-one-after-minutes 15
+                                             :down-to-zero-after-minutes 60 :max-per-role 3 :max-agents 8)))
+                              (cl-letf (((symbol-function 'agent-workspace-coordinator-queue) (lambda (&rest _) queue))
+                                        ((symbol-function 'agent-workspace-agents) #'ignore))
+                                (agent-workspace--scaling-decide
+                                 (agent-workspace--scaling-facts "/p/" options agent-workspace-test-queue--now)
+                                 options agent-workspace-test-queue--now))))))
+          ;; The pool's last.
+          (should (equal (actions code) '(stay stay stay stay stay)))
+          (should (equal (actions build) '(add stay stay stay stay))))))))
 
 (ert-deftest agent-workspace-coordinator-queue/not-known ()
   "Its app not open, its issues not fetched or bd failing: why, each role's

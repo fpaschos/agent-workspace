@@ -2,11 +2,12 @@
 
 ;;; Commentary:
 
-;; agent-workspace-scaling-act.el: with scaling on, the agents its decisions
+;; agent-workspace-scaling-act.el: with scaling on, the workers its decisions
 ;; ask for started, nobody asked.  With the lead alone, a ready issue brings
 ;; one agent, which takes it; one issue never brings two, its crew started
-;; again too; one more after the wait; an asleep one woken first; what's
-;; said, each once; a role brought up to its min and kept there; a start
+;; again too; one more after the wait; one free takes it, whatever it did before;
+;; an asleep one woken first; the last place kept; what's said, each once; the
+;; pool brought up to its min and kept there; a start
 ;; that fails tried again later, the same agent; off, nothing; each thing it
 ;; does a line of the crew's log; no issue read or changed by itself.  Real crews
 ;; of stand-in agents (tests/stand-in.el) on throwaway projects, their issues
@@ -178,14 +179,14 @@ as they were, the lanes the same on and off."
       (should (equal (funcall count) "1/9"))
       (puthash project '(:scaling (:max_agents 7)) agent-workspace--crew-project-settings)
       (should (equal (funcall count) "1/7"))
-      (let ((ken (agent-workspace-test-act--settled (agent-workspace-create :role "builder" :name "ken"))))
+      (let ((ken (agent-workspace-test-act--settled (agent-workspace-create :worker t :name "ken"))))
         (should (equal (funcall count) "2/7"))
         (setf (agent-workspace-agent-state ken) 'home)
         (should (equal (funcall count t) "1/7"))
         (setf (agent-workspace-agent-state ken) 'desk)
         (agent-workspace-forget ken 'tidy))
       (should (equal (funcall count) "1/7"))
-      (agent-workspace-test-act--settled (agent-workspace-create :role "builder" :name "sam"))
+      (agent-workspace-test-act--settled (agent-workspace-create :worker t :name "sam"))
       (let ((on (funcall lanes)) (updated nil))
         (should (string-search "↻" (string-join on)))
         (cl-letf (((symbol-function 'force-mode-line-update) (lambda (&rest _) (setq updated t))))
@@ -256,8 +257,8 @@ Nobody added or removed since it started"))
           (let ((name (agent-workspace-agent-name (car (agent-workspace-test-act--crew project)))))
             (should (string-match-p
                      (concat "\\`Scaling is on: at most 8 agents, 3 of a role (builder 1)\n"
-                             "No builder added: 2 issues are ready, .*, and its max in roles is 1\n"
-                             "Last, <1m ago: " name " added by scaling: 3 issues are ready for it, .*\\'")
+                             "No worker added for the role builder: 2 issues are ready, .*, and its max in roles is 1\n"
+                             "Last, <1m ago: " name " added by scaling for the role builder: 3 issues are ready for it, .*\\'")
                      (funcall hover))))
           ;; The issues not known for a while: they wait all the same.
           (cl-letf (((symbol-function 'agent-workspace--queue-unknown) (lambda (_project) "bd failed")))
@@ -287,7 +288,7 @@ from crew.json."
           (agent-workspace-test-act--look project)
           (let ((ada (car (agent-workspace-test-act--crew project))))
             (should ada)
-            (should (equal (agent-workspace-agent-role ada) "builder"))
+            (should (agent-workspace-worker-p ada))
             (should (agent-workspace-scaled-p ada))
             (should-not (agent-workspace-scaled-p lea))
             (should (agent-workspace-agent-loop ada))
@@ -304,11 +305,11 @@ from crew.json."
             (agent-workspace-test-act--look project)
             (should (= (length (agent-workspace-test-act--crew project)) 1))
             (should (equal (agent-workspace-test-act--said project "by scaling")
-                           '("added by scaling: 1 issue is ready for it, and the crew has no builder")))
+                           '("added by scaling for the role builder: 1 issue is ready for it, and no worker is busy with one")))
             ;; Its looks since changed nothing: no other line.
             (should (equal (agent-workspace-test-act--logged project)
                            `(("added" "builder" ,(agent-workspace-agent-name ada)
-                              "1 issue is ready for it, and the crew has no builder"))))))))))
+                              "1 issue is ready for it, and no worker is busy with one"))))))))))
 
 (ert-deftest agent-workspace-scaling-act/emacs-restarted ()
   "An agent added, Emacs stopped before it took its issue: its crew started
@@ -346,7 +347,7 @@ and again only once nothing was ready."
                     (agent-workspace-test-act--wait
                      (lambda () (seq-every-p #'agent-workspace-agent-issue (agent-workspace-test-act--crew project))))
                     (agent-workspace-test-act--fetch project)))
-            (limits (lambda () (agent-workspace-test-act--said project "scaling adds no"))))
+            (limits (lambda () (agent-workspace-test-act--said project "scaling: no worker added"))))
         (funcall busy)
         (agent-workspace-test-act--look project)
         (should (= (length (agent-workspace-test-act--crew project)) 1))
@@ -359,7 +360,7 @@ and again only once nothing was ready."
           (dotimes (_ 3) (agent-workspace-test-act--look project))
           (should (= (length (agent-workspace-test-act--crew project)) 2))
           (should (= (length (funcall limits)) 1))
-          (should (string-match-p "\\`scaling adds no builder: 7 issues are ready, .* max_per_role is 2\\'"
+          (should (string-match-p "\\`scaling: no worker added for the role builder: 7 issues are ready, .* max_per_role is 2\\'"
                                   (car (funcall limits))))
           ;; Below it for a moment, issues still there: not said again.
           (let ((agent-workspace-scaling-add-after-minutes 60)) (agent-workspace-test-act--look project))
@@ -369,13 +370,71 @@ and again only once nothing was ready."
         (let ((logged (agent-workspace-test-act--logged project)))
           (should (equal (mapcar #'car logged) '("added" "added" "held")))
           (should (equal (butlast (nth 2 logged)) '("held" "builder" nil)))
-          (should (equal (concat "scaling adds no builder: " (nth 3 (nth 2 logged))) (car (funcall limits)))))))))
+          (should (equal (concat "scaling: no worker added for the role builder: " (nth 3 (nth 2 logged))) (car (funcall limits)))))))))
+
+(ert-deftest agent-workspace-scaling-act/the-last-place-for-a-review ()
+  "Builds fill the pool up to its last place: the next one waits, however long,
+saying why, and adds nobody; a review gets a worker there at once."
+  (agent-workspace-test-act "last-place"
+    ;; The lead, and 3 workers.
+    (let ((agent-workspace-scaling-max-agents 4)
+          (why "2 of the pool's 3 places are taken, and the last is kept for a role with no worker busy")
+          (crew (lambda () (agent-workspace-test-act--crew project)))
+          (busy (lambda ()
+                  (agent-workspace-test-act--wait
+                   (lambda () (seq-every-p #'agent-workspace-agent-issue (agent-workspace-test-act--crew project))))
+                  (agent-workspace-test-act--fetch project)))
+          (waiting (lambda () (mapcar (lambda (wait) (list (plist-get wait :role) (plist-get wait :reason) (plist-get wait :why)))
+                                      (agent-workspace-coordinator-waiting project)))))
+      (dotimes (n 3) (agent-workspace-test-act--issue project (format "hold: %d" n) "build"))
+      (agent-workspace-test-act--fetch project)
+      (agent-workspace-test-act--waited
+        (dotimes (_ 4)
+          (agent-workspace-test-act--look project)
+          (funcall busy))
+        (should (equal (mapcar #'agent-workspace-agent-role (funcall crew)) '("builder" "builder")))
+        (should (equal (funcall waiting) `(("builder" limit ,why))))
+        (should (string-search why (car (agent-workspace-test-act--said project "no worker added"))))
+        (let ((review (agent-workspace-test-act--issue project "hold: a review" "review")))
+          (agent-workspace-test-act--fetch project)
+          (agent-workspace-test-act--look project)
+          (should (= (length (funcall crew)) 3))
+          (funcall busy)
+          (let ((third (nth 2 (funcall crew))))
+            (should (equal (agent-workspace-agent-issue third) review))
+            (should (equal (agent-workspace-agent-role third) "reviewer"))))
+        ;; The build waits still, for a place now.
+        (agent-workspace-test-act--look project)
+        (should (= (length (funcall crew)) 3))
+        (should (equal (mapcar #'car (funcall waiting)) '("builder")))))))
+
+(ert-deftest agent-workspace-scaling-act/a-review-to-one-that-built ()
+  "A worker that built, idle since, takes a review: scaling adds nobody."
+  (agent-workspace-test-act "built-before"
+    (let ((build (agent-workspace-test-act--issue project "close: the lexer" "build")))
+      (agent-workspace-test-act--fetch project)
+      (agent-workspace-test-act--look project)
+      (let ((worker (car (agent-workspace-test-act--crew project))))
+        (agent-workspace-test-act--wait
+         (lambda () (and (equal (agent-workspace-session-role worker) "builder")
+                         (not (agent-workspace-agent-issue worker))
+                         (eq (agent-workspace-agent-state worker) 'nap))))
+        (should-not (equal build (agent-workspace-agent-issue worker)))
+        (let ((review (agent-workspace-test-act--issue project "hold: its review" "review")))
+          (agent-workspace-test-act--fetch project)
+          (agent-workspace-test-act--look project)
+          (should (equal (agent-workspace-test-act--crew project) (list worker)))
+          (agent-workspace--dispatch-soon project)
+          (agent-workspace-test-act--wait (lambda () (equal (agent-workspace-agent-issue worker) review)))
+          (should (equal (agent-workspace-agent-role worker) "reviewer"))
+          (agent-workspace-test-act--look project)
+          (should (equal (agent-workspace-test-act--crew project) (list worker))))))))
 
 (ert-deftest agent-workspace-scaling-act/one-asleep-woken-first ()
   "An agent of the role asleep, yours: woken, none added, not marked; one
 whose loop is off left asleep, a new one added."
   (agent-workspace-test-act "asleep"
-    (let ((ken (agent-workspace-test-act--settled (agent-workspace-create :role "builder" :name "ken"))))
+    (let ((ken (agent-workspace-test-act--settled (agent-workspace-create :worker t :name "ken"))))
       (agent-workspace-test-act--wait (lambda () (eq (agent-workspace-agent-state ken) 'nap)))
       (agent-workspace-loop-set ken nil)
       (agent-workspace-sleep ken)
@@ -389,9 +448,9 @@ whose loop is off left asleep, a new one added."
       (should-not (eq (agent-workspace-agent-state ken) 'asleep))
       (should-not (agent-workspace-scaled-p ken))
       (should (equal (agent-workspace-test-act--said project "by scaling")
-                     '("woken by scaling: 1 issue is ready for it, and none of its agents runs")))
+                     '("woken by scaling for the role builder: 1 issue is ready for it, and no worker is busy with one")))
       (should (equal (agent-workspace-test-act--logged project)
-                     '(("woken" "builder" "ken" "1 issue is ready for it, and none of its agents runs"))))
+                     '(("woken" "builder" "ken" "1 issue is ready for it, and no worker is busy with one"))))
       (agent-workspace-test-act--wait (lambda () (agent-workspace-agent-issue ken))))))
 
 ;; ====== AS THE SHELL ASKS ======
@@ -404,9 +463,9 @@ whose loop is off left asleep, a new one added."
       status)))
 
 (ert-deftest agent-workspace-scaling-act/its-status ()
-  "The lead alone: every role said, though none has an agent, its min, max
-and times its own.  An issue ready: its first agent is to be added; asking
-adds nobody.  Off: nil."
+  "The lead alone: every role said, though none has a worker, its min, max and
+time its own, and the pool, its places and its times.  An issue ready: its
+first worker is to be added; asking adds nobody.  Off: nil."
   (agent-workspace-test-act "status"
     (agent-workspace-crew-setting-set project 'scaling 'roles
                                       '(:builder (:max 2 :min 0 :add_after_minutes 3)))
@@ -418,26 +477,39 @@ adds nobody.  Off: nil."
       (should (equal (mapcar (lambda (role) (plist-get role :role)) (plist-get status :roles))
                      (mapcar #'car (agent-workspace-roles project)))))
     (should (equal (agent-workspace-test-act--status project "builder")
-                   '(:role "builder" :scales t :action stay :why "no issue is ready for it, and it has no agent"
-                     :agent nil :may-leave nil :until nil :limit nil :held nil :min 0 :max 2
-                     :add-after-minutes 3 :down-to-one-after-minutes 15 :down-to-zero-after-minutes 60)))
+                   '(:role "builder" :scales t :action stay :why "no issue is ready for it"
+                     :agent nil :may-leave nil :until nil :limit nil :held nil :min 0 :max 2 :add-after-minutes 3)))
+    (should (equal (plist-get (agent-workspace-test-act--status project) :pool)
+                   '(:workers 0 :places 7 :busy 0 :free 0 :min 0
+                     :down-to-one-after-minutes 15 :down-to-zero-after-minutes 60
+                     :action stay :why "the crew has no worker"
+                     :agent nil :may-leave nil :until nil :limit nil :held nil)))
     (should (equal (agent-workspace-test-act--status project "lead")
-                   '(:role "lead" :scales nil :action stay :why "it leads the crew, and a lead never scales"
+                   '(:role "lead" :scales nil :action stay :why "it leads the crew, and no worker leads"
                      :agent nil :may-leave nil :until nil :limit nil :held nil)))
     (agent-workspace-test-act--issue project "hold: one" "build")
     (agent-workspace-test-act--fetch project)
     (let ((builder (agent-workspace-test-act--status project "builder")))
       (should (eq (plist-get builder :action) 'add))
-      (should (equal (plist-get builder :why) "1 issue is ready for it, and the crew has no builder")))
+      (should (equal (plist-get builder :why) "1 issue is ready for it, and no worker is busy with one")))
     (should-not (agent-workspace-test-act--crew project))
     (agent-workspace-crew-setting-set project 'scaling 'enabled nil)
     (should-not (agent-workspace-test-act--status project))))
 
 (ert-deftest agent-workspace-scaling-act/its-status-s-limit ()
   "A limit that would stop one more is said before an issue needs it, and as
-one does; not for a role with an agent asleep to wake."
+one does; not for a role with a worker asleep to wake."
   (agent-workspace-test-act "status-limit"
     (agent-workspace-test-act--fetch project)
+    ;; One asleep to wake: it's one of the crew's already.
+    (let ((ken (agent-workspace-test-act--settled (agent-workspace-create :worker t :name "ken")))
+          (agent-workspace-scaling-max-agents 2)
+          (limit (lambda () (plist-get (agent-workspace-test-act--status project "tester") :limit))))
+      (agent-workspace-test-act--wait (lambda () (eq (agent-workspace-agent-state ken) 'nap)))
+      (should (eq (funcall limit) 'max-agents))
+      (agent-workspace-sleep ken)
+      (should-not (funcall limit))
+      (agent-workspace-forget ken 'remove))
     (let ((agent-workspace-scaling-max-agents 1)
           (limit (lambda ()
                    (let ((builder (agent-workspace-test-act--status project "builder")))
@@ -445,13 +517,7 @@ one does; not for a role with an agent asleep to wake."
       (should (equal (funcall limit) '(stay max-agents "the crew has 1 agent, and max_agents is 1")))
       (agent-workspace-test-act--issue project "hold: one" "build")
       (agent-workspace-test-act--fetch project)
-      (should (equal (funcall limit) '(stay max-agents "the crew has 1 agent, and max_agents is 1"))))
-    (let ((ken (agent-workspace-test-act--settled (agent-workspace-create :role "tester" :name "ken")))
-          (agent-workspace-scaling-max-per-role 1))
-      (agent-workspace-test-act--wait (lambda () (eq (agent-workspace-agent-state ken) 'nap)))
-      (should (eq (plist-get (agent-workspace-test-act--status project "tester") :limit) 'max-per-role))
-      (agent-workspace-sleep ken)
-      (should-not (plist-get (agent-workspace-test-act--status project "tester") :limit)))))
+      (should (equal (funcall limit) '(stay max-agents "the crew has 1 agent, and max_agents is 1"))))))
 
 (ert-deftest agent-workspace-scaling-act/its-status-stopped ()
   "On, but nobody is added or removed: the crew paused, its app not open, or
@@ -513,8 +579,8 @@ what you typed stay as they are."
                   (agent-workspace-test-act--wait (lambda () (agent-workspace-agent-issue ada)))
                   (undisturbed))
                 (should (= (length (agent-workspace-test-act--crew project)) (if fails 0 1)))
-                (should (= (length (agent-workspace-test-act--said project "no builder added: ")) 1))
-                (should (= (length (agent-workspace-test-act--said project "added by scaling: ")) (if fails 0 1)))
+                (should (= (length (agent-workspace-test-act--said project "no worker added for the role builder: ")) 1))
+                (should (= (length (agent-workspace-test-act--said project "added by scaling for the role builder: ")) (if fails 0 1)))
                 (agent-workspace--scaling-role-put project :tries "builder" nil)))))))))
 
 ;; ====== FAILURES ======
@@ -568,7 +634,7 @@ too, and the same one started again."
     (agent-workspace-test-act--issue project "hold: one" "build")
     (agent-workspace-test-act--fetch project)
     (cl-letf (((symbol-function 'agent-workspace--worktree-steps) (lambda (&rest _) (error "Disk full"))))
-      (should-error (agent-workspace-create :role "builder" :name "zed") :type 'user-error))
+      (should-error (agent-workspace-create :worker t :name "zed") :type 'user-error))
     ;; Where its worktree goes, a file.
     (let ((worktrees (expand-file-name ".agent-shell/full" project)))
       (write-region "" nil worktrees nil 'silent)
@@ -579,7 +645,7 @@ too, and the same one started again."
     (should-not (agent-workspace-test-act--crew project))
     (should (= (length (agent-workspace-test-act--said project "/full; scaling tries again in 10m")) 1))
     (should (equal (agent-workspace-test-act--logged project)
-                   `(("failed" "builder" nil ,(car (agent-workspace-test-act--said project "no builder added: "))))))
+                   `(("failed" "builder" nil ,(car (agent-workspace-test-act--said project "no worker added for the role builder: "))))))
     (agent-workspace--scaling-role-put project :tries "builder" nil)
     (agent-workspace-test-act--look project)
     (agent-workspace-test-act--made project)
@@ -594,7 +660,7 @@ too, and the same one started again."
       (should (equal (agent-workspace-test-act--crew project) (list ada)))
       (should-not (eq (agent-workspace-agent-state ada) 'home))
       (let ((name (agent-workspace-agent-name ada))
-            (why "1 issue is ready for it, and the crew has no builder"))
+            (why "1 issue is ready for it, and no worker is busy with one"))
         (should (equal (cdr (agent-workspace-test-act--logged project))
                        `(("added" "builder" ,name ,why)
                          ("failed" "builder" ,name "didn't start: its session ended; scaling tries again in 10m")
@@ -653,7 +719,9 @@ alone, so that their waits are known."
     (let ((agent-workspace-pulse t)
           (asked nil)
           (bd (symbol-function 'agent-workspace--bd)))
-      (agent-workspace-create :role "builder" :name "ken" :issue (agent-workspace-test-act--issue project "hold: one" "build"))
+      (agent-workspace-test-act--issue project "hold: one" "build")
+      (let ((ken (agent-workspace-create :worker t :name "ken")))
+        (agent-workspace-test-act--wait (lambda () (agent-workspace-agent-issue ken))))
       (let ((id (agent-workspace-test-act--issue project "hold: two" "build"))
             (pane (agent-workspace--pulse-buffer project)))
         (agent-workspace-test-act--fetch project)
@@ -682,9 +750,9 @@ alone, so that their waits are known."
               (seq-some (lambda (key) (agent-workspace--dispatch-look-get (agent-workspace-agent-project agent) key))
                         '(:timer :work :again)))))))
 
-(defun agent-workspace-test-act--idle (project name &optional minutes role)
-  "An agent NAME of PROJECT, yours, a builder (or ROLE), idle for MINUTES (120)."
-  (let ((agent (agent-workspace-test-act--settled (agent-workspace-create :role (or role "builder") :name name))))
+(defun agent-workspace-test-act--idle (project name &optional minutes)
+  "A worker NAME of PROJECT, yours, idle for MINUTES (120)."
+  (let ((agent (agent-workspace-test-act--settled (agent-workspace-create :worker t :name name))))
     (agent-workspace-test-act--wait (lambda () (eq (agent-workspace-agent-state agent) 'nap)))
     (agent-workspace-test-act--looked agent)
     (ignore project)
@@ -733,7 +801,7 @@ What its worktrees said at the look, first: asked again, they may not."
          (or why (agent-workspace-test-act--why project agent) "nothing holds it, but no look removed it"))))
 
 (defmacro agent-workspace-test-act--stays (name why &rest body)
-  "BODY in a new project NAME whose builder ken has been idle for 2 hours.
+  "BODY in a new project NAME whose worker ken has been idle for 2 hours.
 Without it ken may go; with it, not, WHY in words."
   (declare (indent 2))
   `(agent-workspace-test-act ,name
@@ -795,7 +863,7 @@ fetched again first: not at the first look.  The lead, idle as long, never."
       (should (equal (agent-workspace-test-act--said project "by scaling")
                      '("removed by scaling: ken has been idle for 2h, and it goes after down_to_zero_after_minutes (60)")))
       (should (equal (agent-workspace-test-act--logged project)
-                     '(("removed" "builder" "ken"
+                     '(("removed" nil "ken"
                         "ken has been idle for 2h, and it goes after down_to_zero_after_minutes (60)"))))
       (should (equal (agent-workspace-test-act--fewer project) '("lea")))
       (should (string-search "leads" (agent-workspace-test-act--why project (agent-workspace-agent "lea" project)))))))
@@ -822,13 +890,13 @@ time; ivy, idle since later, waits for hers, and status says when."
     (agent-workspace-test-act--idle project "bob" 50)
     (agent-workspace-test-act--idle project "ivy" 4)
     (let ((id (agent-workspace-test-act--issue project "hold: one" "build"))
-          (status (lambda (key) (plist-get (agent-workspace-test-act--status project "builder") key))))
+          (status (lambda (key) (plist-get (plist-get (agent-workspace-test-act--status project) :pool) key))))
       (agent-workspace-test-act--run "bd" "update" id "--assignee" "ken" "--status" "in_progress")
       (agent-workspace-test-act--fetch project)
       (should (equal (funcall status :may-leave) '("bob")))
       (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken" "ivy")))
       (should (equal (agent-workspace-test-act--logged project)
-                     '(("removed" "builder" "bob"
+                     '(("removed" nil "bob"
                         "bob has been idle for 50m, and it goes after down_to_one_after_minutes (15)"))))
       (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken" "ivy")))
       (should (eq (funcall status :action) 'stay))
@@ -848,14 +916,13 @@ its own time is over, and its own why is said."
       (puthash ivy (- (float-time) 1200) agent-workspace--queue-rested)
       (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
       (should (equal (agent-workspace-test-act--logged project)
-                     '(("removed" "builder" "ivy"
+                     '(("removed" nil "ivy"
                         "ivy has been idle for 20m, and it goes after down_to_one_after_minutes (15)")))))))
 
 (ert-deftest agent-workspace-scaling-act/one-whose-issue-is-in-review-goes ()
-  "Its issue handed on, to nobody yet: it goes as any other.  Assigned
-to it since, the issue is unassigned, for any of its role."
+  "Its issue handed on, for you to review: it goes as any other.  Assigned
+to it since, the issue is unassigned, for any worker."
   (agent-workspace-test-act "in-review"
-    (agent-workspace-crew-setting-set project 'scaling 'exclude_roles ["reviewer"])
     (let* ((ken (agent-workspace-test-act--idle project "ken"))
            ;; Both at rest before it's filed: a loop would take it.
            (_ (agent-workspace-test-act--idle project "bob" 1))
@@ -863,7 +930,7 @@ to it since, the issue is unassigned, for any of its role."
       (agent-workspace-test-act--run "bd" "update" id "--assignee" "ken" "--status" "in_progress")
       (agent-workspace-test-act--fetch project)
       (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken" "bob")))
-      (agent-workspace-test-act--run "bd" "update" id "--assignee" "" "--status" "open"
+      (agent-workspace-test-act--run "bd" "update" id "--assignee" "you" "--status" "open"
                                      "--remove-label" "build" "--add-label" "review")
       (agent-workspace-test-act--fetch project)
       (puthash ken (- (float-time) 1200) agent-workspace--queue-rested)
@@ -875,7 +942,7 @@ to it since, the issue is unassigned, for any of its role."
       (agent-workspace-test-act--wait
        (lambda ()
          (equal (agent-workspace-test-act--said project "assigned to")
-                (list (format "%s was assigned to ken, who left the crew: any builder takes it" id))))))))
+                (list (format "%s was assigned to ken, who left the crew: any worker takes it" id))))))))
 
 (ert-deftest agent-workspace-scaling-act/a-pinned-one-stays ()
   "Pinned: it stays however long it's idle, another of its role goes;
@@ -896,7 +963,7 @@ unpinned, it goes.  The crew's last agent stays, pinned or not."
       (should (equal (agent-workspace-test-act--fewer project) '("max"))))))
 
 (ert-deftest agent-workspace-scaling-act/a-min-reached-and-kept ()
-  "A builder's min of 2, no issue: two added, one a look, no third; idle for
+  "A min of 2, no issue: two workers added, one a look, no third; idle for
 long, they stay, the one above it goes.  A limit that stops it: said once."
   (agent-workspace-test-act "min"
     (agent-workspace-crew-setting-set project 'scaling 'roles '(:builder (:min 2)))
@@ -904,8 +971,8 @@ long, they stay, the one above it goes.  A limit that stops it: said once."
     (let ((agent-workspace-scaling-max-agents 2))
       (dotimes (_ 3) (agent-workspace-test-act--look project))
       (should (= (length (agent-workspace-test-act--crew project)) 1))
-      (should (equal (agent-workspace-test-act--said project "scaling adds no")
-                     '("scaling adds no builder: the crew has 1 builder, and its min in roles is 2, but the crew has 2 agents, and max_agents is 2"))))
+      (should (equal (agent-workspace-test-act--said project "scaling: no worker added")
+                     '("scaling: no worker added: the crew has 1 worker, and the mins in roles add up to 2, but the crew has 2 agents, and max_agents is 2"))))
     ;; Each made before the next is: two made at once are said as each is
     ;; ready, in either order.
     (agent-workspace-test-act--made project)
@@ -913,8 +980,8 @@ long, they stay, the one above it goes.  A limit that stops it: said once."
       (agent-workspace-test-act--look project)
       (agent-workspace-test-act--made project))
     (should (equal (agent-workspace-test-act--said project "by scaling")
-                   '("added by scaling: the crew has no builder, and its min in roles is 2"
-                     "added by scaling: the crew has 1 builder, and its min in roles is 2")))
+                   '("added by scaling: the crew has no worker, and the mins in roles add up to 2"
+                     "added by scaling: the crew has 1 worker, and the mins in roles add up to 2")))
     (let ((names (agent-workspace-test-act--names project)))
       (should (= (length names) 3))
       (dolist (agent (agent-workspace-test-act--crew project))
@@ -1143,7 +1210,7 @@ once.  The pane you're in, its cursor and what you typed stay as they are."
             (should-not (seq-find (lambda (entry) (equal (plist-get entry :name) "ken"))
                                   (plist-get (car (agent-workspace-crew-read project t)) :agents)))
             (should (string-match-p "\\`ken.s worktree is still being removed"
-                                    (cadr (should-error (agent-workspace-create :role "builder" :name "ken" :then #'ignore)
+                                    (cadr (should-error (agent-workspace-create :worker t :name "ken" :then #'ignore)
                                                         :type 'user-error))))
             (undisturbed)
             (agent-workspace-test-settled)
@@ -1233,11 +1300,11 @@ who never was in the crew, or of an agent in it, stays theirs."
       (dotimes (_ 3) (agent-workspace-test-act--look project))
       (agent-workspace-test-act--wait (lambda () (agent-workspace-test-act--said project "was assigned to ken")))
       (should (equal (agent-workspace-test-act--said project "was assigned to")
-                     (list (format "%s was assigned to ken, who left the crew: any builder takes it" returned))))
+                     (list (format "%s was assigned to ken, who left the crew: any worker takes it" returned))))
       (should (member (funcall whose returned) '(nil "")))
       (agent-workspace-test-act--look project)
       (let ((new (car (agent-workspace-test-act--crew project))))
-        (should (equal (agent-workspace-agent-role new) "builder"))
+        (should (agent-workspace-worker-p new))
         (agent-workspace-test-act--wait (lambda () (equal (agent-workspace-agent-issue new) returned))))
       (should (equal (funcall whose theirs) "somebody"))
       (should (equal (funcall whose hers) "lea")))))
@@ -1261,7 +1328,7 @@ same, and another of its role takes it; not while the crew is paused."
           (agent-workspace-test-act--fetch project)
           (agent-workspace-test-act--wait (lambda () (equal (agent-workspace-agent-issue bob) id))))
         (should (equal (agent-workspace-test-act--said project "was assigned to")
-                       (list (format "%s was assigned to ken, who left the crew: any builder takes it" id))))))))
+                       (list (format "%s was assigned to ken, who left the crew: any worker takes it" id))))))))
 
 (ert-deftest agent-workspace-scaling-act/ready-while-one-leaves ()
   "An issue ready for a role while its one agent is being removed: that one

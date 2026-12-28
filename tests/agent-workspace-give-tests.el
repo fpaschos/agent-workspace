@@ -21,7 +21,7 @@ Given to another agent then: refused, saying who has it, nothing sent, no
 issue noted (doom-pbk.55)."
   (agent-workspace-test-dispatch--with-crew "given"
     (let* ((given (agent-workspace-test-dispatch--issue project "the lexer" "build" 1))
-           (ken (agent-workspace-test-dispatch--create "ken"))
+           (ken (agent-workspace-create :role "builder" :name "ken" :kind 'mock))
            (ada (agent-workspace-test-dispatch--create "ada")))
       (agent-workspace-send ken "hold" :submit t)
       (should (agent-workspace-test-dispatch--wait (lambda () (eq (agent-workspace-agent-state ken) 'working))))
@@ -57,7 +57,7 @@ it keeps that session, its work there; another issue then, fresh again."
     (let* ((one (agent-workspace-test-dispatch--issue project "the lexer" "build" 1))
            (two (agent-workspace-test-dispatch--issue project "the parser" "build" 1))
            (three (agent-workspace-test-dispatch--issue project "the docs" "build" 1))
-           (ada (agent-workspace-test-dispatch--create "ada"))
+           (ada (agent-workspace-create :role "builder" :name "ada" :kind 'mock))
            (lexer (format "Work on %s: the lexer" one))
            (parser (format "Work on %s: the parser" two)))
       ;; No turn yet: its session kept.
@@ -159,7 +159,7 @@ its worktree of another repository."
         (cl-letf (((symbol-function 'agent-workspace-flows) (lambda (&optional _project) flows)))
           (let ((one (agent-workspace-test-dispatch--issue project "close: the lexer" "test,lib,flow:check" 1))
                 (two (agent-workspace-test-dispatch--issue project "close: the parser" "test,lib,flow:check" 2))
-                (tia (agent-workspace-create :role "tester" :name "tia" :kind 'mock)))
+                (tia (agent-workspace-create :worker t :name "tia")))
             (agent-workspace-test-dispatch--all-in (list tia) 'desk)
             (agent-workspace-test-dispatch--second
               (let* ((agent-workspace--giving-slow 0.3)
@@ -176,7 +176,9 @@ its worktree of another repository."
               (should (equal (agent-workspace-test-dispatch--closed project two) "closed"))
               (should-not waited)
               (dolist (id (list one two))
-                (should (<= (asked "show" id) 1))
+                ;; The test's own, as it waits for each to be closed; and
+                ;; one more for the one you give: which role a worker takes.
+                (should (= (asked "show" id) (if (equal id one) 2 1)))
                 (should (= (asked "history" id) 1))))
             (let ((prompts (agent-workspace-test-dispatch--prompts "tia")))
               (should (= (length prompts) 2))
@@ -252,7 +254,7 @@ as it is, the issue waiting; once it's gone, the issue is sent, alone, in
 the same session."
   (agent-workspace-test-dispatch--with-crew "give-typing"
     (let* ((one (agent-workspace-test-dispatch--issue project "the lexer" "build" 1))
-           (ada (agent-workspace-test-dispatch--create "ada"))
+           (ada (agent-workspace-create :role "builder" :name "ada" :kind 'mock))
            (buffer (agent-workspace-agent-buffer ada))
            (agent-workspace--given-every 0.2))
       (agent-workspace-test-dispatch--second

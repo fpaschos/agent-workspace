@@ -23,7 +23,7 @@
 
 ;;; Commentary:
 
-;; With scaling on (scaling.el), the agents its decisions ask for
+;; With scaling on (scaling.el), the workers its decisions ask for
 ;; (scaling-decide.el) added to the crew, nobody asked; with none to add, one
 ;; it no longer needs removed (scaling-remove.el).
 ;;
@@ -50,18 +50,18 @@
 ;; restarted or not.
 ;;
 ;; Its loop is on, whatever `agent-workspace-loop' says: the coordinator
-;; gives it the issue.  While one of a role is being removed, none of that
-;; role is started: an issue ready for it calls the removal off.  An agent of
-;; the role that doesn't run is started again instead of a new one (asleep, or
-;; stuck without an issue: coordinator-queue.el; one scaling added whose
-;; session ended too).
+;; gives it the issue: the first one ready then, of any role, maybe not the one
+;; it was added for.  While a worker is being removed, none is started: an issue
+;; ready for it calls the removal off.  A worker that doesn't run is started
+;; again instead of a new one (asleep, or stuck without an issue:
+;; coordinator-queue.el; one scaling added whose session ended too).
 ;;
 ;; WHAT IT SAYS
-;; In the room: each agent added or woken, and why; a limit that stops it
-;; while issues wait, or a role has fewer agents than its min, once, until
-;; the role has no issue ready, gets an agent or meets another limit.
+;; In the room: each worker added or woken, and why; a limit that stops it
+;; while issues wait, or the crew has fewer workers than its min, once, until
+;; the role has no issue ready, gets a worker or meets another limit.
 ;; In the crew's log (log.el), a scaling line for each of these, one removed
-;; and a failure, with its role and why (`agent-workspace--scaling-log'): it
+;; and a failure, with the role it's for, if one, and why (`agent-workspace--scaling-log'): it
 ;; lasts, Emacs restarted or not.  A look that changes nothing: no line.
 ;;
 ;; In the header lines of the minimap and of the crew under treemacs
@@ -88,6 +88,7 @@
 (require 'agent-workspace-app)
 (require 'agent-workspace-roles)
 (require 'agent-workspace-pulse)
+(require 'agent-workspace-coordinator-pool)
 (require 'agent-workspace-coordinator-queue)
 (require 'agent-workspace-coordinator-agents)
 (require 'agent-workspace-scaling)
@@ -119,10 +120,11 @@
 (defvar agent-workspace--scaling-runs (make-hash-table :test #'equal)
   "The projects whose crews are scaled: a project's root to a plist.
 :timer, its next look; :soon, non-nil if that comes from a change; :said,
-the limits said, ((ROLE . LIMIT)...); :decisions, the last look's, and
-:unknown, why the queues weren't known then, or nil: what the flow's
-pane says (flow-scaling.el); :held, the decisions a limit stops
-now, issues waiting; :did, the last thing it did, (TIME . TEXT); :tries,
+the limits said, ((ROLE . LIMIT)...), ROLE nil for the pool's min;
+:decisions, the last look's, and :unknown, why the queues weren't known then,
+or nil: what the flow's pane says (flow-scaling.el); :held, the decisions a
+limit stops now, issues waiting; :did, the last thing it did, (TIME . TEXT);
+:tries,
 \((ROLE . TRY)...), TRY a plist: :agent, the one started and not known to
 work yet, :failures, in a row, :until, when its next may be.")
 
@@ -155,8 +157,13 @@ work yet, :failures, in a row, :until, when its next may be.")
   (apply #'agent-workspace-room-post project :kind 'note :text (apply #'format format args)
          (and name (list :agent name))))
 
+(defun agent-workspace--scaling-none-text (role)
+  "That no worker is added for ROLE, or up to the pool's min (nil), in words."
+  (if role (format "no worker added for the role %s" role) "no worker added"))
+
 (defun agent-workspace--scaling-log (project action role name why)
   "ACTION of scaling's for ROLE written in PROJECT's crew's log, WHY in words.
+ROLE nil: for no role, the pool's.
 ACTION: added, woken, started (again), removed, failed, or held (a limit
 stops it).  NAME: its agent, or nil."
   (agent-workspace--log-write project (list :kind 'scaling :action action :agent name :role role :why why)))
@@ -165,7 +172,9 @@ stops it).  NAME: its agent, or nil."
   "ACTION, what scaling just did to NAME, of ROLE, in PROJECT, WHY: said, kept.
 ACTION as `agent-workspace--scaling-log' has it.  The last one is what
 hovering its count says."
-  (let ((text (format "%s by scaling: %s" (if (eq action 'started) "started again" action) why)))
+  (let ((text (format "%s by scaling%s: %s" (if (eq action 'started) "started again" action)
+                      ;; A worker added has no role to say whose issues it's for.
+                      (if role (format " for the role %s" role) "") why)))
     (agent-workspace--scaling-put project :did (cons (float-time) (concat name " " text)))
     (agent-workspace--scaling-say project name "%s" text)
     (agent-workspace--scaling-log project action role name why)))
@@ -185,7 +194,7 @@ NAME: the agent that didn't start, or nil if none was made."
          (wait (min agent-workspace--scaling-retry-most
                     (* agent-workspace--scaling-retry (expt 2 (min 10 (1- failures))))))
          (text (format "%s: %s; scaling tries again in %s"
-                       (if name "didn't start" (format "no %s added" role))
+                       (if name "didn't start" (agent-workspace--scaling-none-text role))
                        (car (split-string why "\n")) (agent-workspace--pulse-duration wait))))
     (agent-workspace--scaling-role-put project :tries role (list :failures failures :until (+ now wait)))
     (agent-workspace--scaling-say project name "%s" text)
@@ -214,18 +223,18 @@ ended: failed.  Else it's still to be seen."
 
 ;; ====== ONE MORE ======
 
-(defun agent-workspace--scaling-make (project role then)
-  "A new agent of ROLE in PROJECT's crew, marked as scaling's, its loop on.
+(defun agent-workspace--scaling-make (project then)
+  "A new worker in PROJECT's crew, marked as scaling's, its loop on.
 Its worktree made in the background: THEN called with it and why it wasn't,
 or nil (`agent-workspace-create')."
   (let ((agent-workspace--scaling-adding t))
-    (agent-workspace-coordinator-add project role :loop t :then then)))
+    (agent-workspace-coordinator-add project nil :worker t :loop t :then then)))
 
-(defun agent-workspace--scaling-ended (project role)
-  "An agent of ROLE scaling added to PROJECT's crew whose session ended, or nil.
+(defun agent-workspace--scaling-ended (project)
+  "A worker scaling added to PROJECT's crew whose session ended, or nil.
 Its loop on, holding no issue."
   (seq-find (lambda (agent)
-              (and (equal (agent-workspace-agent-role agent) role)
+              (and (agent-workspace-worker-p agent)
                    (eq (agent-workspace-agent-state agent) 'home)
                    (agent-workspace-scaled-p agent)
                    (agent-workspace-agent-loop agent)
@@ -233,7 +242,7 @@ Its loop on, holding no issue."
             (agent-workspace-agents project)))
 
 (defun agent-workspace--scaling-start (project decision now)
-  "The agent DECISION, one of PROJECT's roles', asks for, started at NOW; said.
+  "The worker DECISION, one of PROJECT's, asks for, started at NOW; said.
 wake: the one it names started again; add: a new one, or one that scaling
 added whose session ended.  Not made: a failure, said once it's known,
 as one added is once its worktree is there."
@@ -243,11 +252,11 @@ as one added is once its worktree is there."
     (condition-case err
         (let* ((there (if (eq (plist-get decision :action) 'wake)
                           (agent-workspace-agent (plist-get decision :agent) project)
-                        (agent-workspace--scaling-ended project role)))
+                        (agent-workspace--scaling-ended project)))
                (asleep (and there (eq (agent-workspace-agent-state there) 'asleep)))
                (agent (or there
                           (agent-workspace--scaling-make
-                           project role
+                           project
                            (lambda (agent failed)
                              (cond ((eq failed 'left))
                                    (failed
@@ -275,11 +284,13 @@ another limit stopped it."
            (row (seq-find (lambda (row) (equal (plist-get row :role) role)) rows)))
       (cond
        ((not limit)
-        (when (eql (plist-get row :ready) 0)
+        ;; The pool's, which has no row: its min is reached.
+        (when (eql (or (plist-get row :ready) 0) 0)
           (agent-workspace--scaling-role-put project :said role nil)))
        ((not (eq limit (cdr (assoc role (agent-workspace--scaling-get project :said)))))
         (agent-workspace--scaling-role-put project :said role limit)
-        (agent-workspace--scaling-say project nil "scaling adds no %s: %s" role (plist-get decision :why))
+        (agent-workspace--scaling-say project nil "scaling: %s: %s"
+                                      (agent-workspace--scaling-none-text role) (plist-get decision :why))
         (agent-workspace--scaling-log project 'held role nil (plist-get decision :why)))))))
 
 (defun agent-workspace--scaling-hold (project decisions)
@@ -321,8 +332,8 @@ SOON: for a change."
    project :timer (run-at-time seconds nil #'agent-workspace--scaling-look (agent-workspace--root project))))
 
 (defun agent-workspace--scaling-look (project)
-  "Look at PROJECT's queues: one agent started if a role needs it; then again.
-None started: one asked to be removed if they don't need it.  In a moment
+  "Look at PROJECT's queues: one worker started if they need it; then again.
+None started: one asked to be removed if they don't.  In a moment
 if one was started, else in a minute.  No longer scaled: stopped.  Its crew
 paused: nothing, until a look after Resume.
 Its role files checked once (`agent-workspace--roles-checked')."
@@ -335,11 +346,11 @@ Its role files checked once (`agent-workspace--roles-checked')."
         (agent-workspace--scaling-look-1 project))
       (agent-workspace--flow-pane-scaling-looked project))))
 
-(defun agent-workspace--scaling-leaving-p (project &optional role)
-  "Non-nil if an agent of PROJECT's crew is being removed, of ROLE if given.
-An issue ready for its role calls that off: one more would be one too many."
+(defun agent-workspace--scaling-leaving-p (project)
+  "Non-nil if a worker of PROJECT's crew is being removed.
+An issue ready for it calls that off: one more would be one too many."
   (seq-some (lambda (agent)
-              (and (or (not role) (equal (agent-workspace-agent-role agent) role))
+              (and (agent-workspace-worker-p agent)
                    (agent-workspace-coordinator-leaving-p agent)))
             (agent-workspace-agents project)))
 
@@ -348,17 +359,15 @@ An issue ready for its role calls that off: one more would be one too many."
   (let* ((now (float-time))
          (options (agent-workspace-scaling-options project))
          (_ (agent-workspace--scaling-tries-look project now))
-         (facts (agent-workspace--scaling-facts project now))
+         (facts (agent-workspace--scaling-facts project options now))
          (decisions (agent-workspace--scaling-decide facts options now)))
     (agent-workspace--scaling-put project :decisions decisions)
     (agent-workspace--scaling-put project :unknown (plist-get facts :unknown))
     (unless (plist-get facts :unknown)
       (agent-workspace--scaling-hold project decisions)
       (agent-workspace--scaling-say-limits project (plist-get facts :roles) decisions)
-      (if-let* ((decision (seq-find (lambda (decision)
-                                      (and (memq (plist-get decision :action) '(add wake))
-                                           (not (agent-workspace--scaling-leaving-p project (plist-get decision :role)))))
-                                    decisions)))
+      (if-let* (((not (agent-workspace--scaling-leaving-p project)))
+                (decision (seq-find (lambda (decision) (memq (plist-get decision :action) '(add wake))) decisions)))
           (progn
             (agent-workspace--scaling-start project decision now)
             (agent-workspace--scaling-next project agent-workspace--scaling-moment t))
@@ -422,7 +431,9 @@ Its limits, what they hold back now, the last thing it did."
              (if (agent-workspace-paused-p project)
                  (list "The crew is paused: it adds and removes nobody until Resume")
                (mapcar (lambda (decision)
-                         (format "No %s added: %s" (plist-get decision :role) (plist-get decision :why)))
+                         (concat (replace-regexp-in-string
+                                  "\\`n" "N" (agent-workspace--scaling-none-text (plist-get decision :role)) t)
+                                 ": " (plist-get decision :why)))
                        (agent-workspace--scaling-get project :held)))
              (list (if did
                        (format "Last, %s ago: %s" (agent-workspace--pulse-duration (- (float-time) (car did))) (cdr did))
@@ -432,7 +443,7 @@ Its limits, what they hold back now, the last thing it did."
 (defun agent-workspace--scaling-text (project)
   "PROJECT's scaling as a header line says it, or nil if it's off: \"⇅ 5/8\".
 The crew's agents of max_agents: in the warning colour while a limit
-keeps issues waiting, or a role below its min, all of it dimmed while the
+keeps issues waiting, or the crew below its min, all of it dimmed while the
 crew is paused.  Its hover worked out only once it's shown.  No file is
 read."
   (when (agent-workspace--scaling-on-p project)
@@ -454,53 +465,79 @@ UNKNOWN: why its queues aren't known, or nil."
         ((agent-workspace-paused-p project) "the crew is paused: nobody is added or removed until it's resumed")
         (unknown)))
 
+(defun agent-workspace--scaling-decision-status (decision limit)
+  "DECISION as `agent-workspace--scaling-status' has it, a plist.
+LIMIT: (LIMIT . WHY), the one that stops one more worker now, or nil."
+  (list :action (plist-get decision :action) :why (plist-get decision :why)
+        :agent (plist-get decision :agent) :may-leave (plist-get decision :agents)
+        :until (plist-get decision :until)
+        :limit (car limit) :held (cdr limit)))
+
 (defun agent-workspace--scaling-role-status (row decision facts options)
   "DECISION, ROW's role's by FACTS and OPTIONS, with its figures: a plist.
 As `agent-workspace--scaling-status' has it.  Its :limit is the one that
 stops one more now, needed or not: before an issue is filed for it, say."
   (let* ((scales (not (agent-workspace--scaling-out row options)))
-         (wake (and (plist-get row :startable) t))
+         (startable (plist-get (plist-get facts :workers) :startable))
          (limit (cond ((plist-get decision :limit) (cons (plist-get decision :limit) (plist-get decision :held)))
                       ((and scales (not (plist-get facts :unknown)))
-                       (agent-workspace--scaling-limit row options (plist-get facts (if wake :up :agents)) wake)))))
-    (append (list :role (plist-get row :role) :scales scales
-                  :action (plist-get decision :action) :why (plist-get decision :why)
-                  :agent (plist-get decision :agent) :may-leave (plist-get decision :agents)
-                  :until (plist-get decision :until)
-                  :limit (car limit) :held (cdr limit))
+                       (agent-workspace--pool-full (plist-get facts :pool) (plist-get row :role)
+                                                   (if startable 'wake 'add))))))
+    (append (list :role (plist-get row :role) :scales scales)
+            (agent-workspace--scaling-decision-status decision limit)
             (when scales
-              (append (list :min (or (agent-workspace--scaling-own row options :min) 0)
-                            :max (agent-workspace--scaling-role-max row options))
-                      (cl-loop for key in '(:add-after-minutes :down-to-one-after-minutes :down-to-zero-after-minutes)
-                               append (list key (car (agent-workspace--scaling-minutes row options key)))))))))
+              (list :min (or (agent-workspace--scaling-own row options :min) 0)
+                    :max (agent-workspace--scaling-role-max row options)
+                    :add-after-minutes (car (agent-workspace--scaling-add-after row options)))))))
+
+(defun agent-workspace--scaling-pool-status (rows decision facts options)
+  "DECISION, the pool's by FACTS and OPTIONS, with its figures: a plist.
+ROWS: the roles'.  As `agent-workspace--scaling-status' has it."
+  (let ((pool (plist-get facts :pool))
+        (workers (plist-get facts :workers)))
+    (append (list :workers (plist-get workers :count) :places (plist-get pool :places) :busy (plist-get pool :busy)
+                  :free (plist-get workers :free)
+                  :min (agent-workspace--scaling-min rows options)
+                  :down-to-one-after-minutes (plist-get options :down-to-one-after-minutes)
+                  :down-to-zero-after-minutes (plist-get options :down-to-zero-after-minutes))
+            (agent-workspace--scaling-decision-status
+             decision (and (plist-get decision :limit) (cons (plist-get decision :limit) (plist-get decision :held)))))))
 
 (defun agent-workspace--scaling-status (project)
   "PROJECT's scaling as bin/agent-workspace status says it, or nil if it's off.
 
 A plist: :stopped, why it adds and removes nobody now, in words, or nil;
-:agents, how many the crew has, and :max-agents; :roles, a plist for each
-of its roles, those with no agent too: :role; :scales, nil for one that
-never does; what's decided of it now, :action, :why, :agent, :until, as
+:agents, how many the crew has, and :max-agents; :pool, its workers, and
+:roles, a plist for each of its roles, those with no agent too.
+
+Of each, what's decided of it now, :action, :why, :agent, :until, as
 `agent-workspace-scaling-decisions' has them, :may-leave being its :agents;
-:limit and :held, the limit that stops one more, needed or not; :min, :max
-and its waiting times, :add-after-minutes..., if it scales.
+:limit and :held, the limit that stops one more, needed or not.
+
+The pool's: :workers, how many there are, :places, how many there may be,
+:busy, those with an issue, :free, those free for one (:workers and :free nil
+while the queues aren't known), :min, and how long an idle one stays,
+:down-to-one-after-minutes and :down-to-zero-after-minutes.  A role's: :role;
+:scales, nil for one that never does; :min, :max and :add-after-minutes, if it
+scales.
 
 Decided anew, not the last look's: an issue labelled since counts.  Nobody
 is started or removed, nothing run."
   (when (agent-workspace--scaling-on-p project)
     (let* ((now (float-time))
            (options (agent-workspace-scaling-options project))
-           (facts (agent-workspace--scaling-facts project now))
-           (roles (agent-workspace-roles project)))
+           (facts (agent-workspace--scaling-facts project options now))
+           (decisions (agent-workspace--scaling-decide facts options now))
+           (roles (agent-workspace-roles project))
+           ;; Its queues not known, a row is its name alone.
+           (rows (mapcar (lambda (row) (append row (cdr (assoc (plist-get row :role) roles))))
+                         (plist-get facts :roles))))
       (list :stopped (agent-workspace--scaling-stopped project (plist-get facts :unknown))
             :agents (plist-get facts :agents)
             :max-agents (plist-get options :max-agents)
-            :roles (cl-mapcar (lambda (row decision)
-                                ;; Its queues not known, a row is its name alone.
-                                (agent-workspace--scaling-role-status
-                                 (append row (cdr (assoc (plist-get row :role) roles))) decision facts options))
-                              (plist-get facts :roles)
-                              (agent-workspace--scaling-decide facts options now))))))
+            :pool (agent-workspace--scaling-pool-status rows (car (last decisions)) facts options)
+            :roles (cl-mapcar (lambda (row decision) (agent-workspace--scaling-role-status row decision facts options))
+                              rows decisions)))))
 
 (provide 'agent-workspace-scaling-act)
 

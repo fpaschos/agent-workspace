@@ -1399,10 +1399,13 @@ look, and by the next fetch."
                                     (funcall callback (pcase args
                                                         (`("list" . ,(pred (member "closed"))) nil)
                                                         (`("list" . ,_) open)
-                                                        ;; One ready, its builder free: a look
+                                                        ;; One ready, a worker free: a look
                                                         ;; starts nobody, and reads its history.
                                                         (`("ready" . ,_) (list (car open)))
                                                         (`("config" . ,_) '((value . "demo")))))))))
+              ;; Free to take the ready one.
+              (agent-workspace--worker-set ada t)
+              (setf (agent-workspace-agent-loop ada) t)
               (with-current-buffer (agent-workspace--issues-buffer project)
                 (setq agent-workspace--issues-pending nil))
               (with-current-buffer pane

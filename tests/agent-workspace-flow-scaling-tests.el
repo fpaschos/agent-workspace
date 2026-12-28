@@ -126,10 +126,10 @@ while the crew is paused.  The last thing it did isn't on the line."
                       (if (functionp help) (funcall help nil nil nil) help)))))
       (agent-workspace--scaling-did project 'removed "reviewer" "linus" "idle")
       (setq rows (list (agent-workspace-test-flow-scaling--row
-                        "builder" :agents 3 :count 3 :up 3 :running 3 :ready 4 :left 7 :since (- (float-time) 1500))))
+                        "builder" :running 3 :ready 4 :left 7 :since (- (float-time) 1500))))
       (agent-workspace--scaling-look project)
       (should (memq 'warning (funcall faces)))
-      (should (string-search "No builder added: " (funcall hover)))
+      (should (string-search "No worker added for the role builder: " (funcall hover)))
       (should (string-search "max_per_role is 3" (funcall hover)))
       (should-not (string-search "linus" (funcall line)))
       (cl-letf (((symbol-function 'agent-workspace-paused-p) #'always))
@@ -139,7 +139,7 @@ while the crew is paused.  The last thing it did isn't on the line."
       (setq rows (list (agent-workspace-test-flow-scaling--row "builder")))
       (agent-workspace--scaling-look project)
       (should-not (memq 'warning (funcall faces)))
-      (should-not (string-search "No builder added" (funcall hover))))))
+      (should-not (string-search "No worker added" (funcall hover))))))
 
 ;; ====== NOW ======
 
@@ -155,29 +155,37 @@ with nothing to say isn't there; none, it says so."
       (agent-workspace-test-flow-scaling--on " *bar · flow · now*" "RET")
       (should (string-search "looks at the queues in a moment" (agent-workspace-test-flow-scaling--text pane)))
       (agent-workspace--scaling-look project)
-      (setq rows (list (funcall row "builder" :agents 1 :going (list (cons "ken" (- now 360))))
-                       (funcall row "reviewer" :ready 1 :since (- now 240))
-                       (funcall row "tester" :agents 0 :count 0 :up 0 :running 0 :ready 1 :tried-until (+ now 900))
-                       (funcall row "planner" :agents 3 :count 3 :up 3 :running 0 :ready 2 :since (- now 1500))
+      (setq rows (list (funcall row "reviewer" :ready 1 :since (- now 240))
+                       (funcall row "tester" :running 0 :ready 1 :tried-until (+ now 900))
+                       (funcall row "planner" :running 3 :ready 4 :left 7 :since (- now 1500))
                        (funcall row "documenter")))
       (agent-workspace--scaling-look project)
-      (pcase-let ((`(,idle ,issues ,try ,limit . ,more) (agent-workspace-test-flow-scaling--now project)))
+      (pcase-let ((`(,issues ,try ,limit . ,more) (agent-workspace-test-flow-scaling--now project)))
+        ;; A ready issue is a worker's soon: no idle one's time is said.
         (should-not more)
-        (should (equal idle (list "builder" "ken" "ken has been idle for 6m: it goes after down_to_zero_after_minutes (60)"
-                                  (+ now -360 3600))))
         (should (equal issues (list "reviewer" nil
                                     "1 issue is ready, the oldest for 4m: one more comes after add_after_minutes (10)"
                                     (+ now -240 600))))
         (should (equal (list (nth 0 try) (nth 3 try)) (list "tester" (+ now 900))))
         (should (string-search "the last one didn't start: the next try in 15m" (nth 2 try)))
-        (should (string-match-p "\\`no planner added: .*, but the crew has 3 planners, and max_per_role is 3\\'"
+        (should (string-match-p "\\`no worker added: .*, but 3 planners run already, and max_per_role is 3\\'"
                                 (nth 2 limit))))
       ;; In its pane, drawn by the look.
       (let ((text (agent-workspace-test-flow-scaling--text pane)))
-        (dolist (part (list "idle for 6m" (funcall clock (+ now -360 3600)) (funcall clock (+ now -240 600))
-                            (funcall clock (+ now 900)) "no planner added"))
+        (dolist (part (list (funcall clock (+ now -240 600)) (funcall clock (+ now 900)) "no worker added"))
           (should (string-search part text)))
         (should-not (string-search "documenter" text)))
+      ;; Nothing ready: the pool's idle one, and when it goes.
+      (setq rows (list (funcall row "builder"))
+            workers (agent-workspace-test-flow-scaling--workers :going (list (cons "ken" (- now 360)))))
+      (agent-workspace--scaling-look project)
+      (should (equal (agent-workspace-test-flow-scaling--now project)
+                     (list (list "workers" "ken" "ken has been idle for 6m: it goes after down_to_zero_after_minutes (60)"
+                                 (+ now -360 3600)))))
+      (let ((text (agent-workspace-test-flow-scaling--text pane)))
+        (dolist (part (list "workers" "idle for 6m" (funcall clock (+ now -360 3600))))
+          (should (string-search part text))))
+      (setq workers (agent-workspace-test-flow-scaling--workers))
       (setq rows (list (funcall row "builder")))
       (agent-workspace--scaling-look project)
       (should (string-search "waits for nothing" (agent-workspace-test-flow-scaling--text pane))))))
@@ -189,7 +197,8 @@ by what holds it, or its worktree till it's looked at again."
     (let* ((now (float-time))
            (ken (agent-workspace-agent "ken" project))
            (stays nil))
-      (setq rows (list (agent-workspace-test-flow-scaling--row "builder" :going (list (cons "ken" (- now 7200))))))
+      (setq rows (list (agent-workspace-test-flow-scaling--row "builder"))
+            workers (agent-workspace-test-flow-scaling--workers :going (list (cons "ken" (- now 7200)))))
       (cl-letf (((symbol-function 'agent-workspace-coordinator-stays) (lambda (&rest _) stays)))
         (agent-workspace--scaling-look project)
         (should (equal (cdddr (car (agent-workspace-test-flow-scaling--now project))) '(next)))
@@ -204,12 +213,12 @@ by what holds it, or its worktree till it's looked at again."
           (should (string-suffix-p "it stays: its worktree has changes not committed" why))
           (should (equal until (+ now 300))))
         ;; The first kept, the next goes: by its own time.
-        (setq rows (list (agent-workspace-test-flow-scaling--row
-                          "builder" :agents 3 :count 3 :going (list (cons "ken" (- now 7200)) (cons "lea" (- now 1200))))))
+        (setq workers (agent-workspace-test-flow-scaling--workers
+                       :count 3 :going (list (cons "ken" (- now 7200)) (cons "lea" (- now 1200)))))
         (agent-workspace--scaling-look project)
         (should (equal (cdar (agent-workspace-test-flow-scaling--now project))
                        '("lea" "lea has been idle for 20m, and it goes after down_to_one_after_minutes (15)" next)))
-        (setq rows (list (agent-workspace-test-flow-scaling--row "builder" :going (list (cons "ken" (- now 7200))))))
+        (setq workers (agent-workspace-test-flow-scaling--workers :going (list (cons "ken" (- now 7200)))))
         (agent-workspace--scaling-look project)
         ;; It left since the look.
         (agent-workspace-forget ken 'tidy)
@@ -219,7 +228,8 @@ by what holds it, or its worktree till it's looked at again."
   "The crew paused: that alone.  Its issues not known: why, once."
   (agent-workspace-test-flow-scaling "paused"
     (let ((pane "*flow · paused*"))
-      (setq rows (list (agent-workspace-test-flow-scaling--row "builder" :going (list (cons "ken" (float-time))))))
+      (setq rows (list (agent-workspace-test-flow-scaling--row "builder"))
+            workers (agent-workspace-test-flow-scaling--workers :going (list (cons "ken" (float-time)))))
       (agent-workspace--scaling-look project)
       (agent-workspace-test-flow-scaling--on " *bar · flow · paused*" "RET")
       (should (string-search "idle for" (agent-workspace-test-flow-scaling--text pane)))
@@ -277,7 +287,7 @@ Its own the same as the general one: not shown.  An excluded role: no row."
   (agent-workspace-test-flow-scaling "roles"
     (let* ((pane "*flow · roles*")
            (real (symbol-function 'agent-workspace-roles))
-           (agent-workspace-scaling-roles '(("documenter" :down-to-one-after-minutes 20)))
+           (agent-workspace-scaling-roles '(("documenter" :add-after-minutes 20)))
            (rows (lambda () (agent-workspace-test-flow-scaling--settings pane 'roles)))
            (row (lambda (role) (assoc role (funcall rows)))))
       (cl-letf (((symbol-function 'agent-workspace-roles)
@@ -289,23 +299,23 @@ Its own the same as the general one: not shown.  An excluded role: no row."
                                           (_ spec))))
                            (funcall real project)))))
         (pcase-dolist (`(,key ,value) '((add_after_minutes 5) (down_to_one_after_minutes 10)
-                                        (roles (:builder (:max 3 :add_after_minutes 2 :down_to_one_after_minutes 10.0)
+                                        (roles (:builder (:max 3 :add_after_minutes 2)
                                                 :designer (:max 3 :min 0 :add_after_minutes 5)))))
           (agent-workspace-crew-setting-set project 'scaling key value))
         (agent-workspace-test-flow-scaling--on " *bar · flow · roles*" "RET")
-        (should (equal (funcall row "builder") '("builder" "–" "–" "2m" "–" "–")))
-        (should (equal (funcall row "documenter") '("documenter" "–" "–" "–" "20m" "–")))
+        (should (equal (funcall row "builder") '("builder" "–" "–" "2m")))
+        (should (equal (funcall row "documenter") '("documenter" "–" "–" "20m")))
         ;; Its file's max, lower than the general one.
-        (should (equal (funcall row "reviewer") '("reviewer" "–" "1" "–" "–" "–")))
+        (should (equal (funcall row "reviewer") '("reviewer" "–" "1" "–")))
         ;; Neither tester, its file's max higher, nor designer, its own the same.
         (should (= (length (funcall rows)) 3))
-        (should (string-search " builder – – 2m – – " (agent-workspace-test-flow-scaling--text pane)))
+        (should (string-search " builder – – 2m " (agent-workspace-test-flow-scaling--text pane)))
         (should-not (string-search "Every role goes by the general settings." (agent-workspace-test-flow-scaling--text pane)))
         ;; Its file's max, lower than its own too; its min.
         (agent-workspace-crew-setting-set project 'scaling 'roles
                                           '(:reviewer (:max 2 :min 1) :tester (:max 5)))
-        (should (equal (funcall row "reviewer") '("reviewer" "1" "1" "–" "–" "–")))
-        (should (equal (funcall row "tester") '("tester" "–" "5" "–" "–" "–")))
+        (should (equal (funcall row "reviewer") '("reviewer" "1" "1" "–")))
+        (should (equal (funcall row "tester") '("tester" "–" "5" "–")))
         ;; What scaling's own hover says of them.
         (should (string-search "reviewer 1" (agent-workspace--scaling-hover-limits project)))
         (should (string-search "tester 5" (agent-workspace--scaling-hover-limits project)))
@@ -358,7 +368,7 @@ so with the pane closed and opened again; unfolded.  Folded, not read."
       (agent-workspace-test-flow-scaling--on pane "gR")
       (should (string-search "max_agents 5 " (agent-workspace-test-flow-scaling--text pane)))
       (should (equal (agent-workspace-test-flow-scaling--settings pane 'roles)
-                     '(("builder" "–" "–" "3m" "–" "–")))))))
+                     '(("builder" "–" "–" "3m")))))))
 
 (ert-deftest agent-workspace-flow-scaling/its-settings-in-a-narrow-pane ()
   "At every width no line is wider, and no column left out: too narrow for
@@ -370,7 +380,7 @@ Every general one's value is there, a long list of roles excluded wrapped."
     (agent-workspace-crew-setting-set project 'scaling 'roles '(:builder (:max 2 :add_after_minutes 4)))
     (cl-loop
      with tables = nil
-     for width from 30 to 90
+     for width from 24 to 90
      for text = (agent-workspace--flow-pane-text
                  'scaling-settings-list (agent-workspace--flow-scaling-settings project width)
                  (agent-ui-context :width width :graphic nil :colors 256))
@@ -379,9 +389,9 @@ Every general one's value is there, a long list of roles excluded wrapped."
      (should-not (string-search "more column" text))
      (dolist (value '("47m" "documenter," "planner" " 4m"))
        (should (string-search value text)))
-     (cl-pushnew (and (string-match-p "│ +To 1 after │ +To 0 after" text) t) tables)
+     (cl-pushnew (and (string-match-p "│ +Min │ +Max │ +Add after" text) t) tables)
      finally (should (equal tables '(t nil))))
-    (should (equal (plist-get (car (last (plist-get (agent-workspace--flow-scaling-settings project 40) :children)))
+    (should (equal (plist-get (car (last (plist-get (agent-workspace--flow-scaling-settings project 24) :children)))
                               :rows)
                    '(("builder" "max 2, add after 4m"))))))
 
@@ -423,7 +433,7 @@ shown by itself, first.  An agent renamed since by its new name."
         (should (string-search (concat (format-time-string "%Y-%m-%d %H:%M" (- now (* 20 7200))) " removed") text)))
       ;; A look that starts an agent: there once its worktree is, nothing
       ;; pressed.
-      (setq rows (list (agent-workspace-test-flow-scaling--row "reviewer" :agents 0 :count 0 :up 0 :running 0 :ready 1)))
+      (setq rows (list (agent-workspace-test-flow-scaling--row "reviewer" :running 0 :ready 1)))
       (agent-workspace--scaling-look project)
       (let ((did (symbol-function 'agent-workspace--scaling-did)))
         (cl-letf (((symbol-function 'agent-workspace--scaling-did)
@@ -435,7 +445,7 @@ shown by itself, first.  An agent renamed since by its new name."
                    (lambda () (string-match-p "[0-9:]+ added " (agent-workspace-test-flow-scaling--text pane))) 10))))
       (should (= (length (funcall agents)) 20))
       (let ((name (car (funcall agents))))
-        (should (equal (agent-workspace-agent-role (agent-workspace-agent name project)) "reviewer"))
+        (should (agent-workspace-worker-p (agent-workspace-agent name project)))
         (should (string-match-p (format "[0-9:]+ added [^\n]*%s reviewer" name)
                                 (agent-workspace-test-flow-scaling--text pane)))))))
 
@@ -507,7 +517,8 @@ a line about none, said, nothing opened.  On every line of a wrapped row."
   "Its pane folded, or its app not shown: no waits worked out, no log read.
 What it did folded: the log not read.  It starts no timer."
   (agent-workspace-test-flow-scaling "quiet"
-    (setq rows (list (agent-workspace-test-flow-scaling--row "builder" :going (list (cons "ken" (float-time))))))
+    (setq rows (list (agent-workspace-test-flow-scaling--row "builder"))
+          workers (agent-workspace-test-flow-scaling--workers :going (list (cons "ken" (float-time)))))
     (let ((waits 0) (reads 0) (timers (length timer-list))
           (wait (symbol-function 'agent-workspace--flow-scaling-waits))
           (read (symbol-function 'agent-workspace--flow-scaling-read)))

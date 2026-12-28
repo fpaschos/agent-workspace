@@ -23,16 +23,16 @@
 
 ;;; Commentary:
 
-;; The coordinator gives out the ready issues: each to a free agent of its
-;; role whose loop is on, claimed as that agent (BEADS_ACTOR), then started on
-;; it, on its branch, in a fresh session (start-issue.el).  An agent never
-;; looks for its next issue itself.  Which goes to which is
+;; The coordinator gives out the ready issues: each to a free worker
+;; (workers.el) whose loop is on, claimed as that agent (BEADS_ACTOR), then
+;; started on it, in its role, on its branch, in a fresh session
+;; (start-issue.el).  An agent never looks for its next issue itself.  Which goes to which is
 ;; `agent-workspace-coordinator-match's to say (coordinator.el).
 ;;
-;; Its loop is a switch, L.  On, the coordinator may give the agent issues; off,
-;; it gets only what you give it (t: give.el, claimed by the coordinator too).
-;; On for a new agent whose role has labels, in a project whose issues Beads
-;; tracks (`agent-workspace-loop', agent-workspace.el: said in the room as it
+;; Its loop is a switch, L, a worker's alone.  On, the coordinator may give it
+;; issues; off, it gets only what you give it (t: give.el, claimed by the
+;; coordinator too), as an agent that isn't a worker always does.  On for a new
+;; worker, in a project whose issues Beads tracks (`agent-workspace-loop', agent-workspace.el: said in the room as it
 ;; joins).  A crew started again from crew.json brings an agent whose loop is on
 ;; back awake (one put to sleep stays asleep); with `agent-workspace-loop' nil,
 ;; asleep: reopening never starts work by itself, waking it does.
@@ -89,6 +89,7 @@
 (require 'agent-workspace)
 (require 'agent-workspace-core)
 (require 'agent-workspace-coordinator)
+(require 'agent-workspace-workers)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--at-rest-p "agent-workspace-free")
@@ -115,9 +116,6 @@
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace--role-labels "agent-workspace-handover")
-(declare-function agent-workspace--worker-roles "agent-workspace-workers")
-(declare-function agent-workspace--worker-take "agent-workspace-workers")
-(declare-function agent-workspace--worker-taking-put "agent-workspace-workers")
 
 ;; agent-workspace.el's; saved.el's, loaded after.
 (defvar agent-workspace-loop)
@@ -200,9 +198,10 @@ its run goes on (one you start begins it again).")
 
 (defun agent-workspace--dispatch-active-p (agent)
   "Non-nil if the coordinator may give AGENT issues:
-its loop on, AGENT in its crew, its session running, not stopped, its crew
-not paused."
-  (and (agent-workspace-agent-loop agent)
+a worker, its loop on, AGENT in its crew, its session running, not stopped,
+its crew not paused."
+  (and (agent-workspace-worker-p agent)
+       (agent-workspace-agent-loop agent)
        (not (agent-workspace-paused-p (agent-workspace-agent-project agent)))
        (memq agent (agent-workspace-agents (agent-workspace-agent-project agent)))
        (agent-workspace-live-p agent)
@@ -219,18 +218,10 @@ being removed (coordinator-agents.el)."
        (agent-workspace--at-rest-p agent)))
 
 (defun agent-workspace--dispatch-labels (agent)
-  "The labels of the issues AGENT is for: its role's, or a worker's roles'."
-  (if (agent-workspace-worker-p agent)
-      (let ((project (agent-workspace-agent-project agent)))
-        (seq-uniq (seq-mapcat (lambda (role) (agent-workspace--role-labels project role))
-                              (agent-workspace--worker-roles project))))
-    (plist-get (agent-workspace-role agent) :labels)))
-
-(defun agent-workspace--dispatch-next-text (agent)
-  "The issues AGENT is given, once free, in words: \"the next ready build issue\"."
-  (if (agent-workspace-worker-p agent)
-      "the next ready issue, of any role"
-    (format "the next ready %s issue" (string-join (agent-workspace--dispatch-labels agent) " or "))))
+  "The labels of the issues AGENT, a worker, is for: those of its roles."
+  (let ((project (agent-workspace-agent-project agent)))
+    (seq-uniq (seq-mapcat (lambda (role) (agent-workspace--role-labels project role))
+                          (agent-workspace--worker-roles project)))))
 
 (defun agent-workspace-dispatch-retries (project)
   "PROJECT's agents that the coordinator tries again after a failure.
@@ -302,27 +293,21 @@ knows of no change (a bd slower than those would never be idle)."
                                         #'agent-workspace--dispatch-held-now))))))
 
 (defun agent-workspace--dispatch-labelled-p (agent)
-  "Non-nil if the role of AGENT, free, has labels: there are issues for it.
-None now (its file being edited, broken, gone from the branch checked out):
-it naps, its loop on, said once; it goes on once they're back, said too.
-A worker's: any role it can take."
-  (let ((role (agent-workspace-agent-role agent))
-        (worker (agent-workspace-worker-p agent)))
-    (if (agent-workspace--dispatch-labels agent)
-        (progn
-          (when (agent-workspace--dispatch-get agent :paused)
-            (agent-workspace--dispatch-put agent :paused nil)
-            (agent-workspace--room-say agent 'note (if worker "▶ goes on: a role it can take has labels again"
-                                                         (format "▶ goes on: its role, %s, has labels again" role))))
-          t)
-      (unless (eq (agent-workspace-agent-state agent) 'nap)
-        (agent-workspace--set-state agent 'nap))
-      (unless (agent-workspace--dispatch-get agent :paused)
-        (agent-workspace--dispatch-put agent :paused t)
-        (agent-workspace--room-say agent 'note (if worker "⏸ paused: no role it can take has labels now; goes on once one has"
-                                                       (format "⏸ paused: its role, %s, has no labels now; goes on once it has"
-                                                               role))))
-      nil)))
+  "Non-nil if a role AGENT, a free worker, can take has labels.
+None now (their files being edited, broken, gone from the branch checked
+out): it naps, its loop on, said once; it goes on once one is back, said too."
+  (if (agent-workspace--dispatch-labels agent)
+      (progn
+        (when (agent-workspace--dispatch-get agent :paused)
+          (agent-workspace--dispatch-put agent :paused nil)
+          (agent-workspace--room-say agent 'note "▶ goes on: a role it can take has labels again"))
+        t)
+    (unless (eq (agent-workspace-agent-state agent) 'nap)
+      (agent-workspace--set-state agent 'nap))
+    (unless (agent-workspace--dispatch-get agent :paused)
+      (agent-workspace--dispatch-put agent :paused t)
+      (agent-workspace--room-say agent 'note "⏸ paused: no role it can take has labels now; goes on once one has"))
+    nil))
 
 ;; ====== A LOOK ======
 
@@ -389,7 +374,7 @@ over."
          (its (let ((agent-workspace--issue-known (list :id (alist-get 'id (car its)) :issue (car its))))
                 (agent-workspace--note-issue agent (alist-get 'id (car its)) (alist-get 'title (car its)))))
          ;; A worker started again with its crew, in the role of one that's gone.
-         ((or issue (and (agent-workspace-worker-p agent) (agent-workspace-agent-role agent)))
+         ((or issue (agent-workspace-agent-role agent))
           (agent-workspace--note-issue agent nil)))))))
   (plist-put work :agents (mapcar (pcase-lambda (`(,agent ,name ,_)) (list agent name nil)) (plist-get work :agents)))
   (if (agent-workspace--dispatch-agents work)
@@ -440,9 +425,8 @@ worked out again, until every pair can be made."
          (new (seq-remove (lambda (pair) (member (funcall key pair) asked)) pairs)))
     ;; Git's asked of the branches it would have in that role.
     (pcase-dolist (`(,issue . ,agent) new)
-      (when (agent-workspace-worker-p agent)
-        (agent-workspace--worker-taking-put agent (plist-get issue :id)
-                                            (agent-workspace--coordinator-queue-role project issue))))
+      (agent-workspace--worker-taking-put agent (plist-get issue :id)
+                                          (agent-workspace--coordinator-queue-role project issue)))
     (if (not new)
         (agent-workspace--dispatch-give work agents pairs held asked)
       (agent-workspace--pairs-held-then
@@ -543,8 +527,8 @@ is over with the last claim, each agent started on its issue meanwhile."
 WHY: it wasn't.  Someone else's by then, or closed: AGENT is free still, and
 the next look passes it over.  Claimed, but AGENT no longer free (its loop
 turned off, given a message, put to sleep, its crew closed), or the issue no
-longer for its role (moved since it was listed; for a worker, one it can't
-take): given back."
+longer one it can take (moved since it was listed, its role at a limit): given
+back."
   (let ((id (alist-get 'id issue)))
     (agent-workspace--giving-put agent nil)
     (agent-workspace--dispatch-put agent :busy nil)
@@ -556,10 +540,7 @@ take): given back."
       (when (agent-workspace--dispatch-free-p agent)
         (agent-workspace--dispatch-failed agent (format "%s not claimed: %s" id why))))
      ((not (and (agent-workspace--dispatch-free-p agent)
-                (if (agent-workspace-worker-p agent)
-                    (not (agent-workspace--worker-take agent issue))
-                  (equal (agent-workspace--coordinator-queue-role project (agent-workspace--issue issue))
-                         (agent-workspace-agent-role agent)))))
+                (not (agent-workspace--worker-take agent issue))))
       (agent-workspace--start-issue-undo agent id))
      (t (agent-workspace--start-issue agent issue)))))
 
@@ -749,15 +730,15 @@ In `agent-workspace-closing-functions'."
 (defun agent-workspace--dispatch-created-h (agent what)
   "AGENT just made (c, a crew, bin/agent-workspace new, Lisp; WHAT: `created'):
 its loop on, said in the room after it joined, with
-`agent-workspace-loop', if its role has labels and its project's issues
-are Beads'.  Not one made for one job (once.el), nor one started again
-from crew.json: its loop as crew.json says.  In
+`agent-workspace-loop', if it's a worker, a role it can take has labels, and
+its project's issues are Beads'.  Not one started again from crew.json: its
+loop as crew.json says.  In
 `agent-workspace-change-functions'."
   (when (and (eq what 'created)
              agent-workspace-loop
              (not (bound-and-true-p agent-workspace--crew-loading))
+             (agent-workspace-worker-p agent)
              (not (agent-workspace-agent-loop agent))
-             (not (agent-workspace-once-p agent))
              (agent-workspace--dispatch-labels agent)
              (agent-workspace--beads-p (agent-workspace-agent-project agent)))
     (agent-workspace-loop-set agent t)))
@@ -766,8 +747,9 @@ from crew.json: its loop as crew.json says.  In
 
 (defun agent-workspace-loop-set (agent on &optional why)
   "Turn AGENT's loop ON (non-nil) or off (WHY: said in the room).
-On, once free it's given the next ready issue of its role's labels (now,
-if it is); off, only what you give it (a napping one is at the desk).  On for
+Only a worker's goes on: another agent's work is what you give it.
+On, once free it's given the next ready issue, of any role (now, if it is);
+off, only what you give it (a napping one is at the desk).  On for
 a stuck one, its loop on already or not: started again
 \(`agent-workspace--dispatch-start-again').  Return ON."
   (let* ((on (and on t))
@@ -777,12 +759,12 @@ a stuck one, its loop on already or not: started again
     (when (and on changed)
       (when (agent-workspace-once-p agent)
         (user-error "%s was made for one job: it doesn't loop" (agent-workspace-agent-name agent)))
+      (unless (agent-workspace-worker-p agent)
+        (user-error "%s has a role of its own, %s, so it gets only what you give it: for one that takes the ready issues, make a worker (c, then worker; agent-workspace new --worker)"
+                    (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)))
       (unless (agent-workspace--dispatch-labels agent)
-        (if (agent-workspace-worker-p agent)
-            (user-error "%s is a worker, and no role it can take has labels: no issue is its to take"
-                        (agent-workspace-agent-name agent))
-          (user-error "%s's role, %s, has no labels: no issue is its to take"
-                      (agent-workspace-agent-name agent) (agent-workspace-agent-role agent))))
+        (user-error "%s is a worker, and no role it can take has labels: no issue is its to take"
+                    (agent-workspace-agent-name agent)))
       (unless (agent-workspace--beads-p project)
         (user-error "%s doesn't track its issues with Beads: it has none to be given"
                     (file-name-nondirectory (directory-file-name project)))))
@@ -793,8 +775,7 @@ a stuck one, its loop on already or not: started again
         (agent-workspace--changed agent 'loop))
       (agent-workspace--room-say
        agent 'note (cond ((not on) (concat "stopped looping" (if why (concat ": " why) "")))
-                         (changed (concat "↻ loops: once free, it's given "
-                                          (agent-workspace--dispatch-next-text agent)))
+                         (changed "↻ loops: once free, it's given the next ready issue, of any role")
                          (t "↻ loops again")))
       (cond (again (agent-workspace--dispatch-start-again agent))
             (on (agent-workspace--dispatch-soon project))
@@ -803,15 +784,14 @@ a stuck one, its loop on already or not: started again
     on))
 
 (defun agent-workspace-loop-here ()
-  "Turn the agent's loop on or off (L):
-on, once free it's given the next ready issue of its role, or naps; off,
+  "Turn the worker's loop on or off (L):
+on, once free it's given the next ready issue, of any role, or naps; off,
 it gets only what you give it."
   (interactive)
   (let* ((agent (agent-workspace--current))
          (name (agent-workspace-agent-name agent)))
     (if (agent-workspace-loop-set agent (not (agent-workspace-agent-loop agent)))
-        (message "%s loops: once free, it's given %s%s" name
-                 (agent-workspace--dispatch-next-text agent)
+        (message "%s loops: once free, it's given the next ready issue, of any role%s" name
                  (if (agent-workspace-live-p agent) "" " (once woken: s)"))
       (message "%s no longer loops" name))))
 
@@ -874,6 +854,14 @@ to be tried again is."
       (agent-workspace--dispatch-soon project))))
 
 (agent-workspace--dispatch-take-over)
+
+;; ====== LOADED OVER A CREW WITHOUT WORKERS ======
+;; A crew at work as this is loaded, from before its roles were one pool's: its
+;; agents that loop are workers from now on (workers.el).  None is left to move
+;; the next time.
+
+(dolist (project (hash-table-keys agent-workspace--crews))
+  (agent-workspace--workers-move project))
 
 (provide 'agent-workspace-dispatch)
 

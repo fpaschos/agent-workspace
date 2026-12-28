@@ -102,8 +102,9 @@ Its crew the one it commits: a lead, lea.  A new agent doesn't loop."
    (lambda () (seq-every-p (lambda (agent) (memq (agent-workspace-agent-state agent) states)) agents))))
 
 (defun agent-workspace-test-pause--make (name &rest keys)
-  "A builder NAME made with KEYS, started: at the desk, or at work."
-  (let ((agent (apply #'agent-workspace-create :role "builder" :name name keys)))
+  "A builder NAME made with KEYS, started: at the desk, or at work.
+With :worker in KEYS, a worker."
+  (let ((agent (apply #'agent-workspace-create :role (and (not (plist-get keys :worker)) "builder") :name name keys)))
     (agent-workspace-test-pause--state (if (or (plist-get keys :prompt) (plist-get keys :issue)) '(working) '(desk))
                                        agent)
     agent))
@@ -150,8 +151,8 @@ loops as they were, the ready issue taken."
            (over (expand-file-name "awps/finish-over" agent-workspace-test-tmp))
            (prompt (progn (when (file-exists-p over) (delete-file over))
                           (concat "until " over)))
-           (ken (agent-workspace-test-pause--make "ken" :prompt prompt))
-           (ada (agent-workspace-test-pause--make "ada"))
+           (ken (agent-workspace-test-pause--make "ken" :worker t :prompt prompt))
+           (ada (agent-workspace-test-pause--make "ada" :worker t))
            (agent-workspace-loop t)
            id)
       (agent-workspace-crew-pause project)
@@ -184,7 +185,7 @@ loops as they were, the ready issue taken."
 (ert-deftest agent-workspace-pause/a-claim-on-its-way-is-given-back ()
   "An issue being claimed for an agent as its crew is paused is open again."
   (agent-workspace-test-pause "claim"
-    (let ((ken (agent-workspace-test-pause--make "ken"))
+    (let ((ken (agent-workspace-test-pause--make "ken" :worker t))
           (id (agent-workspace-test-pause--issue project "hold: it")))
       (agent-workspace-loop-set ken t)
       (agent-workspace--dispatch-look project)
@@ -400,7 +401,7 @@ The lead's too, though it's awake."
 An issue you give it too; one you wake or make waits awake for your word.
 One that slept before is asleep still after Resume."
   (agent-workspace-test-pause "yours"
-    (let* ((ken (agent-workspace-test-pause--make "ken"))
+    (let* ((ken (agent-workspace-test-pause--make "ken" :worker t))
            (ada (agent-workspace-test-pause--make "ada"))
            (ready (agent-workspace-test-pause--issue project "hold: not taken"))
            (yours (agent-workspace-test-pause--issue project "close: yours")))

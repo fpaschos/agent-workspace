@@ -42,7 +42,7 @@ issues tracked by bd): its folder."
 
 (defmacro agent-workspace-test-request (name beads agents &rest body)
   "BODY in a new project NAME (`project'; BEADS: its issues tracked by bd,
-skipped without it) whose AGENTS ((NAME ROLE)...), stand-ins, are at the
+skipped without it) whose AGENTS ((NAME ROLE)...; no ROLE: a worker), stand-ins, are at the
 desk, their loop off, each bound to its name; no crew, inbox or app
 before or after."
   (declare (indent 3))
@@ -69,7 +69,9 @@ before or after."
            (unwind-protect
                (let ,(mapcar (lambda (agent)
                                `(,(intern (car agent))
-                                 (agent-workspace-create :role ,(cadr agent) :name ,(car agent) :kind 'mock)))
+                                 ,(if (cdr agent)
+                                      `(agent-workspace-create :role ,(cadr agent) :name ,(car agent) :kind 'mock)
+                                    `(agent-workspace-create :worker t :name ,(car agent)))))
                              agents)
                  ;; Not every test reads every agent.
                  (ignore ,@(mapcar (lambda (agent) (intern (car agent))) agents))
@@ -493,7 +495,7 @@ conflicting or offered."
                            :offers nil :talk "ask" :pause :null :scaling '(:on :false)))))))
 
 (ert-deftest agent-workspace-request/status-s-scaling ()
-  "status's scaling: off, that alone; on, each role as
+  "status's scaling: off, that alone; on, the pool and each role as
 `agent-workspace--scaling-status' says it, what isn't there null, a limit
 as crew.json names it, an until nobody knows null."
   (agent-workspace-test-request "scaled" nil (("ada" "builder"))
@@ -502,29 +504,29 @@ as crew.json names it, an until nobody knows null."
       (cl-letf (((symbol-function 'agent-workspace--scaling-status)
                  (lambda (_project)
                    '(:stopped nil :agents 2 :max-agents 8
+                     :pool (:workers 2 :places 7 :busy 1 :free 0 :min 0 :down-to-one-after-minutes 15
+                            :down-to-zero-after-minutes 60 :action stay :why "idle" :may-leave ("ada") :until 1000.4)
                      :roles ((:role "lead" :scales nil :action stay :why "it leads")
-                             (:role "builder" :scales t :action stay :why "idle" :may-leave ("ada") :until 1000.4
-                              :min 0 :max 3 :add-after-minutes 10 :down-to-one-after-minutes 15
-                              :down-to-zero-after-minutes 60)
+                             (:role "builder" :scales t :action stay :why "waits" :until 1000.4
+                              :min 0 :max 3 :add-after-minutes 10)
                              (:role "reviewer" :scales t :action stay :why "held" :until t
                               :limit max-per-role :held "the crew has 1 reviewer" :min 0 :max 1
-                              :add-after-minutes 2.5 :down-to-one-after-minutes 15
-                              :down-to-zero-after-minutes 60))))))
+                              :add-after-minutes 2.5))))))
         (should (equal (funcall scaling)
                        '(:on t :stopped :null :agents 2 :max_agents 8
+                         :pool (:workers 2 :places 7 :busy 1 :free 0 :min 0 :down_to_one_after_minutes 15
+                                :down_to_zero_after_minutes 60 :action "stay" :why "idle" :agent :null
+                                :may_leave ("ada") :until 1000 :limit :null :limit_why :null)
                          :roles ((:role "lead" :scales :false :action "stay" :why "it leads" :agent :null
                                   :may_leave nil :until :null :limit :null :limit_why :null :min :null :max :null
-                                  :add_after_minutes :null :down_to_one_after_minutes :null
-                                  :down_to_zero_after_minutes :null)
-                                 (:role "builder" :scales t :action "stay" :why "idle" :agent :null
-                                  :may_leave ("ada") :until 1000 :limit :null :limit_why :null :min 0 :max 3
-                                  :add_after_minutes 10 :down_to_one_after_minutes 15
-                                  :down_to_zero_after_minutes 60)
+                                  :add_after_minutes :null)
+                                 (:role "builder" :scales t :action "stay" :why "waits" :agent :null
+                                  :may_leave nil :until 1000 :limit :null :limit_why :null :min 0 :max 3
+                                  :add_after_minutes 10)
                                  (:role "reviewer" :scales t :action "stay" :why "held" :agent :null
                                   :may_leave nil :until :null :limit "max_per_role"
                                   :limit_why "the crew has 1 reviewer" :min 0 :max 1
-                                  :add_after_minutes 2.5 :down_to_one_after_minutes 15
-                                  :down_to_zero_after_minutes 60)))))))))
+                                  :add_after_minutes 2.5)))))))))
 
 ;; ====== ANOTHER FOLDER'S PROJECT ======
 
@@ -795,8 +797,8 @@ one awake woken, one not in the crew, none named."
 (ert-deftest agent-workspace-request/loop ()
   "loop NAME on|off, as L does: on, it naps with nothing ready; off, it's
 at the desk. Said in the room as the shell's only when it changed. Refused:
-a role with no labels, on or off not said."
-  (agent-workspace-test-request "loop" t (("ada" "builder") ("max" "scribe"))
+one with a role of its own, on or off not said."
+  (agent-workspace-test-request "loop" t (("ada") ("max" "scribe"))
     (let ((reply (agent-workspace-test-request--request "loop" "{\"name\":\"ada\",\"on\":true}")))
       (should (equal (plist-get reply :ok) t))
       (should (equal (plist-get reply :loop) t)))
@@ -811,7 +813,8 @@ a role with no labels, on or off not said."
                    '(("shell" "note" "ada" "turned ada's loop on")
                      ("shell" "note" "ada" "turned ada's loop off"))))
     (dolist (case `(("{\"name\":\"max\",\"on\":true}"
-                     ,(format-message "max's role, scribe, has no labels: no issue is its to take"))
+                     ,(concat "max has a role of its own, scribe, so it gets only what you give it: for one that takes"
+                              " the ready issues, make a worker (c, then worker; agent-workspace new --worker)"))
                     ("{\"name\":\"ada\"}" "loop: On or off? loop NAME on|off")
                     ("{\"on\":true}" "loop: whose? loop NAME on|off")))
       (should (equal (agent-workspace-test-request--error "loop" (car case)) (cadr case))))
@@ -883,7 +886,7 @@ refused."
   "wake NAME, or loop NAME on with its loop on already, for a stuck agent:
 started again, said in the room.  loop NAME on for one that isn't:
 nothing said."
-  (agent-workspace-test-request "stuck" t (("ada" "builder"))
+  (agent-workspace-test-request "stuck" t (("ada"))
     (let ((stuck (lambda ()
                    (setf (agent-workspace-agent-error ada) "bd is broken")
                    (agent-workspace--dispatch-put ada :stopped t)
@@ -956,11 +959,11 @@ to sleep."
                      ("max" "note" "ada" "woke ada"))))))
 
 (ert-deftest agent-workspace-request/a-lead-finds-why-and-acts ()
-  "The starter lead, asked why linus takes no review: status shows him
+  "The starter lead, asked why linus, a worker, takes no review: status shows him
 asleep, his loop off. On the user's word it turns his loop on and wakes
 him, the room saying so as the lead's; woken, he loops (nothing to
-review: he naps). Its own loop refused: the lead has no labels."
-  (agent-workspace-test-request "lead-acts" t (("max" "lead") ("linus" "reviewer"))
+review: he naps). Its own loop refused: it isn't a worker."
+  (agent-workspace-test-request "lead-acts" t (("max" "lead") ("linus"))
     (agent-workspace-sleep linus)
     (let ((seen (seq-find (lambda (agent) (equal (plist-get agent :name) "linus"))
                           (plist-get (agent-workspace-test-request--request "status" "{\"agent\":\"max\"}") :agents))))
@@ -974,7 +977,8 @@ review: he naps). Its own loop refused: the lead has no labels."
                    '(("max" "note" "linus" "turned linus's loop on")
                      ("max" "note" "linus" "woke linus"))))
     (should (equal (agent-workspace-test-request--error "loop" "{\"name\":\"max\",\"on\":true,\"agent\":\"max\"}")
-                   (format-message "max's role, lead, has no labels: no issue is its to take")))
+                   (concat "max has a role of its own, lead, so it gets only what you give it: for one that takes"
+                           " the ready issues, make a worker (c, then worker; agent-workspace new --worker)")))
     (should-not (agent-workspace-agent-loop max))))
 
 ;; ====== THE SCRIPT ======

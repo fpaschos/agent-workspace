@@ -37,8 +37,8 @@
 ;; nobody, and why (`agent-workspace-coordinator-waiting'), the agents it
 ;; reminded (`agent-workspace-unfinished-reminded') and those it tries again
 ;; (`agent-workspace-dispatch-retries').  Nothing is worked out again here, so
-;; the pane can't disagree with it.  Several issues that wait for one role
-;; for the same reason are one row.  All of it is in memory: no bd, no git.
+;; the pane can't disagree with it.  Several issues that wait for the same
+;; reason are one row.  All of it is in memory: no bd, no git.
 ;;
 ;; WHAT IT DID, FROM THE LOG
 ;; The move, step and coordinator lines of the crew's log (log.el), kept
@@ -109,11 +109,10 @@ PREFIX left out.  `agent-workspace--flow-coordinator-ids' of them at most."
 
 (defun agent-workspace--flow-coordinator-waits (project prefix)
   "The rows of PROJECT's ready issues that go to nobody: a plist each.
-One for those of a role that wait for the same reason, where the first of
-them is.  See `agent-workspace--flow-coordinator-rows'; PREFIX, left out of
-the ids."
+One for those that wait for the same reason, where the first of them is.
+See `agent-workspace--flow-coordinator-rows'; PREFIX, left out of the ids."
   (mapcar
-   (pcase-lambda (`(,(map :why) . ,waits))
+   (pcase-lambda (`(,why . ,waits))
      (let ((ids (mapcar (lambda (wait) (plist-get (plist-get wait :issue) :id)) waits))
            (name (plist-get (plist-get (car waits) :issue) :assignee)))
        (list :what "waits" :issues ids :agent (and (not (member name '(nil ""))) name)
@@ -121,7 +120,7 @@ the ids."
                                   (concat ": " (agent-workspace--flow-coordinator-named ids prefix))
                                 "")))))
    (agent-workspace--flow-coordinator-grouped
-    (lambda (wait) (list :role (plist-get wait :role) :why (plist-get wait :why)))
+    (lambda (wait) (plist-get wait :why))
     (agent-workspace-coordinator-waiting project))))
 
 (defun agent-workspace--flow-coordinator-rows (project now prefix)

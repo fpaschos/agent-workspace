@@ -157,7 +157,7 @@ what's right in the file kept; said once, until mended."
                            (agent-workspace-test-scaling--with
                             :max-agents 12 :down-to-zero-after-minutes 90 :exclude-roles '("builder")
                             ;; What's right of the reviewer's holds.
-                            :roles '(("reviewer" :max 4 :down-to-one-after-minutes 20)))))
+                            :roles '(("reviewer" :max 4)))))
             (should (equal (whats)
                            '("max_agents \"8\" isn't a whole number above 0: ignored"
                              "max_per_role 0 isn't a whole number above 0: ignored"
@@ -171,6 +171,7 @@ what's right in the file kept; said once, until mended."
                              "roles' reviewer: unknown key \"least\": ignored"
                              "roles' reviewer's min -1 isn't a whole number, 0 or more: ignored"
                              "roles' reviewer's add_after_minutes \"5\" isn't a number of minutes, 0 or more: ignored"
+                             "roles' reviewer's down_to_one_after_minutes does nothing: an idle worker has no role, so it goes by the crew's down_to_one_after_minutes: ignored"
                              "roles' builder 3 isn't an object, {\"max\": 2}: ignored")))
             ;; Once; mended, then wrong again: again.
             (options)
@@ -183,7 +184,7 @@ what's right in the file kept; said once, until mended."
                              "roles [\"builder\"] isn't each role's own options, {\"reviewer\": {\"max\": 2}}: ignored")))
             (file wrong)
             (options)
-            (should (= (length (whats)) 13))))))
+            (should (= (length (whats)) 14))))))
     ;; Yours wrong: the committed one's, whose own mistake is said too.
     (agent-workspace-test-scaling
       (agent-workspace-test-scaling--files
@@ -200,17 +201,38 @@ what's right in the file kept; said once, until mended."
   "A role's keys merged one by one: yours, the committed one's, your Emacs
 settings'; 0 is a value."
   (agent-workspace-test-scaling
-    (let ((agent-workspace-scaling-roles '(("builder" :add-after-minutes 9 :max 7 :down-to-zero-after-minutes 0.5)
+    (let ((agent-workspace-scaling-roles '(("builder" :add-after-minutes 9 :max 7)
                                            ("lead" :min 1))))
       (agent-workspace-test-scaling--files
        project "{\"roles\": {\"reviewer\": {\"min\": 0}, \"builder\": {\"add_after_minutes\": 0}}}"
        "{\"roles\": {\"builder\": {\"add_after_minutes\": 2, \"min\": 1, \"max\": 3},
- \"reviewer\": {\"min\": 2, \"down_to_one_after_minutes\": 20}}}")
+ \"reviewer\": {\"min\": 2, \"add_after_minutes\": 20}}}")
       (should (equal (plist-get (agent-workspace-scaling-options project) :roles)
-                     '(("reviewer" :min 0 :down-to-one-after-minutes 20)
-                       ("builder" :max 3 :min 1 :add-after-minutes 0 :down-to-zero-after-minutes 0.5)
+                     '(("reviewer" :min 0 :add-after-minutes 20)
+                       ("builder" :max 3 :min 1 :add-after-minutes 0)
                        ("lead" :min 1))))
       (should-not said))))
+
+(ert-deftest agent-workspace-scaling/a-role-s-own-idle-time-does-nothing ()
+  "A role's own down_to_one_after_minutes or down_to_zero_after_minutes, in
+either file or your Emacs settings: said with where it is and why it does
+nothing, left out, the rest of the role's kept."
+  (agent-workspace-test-scaling
+    (let ((agent-workspace-scaling-roles '(("reviewer" :down-to-zero-after-minutes 5 :min 1)))
+          (nothing "%s does nothing: an idle worker has no role, so it goes by the crew's %s: ignored"))
+      (agent-workspace-test-scaling--files
+       project "{\"roles\": {\"builder\": {\"max\": 2, \"down_to_one_after_minutes\": 5}}}"
+       "{\"roles\": {\"builder\": {\"down_to_zero_after_minutes\": 5, \"min\": 1}}}")
+      (should (equal (plist-get (agent-workspace-scaling-options project) :roles)
+                     '(("builder" :max 2 :min 1) ("reviewer" :min 1))))
+      (pcase-dolist (`(,where ,role ,key) '(("crew.json" "builder" "down_to_one_after_minutes")
+                                            (".agent-workspace/crew.json" "builder" "down_to_zero_after_minutes")
+                                            ("agent-workspace-scaling-roles" "reviewer" ":down-to-zero-after-minutes")))
+        (should (seq-find (lambda (message)
+                            (and (string-prefix-p where message)
+                                 (string-suffix-p (format "roles' %s's %s" role (format nothing key key)) message)))
+                          said)))
+      (should (= (length said) 3)))))
 
 (ert-deftest agent-workspace-scaling/a-min-above-its-max ()
   "A min above the role's max, whichever layer that's from: said with the

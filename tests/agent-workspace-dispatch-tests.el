@@ -44,17 +44,23 @@ session's after SPC m w too."
   (should (commandp #'agent-workspace-loop-here)))
 
 (ert-deftest agent-workspace-dispatch/only-with-labels-and-beads ()
-  "A role without labels has no issue to take, a project without Beads
-none either: its loop refused, saying why. Turned on and off, said in the
-room; off, a napping agent is at the desk."
+  "An agent with a role of its own takes no issue by itself, whatever the role,
+nor does a worker of a project without Beads: its loop refused, saying why,
+and how to make a worker.  Turned on and off, said in the room; off, a napping
+worker is at the desk."
   (agent-workspace-test-with-reset
     (let* ((agent-workspace--crews (make-hash-table :test #'equal))
            (project (agent-workspace-test-dispatch--project "refused" 'none))
            (scribe (agent-workspace--make-agent :name "sam" :role "scribe" :state 'desk :project project))
-           (builder (agent-workspace--make-agent :name "ada" :role "builder" :state 'nap :project project)))
-      (puthash project (list scribe builder) agent-workspace--crews)
-      (should (string-match-p "sam.s role, scribe, has no labels"
-                              (cadr (should-error (agent-workspace-loop-set scribe t) :type 'user-error))))
+           (rex (agent-workspace--make-agent :name "rex" :role "reviewer" :state 'desk :project project))
+           (builder (agent-workspace--make-agent :name "ada" :state 'nap :project project)))
+      (agent-workspace--worker-set builder t)
+      (puthash project (list scribe rex builder) agent-workspace--crews)
+      (should (equal (cadr (should-error (agent-workspace-loop-set scribe t) :type 'user-error))
+                     "sam has a role of its own, scribe, so it gets only what you give it: for one that takes the ready issues, make a worker (c, then worker; agent-workspace new --worker)"))
+      (should (string-prefix-p "rex has a role of its own, reviewer, "
+                               (cadr (should-error (agent-workspace-loop-set rex t) :type 'user-error))))
+      (should-not (or (agent-workspace-agent-loop scribe) (agent-workspace-agent-loop rex)))
       (should (string-match-p "refused doesn.t track its issues with Beads"
                               (cadr (should-error (agent-workspace-loop-set builder t) :type 'user-error))))
       (should-not (agent-workspace-agent-loop builder))
@@ -70,16 +76,15 @@ room; off, a napping agent is at the desk."
 ;; ====== TAKING THE NEXT ======
 
 (ert-deftest agent-workspace-dispatch/works-through-the-ready-issues-then-naps ()
-  "A builder looping takes the ready build issues one after the other, P1
-first, each claimed as itself and given in a fresh session (the first in the
-one it had, no turn yet), closes them; none left, it naps, said once, and
+  "A worker looping takes the ready issues one after the other, P1 first, each
+claimed as itself and given in a fresh session of its role's, closes them; none left, it naps, said once, and
 notified once. A look that finds nothing says nothing. A new issue: it
 wakes, takes it, and naps again."
   (agent-workspace-test-dispatch--with-crew "three" :real-bd
     (let* ((one (agent-workspace-test-dispatch--issue project "close: one" "build" 2))
            (two (agent-workspace-test-dispatch--issue project "close: two" "build" 1))
            (three (agent-workspace-test-dispatch--issue project "close: three" "build" 2))
-           (review (agent-workspace-test-dispatch--issue project "close: a review" "review" 0))
+           (words (agent-workspace-test-dispatch--issue project "close: nobody's" "words" 0))
            (epic (agent-workspace-test-dispatch--issue project "close: an epic" "build" 0 "epic"))
            (naps nil)
            (agent-workspace-nap-functions (list (lambda (agent) (push agent naps))))
@@ -89,19 +94,21 @@ wakes, takes it, and naps again."
       (agent-workspace-test-dispatch--all-in (list ada) 'nap 90)
       (dolist (id (list one two three))
         (should (equal (agent-workspace-test-dispatch--status project id) "closed")))
-      ;; Not another role's, not an epic.
-      (should (equal (agent-workspace-test-dispatch--status project review) "open"))
+      ;; Not one of no role's, not an epic.
+      (should (equal (agent-workspace-test-dispatch--status project words) "open"))
       (should (equal (agent-workspace-test-dispatch--status project epic) "open"))
       ;; P1 first; a session each.
       (let ((sessions (agent-workspace-test-dispatch--sessions "ada")))
-        (should (= (length sessions) 3))
-        (should (equal (car sessions) (list (format "Work on %s: close: two" two))))
-        (should (equal (sort (mapcar #'car (cdr sessions)) #'string<)
+        ;; Its first has no issue.
+        (should (= (length sessions) 4))
+        (should-not (car sessions))
+        (should (equal (cadr sessions) (list (format "Work on %s: close: two" two))))
+        (should (equal (sort (mapcar #'car (cddr sessions)) #'string<)
                        (sort (list (format "Work on %s: close: one" one) (format "Work on %s: close: three" three))
                              #'string<))))
       ;; Said in the room, the nap once; notified once.
       (let ((room (agent-workspace-test-dispatch--room project "ada")))
-        (should (member '("note" . "↻ loops: once free, it's given the next ready build issue") room))
+        (should (member '("note" . "↻ loops: once free, it's given the next ready issue, of any role") room))
         (should (member (cons "issue" (format "took %s: close: two" two)) room))
         (should (= (seq-count (lambda (entry) (string-prefix-p "took " (cdr entry))) room) 3)))
       (should (= (agent-workspace-test-dispatch--naps project "ada") 1))
@@ -121,16 +128,17 @@ wakes, takes it, and naps again."
         (should (member (cons "issue" (format "woke up, took %s: close: four" four))
                         (agent-workspace-test-dispatch--room project "ada")))
         (agent-workspace-test-dispatch--all-in (list ada) 'nap)
-        (should (= (length (agent-workspace-test-dispatch--sessions "ada")) 4))
+        (should (= (length (agent-workspace-test-dispatch--sessions "ada")) 5))
         (should (= (agent-workspace-test-dispatch--naps project "ada") 2))
         (should (= (length naps) 2))))))
 
 (ert-deftest agent-workspace-dispatch/two-never-take-the-same-issue ()
-  "Two looping builders on five ready issues: each issue claimed by one of
+  "Two looping workers on five ready issues, of two roles: each issue claimed by one of
 them only, all closed; then one issue for both, napping: one takes it, the
 other naps on, saying nothing."
   (agent-workspace-test-dispatch--with-crew "two" :real-bd
-    (let* ((ids (mapcar (lambda (n) (agent-workspace-test-dispatch--issue project (format "close: %d" n) "build" 2)) '(1 2 3 4 5)))
+    (let* ((ids (mapcar (lambda (n) (agent-workspace-test-dispatch--issue project (format "close: %d" n) (if (cl-oddp n) "build" "review") 2))
+                        '(1 2 3 4 5)))
            (ada (agent-workspace-test-dispatch--create "ada"))
            (ken (agent-workspace-test-dispatch--create "ken"))
            (root (agent-workspace-agent-project ada)))
@@ -184,7 +192,7 @@ the next."
         (agent-workspace-test-dispatch--run "bd" "close" held))
       (agent-workspace--beads-changed root)
       (should (agent-workspace-test-dispatch--wait (lambda () (equal (agent-workspace-test-dispatch--status project next) "closed"))))
-      (should (equal (cadr (agent-workspace-test-dispatch--sessions "ada")) (list (format "Work on %s: close: the parser" next)))))))
+      (should (equal (nth 2 (agent-workspace-test-dispatch--sessions "ada")) (list (format "Work on %s: close: the parser" next)))))))
 
 (ert-deftest agent-workspace-dispatch/wakes-on-its-look-or-when-woken ()
   "A napping builder wakes on its look every few minutes, or when another
@@ -362,13 +370,12 @@ meanwhile: it looks once more after, and ada, napping by then, gets it."
 
 (ert-deftest agent-workspace-dispatch/moved-as-it-is-claimed-goes-back ()
   "The issue moved to the reviewers between the look and its claim: given back
-as it is, no failure, not started on; the reviewer gets it."
+as it is, no failure, not started on as a builder; then it's given for the
+review."
   (agent-workspace-test-dispatch--with-crew "moved"
     (let* ((id (agent-workspace-test-dispatch--issue project "hold: it" "build" 1))
            (ada (agent-workspace-test-dispatch--create "ada"))
-           (rex (agent-workspace-create :role "reviewer" :name "rex" :kind 'mock))
            (moved nil))
-      (agent-workspace-test-dispatch--all-in (list rex) 'desk 20)
       (agent-workspace-test-dispatch--asking
           ((args answer)
            (when (and (not moved) (member "--claim" args))
@@ -376,13 +383,12 @@ as it is, no failure, not started on; the reviewer gets it."
              (agent-workspace-test-dispatch--bd "sam" "update" id "--remove-label" "build" "--add-label" "review"))
            (answer))
         (agent-workspace-loop-set ada t)
-        (agent-workspace-loop-set rex t)
-        (should (agent-workspace-test-dispatch--wait (lambda () (equal (agent-workspace-agent-issue rex) id)) 20)))
+        (should (agent-workspace-test-dispatch--wait (lambda () (equal (agent-workspace-agent-issue ada) id)) 20)))
       (should moved)
-      (agent-workspace-test-dispatch--quiet ada)
-      (should-not (agent-workspace-agent-issue ada))
+      (should (equal (agent-workspace-agent-role ada) "reviewer"))
       (should-not (agent-workspace--dispatch-get ada :failures))
-      (should-not (agent-workspace-test-dispatch--prompts "ada")))))
+      (should (agent-workspace-test-dispatch--wait (lambda () (agent-workspace-test-dispatch--prompts "ada")) 20))
+      (should (= (length (agent-workspace-test-dispatch--prompts "ada")) 1)))))
 
 (defun agent-workspace-test-dispatch--logged (project)
   "What else the coordinator did in PROJECT, by its log, the oldest first.
@@ -394,12 +400,12 @@ Its lines of kind coordinator: (ACTION AGENT ISSUE WHY) each."
 (ert-deftest agent-workspace-dispatch/what-it-gave-in-the-log ()
   "Each issue it gave, to whom, and why to that one; not one you gave."
   (agent-workspace-test-dispatch--with-crew "gave"
-    (let* ((one (agent-workspace-test-dispatch--issue project "hold: one" "build" 0))
+    (let* ((one (agent-workspace-test-dispatch--issue project "hold: one" "test" 0))
            (two (agent-workspace-test-dispatch--issue project "hold: two" "build" 2))
            (yours (agent-workspace-test-dispatch--issue project "hold: yours" "review" 2))
            (ada (agent-workspace-test-dispatch--create "ada"))
            (ken (agent-workspace-test-dispatch--create "ken"))
-           (rex (agent-workspace-create :role "reviewer" :name "rex" :kind 'mock)))
+           (rex (agent-workspace-create :worker t :name "rex")))
       (should (agent-workspace-test-dispatch--wait (lambda () (eq (agent-workspace-agent-state rex) 'desk)) 20))
       (agent-workspace-give rex yours "hold: yours" "task")
       (let ((default-directory project))
@@ -410,14 +416,14 @@ Its lines of kind coordinator: (ACTION AGENT ISSUE WHY) each."
       (should (agent-workspace-test-dispatch--wait (lambda () (equal (agent-workspace-agent-issue ada) one)) 20))
       (should (equal (agent-workspace-test-dispatch--logged project)
                      (list (list 'gave "ken" two "it's assigned to it")
-                           (list 'gave "ada" one "it's the builder free the longest")))))))
+                           (list 'gave "ada" one "it's the worker free the longest")))))))
 
 (ert-deftest agent-workspace-dispatch/one-you-give-during-a-look ()
   "An issue you give ken, whose loop is off, as bd answers the look that lists
 it: his; ada, free, gets the next one."
   (agent-workspace-test-dispatch--with-crew "you-give"
     (let* ((one (agent-workspace-test-dispatch--issue project "hold: one" "build" 0))
-           (two (agent-workspace-test-dispatch--issue project "hold: two" "build" 2))
+           (two (agent-workspace-test-dispatch--issue project "hold: two" "review" 2))
            (ada (agent-workspace-test-dispatch--create "ada"))
            (ken (agent-workspace-test-dispatch--create "ken"))
            (how nil))
@@ -442,11 +448,11 @@ change of .beads seen and no look every few minutes to wait for."
     (let* ((agent-workspace-agents-talk t)
            (id (agent-workspace-test-dispatch--issue project "hold: it" "build" 1))
            (ken (agent-workspace-test-dispatch--create "ken"))
-           (rex (agent-workspace-create :role "reviewer" :name "rex" :kind 'mock)))
+           (rex (agent-workspace-create :worker t :name "rex")))
       (agent-workspace-test-dispatch--all-in (list rex) 'desk 20)
+      (agent-workspace-give-issue ken id "hold: it" "task")
       (agent-workspace-loop-set rex t)
       (agent-workspace-test-dispatch--all-in (list rex) 'nap 20)
-      (agent-workspace-give-issue ken id "hold: it" "task")
       (agent-workspace-test-dispatch--stop-turn ken)
       (agent-workspace-test-dispatch--finish ken "done")
       (should (agent-workspace-test-dispatch--wait (lambda () (equal (agent-workspace-agent-issue rex) id)) 20)))))
@@ -468,7 +474,7 @@ waits."
                               (agent-workspace-agent-error ada)))
       (should (string-match-p "stuck on .*: stopped looping, 3 failures in a row"
                               (substring-no-properties (agent-workspace-state-words ada))))
-      (should (equal (agent-workspace-test-dispatch--sessions "ada") (list (make-list 3 (format "Work on %s: fail: always" bad)))))
+      (should (equal (agent-workspace-test-dispatch--sessions "ada") (list nil (make-list 3 (format "Work on %s: fail: always" bad)))))
       (let ((room (agent-workspace-test-dispatch--room project "ada")))
         (should (member '("note" . "↻ tries again in 0.2s: 1 of 3 failures in a row") room))
         (should (member '("note" . "↻ tries again in 0.2s: 2 of 3 failures in a row") room))
@@ -552,7 +558,7 @@ counted anew.  The issue no longer its meanwhile: the next one."
            (stopped (lambda (prompts)
                       (should (agent-workspace-test-dispatch--wait (lambda () (agent-workspace--dispatch-get ada :stopped)) 20))
                       (should (equal (agent-workspace-test-dispatch--sessions "ada")
-                                     (list (make-list prompts (format "Work on %s: fail: always" bad))))))))
+                                     (list nil (make-list prompts (format "Work on %s: fail: always" bad))))))))
       (agent-workspace-loop-set ada t)
       (funcall stopped 3)
       (agent-workspace-loop-set ada nil)
@@ -690,7 +696,7 @@ room as ann's.  Another's since they were listed: nothing said."
     reply))
 
 (ert-deftest agent-workspace-dispatch/one-sent-back-for-any-free-agent ()
-  "ken builds an issue, rex sends it back while ken works on another: bob,
+  "ken builds an issue, rex, who tests it, sends it back while ken works on another: bob,
 free, takes it, on its branch, with ken's commits.  One the user assigned to
 ken isn't taken by bob, though it's more urgent."
   (agent-workspace-test-dispatch--with-crew "sent-back"
@@ -699,7 +705,7 @@ ken isn't taken by bob, though it's more urgent."
            (his (agent-workspace-test-dispatch--issue project "hold: the parser" "build" 0))
            (ken (agent-workspace-test-dispatch--create "ken"))
            (bob (agent-workspace-test-dispatch--create "bob"))
-           (rex (agent-workspace-create :role "reviewer" :name "rex" :kind 'mock)))
+           (rex (agent-workspace-create :worker t :name "rex")))
       (agent-workspace-test-dispatch--all-in (list rex) 'desk)
       (agent-workspace-test-dispatch--bd-as "sam" project "update" his "--assignee" "ken")
       (agent-workspace-test-dispatch--bd-as "ken" project "update" issue "--claim")
@@ -709,7 +715,7 @@ ken isn't taken by bob, though it's more urgent."
         (write-region "strings\n" nil "lexer")
         (agent-workspace-test-dispatch--run "git" "add" "lexer")
         (agent-workspace-test-dispatch--run "git" "commit" "-q" "-m" "lexer")
-        (should (equal (plist-get (agent-workspace-test-dispatch--finish ken "done") :role) "reviewer"))
+        (should (equal (plist-get (agent-workspace-test-dispatch--finish ken "done") :role) "tester"))
         (agent-workspace--note-issue ken nil)
         (agent-workspace-test-dispatch--bd-as "rex" project "update" issue "--claim")
         (agent-workspace-give rex issue "hold: the lexer" "task")
@@ -804,7 +810,7 @@ her turn over, he takes it, on its branch (doom-pbk.59)."
   (agent-workspace-test-dispatch--with-crew "held"
     (let* ((issue (agent-workspace-test-dispatch--issue project "the lexer" "build" 1))
            (ada (agent-workspace-test-dispatch--create "ada"))
-           (rex (agent-workspace-create :role "reviewer" :name "rex" :kind 'mock)))
+           (rex (agent-workspace-create :worker t :name "rex")))
       (should (agent-workspace-test-dispatch--wait (lambda () (eq (agent-workspace-agent-state rex) 'desk)) 20))
       (agent-workspace-give ada issue "the lexer" "task")
       (let ((branch (agent-workspace-agent-branch ada)))
@@ -836,17 +842,21 @@ her turn over, he takes it, on its branch (doom-pbk.59)."
         (should-not (agent-workspace--dispatch-get rex :failures))))))
 
 (ert-deftest agent-workspace-dispatch/its-role-broken-for-a-while ()
-  "Its role's file saved mid-edit (its front matter not closed: no labels):
-the loop pauses, said once, still on, crew.json keeping it; the file
-mended, it goes on and takes the next issue (doom-pbk.60)."
+  "The one role with labels, its file saved mid-edit (its front matter not
+closed: no labels): a worker's loop pauses, said once, still on, crew.json
+keeping it; the file mended, it goes on and takes the next issue
+\(doom-pbk.60)."
   (agent-workspace-test-with-four-starters
     (agent-workspace-test-dispatch--with-crew "role-broken"
       (let* ((file (expand-file-name ".agent-workspace/roles/tester.md" project))
              (good "---\nname: tester\ndescription: tests\nlabels: test\n---\nTest what you're given.\n"))
         (make-directory (file-name-directory file) t)
         (write-region good nil file)
-        (let ((tia (agent-workspace-create :role "tester" :name "tia" :kind 'mock))
-              (root nil))
+        (cl-letf* ((roles (symbol-function 'agent-workspace-roles))
+                   ((symbol-function 'agent-workspace-roles)
+                    (lambda (&optional project) (list (assoc "tester" (funcall roles project)))))
+                   (tia (agent-workspace-create :worker t :name "tia"))
+                   (root nil))
           (should (agent-workspace-test-dispatch--wait (lambda () (eq (agent-workspace-agent-state tia) 'desk)) 20))
           (setq root (agent-workspace-agent-project tia))
           (agent-workspace-loop-set tia t)
@@ -860,7 +870,7 @@ mended, it goes on and takes the next issue (doom-pbk.60)."
           (agent-workspace-test-dispatch--quiet tia)
           (should (agent-workspace-agent-loop tia))
           (should (eq (agent-workspace-agent-state tia) 'nap))
-          (should (= (seq-count (lambda (entry) (string-prefix-p "⏸ paused: its role, tester" (cdr entry)))
+          (should (= (seq-count (lambda (entry) (string-prefix-p "⏸ paused: no role it can take has labels now" (cdr entry)))
                                 (agent-workspace-test-dispatch--room project "tia"))
                      1))
           (should-not (seq-some (lambda (entry) (string-prefix-p "stopped looping" (cdr entry)))
@@ -870,7 +880,7 @@ mended, it goes on and takes the next issue (doom-pbk.60)."
                                (plist-get (json-parse-string (agent-workspace-crew-text project) :object-type 'plist
                                                              :array-type 'list)
                                           :agents))))
-            (should (equal (plist-get tia :role) "tester"))
+            (should (eq (plist-get tia :worker) t))
             (should (eq (plist-get tia :loop) t)))
           ;; Mended: it goes on.
           (write-region good nil file)
@@ -878,7 +888,7 @@ mended, it goes on and takes the next issue (doom-pbk.60)."
           (let ((one (agent-workspace-test-dispatch--issue project "close: one" "test" 2)))
             (agent-workspace--dispatch-look-all root)
             (should (agent-workspace-test-dispatch--wait (lambda () (equal (agent-workspace-test-dispatch--status project one) "closed"))))
-            (should (member '("note" . "▶ goes on: its role, tester, has labels again") (agent-workspace-test-dispatch--room project "tia")))))))))
+            (should (member '("note" . "▶ goes on: a role it can take has labels again") (agent-workspace-test-dispatch--room project "tia")))))))))
 
 (ert-deftest agent-workspace-dispatch/a-worktree-of-another-repository ()
   "A looping agent whose role lists another repository takes an issue
@@ -897,7 +907,7 @@ where; the issue closed with nothing committed there, it's removed, said."
                       nil file)
         (let* ((one (agent-workspace-test-dispatch--issue project "close: the lexer" "test,lib" 2))
                (dir (expand-file-name ".agent-shell/repositories/tia/other-repository-lib" project))
-               (tia (agent-workspace-create :role "tester" :name "tia" :kind 'mock)))
+               (tia (agent-workspace-create :worker t :name "tia")))
           (should (agent-workspace-test-dispatch--wait (lambda () (eq (agent-workspace-agent-state tia) 'desk)) 20))
           (agent-workspace-loop-set tia t)
           (agent-workspace-test-dispatch--all-in (list tia) 'nap)
@@ -914,7 +924,7 @@ where; the issue closed with nothing committed there, it's removed, said."
   "BODY in a crew's project NAME whose testers have another repository, lib.
 Its folder is `lib'.  ken, a tester at work on an issue of his own (`his'),
 still has the worktree of lib (`dir') on the branch (`branch') of the
-issue he finished (`done'), ready for a tester; tia, a tester, at rest,
+issue he finished (`done'), ready for a tester; tia, a worker, at rest,
 not looping yet."
   (declare (indent 1))
   `(agent-workspace-test-with-four-starters
@@ -929,10 +939,10 @@ not looping yet."
          (write-region (format "---\nname: tester\ndescription: tests\nlabels: test\nrepositories: lib: %s\n---\nTest.\n" lib)
                        nil file)
          (let* ((done (agent-workspace-test-dispatch--issue project "close: the lexer" "test,lib" 1))
-                (his (agent-workspace-test-dispatch--issue project "the printer" "build" 1))
+                (his (agent-workspace-test-dispatch--issue project "the printer" "words" 1))
                 (branch (agent-workspace-issue-branch done "task" "close: the lexer"))
                 (ken (agent-workspace-create :role "tester" :name "ken" :kind 'mock))
-                (tia (agent-workspace-create :role "tester" :name "tia" :kind 'mock))
+                (tia (agent-workspace-create :worker t :name "tia"))
                 (dir (agent-workspace-repository-worktree ken (file-name-nondirectory (directory-file-name lib)))))
            (agent-workspace-test-dispatch--all-in (list ken tia) 'desk)
            (agent-workspace-give ken done "close: the lexer" "task")
@@ -1234,7 +1244,8 @@ as bd answers again, open and nobody's. An issue the agent held already
   (agent-workspace-test-dispatch--with-crew "claim-never-answers"
     (let ((one (agent-workspace-test-dispatch--issue project "the lexer" "build" 1))
           (two (agent-workspace-test-dispatch--issue project "the parser" "build" 1))
-          (ada (agent-workspace-test-dispatch--create "ada")))
+          (ada (agent-workspace-create :role "builder" :name "ada" :kind 'mock)))
+      (agent-workspace-test-dispatch--all-in (list ada) 'desk 20)
       (agent-workspace-test-dispatch--slow "unknown"
         (should (equal (cadr (should-error (agent-workspace-give-issue ada one "the lexer" "task") :type 'user-error))
                        (format "%s not given to ada: bd didn't answer in 1s, nor to a look after: \
@@ -1334,8 +1345,8 @@ a branch of no issue, an issue closed already, with
   (agent-workspace-test-dispatch--with-crew "merge-closes"
     (agent-workspace-test-dispatch--git-user
       (let* ((one (agent-workspace-test-dispatch--issue project "the lexer" "build" 1 "bug"))
-             (two (agent-workspace-test-dispatch--issue project "the parser" "build" 1))
-             (three (agent-workspace-test-dispatch--issue project "the docs" "build" 1))
+             (two (agent-workspace-test-dispatch--issue project "the parser" "review" 1))
+             (three (agent-workspace-test-dispatch--issue project "the docs" "test" 1))
              (ada (agent-workspace-test-dispatch--create "ada"))
              (reason (lambda (id)
                        (let ((default-directory project))
@@ -1400,7 +1411,7 @@ there as they are.  A forgotten agent's kept branch the same."
   (agent-workspace-test-dispatch--with-crew "merge-waits-not"
     (agent-workspace-test-dispatch--git-user
       (let* ((one (agent-workspace-test-dispatch--issue project "the lexer" "build" 1 "bug"))
-             (two (agent-workspace-test-dispatch--issue project "the parser" "build" 1 "bug"))
+             (two (agent-workspace-test-dispatch--issue project "the parser" "test" 1 "bug"))
              (ada (agent-workspace-test-dispatch--create "ada"))
              (ken (agent-workspace-test-dispatch--create "ken"))
              (said nil))
@@ -1535,7 +1546,7 @@ looping, its session not started, no issue taken; woken, it takes one."
       (agent-workspace-test-dispatch--all-in (list ada) 'nap)
       (agent-workspace-crew-save project)
       (should (equal (car (plist-get (car (agent-workspace-crew-read project)) :agents))
-                     '(:name "ada" :role "builder" :colour "blue" :loop t :kind mock)))
+                     '(:name "ada" :worker t :colour "blue" :loop t)))
       (agent-workspace-close project))
     (let ((one (agent-workspace-test-dispatch--issue project "close: one" "build" 2)))
       (should (agent-workspace--crew-start project))
@@ -1590,43 +1601,46 @@ issue; one you put to sleep stays asleep, still looping (doom-pbk.137)."
         (should-not (agent-workspace-agent-buffer ken))
         (should-not (member (format "Work on %s: close: one" one) (agent-workspace-test-dispatch--prompts "ken")))))))
 
-(ert-deftest agent-workspace-dispatch/a-new-agent-loops-from-the-start ()
-  "By default (`agent-workspace-loop' t): a new builder or reviewer
-loops from the start (said in the room after it joined; crew.json keeps it)
-and takes its ready issue by itself; a scribe doesn't (its role has no
-labels), nor an agent of a project without Beads; nil, none does
-\(doom-pbk.137)."
+(ert-deftest agent-workspace-dispatch/a-new-worker-loops-from-the-start ()
+  "By default (`agent-workspace-loop' t): a new worker loops from the start
+\(said in the room after it joined; crew.json keeps it) and takes a ready
+issue by itself; an agent with a role doesn't, a builder either, nor a worker
+of a project without Beads; nil, none does (doom-pbk.137)."
   (agent-workspace-test-dispatch--with-crew "from-the-start"
     (let* ((agent-workspace-loop t)
            (one (agent-workspace-test-dispatch--issue project "close: one" "build" 2))
-           (ada (agent-workspace-create :role "builder" :name "ada" :kind 'mock))
-           (rex (agent-workspace-create :role "reviewer" :name "rex" :kind 'mock))
-           (sam (agent-workspace-create :role "scribe" :name "sam" :kind 'mock)))
-      (should (equal (mapcar #'agent-workspace-agent-loop (list ada rex sam)) '(t t nil)))
+           (rex (agent-workspace-create :role "builder" :name "rex" :kind 'mock))
+           (sam (agent-workspace-create :role "scribe" :name "sam" :kind 'mock))
+           (ada (agent-workspace-create :worker t :name "ada")))
+      (should (equal (mapcar #'agent-workspace-agent-loop (list ada rex sam)) '(t nil nil)))
       (should (agent-workspace-test-dispatch--wait (lambda () (equal (agent-workspace-test-dispatch--status project one) "closed"))))
-      (agent-workspace-test-dispatch--all-in (list ada rex) 'nap)
-      (should (eq (agent-workspace-agent-state sam) 'desk))
-      (should-not (agent-workspace-test-dispatch--prompts "sam"))
+      (agent-workspace-test-dispatch--all-in (list ada) 'nap)
+      (dolist (agent (list rex sam))
+        (should (eq (agent-workspace-agent-state agent) 'desk))
+        (should-not (agent-workspace-test-dispatch--prompts (agent-workspace-agent-name agent))))
       ;; Said after it joined.
       (let ((room (agent-workspace-test-dispatch--room project "ada")))
         (should (equal (car (car room)) "joined"))
-        (should (equal (cadr room) '("note" . "↻ loops: once free, it's given the next ready build issue"))))
-      (should-not (seq-find (lambda (entry) (string-search "loops" (cdr entry))) (agent-workspace-test-dispatch--room project "sam")))
+        (should (equal (cadr room) '("note" . "↻ loops: once free, it's given the next ready issue, of any role"))))
+      (dolist (name '("rex" "sam"))
+        (should-not (seq-find (lambda (entry) (string-search "loops" (cdr entry)))
+                              (agent-workspace-test-dispatch--room project name))))
       (agent-workspace-crew-save project)
       (should (equal (sort (mapcar (lambda (entry) (list (plist-get entry :name) (plist-get entry :loop)))
                                    (plist-get (car (agent-workspace-crew-read project)) :agents))
                            (lambda (a b) (string< (car a) (car b))))
-                     '(("ada" t) ("rex" t) ("sam" nil)))))
-    ;; With it nil: a new builder doesn't loop.
+                     '(("ada" t) ("rex" nil) ("sam" nil)))))
+    ;; With it nil: a new worker doesn't loop.
     (let* ((agent-workspace-loop nil)
-           (ken (agent-workspace-create :role "builder" :name "ken" :kind 'mock)))
+           (ken (agent-workspace-create :worker t :name "ken")))
       (should-not (agent-workspace-agent-loop ken))))
   ;; A project without Beads: none loops, nothing said.
   (agent-workspace-test-with-reset
     (let* ((agent-workspace-loop t)
            (agent-workspace--crews (make-hash-table :test #'equal))
            (project (agent-workspace-test-dispatch--project "from-the-start-no-beads" 'none))
-           (ada (agent-workspace--make-agent :name "ada" :role "builder" :state 'waking :project project)))
+           (ada (agent-workspace--make-agent :name "ada" :state 'waking :project project)))
+      (agent-workspace--worker-set ada t)
       (puthash project (list ada) agent-workspace--crews)
       (agent-workspace--dispatch-created-h ada 'created)
       (should-not (agent-workspace-agent-loop ada)))))
@@ -1735,9 +1749,10 @@ session starts too. Made for one with a prompt of its own: as it starts."
                                            :issue (nth 3 ids) :issue-title "close: four")))
           (should (string-search (format "You hold the issue %s (close: four) already" (nth 3 ids))
                                  (agent-workspace-test-dispatch--told max))))
-        (agent-workspace-loop-set ken t)
-        (funcall once ken (nth 2 ids))
-        (should (= (length (agent-workspace-test-dispatch--sessions "ken")) 3))))))
+        ;; By the coordinator.
+        (let ((kim (agent-workspace-test-dispatch--create "kim")))
+          (agent-workspace-loop-set kim t)
+          (funcall once kim (nth 2 ids)))))))
 
 ;; ====== NOTHING YOU DO WAITS ======
 ;; Each action that needs bd or a worktree, with a bd and a `git worktree
@@ -1953,7 +1968,7 @@ its worktree is there; what was made said once, at the end."
         (agent-workspace-test-dispatch--both-slow
           (let* ((now (quick (lambda () (agent-workspace-crew-make project "trio" (lambda (made) (setq result made))))))
                  (roles (lambda (agents) (mapcar #'agent-workspace-agent-role agents))))
-            (should (equal (funcall roles (car now)) '("builder" "builder" "reviewer")))
+            (should (equal (funcall roles (car now)) '(nil nil nil)))
             (should (equal (agent-workspace-agents project) (car now)))
             (should-not result)
             (should-not said)
@@ -1974,7 +1989,7 @@ its worktree is there; what was made said once, at the end."
           (should (= (length (car result)) 1))
           (should (equal (cdr (agent-workspace-agents project)) (car result)))
           (should (string-prefix-p (format-message "max's worktree: ") (cdar (nth 1 result))))
-          (should (string-search "builder not made: " (nth 2 result))))))))
+          (should (string-search "worker not made: " (nth 2 result))))))))
 
 (ert-deftest agent-workspace-dispatch/unblocked-restored ()
   "A crew started again whose worktrees are gone: its agents in order, each
@@ -2068,7 +2083,7 @@ to sleep before: not sent, said in its room.  Started again anew: still got."
 
 (ert-deftest agent-workspace-dispatch/unblocked-given-while-it-starts-again ()
   "Started again holding an issue, bd not answered yet: another given it is
-its, sent once, in its one new session.  Put to sleep before: not given, the
+its, sent once.  Put to sleep before: not given, the
 issue open and nobody's again."
   (agent-workspace-test-dispatch--unblocked "unblocked-given-again"
     (pcase-let ((`(,ada . ,_) (agent-workspace-test-dispatch--held project "ada" "the lexer"))
@@ -2085,7 +2100,8 @@ issue open and nobody's again."
                                  (agent-workspace-test-dispatch--prompts "ada")))))
           (should (agent-workspace-test-dispatch--wait (lambda () (> (funcall mine) 0)) 30))
           (should (= (funcall mine) 1)))
-        (should (= (length (agent-workspace-test-dispatch--sessions "ada")) (1+ before)))
+        ;; A worker's session is its issue's: the first's, then the other's.
+        (should (= (length (agent-workspace-test-dispatch--sessions "ada")) (+ before 2)))
         (agent-workspace-test-dispatch--stop-turn ada)
         (agent-workspace-restart ada)
         (let ((outcome (agent-workspace-test-dispatch--ask ada three "the printer")))
@@ -2257,6 +2273,10 @@ background, by you and by the coordinator, its line saying what it waits for."
                    10))
           (should (equal (funcall outcome) '(sent nil))))
         (should (= (length (agent-workspace-agent-repositories ada)) 1))
+        ;; No builder busy then: ken's the pool's last place.
+        (agent-workspace-test-dispatch--stop-turn ada)
+        (agent-workspace-test-dispatch--bd "ada" "close" one)
+        (agent-workspace--note-issue ada nil)
         (let ((two (agent-workspace-test-dispatch--lib-issue project "the parser")))
           (agent-workspace-loop-set ken t)
           (should (agent-workspace-test-dispatch--wait (lambda () (agent-workspace-test-dispatch--prompts "ken")) 20))

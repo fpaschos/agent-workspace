@@ -24,8 +24,8 @@
 ;;; Commentary:
 
 ;; An agent joins or leaves a crew through the coordinator, which gives the
-;; issues out: so none is given to one that leaves.  How many agents a role
-;; has isn't decided here: scaling does (scaling-act.el, scaling-remove.el),
+;; issues out: so none is given to one that leaves.  How many workers there
+;; are isn't decided here: scaling does (scaling-act.el, scaling-remove.el),
 ;; or you, with c and X.
 ;;
 ;; THREE FUNCTIONS
@@ -45,11 +45,12 @@
 ;; worktrees too.  It goes, or it stays, no longer leaving, and why is said to
 ;; whoever asked:
 ;; - it holds an issue by then, or did something, or you woke it;
-;; - an issue is ready for its role: the coordinator gives it out;
+;; - it's a worker, and an issue is ready that it may have: the coordinator
+;;   gives it out;
 ;; - its work would be lost, or what it holds isn't known (bd, git or the
 ;;   system failing).
 ;; An issue that becomes ready once bd has answered finds the agent gone: it's
-;; another's of its role.
+;; another worker's.
 ;;
 ;; Yours (X) goes whatever holds it: you're shown what its worktrees hold, and
 ;; asked, as before.  It's given no issue while you are.
@@ -72,7 +73,7 @@
 ;; branch hasn't stay.
 ;; An issue that waits for an agent no longer in the crew (open, ready,
 ;; assigned to it: sent back to it, say) is unassigned, whoever removed the
-;; agent, scaling on or off: any agent of its role takes it.  Said in the room.
+;; agent, scaling on or off: any worker takes it.  Said in the room.
 
 ;;; Code:
 
@@ -161,7 +162,7 @@ coordinator gives it issues; left out, as `agent-workspace-loop' says.
 ROLE nil, with :worker in KEYS: a worker (workers.el).
 KEYS, the others, are `agent-workspace-create''s: with :then, a function,
 its worktree is made in the background, and it's in the crew at once.
-For example, (agent-workspace-coordinator-add project \"builder\" :loop t).
+For example, (agent-workspace-coordinator-add project nil :worker t :loop t).
 
 In crew.json as this returns: Emacs stopped right after, it's in the crew
 as it starts again."
@@ -412,11 +413,15 @@ that's going already isn't."
 
 (defun agent-workspace--removal-ready (agent data)
   "Why AGENT stays for an issue of DATA's, ready for its role, or nil.
-One nobody has and that isn't on its way to another agent."
+One nobody has, that isn't on its way to another agent, and that no limit
+keeps waiting (coordinator-pool.el).  Only a worker is given one."
   (let* ((project (agent-workspace-agent-project agent))
-         (agents (agent-workspace-agents project)))
+         (agents (agent-workspace-agents project))
+         (pool (and (agent-workspace-worker-p agent) (agent-workspace--pool project))))
     (when-let* ((issue (seq-find (lambda (issue)
-                                   (and (agent-workspace--takes-role-p agent (plist-get issue :role))
+                                   (and pool
+                                        (agent-workspace--takes-role-p agent (plist-get issue :role))
+                                        (not (agent-workspace--pool-full pool (plist-get issue :role)))
                                         (not (seq-some (lambda (other)
                                                          (equal (agent-workspace--giving-id other)
                                                                 (plist-get issue :id)))
@@ -554,9 +559,9 @@ No longer its, or open, by then: left as it is, nothing said."
          (agent-workspace-room-post
           project :kind 'note
           :text (format (if (eql (car-safe result) 0)
-                            "%s was assigned to %s, who left the crew: any %s takes it"
-                          "couldn't unassign %s, assigned to %s, who left the crew: if it's still so, tried again in 10m for any %s")
-                        id name (plist-get issue :role))))
+                            "%s was assigned to %s, who left the crew: any worker takes it"
+                          "couldn't unassign %s, assigned to %s, who left the crew: if it's still so, tried again in 10m for any worker")
+                        id name)))
        (agent-workspace--issues-refresh project)
        (agent-workspace--dispatch-soon project)))))
 

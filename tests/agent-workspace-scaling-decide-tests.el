@@ -1,15 +1,17 @@
-;;; agent-workspace-scaling-decide-tests.el --- Tests for Agent workspace: which role needs an agent  -*- lexical-binding: t; -*-
+;;; agent-workspace-scaling-decide-tests.el --- Tests for Agent workspace: which role needs a worker  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-scaling-decide.el: whether each role gets an agent, loses
-;; one or stays, and why.  The rules, from figures and a time: the first
-;; agent, one more after a wait, not for a short burst, not for a role that
-;; isn't the bottleneck, whose work is held up after it, or that one more
-;; doesn't help; one fewer once idle; a role's own times and its min; each limit reached and not, named; the
-;; roles left out.  Then what it knows: the queue a new agent would take
-;; from, a wait only once its history is read, idle since when, where a
-;; role's work goes on to; nothing run and nobody started or removed.
+;; agent-workspace-scaling-decide.el: whether each role gets a worker, whether
+;; the pool loses one, and why.  The rules, from figures and a time: an issue a
+;; free worker can take adds nobody; a role's first worker, one more after a
+;; wait, not for a short burst, not for a role that isn't the bottleneck, whose
+;; work is held up after it, or that one more doesn't help; a role's own time;
+;; the pool's min; an idle worker that goes; each limit reached and not, named,
+;; the last place too; the roles left out.  Then what it knows: the queue a new
+;; worker would take from, a wait only once its history is read, idle since
+;; when, where a role's work goes on to; nothing run and nobody started or
+;; removed.
 
 ;;; Code:
 
@@ -24,40 +26,68 @@
   "MINUTES before the tests' time."
   (- agent-workspace-test-decide--now (* 60 minutes)))
 
+(defun agent-workspace-test-decide--in (minutes)
+  "MINUTES after the tests' time."
+  (+ agent-workspace-test-decide--now (* 60 minutes)))
+
 (defun agent-workspace-test-decide--row (role &rest keys)
-  "ROLE's figures: one agent of it busy, nothing ready, with KEYS instead.
-:waited MINUTES for :since; :rests for :idle and :going, the agents that
-aren't pinned, idle for as many minutes each, the longest first:
-\((\"ken\" . 20) (\"ada\" . 4)), or MINUTES, all of them, ken, ada and eve.
-:count, :up, :running and :left as :agents and :ready make them, unless
+  "ROLE's figures: one worker busy with it, nothing ready, with KEYS instead.
+:waited MINUTES for :since; :left as :running and :ready make it, unless
 said."
-  (let* ((agents (if (plist-member keys :agents) (plist-get keys :agents) 1))
-         (ready (or (plist-get keys :ready) 0))
-         (pinned (or (plist-get keys :pinned) 0))
-         (waited (plist-get keys :waited))
-         (rests (plist-get keys :rests))
-         (going (if (numberp rests)
-                    (mapcar (lambda (name) (cons name rests)) (take (- agents pinned) '("ken" "ada" "eve")))
-                  rests)))
+  (let ((running (if (plist-member keys :running) (plist-get keys :running) 1))
+        (ready (or (plist-get keys :ready) 0))
+        (waited (plist-get keys :waited)))
     (append keys
-            (list :role role :labels (list role) :agents agents :count agents :up agents :running agents
-                  :starting 0 :free 0 :ready ready :left (+ ready agents) :pace 1800
-                  :since (and waited (agent-workspace-test-decide--ago waited))
-                  :pinned pinned :idle (if (numberp rests) agents (length rests))
-                  :going (mapcar (pcase-lambda (`(,name . ,minutes))
-                                   (cons name (agent-workspace-test-decide--ago minutes)))
-                                 going)))))
+            (list :role role :labels (list role) :running running :ready ready :left (+ ready running) :pace 1800
+                  :since (and waited (agent-workspace-test-decide--ago waited))))))
+
+(defun agent-workspace-test-decide--facts (rows options)
+  "The facts of ROWS, a crew of workers alone, and what OPTIONS say of it.
+Beside the workers busy with ROWS' issues: :free and :starting, how many;
+:startable, names; :rests, the idle ones that aren't pinned, the longest
+idle first: \((\"ken\" . 20) (\"ada\" . 4)), in minutes; :pinned, how many
+idle ones are.  :crew and :crew-up, how many agents it has, and that run;
+:places, how many workers there may be; :order, the ready issues' roles;
+:tried, when the pool's next try may be."
+  (cl-flet ((all (key) (apply #'+ (mapcar (lambda (row) (or (plist-get row key) 0)) rows))))
+    (let* ((get (apply-partially #'plist-get options))
+           (busy (all :running))
+           (startable (funcall get :startable))
+           (rests (funcall get :rests))
+           (pinned (or (funcall get :pinned) 0))
+           (free (or (funcall get :free) 0))
+           (up (+ busy (max free (- (+ (length rests) pinned) (length startable))) (or (funcall get :starting) 0)))
+           (count (or (funcall get :count) (+ up (length startable))))
+           (counts (mapcar (lambda (row) (cons (plist-get row :role) (plist-get row :running))) rows)))
+      (list :roles rows
+            :agents (or (funcall get :crew) count)
+            :ready (or (funcall get :order)
+                       (apply #'append (mapcar (lambda (row) (make-list (plist-get row :ready) (plist-get row :role))) rows)))
+            :pool (list :places (or (funcall get :places) (funcall get :max-agents) 8) :busy busy
+                        :agents (or (funcall get :crew) count) :up (or (funcall get :crew-up) (funcall get :crew) up)
+                        :counts counts :working counts
+                        :max (seq-keep (lambda (row) (and (plist-get row :max) (cons (plist-get row :role) (plist-get row :max))))
+                                       rows)
+                        :options options)
+            :workers (list :count count :free free :starting (or (funcall get :starting) 0) :startable startable
+                           :idle (+ (length rests) pinned) :pinned pinned
+                           :going (mapcar (pcase-lambda (`(,name . ,minutes))
+                                            (cons name (agent-workspace-test-decide--ago minutes)))
+                                          rests)
+                           :tried-until (funcall get :tried))))))
+
+(defun agent-workspace-test-decide--decided (rows &rest options)
+  "What's decided of ROWS with OPTIONS over the defaults, a decision each.
+The pool's last.  OPTIONS: scaling's, and those of
+`agent-workspace-test-decide--facts'."
+  (let ((options (append options '(:add-after-minutes 10 :down-to-one-after-minutes 15 :down-to-zero-after-minutes 60
+                                   :max-per-role 3 :max-agents 8))))
+    (agent-workspace--scaling-decide (agent-workspace-test-decide--facts rows options) options
+                                     agent-workspace-test-decide--now)))
 
 (defun agent-workspace-test-decide--all (rows &rest options)
-  "What's decided of ROWS with OPTIONS over the defaults, a decision each.
-:crew in OPTIONS: how many agents the crew has (default: the rows')."
-  (agent-workspace--scaling-decide
-   (list :roles rows
-         :agents (or (plist-get options :crew) (apply #'+ (mapcar (lambda (row) (plist-get row :count)) rows)))
-         :up (or (plist-get options :crew-up) (apply #'+ (mapcar (lambda (row) (plist-get row :up)) rows))))
-   (append options '(:add-after-minutes 10 :down-to-one-after-minutes 15 :down-to-zero-after-minutes 60
-                     :max-per-role 3 :max-agents 8))
-   agent-workspace-test-decide--now))
+  "`agent-workspace-test-decide--decided' of ROWS with OPTIONS, the roles' alone."
+  (butlast (apply #'agent-workspace-test-decide--decided rows options)))
 
 (defun agent-workspace-test-decide--actions (rows &rest options)
   "The actions `agent-workspace-test-decide--all' gives ROWS with OPTIONS.
@@ -68,45 +98,85 @@ Each decision has its reason, on the way."
             (plist-get decision :action))
           (apply #'agent-workspace-test-decide--all rows options)))
 
+(defun agent-workspace-test-decide--said (decision)
+  "DECISION in short: (ACTION LIMIT WHY)."
+  (list (plist-get decision :action) (plist-get decision :limit) (plist-get decision :why)))
+
 (defun agent-workspace-test-decide--one (row &rest options)
   "What's decided of ROW alone with OPTIONS: (ACTION LIMIT WHY)."
-  (let ((decision (car (apply #'agent-workspace-test-decide--all (list row) options))))
-    (list (plist-get decision :action) (plist-get decision :limit) (plist-get decision :why))))
+  (agent-workspace-test-decide--said (car (apply #'agent-workspace-test-decide--all (list row) options))))
 
-;; ====== THE RULES ======
+(defun agent-workspace-test-decide--pool (busy &rest options)
+  "The pool's decision with BUSY builders at work and OPTIONS.
+OPTIONS as `agent-workspace-test-decide--decided' takes them, and :row, more
+of the builders' figures."
+  (car (last (apply #'agent-workspace-test-decide--decided
+                    (list (apply #'agent-workspace-test-decide--row "builder" :running busy (plist-get options :row)))
+                    options))))
 
-(ert-deftest agent-workspace-scaling-decide/its-first-agent ()
-  "An issue ready for a role with no agent: one, however short its wait, its
-history read or not; nothing ready, none."
+;; ====== A FREE WORKER FIRST ======
+
+(ert-deftest agent-workspace-scaling-decide/a-free-worker-adds-nobody ()
+  "An issue a free worker can take, or one that starts, adds nobody, whatever
+its role and however long it waited; those they can't all take do.  Each takes
+one, in the order they're given out."
+  (cl-flet ((roles (&rest options)
+              (apply #'agent-workspace-test-decide--all
+                     (list (agent-workspace-test-decide--row "builder" :running 0 :ready 1 :waited 300)
+                           (agent-workspace-test-decide--row "reviewer" :running 0 :ready 1 :waited 300))
+                     options)))
+    (should (equal (mapcar #'agent-workspace-test-decide--said (roles :free 2))
+                   '((stay nil "1 issue is ready, and 1 worker is free to take the next")
+                     (stay nil "1 issue is ready, and 1 worker is free to take the next"))))
+    (should (equal (mapcar #'agent-workspace-test-decide--said (roles :free 1 :starting 1))
+                   '((stay nil "1 issue is ready, and 1 worker is free to take the next")
+                     (stay nil "1 issue is ready, and a worker is starting already"))))
+    (should (equal (mapcar (lambda (one) (plist-get one :action)) (roles :free 1)) '(stay add)))
+    (should (equal (mapcar (lambda (one) (plist-get one :action)) (roles :free 1 :order '("reviewer" "builder")))
+                   '(add stay))))
+  ;; Its role left out: a free one takes it all the same.
+  (should (string-search "1 worker is free"
+                         (nth 2 (agent-workspace-test-decide--one
+                                 (agent-workspace-test-decide--row "builder" :running 0 :ready 1)
+                                 :free 1 :exclude-roles '("builder")))))
+  ;; One that may not take it, its role at its limit: the limit is said.
+  (should (eq (nth 1 (agent-workspace-test-decide--one
+                      (agent-workspace-test-decide--row "builder" :running 3 :ready 2 :waited 300 :left 40) :free 1))
+              'max-per-role)))
+
+;; ====== A ROLE'S RULES ======
+
+(ert-deftest agent-workspace-scaling-decide/its-first-worker ()
+  "An issue ready for a role no worker is busy with: one, however short its
+wait, its history read or not; nothing ready, none."
   (dolist (waited '(nil 0 90))
     (should (equal (agent-workspace-test-decide--one
-                    (agent-workspace-test-decide--row "builder" :agents 0 :ready 1 :waited waited))
-                   '(add nil "1 issue is ready for it, and the crew has no builder"))))
-  (should (equal (agent-workspace-test-decide--one (agent-workspace-test-decide--row "builder" :agents 0))
-                 '(stay nil "no issue is ready for it, and it has no agent"))))
+                    (agent-workspace-test-decide--row "builder" :running 0 :ready 1 :waited waited))
+                   '(add nil "1 issue is ready for it, and no worker is busy with one"))))
+  (should (equal (agent-workspace-test-decide--one (agent-workspace-test-decide--row "builder" :running 0))
+                 '(stay nil "no issue is ready for it"))))
 
 (ert-deftest agent-workspace-scaling-decide/one-more-after-a-wait ()
   "Its oldest issue waiting longer than add_after_minutes: one more.  Up to
-it, a short burst however many issues, none; nor with the wait not known,
-an agent free to take it, or one starting."
-  (cl-flet ((one (&rest keys)
-              (agent-workspace-test-decide--one (apply #'agent-workspace-test-decide--row "builder" :ready 3 keys))))
-    (should (equal (one :waited 25)
+it, a short burst however many issues, none; nor with the wait not known, a
+worker free to take one, or one starting."
+  (cl-flet ((one (options &rest keys)
+              (apply #'agent-workspace-test-decide--one
+                     (apply #'agent-workspace-test-decide--row "builder" :ready 3 keys) options)))
+    (should (equal (one nil :waited 25)
                    '(add nil "3 issues are ready, the oldest for 25m, and they clear in ~1h with 2, not ~2h")))
-    (should (equal (one :waited 25 :pace nil)
-                   '(add nil "3 issues are ready, the oldest for 25m, and none of its agents is free")))
-    (should (eq (car (one :waited 10.1)) 'add))
-    (should (equal (one :waited 10)
+    (should (equal (one nil :waited 25 :pace nil)
+                   '(add nil "3 issues are ready, the oldest for 25m, and no worker is free")))
+    (should (eq (car (one nil :waited 10.1)) 'add))
+    (should (equal (one nil :waited 10)
                    '(stay nil "3 issues are ready, the oldest for 10m: one more comes after add_after_minutes (10)")))
-    (should (eq (car (one :waited 1 :ready 30)) 'stay))
-    (should (string-search "since when isn't known yet" (nth 2 (one))))
-    (should (equal (one :waited 25 :free 1)
-                   '(stay nil "3 issues are ready, and 1 builder is free to take the next")))
-    (should (equal (one :waited 25 :starting 1)
-                   '(stay nil "3 issues are ready, and a builder is starting already")))
-    (should (eq (car (agent-workspace-test-decide--one
-                      (agent-workspace-test-decide--row "builder" :ready 3 :waited 25) :add-after-minutes 30))
-                'stay))))
+    (should (eq (car (one nil :waited 1 :ready 30)) 'stay))
+    (should (string-search "since when isn't known yet" (nth 2 (one nil))))
+    (should (equal (one '(:free 1) :waited 25)
+                   '(stay nil "3 issues are ready, and 1 worker is free to take the next")))
+    (should (equal (one '(:starting 1) :waited 25)
+                   '(stay nil "3 issues are ready, and a worker is starting already")))
+    (should (eq (car (one '(:add-after-minutes 30) :waited 25)) 'stay))))
 
 (ert-deftest agent-workspace-scaling-decide/clearly-sooner ()
   "One more only if its issues clear a quarter sooner, or an hour, and 5
@@ -125,7 +195,7 @@ minutes at least."
                    (2 0 240 t)))
     (should (eq (and (agent-workspace--scaling-sooner-p (list :left left :running running :pace pace)) t) sooner)))
   (should (equal (agent-workspace-test-decide--one
-                  (agent-workspace-test-decide--row "builder" :agents 3 :ready 6 :waited 25) :max-per-role 9)
+                  (agent-workspace-test-decide--row "builder" :running 3 :ready 6 :waited 25) :max-per-role 9)
                  '(stay nil "6 issues are ready, the oldest for 25m, but one more wouldn't clear them clearly sooner (~1h 30m with 4, ~1h 30m now)"))))
 
 (ert-deftest agent-workspace-scaling-decide/the-bottleneck-first ()
@@ -145,152 +215,69 @@ of scaling too; a role at its limit leaves the place to the next."
     (dolist (options '((:roles (("reviewer" :max 1))) (:exclude-roles ("reviewer"))))
       (should (equal (apply #'agent-workspace-test-decide--actions (list builder (funcall reviewer :waited 25)) options)
                      '(stay stay))))
-    ;; A short burst there, or a reviewer free: nothing held up.
+    ;; A short burst there, or a worker free for it: nothing held up.
     (should (equal (agent-workspace-test-decide--actions (list builder (funcall reviewer :waited 5))) '(add stay)))
-    (should (equal (agent-workspace-test-decide--actions (list builder (funcall reviewer :waited 25 :free 1))) '(add stay)))
+    (should (equal (agent-workspace-test-decide--actions (list builder (funcall reviewer :waited 25))
+                                                         :free 1 :order '("reviewer" "builder" "builder" "builder" "reviewer"))
+                   '(add stay)))
     ;; Not where the builders' work goes: at its limit, the next's turn.
     (should (equal (agent-workspace-test-decide--actions (list builder tester) :roles '(("builder" :max 1))) '(stay add)))
-    ;; A first agent isn't held up.
+    ;; A first worker isn't held up.
     (should (equal (agent-workspace-test-decide--actions
-                    (list (agent-workspace-test-decide--row "builder" :agents 0 :ready 1 :waited 5 :onward '("reviewer"))
+                    (list (agent-workspace-test-decide--row "builder" :running 0 :ready 1 :waited 5 :onward '("reviewer"))
                           (funcall reviewer :waited 25)))
                    '(add add)))))
 
-(ert-deftest agent-workspace-scaling-decide/down-once-idle ()
-  "Idle for down_to_one_after_minutes, one of several goes, never the last;
-for down_to_zero_after_minutes, the last too.  None idle, or an issue
-ready: nobody."
-  (cl-flet ((one (agents rests &rest keys)
-              (agent-workspace-test-decide--one
-               (apply #'agent-workspace-test-decide--row "builder" :agents agents :rests rests keys))))
-    (should (equal (one 3 15)
-                   '(remove nil "ken has been idle for 15m, and it goes after down_to_one_after_minutes (15)")))
-    (should (equal (one 3 14)
-                   '(stay nil "ken has been idle for 14m: it goes after down_to_one_after_minutes (15)")))
-    (should (equal (one 1 59)
-                   '(stay nil "ken has been idle for 59m: it goes after down_to_zero_after_minutes (60)")))
-    (should (equal (one 1 60)
-                   '(remove nil "ken has been idle for 1h, and it goes after down_to_zero_after_minutes (60)")))
-    (should (equal (one 2 nil) '(stay nil "no issue is ready for it, but none of its agents is idle")))
-    (should (equal (one 1 nil) '(stay nil "no issue is ready for it, but its agent isn't idle")))
-    (should (eq (car (one 3 90 :ready 1 :free 3)) 'stay))
-    ;; All pinned: nobody; one that isn't among them, that one.
-    (should (equal (one 1 90 :pinned 1) '(stay nil "no issue is ready for it, but its agent is pinned")))
-    (should (equal (one 2 90 :pinned 2) '(stay nil "no issue is ready for it, but its agents are all pinned")))
-    (should (equal (plist-get (car (agent-workspace-test-decide--all
-                                    (list (agent-workspace-test-decide--row "builder" :agents 3 :rests 90 :pinned 1))))
-                              :agents)
-                   '("ken" "ada")))
-    ;; The idle ones pinned, another at work.
-    (should (equal (one 2 nil :pinned 1 :idle 1) '(stay nil "no issue is ready for it, but its idle one is pinned")))
-    (should (equal (one 3 nil :pinned 2 :idle 2) '(stay nil "no issue is ready for it, but its idle ones are pinned")))
-    ;; To 0 set before to 1: it holds for several too.
-    (should (eq (car (agent-workspace-test-decide--one
-                      (agent-workspace-test-decide--row "builder" :agents 2 :rests 6) :down-to-zero-after-minutes 5))
-                'remove))))
-
-(ert-deftest agent-workspace-scaling-decide/each-by-its-own-time ()
-  "One at work, or idle since later, keeps no other: grace works, linus has
-been idle for 10 minutes and ivan for 4, so linus goes now, ivan in 6
-minutes, and grace stays.  Then the last one, by the longer time.  Those
-that may go say why each; one whose time isn't over isn't among them."
-  (cl-flet ((one (agents rests &rest keys)
-              (let ((decision (car (agent-workspace-test-decide--all
-                                    (list (apply #'agent-workspace-test-decide--row "builder" :agents agents :rests rests keys))
-                                    :down-to-one-after-minutes 10 :down-to-zero-after-minutes 30))))
-                (mapcar (lambda (key) (plist-get decision key)) '(:action :agents :until :why))))
-            (in (minutes) (+ agent-workspace-test-decide--now (* 60 minutes))))
-    (should (equal (one 3 '(("linus" . 10) ("ivan" . 4)))
-                   '(remove ("linus") nil
-                            "linus has been idle for 10m, and it goes after down_to_one_after_minutes (10)")))
-    (should (equal (one 2 '(("ivan" . 4)))
-                   (list 'stay '("ivan") (in 6)
-                         "ivan has been idle for 4m: it goes after down_to_one_after_minutes (10)")))
-    ;; Alone, it's the last: the longer time, its own too.
-    (should (equal (one 1 '(("ivan" . 10)))
-                   (list 'stay '("ivan") (in 20)
-                         "ivan has been idle for 10m: it goes after down_to_zero_after_minutes (30)")))
-    (should (eq (car (one 1 '(("ivan" . 30)))) 'remove))
-    ;; At its min, or an issue ready: nobody, whoever's time is over.
-    (let ((min (car (agent-workspace-test-decide--all
-                     (list (agent-workspace-test-decide--row "builder" :agents 2 :rests '(("linus" . 90))))
-                     :roles '(("builder" :min 2))))))
-      (should (equal (plist-get min :why) "no issue is ready for it, but its min in roles is 2"))
-      (should-not (plist-get min :agents)))
-    (let ((ready (one 2 '(("linus" . 90)) :ready 1 :waited 1)))
-      (should (eq (car ready) 'stay))
-      (should-not (nth 1 ready))))
-  (let ((both (car (agent-workspace-test-decide--all
-                    (list (agent-workspace-test-decide--row
-                           "builder" :agents 4 :rests '(("linus" . 40) ("ivan" . 20) ("joan" . 4))))))))
-    (should (equal (plist-get both :agents) '("linus" "ivan")))
-    (should (equal (agent-workspace--scaling-why both "ivan")
-                   "ivan has been idle for 20m, and it goes after down_to_one_after_minutes (15)"))
-    (should (equal (agent-workspace--scaling-why both "linus") (plist-get both :why)))))
-
 (ert-deftest agent-workspace-scaling-decide/woken-before-one-is-added ()
-  "One of its agents that doesn't run is woken instead of a new one: with
-none running at once, however short the wait, else once they wait; a limit
-counts those that run then, as it adds nobody.  None to wake (its loop
-off): a new one, at once too, within the limits."
+  "A worker that doesn't run is woken instead of a new one, whatever it did
+before: at once for a role no worker is busy with, else once its issues
+wait.  max_agents counts those that run then, as it adds nobody."
   (cl-flet ((one (options &rest keys)
               (car (apply #'agent-workspace-test-decide--all
-                          (list (apply #'agent-workspace-test-decide--row "builder" :ready 3 keys)) options))))
-    (let ((woken (one nil :agents 2 :up 0 :running 0 :startable '("ken" "ada"))))
-      (should (equal woken '(:role "builder" :action wake
-                             :why "3 issues are ready for it, and none of its agents runs" :limit nil :agent "ken"))))
-    (should (eq (plist-get (one nil :agents 2 :up 1 :running 1 :startable '("ken") :waited 5) :action) 'stay))
-    (should (equal (plist-get (one nil :agents 2 :up 1 :running 1 :startable '("ken") :waited 25) :agent) "ken"))
-    (should (eq (plist-get (one nil :agents 1 :up 0 :running 0) :action) 'add))
-    ;; As many as the limits allow, asleep ones too: woken all the same.
-    (should (eq (plist-get (one '(:crew 8 :crew-up 5) :agents 3 :up 0 :running 0 :startable '("ken")) :action) 'wake))
-    (should (eq (plist-get (one '(:crew 8 :crew-up 5) :agents 3 :up 0 :running 0) :limit) 'max-per-role))
-    (let ((full (one nil :agents 4 :up 3 :running 3 :waited 25 :ready 40 :pace 36000 :startable '("ken"))))
+                          (list (apply #'agent-workspace-test-decide--row "builder" (append keys '(:ready 3)))) options))))
+    (should (equal (one '(:startable ("ken" "ada")) :running 0)
+                   '(:role "builder" :action wake :why "3 issues are ready for it, and no worker is busy with one"
+                     :limit nil :agent "ken")))
+    (should (eq (plist-get (one '(:startable ("ken")) :waited 5) :action) 'stay))
+    (should (equal (plist-get (one '(:startable ("ken")) :waited 25) :agent) "ken"))
+    ;; As many agents as there may be, asleep ones too: woken all the same.
+    (should (eq (plist-get (one '(:crew 8 :crew-up 5 :startable ("ken")) :running 0) :action) 'wake))
+    (should (eq (plist-get (one '(:crew 8 :crew-up 5) :running 0) :limit) 'max-agents))
+    (should (eq (plist-get (one '(:crew 9 :crew-up 8 :startable ("ken")) :running 0) :limit) 'max-agents))
+    (let ((full (one '(:startable ("ken")) :running 3 :waited 25 :ready 40 :pace 36000)))
       (should (eq (plist-get full :limit) 'max-per-role))
-      (should (string-suffix-p ", but the crew has 3 builders running, and max_per_role is 3" (plist-get full :why))))
-    (should (eq (plist-get (one '(:crew 9 :crew-up 8) :agents 1 :up 0 :running 0 :startable '("ken")) :limit)
-                'max-agents))))
+      (should (string-suffix-p ", but 3 builders run already, and max_per_role is 3" (plist-get full :why)))))
+  ;; Two roles, one asleep: the next one is added.
+  (should (equal (agent-workspace-test-decide--actions
+                  (list (agent-workspace-test-decide--row "builder" :running 0 :ready 1 :waited 5)
+                        (agent-workspace-test-decide--row "reviewer" :running 0 :ready 1 :waited 1))
+                  :startable '("ken"))
+                 '(wake add))))
 
 (ert-deftest agent-workspace-scaling-decide/a-try-that-failed ()
   "Its last one didn't start: none till its next try, saying when; the
 bottleneck's place goes to the next role."
-  (let* ((later (+ agent-workspace-test-decide--now 480))
+  (let* ((later (agent-workspace-test-decide--in 8))
          (builder (agent-workspace-test-decide--row "builder" :ready 3 :waited 300 :tried-until later))
          (tester (agent-workspace-test-decide--row "tester" :ready 3 :waited 30)))
     (should (equal (agent-workspace-test-decide--one
-                    (agent-workspace-test-decide--row "builder" :agents 0 :ready 1 :tried-until later))
-                   '(stay nil "1 issue is ready for it, and the crew has no builder, but the last one didn't start: the next try in 8m")))
+                    (agent-workspace-test-decide--row "builder" :running 0 :ready 1 :tried-until later))
+                   '(stay nil "1 issue is ready for it, and no worker is busy with one, but the last one didn't start: the next try in 8m")))
     (should (equal (agent-workspace-test-decide--actions (list builder tester)) '(stay add)))))
 
-;; ====== A ROLE'S OWN ======
-
-(ert-deftest agent-workspace-scaling-decide/its-own-times ()
-  "A role's own waiting times, each for it alone, named in the reason; the
-crew's for a key it leaves out, and for the other roles."
-  (let ((options '(:roles (("builder" :add-after-minutes 2 :down-to-one-after-minutes 20)
-                           ("tester" :down-to-zero-after-minutes 0)))))
-    (cl-flet ((one (role &rest keys)
-                (apply #'agent-workspace-test-decide--one (apply #'agent-workspace-test-decide--row role keys) options)))
-      (should (equal (one "builder" :ready 3 :waited 3)
-                     '(add nil "3 issues are ready, the oldest for 3m, past its add_after_minutes in roles (2), and they clear in ~1h with 2, not ~2h")))
-      (should (equal (one "builder" :ready 3 :waited 2)
-                     '(stay nil "3 issues are ready, the oldest for 2m: one more comes after its add_after_minutes in roles (2)")))
-      (should (equal (one "tester" :ready 3 :waited 3)
-                     '(stay nil "3 issues are ready, the oldest for 3m: one more comes after add_after_minutes (10)")))
-      (should (equal (one "builder" :agents 3 :rests 19)
-                     '(stay nil "ken has been idle for 19m: it goes after its down_to_one_after_minutes in roles (20)")))
-      (should (equal (one "builder" :agents 3 :rests 20)
-                     '(remove nil "ken has been idle for 20m, and it goes after its down_to_one_after_minutes in roles (20)")))
-      (should (equal (one "builder" :rests 59)
-                     '(stay nil "ken has been idle for 59m: it goes after down_to_zero_after_minutes (60)")))
-      (should (equal (one "tester" :rests 1)
-                     '(remove nil "ken has been idle for 1m, and it goes after its down_to_zero_after_minutes in roles (0)")))
-      (should (equal (one "reviewer" :agents 2 :rests 15)
-                     '(remove nil "ken has been idle for 15m, and it goes after down_to_one_after_minutes (15)"))))))
-
-(ert-deftest agent-workspace-scaling-decide/held-up-by-its-own-time ()
-  "Work held up further on: by that role's own add_after_minutes, not by the
-one waiting's."
+(ert-deftest agent-workspace-scaling-decide/its-own-time ()
+  "A role's own add_after_minutes, for it alone, named in the reason; the
+crew's for the other roles.  Work held up further on: by that role's own, not
+by the one waiting's."
+  (cl-flet ((one (role &rest keys)
+              (agent-workspace-test-decide--one (apply #'agent-workspace-test-decide--row role :ready 3 keys)
+                                                :roles '(("builder" :add-after-minutes 2)))))
+    (should (equal (one "builder" :waited 3)
+                   '(add nil "3 issues are ready, the oldest for 3m, past its add_after_minutes in roles (2), and they clear in ~1h with 2, not ~2h")))
+    (should (equal (one "builder" :waited 2)
+                   '(stay nil "3 issues are ready, the oldest for 2m: one more comes after its add_after_minutes in roles (2)")))
+    (should (equal (one "tester" :waited 3)
+                   '(stay nil "3 issues are ready, the oldest for 3m: one more comes after add_after_minutes (10)"))))
   (let ((rows (list (agent-workspace-test-decide--row "builder" :ready 3 :waited 300 :onward '("reviewer"))
                     (agent-workspace-test-decide--row "reviewer" :ready 2 :waited 5))))
     (should (equal (agent-workspace-test-decide--actions rows :roles '(("builder" :add-after-minutes 1))) '(add stay)))
@@ -298,168 +285,221 @@ one waiting's."
     (should (equal (plist-get (car (agent-workspace-test-decide--all rows :roles '(("reviewer" :add-after-minutes 3)))) :why)
                    "the work is held up after it: 2 issues are ready for the reviewers, the oldest for 5m, past its add_after_minutes in roles (3)"))))
 
+;; ====== ONE FEWER ======
+
+(ert-deftest agent-workspace-scaling-decide/down-once-idle ()
+  "Idle for down_to_one_after_minutes, one of several goes, busy ones
+counted; for down_to_zero_after_minutes, the last too.  None idle, or an
+issue a worker takes soon: nobody."
+  (cl-flet ((one (busy &rest options)
+              (agent-workspace-test-decide--said (apply #'agent-workspace-test-decide--pool busy options))))
+    (should (equal (one 2 :rests '(("ken" . 15)))
+                   '(remove nil "ken has been idle for 15m, and it goes after down_to_one_after_minutes (15)")))
+    (should (equal (one 2 :rests '(("ken" . 14)))
+                   '(stay nil "ken has been idle for 14m: it goes after down_to_one_after_minutes (15)")))
+    (should (equal (one 0 :rests '(("ken" . 59)))
+                   '(stay nil "ken has been idle for 59m: it goes after down_to_zero_after_minutes (60)")))
+    (should (equal (one 0 :rests '(("ken" . 60)))
+                   '(remove nil "ken has been idle for 1h, and it goes after down_to_zero_after_minutes (60)")))
+    (should (equal (one 0) '(stay nil "the crew has no worker")))
+    (should (equal (one 1) '(stay nil "the crew's worker isn't idle")))
+    (should (equal (one 2) '(stay nil "none of the workers is idle")))
+    (should (equal (one 1 :rests '(("ken" . 90)) :free 1 :row '(:ready 1))
+                   '(stay nil "an issue is ready for a worker")))
+    ;; One held by a limit, or that nobody is added for: nobody takes it.
+    (should (eq (car (one 3 :rests '(("ken" . 90)) :free 1 :row '(:ready 1 :waited 90 :left 40))) 'remove))
+    ;; All pinned: nobody.
+    (should (equal (one 0 :pinned 1) '(stay nil "the crew's worker is pinned")))
+    (should (equal (one 0 :pinned 2) '(stay nil "the workers are all pinned")))
+    (should (equal (one 1 :pinned 1) '(stay nil "the idle worker is pinned")))
+    (should (equal (plist-get (agent-workspace-test-decide--pool 0 :pinned 1 :rests '(("ken" . 90) ("ada" . 90))) :agents)
+                   '("ken" "ada")))
+    ;; To 0 set before to 1: it holds for several too.
+    (should (eq (car (one 1 :rests '(("ken" . 6)) :down-to-zero-after-minutes 5)) 'remove))))
+
+(ert-deftest agent-workspace-scaling-decide/each-by-its-own-idle-time ()
+  "One at work, or idle since later, keeps no other: grace works, linus has
+been idle for 10 minutes and ivan for 4, so linus goes now, ivan in 6
+minutes, and grace stays.  Then the last one, by the longer time.  Those
+that may go say why each; one whose time isn't over isn't among them."
+  (cl-flet ((one (busy rests &rest options)
+              (let ((decision (apply #'agent-workspace-test-decide--pool busy :rests rests
+                                     :down-to-one-after-minutes 10 :down-to-zero-after-minutes 30 options)))
+                (mapcar (lambda (key) (plist-get decision key)) '(:action :agents :until :why)))))
+    (should (equal (one 1 '(("linus" . 10) ("ivan" . 4)))
+                   '(remove ("linus") nil
+                            "linus has been idle for 10m, and it goes after down_to_one_after_minutes (10)")))
+    (should (equal (one 1 '(("ivan" . 4)))
+                   (list 'stay '("ivan") (agent-workspace-test-decide--in 6)
+                         "ivan has been idle for 4m: it goes after down_to_one_after_minutes (10)")))
+    ;; Alone, it's the last: the longer time.
+    (should (equal (one 0 '(("ivan" . 10)))
+                   (list 'stay '("ivan") (agent-workspace-test-decide--in 20)
+                         "ivan has been idle for 10m: it goes after down_to_zero_after_minutes (30)")))
+    (should (eq (car (one 0 '(("ivan" . 30)))) 'remove))
+    ;; An issue ready: nobody, whoever's time is over.
+    (let ((ready (one 1 '(("linus" . 90)) :free 1 :row '(:ready 1 :waited 1))))
+      (should (eq (car ready) 'stay))
+      (should-not (nth 1 ready))))
+  (let ((both (agent-workspace-test-decide--pool 1 :rests '(("linus" . 40) ("ivan" . 20) ("joan" . 4)))))
+    (should (equal (plist-get both :agents) '("linus" "ivan")))
+    (should (equal (agent-workspace--scaling-why both "ivan")
+                   "ivan has been idle for 20m, and it goes after down_to_one_after_minutes (15)"))
+    (should (equal (agent-workspace--scaling-why both "linus") (plist-get both :why)))))
+
+;; ====== ITS MIN ======
+
 (ert-deftest agent-workspace-scaling-decide/never-below-its-min ()
-  "Idle however long, a role keeps its min, those asleep, pinned or made for
-one job counted; one above it goes as any."
-  (cl-flet ((one (min &rest keys)
-              (agent-workspace-test-decide--one
-               (apply #'agent-workspace-test-decide--row "builder" :rests 900 keys) :roles `(("builder" :min ,min)))))
-    (should (equal (one 1) '(stay nil "no issue is ready for it, but its min in roles is 1")))
-    (should (equal (one 2 :agents 2 :up 0 :running 0 :pinned 1)
-                   '(stay nil "no issue is ready for it, but its min in roles is 2")))
-    (should (eq (car (one 2 :agents 3)) 'remove))
-    (should (eq (car (one 1 :agents 1 :count 2)) 'remove))
-    (should (eq (car (one 0)) 'remove))))
+  "Idle however long, the pool keeps the sum of its roles' mins, those asleep
+or pinned counted; one above it goes.  A role that never scales has none."
+  (let ((rows (list (agent-workspace-test-decide--row "lead" :running 0 :leads t)
+                    (agent-workspace-test-decide--row "builder" :running 0)
+                    (agent-workspace-test-decide--row "reviewer" :running 0)))
+        (roles '(("lead" :min 4) ("builder" :min 1) ("reviewer" :min 1))))
+    (cl-flet ((pool (&rest options)
+                (agent-workspace-test-decide--said
+                 (car (last (apply #'agent-workspace-test-decide--decided rows :roles roles options))))))
+      (should (equal (pool :rests '(("ken" . 900) ("ada" . 900)))
+                     '(stay nil "the crew has 2 workers, and the mins in roles add up to 2")))
+      (should (equal (pool :rests '(("ken" . 900)) :pinned 1)
+                     '(stay nil "the crew has 2 workers, and the mins in roles add up to 2")))
+      (should (eq (car (pool :rests '(("ken" . 900) ("ada" . 900)) :startable '("ken" "ada"))) 'stay))
+      (should (eq (car (pool :rests '(("ken" . 900) ("ada" . 900) ("eve" . 900)))) 'remove))
+      (should (eq (car (pool :rests '(("ken" . 900) ("ada" . 900)) :exclude-roles '("reviewer"))) 'remove)))))
 
 (ert-deftest agent-workspace-scaling-decide/up-to-its-min ()
-  "Fewer agents than its min: one more, with no issue ready and no wait, one
-of its asleep left so; within every limit, named; not while its last try
-failed, nor for a role that never scales."
-  (cl-flet ((one (min options &rest keys)
-              (apply #'agent-workspace-test-decide--one (apply #'agent-workspace-test-decide--row "builder" keys)
-                     :roles `(("builder" :min ,min)) options)))
-    (should (equal (one 1 nil :agents 0) '(add nil "the crew has no builder, and its min in roles is 1")))
-    (should (equal (one 2 nil) '(add nil "the crew has 1 builder, and its min in roles is 2")))
+  "Fewer workers than its min: one more, with no issue ready and no wait, one
+of its asleep left so; within max_agents, named; not while its last try
+failed."
+  (cl-flet ((one (min busy &rest options)
+              (agent-workspace-test-decide--said
+               (apply #'agent-workspace-test-decide--pool busy :roles `(("builder" :min ,min)) options))))
+    (should (equal (one 1 0) '(add nil "the crew has no worker, and the mins in roles add up to 1")))
+    (should (equal (one 2 1) '(add nil "the crew has 1 worker, and the mins in roles add up to 2")))
     ;; Asleep: it counts, and isn't woken.
-    (should (eq (car (one 1 nil :up 0 :running 0 :startable '("ken"))) 'stay))
-    (should (eq (car (one 2 nil :up 0 :running 0 :startable '("ken"))) 'add))
-    ;; Issues waiting: its first agent, woken; else no wait.
-    (should (equal (one 2 nil :up 0 :running 0 :startable '("ken") :ready 1)
-                   '(wake nil "1 issue is ready for it, and none of its agents runs")))
-    (should (eq (car (one 2 nil :ready 1 :waited 1)) 'add))
-    (should (equal (one 1 '(:crew 8) :agents 0)
-                   '(stay max-agents "the crew has no builder, and its min in roles is 1, but the crew has 8 agents, and max_agents is 8")))
-    (should (eq (cadr (one 5 nil :agents 3)) 'max-per-role))
-    (should (eq (cadr (one 2 nil :max 1)) 'max))
+    (should (eq (car (one 1 0 :startable '("ken"))) 'stay))
+    (should (eq (car (one 2 0 :startable '("ken"))) 'add))
+    (should (equal (one 1 0 :crew 8)
+                   '(stay max-agents "the crew has no worker, and the mins in roles add up to 1, but the crew has 8 agents, and max_agents is 8")))
     (should (string-search "the last one didn't start"
-                           (nth 2 (one 1 nil :agents 0 :tried-until (+ agent-workspace-test-decide--now 480)))))
+                           (nth 2 (one 1 0 :tried (agent-workspace-test-decide--in 8)))))
+    ;; One added for an issue counts up to it: one at a time.
+    (should-not (memq (car (one 1 0 :row '(:ready 1))) '(add wake)))
     (dolist (out '((:leads t) (:labels nil)))
-      (should (eq (car (apply #'one 1 nil :agents 0 out)) 'stay)))
-    (should (eq (car (one 1 '(:exclude-roles ("builder")) :agents 0)) 'stay))))
-
-(ert-deftest agent-workspace-scaling-decide/a-min-after-first-agents ()
-  "Few places left in max_agents: the first agents for waiting issues, then
-those up to a min, then one more.  A min isn't held by the bottleneck."
-  (let ((rows (list (agent-workspace-test-decide--row "builder" :ready 3 :waited 300)
-                    (agent-workspace-test-decide--row "reviewer" :agents 0)
-                    (agent-workspace-test-decide--row "tester" :agents 0 :ready 1 :waited 5)))
-        (roles '(("reviewer" :min 1))))
-    (should (equal (agent-workspace-test-decide--actions rows :roles roles :crew 5) '(add add add)))
-    (should (equal (agent-workspace-test-decide--actions rows :roles roles :crew 6) '(stay add add)))
-    (should (equal (agent-workspace-test-decide--actions rows :roles roles :crew 7) '(stay stay add)))))
+      (should (eq (car (one 1 0 :row out)) 'stay)))
+    (should (eq (car (one 1 0 :exclude-roles '("builder"))) 'stay))))
 
 (ert-deftest agent-workspace-scaling-decide/a-min-out-of-reach ()
-  "A min a limit stops changes nothing else: the role's asleep agent is woken
-for its waiting issues, as with no min.  Nobody started: the limit is why."
-  (cl-flet ((one (min options &rest keys)
-              (apply #'agent-workspace-test-decide--one
-                     (apply #'agent-workspace-test-decide--row "builder" :agents 2 :up 1 :running 1 :startable '("ken") keys)
-                     :roles `(("builder" :min ,min)) options)))
-    (pcase-dolist (`(,min ,options ,keys ,limit)
-                   '((3 (:crew 8 :crew-up 5) nil max-agents)
-                     (3 (:max-per-role 2) nil max-per-role)
-                     (3 nil (:max 2) max)))
-      (let ((waiting (append '(:ready 6 :waited 90) keys)))
-        (should (equal (apply #'one min options waiting) (apply #'one 0 options waiting)))
-        (should (eq (car (apply #'one min options waiting)) 'wake)))
-      ;; Nothing ready, too short a wait, one free, its last try failed.
-      (dolist (more `(nil (:ready 6 :waited 5) (:ready 1 :waited 90 :free 1)
-                          (:ready 6 :waited 90 :tried-until ,(+ agent-workspace-test-decide--now 480))))
-        (let ((decided (apply #'one min options (append more keys))))
-          (should (equal (list (car decided) (cadr decided)) (list 'stay limit)))
-          (should (string-prefix-p "the crew has 2 builders, and its min in roles is 3, but " (nth 2 decided)))))))
-  ;; One more then, in its turn: after those up to a min, one role at a time.
-  (let ((rows (list (agent-workspace-test-decide--row "builder" :agents 2 :up 1 :running 1 :startable '("ken")
-                                                      :max 2 :ready 6 :waited 90)
-                    (agent-workspace-test-decide--row "tester" :ready 6 :waited 300)
-                    (agent-workspace-test-decide--row "reviewer" :agents 0)))
-        (roles '(("builder" :min 3) ("reviewer" :min 1))))
-    (should (equal (agent-workspace-test-decide--actions rows :roles roles) '(stay add add)))
-    (should (equal (agent-workspace-test-decide--actions rows :roles roles :crew 7 :crew-up 5) '(wake stay add)))))
+  "A min that max_agents stops changes nothing else: an asleep worker is
+woken for the waiting issues, as with no min."
+  (let ((rows (list (agent-workspace-test-decide--row "builder" :ready 6 :waited 90))))
+    (dolist (options '((:crew 8 :crew-up 5 :startable ("ken")) (:crew 8 :crew-up 5 :startable ("ken") :roles (("builder" :min 3)))))
+      (let ((decided (apply #'agent-workspace-test-decide--decided rows options)))
+        (should (eq (plist-get (car decided) :action) 'wake))
+        (should (eq (plist-get (cadr decided) :limit) (and (plist-get options :roles) 'max-agents)))))))
 
 ;; ====== THE LIMITS ======
 
 (ert-deftest agent-workspace-scaling-decide/each-limit ()
   "Each limit stops one more, named, when reached or passed, and not one
-short of it; a role's own goes over max_per_role, its file's over none;
-a first agent has max_agents to fit in too."
-  (cl-flet ((one (agents options &rest keys)
+short of it; a role's own goes over max_per_role, its file's over none; a
+role's first worker has max_agents to fit in too."
+  (cl-flet ((one (running options &rest keys)
               (apply #'agent-workspace-test-decide--one
-                     (apply #'agent-workspace-test-decide--row "builder" :agents agents :ready 40 :waited 25 :pace 36000 keys)
+                     (apply #'agent-workspace-test-decide--row "builder" :running running :ready 40 :waited 25 :pace 36000 keys)
                      options)))
-    (pcase-dolist (`(,agents ,options ,keys ,limit ,why)
+    (pcase-dolist (`(,running ,options ,keys ,limit ,why)
                    '((2 nil nil nil nil)
-                     (3 nil nil max-per-role "the crew has 3 builders, and max_per_role is 3")
-                     ;; Yours, above it: no more, and none goes.
-                     (5 nil nil max-per-role "the crew has 5 builders, and max_per_role is 3")
+                     (3 nil nil max-per-role "3 builders run already, and max_per_role is 3")
+                     ;; Yours, above it: no more.
+                     (5 nil nil max-per-role "5 builders run already, and max_per_role is 3")
                      (1 (:roles (("builder" :max 2))) nil nil nil)
-                     (2 (:roles (("builder" :max 2))) nil roles "the crew has 2 builders, and its max in roles is 2")
+                     (2 (:roles (("builder" :max 2))) nil roles "2 builders run already, and its max in roles is 2")
                      (3 (:roles (("builder" :max 4))) nil nil nil)
                      (1 (:roles (("builder" :max 4))) (:max 2) nil nil)
-                     (2 (:roles (("builder" :max 4))) (:max 2) max "the crew has 2 builders, and its role file's max is 2")
+                     (2 (:roles (("builder" :max 4))) (:max 2) max "2 builders run already, as many as the role allows")
+                     (1 (:max-per-role 1) nil max-per-role "1 builder runs already, and max_per_role is 1")
                      (1 (:crew 7) nil nil nil)
                      (1 (:crew 8) nil max-agents "the crew has 8 agents, and max_agents is 8")
                      (1 (:crew 11) nil max-agents "the crew has 11 agents, and max_agents is 8")
                      (0 (:crew 7) nil nil nil)
-                     (0 (:crew 8) nil max-agents "the crew has 8 agents, and max_agents is 8")
-                     ;; One made for one job counts for a limit.
-                     (1 (:max-per-role 2) (:count 2) max-per-role "the crew has 2 builders, and max_per_role is 2")))
-      (let ((decided (apply #'one agents options keys)))
-        (should (equal (list agents options (car decided) (cadr decided))
-                       (list agents options (if limit 'stay 'add) limit)))
+                     (0 (:crew 8) nil max-agents "the crew has 8 agents, and max_agents is 8")))
+      (let ((decided (apply #'one running options keys)))
+        (should (equal (list running options (car decided) (cadr decided))
+                       (list running options (if limit 'stay 'add) limit)))
         (when why (should (string-suffix-p (concat ", but " why) (nth 2 decided))))))))
 
+(ert-deftest agent-workspace-scaling-decide/the-last-place ()
+  "The pool's last place isn't for a role that has a worker busy: its next
+issue waits and says so, while a role with none gets it at once.  A pool of
+one place keeps none."
+  (let ((builder (agent-workspace-test-decide--row "builder" :running 3 :ready 4 :waited 90))
+        (options '(:max-per-role 8 :places 4 :crew 4)))
+    (should (equal (agent-workspace-test-decide--said (car (apply #'agent-workspace-test-decide--all (list builder) options)))
+                   '(stay last-place "4 issues are ready, the oldest for 1h 30m, and they clear in ~1h with 4, not ~1h 30m, but 3 of the pool's 4 places are taken, and the last is kept for a role with no worker busy")))
+    (should (equal (apply #'agent-workspace-test-decide--actions
+                          (list builder (agent-workspace-test-decide--row "reviewer" :running 0 :ready 1)) options)
+                   '(stay add)))
+    ;; Two places: the builder's one more, then none.
+    (should (eq (car (apply #'agent-workspace-test-decide--one builder (append '(:places 5) options))) 'add)))
+  (should (eq (car (agent-workspace-test-decide--one (agent-workspace-test-decide--row "builder" :running 0 :ready 1)
+                                                     :places 1))
+              'add)))
+
 (ert-deftest agent-workspace-scaling-decide/one-place-left ()
-  "Several roles wanting one, a place left in max_agents: the first agents
-before one more, the longest wait first."
+  "Several roles wanting one, a place left in max_agents: the first workers
+before one more, the longest wait first; those up to the pool's min between."
   (let ((rows (list (agent-workspace-test-decide--row "builder" :ready 3 :waited 300)
-                    (agent-workspace-test-decide--row "tester" :agents 0 :ready 1 :waited 5)
-                    (agent-workspace-test-decide--row "designer" :agents 0 :ready 1 :waited 20))))
+                    (agent-workspace-test-decide--row "tester" :running 0 :ready 1 :waited 5)
+                    (agent-workspace-test-decide--row "designer" :running 0 :ready 1 :waited 20))))
     (should (equal (agent-workspace-test-decide--actions rows :crew 5) '(add add add)))
     (should (equal (agent-workspace-test-decide--actions rows :crew 6) '(stay add add)))
     (should (equal (agent-workspace-test-decide--actions rows :crew 7) '(stay stay add)))
     (should (equal (mapcar (lambda (decision) (plist-get decision :limit))
                            (agent-workspace-test-decide--all rows :crew 7))
-                   '(max-agents max-agents nil)))))
+                   '(max-agents max-agents nil))))
+  (let ((decided (agent-workspace-test-decide--decided
+                  (list (agent-workspace-test-decide--row "builder" :ready 3 :waited 300)) :crew 7
+                  :roles '(("builder" :min 2)))))
+    (should (equal (mapcar (lambda (decision) (plist-get decision :action)) decided) '(stay add)))))
 
 (ert-deftest agent-workspace-scaling-decide/the-roles-left-out ()
   "The lead, a role without labels and those of exclude_roles: never one
-more, never one fewer, each saying why; the same not left out does."
+more, each saying why; the same not left out does."
   (pcase-dolist (`(,keys ,options ,why)
                  '((nil nil nil)
-                   ((:leads t) nil "it leads the crew, and a lead never scales")
+                   ((:leads t) nil "it leads the crew, and no worker leads")
                    ((:labels nil) nil "it has no labels, so no issue is ever ready for it")
-                   (nil (:exclude-roles ("builder")) "exclude_roles leaves it out")))
-    (dolist (figures '((:agents 0 :ready 1) (:agents 1 :ready 3 :waited 90) (:agents 2 :rests 500) (:agents 1 :rests 500)))
+                   (nil (:exclude-roles ("builder")) "exclude_roles leaves it out: only a worker that's free takes its issues")))
+    (dolist (figures '((:running 0 :ready 1) (:running 1 :ready 3 :waited 90)))
       (let ((decided (apply #'agent-workspace-test-decide--one
                             (apply #'agent-workspace-test-decide--row "builder" (append keys figures)) options)))
         (if why
             (should (equal decided (list 'stay nil why)))
-          (should (memq (car decided) '(add remove))))))))
+          (should (eq (car decided) 'add)))))))
 
 (ert-deftest agent-workspace-scaling-decide/until-when-it-waits ()
   "What stays only for now says when that's over: a wait's end, by the role's
-own times too, a failure's next try; t where nobody knows; nil where it
-waits for nothing.  It names the agent that goes then; a limit says itself."
+own time too, a failure's next try; t where nobody knows; nil where it
+waits for nothing.  It names the worker that goes then; a limit says itself."
   (cl-flet ((one (row &rest options) (car (apply #'agent-workspace-test-decide--all (list row) options)))
-            (row (&rest keys) (apply #'agent-workspace-test-decide--row "builder" keys))
-            (in (minutes) (+ agent-workspace-test-decide--now (* 60 minutes))))
-    (let ((idle (one (row :agents 2 :rests '(("grace" . 6) ("ken" . 2))))))
-      (should (equal (plist-get idle :until) (in 9)))
+            (row (&rest keys) (apply #'agent-workspace-test-decide--row "builder" keys)))
+    (let ((idle (agent-workspace-test-decide--pool 0 :rests '(("grace" . 6) ("ken" . 2)))))
+      (should (equal (plist-get idle :until) (agent-workspace-test-decide--in 9)))
       (should (equal (plist-get idle :agents) '("grace"))))
-    (should (equal (plist-get (one (row :agents 2 :rests 6) :roles '(("builder" :down-to-one-after-minutes 20))) :until)
-                   (in 14)))
-    (let ((issues (one (row :ready 2 :waited 4 :rests 90))))
-      (should (equal (plist-get issues :until) (in 6)))
-      (should-not (plist-get issues :agents)))
-    (should (equal (plist-get (one (row :agents 0 :ready 1 :tried-until (in 3))) :until) (in 3)))
+    (should (equal (plist-get (one (row :ready 2 :waited 4)) :until) (agent-workspace-test-decide--in 6)))
+    (should (equal (plist-get (one (row :ready 2 :waited 4) :roles '(("builder" :add-after-minutes 20))) :until)
+                   (agent-workspace-test-decide--in 16)))
+    (should (equal (plist-get (one (row :running 0 :ready 1 :tried-until (agent-workspace-test-decide--in 3))) :until)
+                   (agent-workspace-test-decide--in 3)))
     (should (eq (plist-get (one (row :ready 2)) :until) t))
-    (should (eq (plist-get (one (row :ready 2 :waited 25 :starting 1)) :until) t))
-    (dolist (none (list (row) (row :ready 1 :free 1) (row :agents 1 :rests 6 :pinned 1) (row :agents 0)
-                        (row :rests 90) (row :leads t)))
-      (should-not (plist-get (one none) :until)))
-    (let ((held (one (row :agents 3 :ready 4 :waited 25))))
-      (should (equal (plist-get held :held) "the crew has 3 builders, and max_per_role is 3"))
+    (should (eq (plist-get (one (row :ready 2 :waited 25) :starting 1) :until) t))
+    (dolist (none (list (one (row)) (one (row :ready 1) :free 1) (one (row :running 0)) (one (row :leads t))
+                        (agent-workspace-test-decide--pool 0 :pinned 1)
+                        (agent-workspace-test-decide--pool 0 :rests '(("ken" . 90)))))
+      (should-not (plist-get none :until)))
+    (let ((held (one (row :running 3 :ready 4 :waited 25))))
+      (should (equal (plist-get held :held) "3 builders run already, and max_per_role is 3"))
       (should-not (plist-get held :until)))))
 
 ;; ====== WHAT IT KNOWS ======
@@ -469,8 +509,11 @@ waits for nothing.  It names the agent that goes then; a limit says itself."
   "The project's roles.")
 
 (defun agent-workspace-test-decide--agent (name role state &optional issue)
-  "An agent NAME of ROLE in STATE, of no crew, holding ISSUE."
-  (agent-workspace--make-agent :name name :role role :state state :issue issue :project "/p/"))
+  "An agent NAME in STATE, of no crew, holding ISSUE: a worker, unless it leads.
+ROLE: its issue's, or nil."
+  (let ((agent (agent-workspace--make-agent :name name :role role :state state :issue issue :project "/p/")))
+    (unless (equal role "lead") (agent-workspace--worker-set agent t))
+    agent))
 
 (defun agent-workspace-test-decide--iso (minutes)
   "MINUTES before the tests' time, as bd writes it."
@@ -484,7 +527,22 @@ waits for nothing.  It names the agent that goes then; a limit says itself."
 (defun agent-workspace-test-decide--rows (data agents closed history now)
   "The figures of /p/'s roles at NOW, by the coordinator's queue.
 DATA, AGENTS, CLOSED and HISTORY: as `agent-workspace--queue-of' takes them."
-  (agent-workspace--scaling-rows "/p/" (agent-workspace--queue-of "/p/" data agents closed history now) now))
+  (plist-get (agent-workspace-test-decide--known data agents closed history now) :roles))
+
+(defun agent-workspace-test-decide--known (data agents closed history now)
+  "What `agent-workspace--scaling-facts' makes of the coordinator's queue.
+DATA, AGENTS, CLOSED, HISTORY and NOW: as `agent-workspace--queue-of' takes
+them.  No limit of scaling's options."
+  (cl-letf (((symbol-function 'agent-workspace-coordinator-queue)
+             (lambda (&rest _) (agent-workspace--queue-of "/p/" data agents closed history now)))
+            ((symbol-function 'agent-workspace-agents) (lambda (&rest _) agents)))
+    (agent-workspace--scaling-facts "/p/" nil now)))
+
+(defun agent-workspace-test-decide--workers (data agents &rest keys)
+  "KEYS of the workers' figures, by DATA and AGENTS, the history not read."
+  (let ((workers (plist-get (agent-workspace-test-decide--known data agents nil nil agent-workspace-test-decide--now)
+                            :workers)))
+    (mapcar (lambda (key) (plist-get workers key)) keys)))
 
 (defmacro agent-workspace-test-decide (flows &rest body)
   "BODY with the tests' roles and FLOWS, every loop on, none idle yet."
@@ -496,20 +554,19 @@ DATA, AGENTS, CLOSED and HISTORY: as `agent-workspace--queue-of' takes them."
      ,@body))
 
 (ert-deftest agent-workspace-scaling-decide/its-figures ()
-  "The queue is what a new agent would take: one sent back, nobody's,
-but not one assigned to an agent, nor one you hold.  A wait counts once its history is read since it
-last changed.  An agent that isn't free is on something, an issue or not
-\(eve, linus: 2 beside the 3 ready).  One made for one job counts for the limits alone; one asleep
-is there, not running."
+  "A role's queue is what a worker would take: one sent back, nobody's,
+but not one assigned to an agent, nor one you hold.  A wait counts once its
+history is read since it last changed.  Its workers are those busy with an
+issue of it; the free ones are the pool's."
   (agent-workspace-test-decide nil
-    (let* ((once (agent-workspace-test-decide--agent "job" "builder" 'working))
-           (ken (agent-workspace-test-decide--agent "ken" "builder" 'nap))
+    (let* ((ken (agent-workspace-test-decide--agent "ken" nil 'nap))
            (agents (list (agent-workspace-test-decide--agent "ada" "lead" 'desk)
                          (agent-workspace-test-decide--agent "linus" "builder" 'working "b-1")
-                         ken once
-                         (agent-workspace-test-decide--agent "sam" "builder" 'asleep)
-                         (agent-workspace-test-decide--agent "eve" "builder" 'waking)))
-           (data (list :ready (list (agent-workspace-test-decide--issue "b-2" "builder" "build" 500)
+                         ken
+                         (agent-workspace-test-decide--agent "sam" nil 'asleep)
+                         (agent-workspace-test-decide--agent "eve" nil 'waking)))
+           (data (list :ready (list (agent-workspace-test-decide--issue "r-0" "reviewer" "review" 9)
+                                    (agent-workspace-test-decide--issue "b-2" "builder" "build" 500)
                                     (agent-workspace-test-decide--issue "b-3" "builder" "build" 400 "")
                                     (agent-workspace-test-decide--issue "b-4" "builder" "build" 600)
                                     (agent-workspace-test-decide--issue "b-5" "builder" "build" 900 "linus")
@@ -522,44 +579,40 @@ is there, not running."
                   (seq-find (lambda (row) (equal (plist-get row :role) role))
                             (agent-workspace-test-decide--rows data agents nil history
                                                              agent-workspace-test-decide--now)))))
-      (cl-letf (((symbol-function 'agent-workspace-once-p) (lambda (agent) (eq agent once))))
-        (setf (agent-workspace-agent-loop ken) t)
-        ;; b-2 handed on, or sent back, 20 minutes ago; b-3 never; b-4 changed since read.
-        (puthash "b-2" (list :updated "new" :ready (list :labelled (list (cons "build" (agent-workspace-test-decide--ago 20)))))
-                 history)
-        (puthash "b-4" (list :updated "old") history)
-        (let ((builder (funcall row "builder" history)))
-          (should (equal (mapcar (lambda (key) (plist-get builder key))
-                                 '(:agents :count :running :starting :free :ready :left :max :onward :pace :idle))
-                         '(4 5 3 1 1 3 5 5 ("reviewer") nil 2)))
-          (should (= (plist-get builder :since) (agent-workspace-test-decide--ago 20))))
-        (puthash "b-3" (list :updated "new") history)
-        (should (= (plist-get (funcall row "builder" history) :since) (agent-workspace-test-decide--ago 400)))
-        (should-not (plist-get (funcall row "builder" nil) :since))
-        (should (equal (mapcar (lambda (key) (plist-get (funcall row "reviewer" history) key)) '(:agents :ready :left :free))
-                       '(0 0 0 0)))
-        (should (plist-get (funcall row "lead" history) :leads))))))
+      (dolist (agent agents) (setf (agent-workspace-agent-loop agent) t))
+      ;; b-2 handed on, or sent back, 20 minutes ago; b-3 never; b-4 changed since read.
+      (puthash "b-2" (list :updated "new" :ready (list :labelled (list (cons "build" (agent-workspace-test-decide--ago 20)))))
+               history)
+      (puthash "b-4" (list :updated "old") history)
+      (let ((builder (funcall row "builder" history)))
+        (should (equal (mapcar (lambda (key) (plist-get builder key)) '(:running :ready :left :max :onward :pace))
+                       '(1 3 4 5 ("reviewer") nil)))
+        (should (= (plist-get builder :since) (agent-workspace-test-decide--ago 20))))
+      (puthash "b-3" (list :updated "new") history)
+      (should (= (plist-get (funcall row "builder" history) :since) (agent-workspace-test-decide--ago 400)))
+      (should-not (plist-get (funcall row "builder" nil) :since))
+      (should (equal (mapcar (lambda (key) (plist-get (funcall row "reviewer" history) key)) '(:running :ready :left))
+                     '(0 1 1)))
+      (should (plist-get (funcall row "lead" history) :leads))
+      ;; The lead isn't one of them.
+      (should (equal (agent-workspace-test-decide--workers data agents :count :free :starting :startable :idle)
+                     '(4 1 1 ("sam") 2)))
+      (should (equal (plist-get (agent-workspace-test-decide--known data agents nil nil agent-workspace-test-decide--now)
+                                :ready)
+                     '("reviewer" "builder" "builder" "builder"))))))
 
 (ert-deftest agent-workspace-scaling-decide/free-to-take-one ()
-  "Free is an agent whose loop would take an issue now.  Not one whose turn
+  "Free is a worker that would be given an issue now.  Not one whose turn
 ended with its issue still in progress, by its own or by bd's, nor one with
-something typed, queued, in the background or given: its role gets one
-more, and as a later role it holds the work up."
+something typed, queued, in the background or given."
   (agent-workspace-test-decide nil
     (let* ((agent-workspace--given (make-hash-table :test #'eq))
            (held nil)
-           (ken (agent-workspace-test-decide--agent "ken" "builder" 'desk))
+           (ken (agent-workspace-test-decide--agent "ken" nil 'desk))
            (data (list :ready (list (agent-workspace-test-decide--issue "b-2" "builder" "build" 90))))
-           (history (make-hash-table :test #'equal))
-           (row (lambda (&rest more)
-                  (seq-find (lambda (row) (equal (plist-get row :role) "builder"))
-                            (agent-workspace-test-decide--rows (append more data) (list ken) nil history
-                                                             agent-workspace-test-decide--now))))
-           (free (lambda (&rest more) (plist-get (apply row more) :free)))
+           (free (lambda (&rest more) (car (agent-workspace-test-decide--workers (append more data) (list ken) :free))))
            (doing (list (agent-workspace-test-decide--issue "b-1" nil "build" 900 "ken"))))
-      (puthash "b-2" (list :updated "") history)
-      (cl-letf (((symbol-function 'agent-workspace-once-p) #'ignore)
-                ((symbol-function 'agent-workspace--idle-p) (lambda (_) (not held))))
+      (cl-letf (((symbol-function 'agent-workspace--idle-p) (lambda (_) (not held))))
         (should (= (funcall free) 0))
         (setf (agent-workspace-agent-loop ken) t)
         (dolist (state '(desk done nap))
@@ -569,16 +622,6 @@ more, and as a later role it holds the work up."
           (should (= (funcall free :doing doing) 0))
           (setf (agent-workspace-agent-issue ken) "b-1")
           (should (= (funcall free) 0))
-          ;; It counts as on it; so one more comes, and no more of a role
-          ;; before it.
-          (let ((figures (funcall row :doing doing)))
-            (should (= (plist-get figures :left) 2))
-            (should (equal (agent-workspace-test-decide--actions (list figures)) '(add)))
-            (should (equal (agent-workspace-test-decide--actions
-                            (list (agent-workspace-test-decide--row "planner" :ready 4 :waited 200
-                                                                    :onward '("builder"))
-                                  figures))
-                           '(stay add))))
           (setf (agent-workspace-agent-issue ken) nil)
           (setq held t)
           (should (= (funcall free) 0))
@@ -591,31 +634,32 @@ more, and as a later role it holds the work up."
         (should (= (funcall free) 0))))))
 
 (ert-deftest agent-workspace-scaling-decide/one-that-doesn-t-run ()
-  "Asleep, or stuck without an issue, its loop on: one to start again, not
-running.  Its loop off, holding an issue: not to start.  Its loop about to
-try it again: starting.  An issue an agent just took isn't ready any more,
-though the issues were fetched before."
+  "Asleep, or stuck without an issue, its loop on: one to start again.  Its
+loop off, or holding an issue: not one.  About to be tried again: starting.
+An issue a worker just took isn't ready any more, though the issues were
+fetched before."
   (agent-workspace-test-decide nil
     (let* ((agent-workspace--dispatch-runs (make-hash-table :test #'eq))
-           (ada (agent-workspace-test-decide--agent "ada" "builder" 'stuck))
-           (ken (agent-workspace-test-decide--agent "ken" "builder" 'asleep))
+           (ada (agent-workspace-test-decide--agent "ada" nil 'stuck))
+           (ken (agent-workspace-test-decide--agent "ken" nil 'asleep))
            (data (list :ready (list (agent-workspace-test-decide--issue "b-1" "builder" "build" 90)
                                     (agent-workspace-test-decide--issue "b-2" "builder" "build" 90))))
-           (figures (lambda (&rest keys)
-                      (let ((row (seq-find (lambda (row) (equal (plist-get row :role) "builder"))
-                                           (agent-workspace-test-decide--rows data (list ada ken) nil nil
-                                                             agent-workspace-test-decide--now))))
-                        (mapcar (lambda (key) (plist-get row key)) keys)))))
-      (cl-letf (((symbol-function 'agent-workspace-once-p) #'ignore))
-        (should (equal (funcall figures :startable :running :up :count :ready) '(nil 1 1 2 2)))
-        (setf (agent-workspace-agent-loop ada) t
-              (agent-workspace-agent-loop ken) t)
-        (should (equal (funcall figures :startable :running :up :starting) '(("ken" "ada") 0 0 0)))
-        (agent-workspace--dispatch-put ada :timer 'soon)
-        (should (equal (funcall figures :startable :running :up :starting) '(("ken") 1 1 1)))
-        (agent-workspace--dispatch-put ada :timer nil)
-        (setf (agent-workspace-agent-issue ada) "b-1")
-        (should (equal (funcall figures :startable :running :starting :ready) '(("ken") 1 0 1)))))))
+           (figures (lambda () (agent-workspace-test-decide--workers data (list ada ken) :startable :starting :count))))
+      (should (equal (funcall figures) '(nil 0 2)))
+      (setf (agent-workspace-agent-loop ada) t
+            (agent-workspace-agent-loop ken) t)
+      (should (equal (funcall figures) '(("ken" "ada") 0 2)))
+      (agent-workspace--dispatch-put ada :timer 'soon)
+      (should (equal (funcall figures) '(("ken") 1 2)))
+      (agent-workspace--dispatch-put ada :timer nil)
+      (setf (agent-workspace-agent-issue ada) "b-1"
+            (agent-workspace-agent-role ada) "builder")
+      (should (equal (funcall figures) '(("ken") 0 2)))
+      (should (= (plist-get (seq-find (lambda (row) (equal (plist-get row :role) "builder"))
+                                      (agent-workspace-test-decide--rows data (list ada ken) nil nil
+                                                                         agent-workspace-test-decide--now))
+                            :ready)
+                 1)))))
 
 (ert-deftest agent-workspace-scaling-decide/idle-since ()
   "An agent is idle since it came to rest itself, whatever another does: a
@@ -666,29 +710,25 @@ it does.  Not at work, or holding an issue."
         (clrhash agent-workspace--queue-rested)
         (should (equal (funcall idle) '(1000 1000)))))))
 
-(ert-deftest agent-workspace-scaling-decide/who-goes-of-its-role ()
-  "The idle ones of a role, each with since when, the longest first; not one
-at work, holding an issue, or pinned.  One whose issue is in review, nobody's
-or a reviewer's, is idle."
+(ert-deftest agent-workspace-scaling-decide/who-goes ()
+  "The idle workers, each with since when, the longest first; not one at
+work, holding an issue, or pinned, nor an agent with a role of its own.  One
+whose issue is in review, nobody's or another's, is idle."
   (agent-workspace-test-decide nil
     (let* ((agents (mapcar (pcase-lambda (`(,name ,state ,since))
-                             (let ((agent (agent-workspace-test-decide--agent name "builder" state)))
+                             (let ((agent (agent-workspace-test-decide--agent name (and (equal name "ada") "lead") state)))
                                (puthash agent since agent-workspace--queue-rested)
                                agent))
-                           '(("grace" working 1) ("ivan" nap 400) ("linus" asleep 100) ("joan" desk 200) ("ken" nap 50))))
-           (row (lambda (&rest data)
-                  (seq-find (lambda (row) (equal (plist-get row :role) "builder"))
-                            (agent-workspace-test-decide--rows data agents nil nil 1000)))))
-      (cl-letf (((symbol-function 'agent-workspace-once-p) #'ignore)
-                ((symbol-function 'agent-workspace-pinned-p)
+                           '(("ada" nap 10) ("grace" working 1) ("ivan" nap 400) ("linus" asleep 100) ("joan" desk 200)
+                             ("ken" nap 50))))
+           (figures (lambda (&rest data) (agent-workspace-test-decide--workers data agents :going :count :idle :pinned))))
+      (cl-letf (((symbol-function 'agent-workspace-pinned-p)
                  (lambda (agent) (equal (agent-workspace-agent-name agent) "ken"))))
-        (let ((builder (funcall row :doing (list (agent-workspace-test-decide--issue "b-1" nil "build" 900 "joan")))))
-          (should (equal (plist-get builder :going) '(("linus" . 100) ("ivan" . 400))))
-          (should (equal (mapcar (lambda (key) (plist-get builder key)) '(:agents :idle :pinned)) '(5 3 1))))
+        (should (equal (funcall figures :doing (list (agent-workspace-test-decide--issue "b-1" nil "build" 900 "joan")))
+                       '((("linus" . 100) ("ivan" . 400)) 5 3 1)))
         (dolist (reviewer '(nil "eve"))
-          (should (equal (plist-get (funcall row :ready (list (agent-workspace-test-decide--issue
-                                                               "b-1" "reviewer" "review" 900 reviewer)))
-                                    :going)
+          (should (equal (car (funcall figures :ready (list (agent-workspace-test-decide--issue
+                                                             "b-1" "reviewer" "review" 900 reviewer))))
                          '(("linus" . 100) ("joan" . 200) ("ivan" . 400)))))))))
 
 (ert-deftest agent-workspace-scaling-decide/where-its-work-goes-on ()
@@ -715,7 +755,7 @@ hands-to, and theirs, \"any\" aside; not two that go on to each other."
 
 (ert-deftest agent-workspace-scaling-decide/a-project-s-decisions ()
   "A project's, from its issue list, its pulse and its crew: a decision a
-role, no process run, the crew as it was.  Its app not open, its issues not
+role, then the pool's, no process run, the crew as it was.  Its app not open, its issues not
 fetched or bd failing: every role stays, saying so."
   (agent-workspace-test-decide nil
     (let* ((app nil)
@@ -757,9 +797,9 @@ fetched or bd failing: every role stays, saying so."
             (cl-flet ((decided () (mapcar (lambda (decision) (list (plist-get decision :role) (plist-get decision :action)))
                                           (agent-workspace-scaling-decisions project))))
               ;; The closed issues not fetched yet: no wait is known.
-              (should (equal (decided) '(("lead" stay) ("builder" stay) ("reviewer" add))))
+              (should (equal (decided) '(("lead" stay) ("builder" stay) ("reviewer" add) (nil stay))))
               (with-current-buffer pulse (setq agent-workspace--pulse-closed-day "2026-12-25"))
-              (should (equal (decided) '(("lead" stay) ("builder" add) ("reviewer" add)))))
+              (should (equal (decided) '(("lead" stay) ("builder" add) ("reviewer" add) (nil stay)))))
             (should (equal (agent-workspace-agents project) crew))
             (should (equal (mapcar #'agent-workspace-agent-state crew) '(desk working home))))
         (kill-buffer issues)

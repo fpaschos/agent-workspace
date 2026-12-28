@@ -254,6 +254,135 @@ One whose issue left it meanwhile has none; one with no issue, none."
                                     (should-not (agent-workspace-agent-issue cid))
                                     (should-not (agent-workspace-agent-role dan))))))
 
+;; ====== A CREW FROM BEFORE WORKERS ======
+
+(defun agent-workspace-test-workers--older (project)
+  "PROJECT's crew as one was before workers, its agents each in a role.
+ada, a builder at work on an issue, a file of hers not committed; bea, a
+builder, a commit on her branch, a model given by hand; cid, a reviewer,
+asleep; dan, a builder, pinned; all looping; eve, a builder, her loop off;
+sue, a scribe, and max, a lead.  ada's issue."
+  (write-region "---\ndescription: leads\nlabels: crew\nleads: true\n---\nLead.\n" nil
+                (expand-file-name ".agent-workspace/roles/chief.md" project))
+  (let ((id (agent-workspace-test-dispatch--issue project "hold: the lexer" "build" 1))
+        (agents (cl-loop for (name role . keys) in '(("ada" "builder") ("bea" "builder" :model "opus") ("cid" "reviewer")
+                                                     ("dan" "builder") ("eve" "builder") ("sue" "scribe") ("max" "chief"))
+                         collect (apply #'agent-workspace-create :role role :name name keys))))
+    (agent-workspace-test-dispatch--all-in agents 'desk 30)
+    (pcase-let ((`(,ada ,bea ,cid ,dan . ,_) agents))
+      (agent-workspace-give-issue ada id "hold: the lexer" "task")
+      (agent-workspace-test-workers--holding ada id "builder")
+      (write-region "half done\n" nil (expand-file-name "draft" (agent-workspace-agent-worktree ada)))
+      (let ((default-directory (agent-workspace-agent-worktree bea)))
+        (write-region "done\n" nil "work")
+        (agent-workspace-test-dispatch--run "git" "add" "work")
+        (agent-workspace-test-dispatch--run "git" "commit" "-q" "-m" "her work"))
+      (agent-workspace-sleep cid)
+      (agent-workspace-pin dan t)
+      ;; As L did then.
+      (dolist (agent (list ada bea cid dan))
+        (setf (agent-workspace-agent-loop agent) t)))
+    id))
+
+(defun agent-workspace-test-workers--crew-now (project)
+  "PROJECT's crew: (NAME WORKER ROLE ISSUE LOOP PINNED MODEL) each, by name."
+  (sort (mapcar (lambda (agent)
+                  (list (agent-workspace-agent-name agent) (and (agent-workspace-worker-p agent) t)
+                        (agent-workspace-agent-role agent) (agent-workspace-agent-issue agent)
+                        (agent-workspace-agent-loop agent) (and (agent-workspace-pinned-p agent) t)
+                        (agent-workspace-agent-model agent)))
+                (agent-workspace-agents project))
+        (lambda (one other) (string< (car one) (car other)))))
+
+(defun agent-workspace-test-workers--kept (project)
+  "What each agent of PROJECT keeps: (NAME COLOUR WORKTREE BRANCH) each, by name."
+  (sort (mapcar (lambda (agent)
+                  (list (agent-workspace-agent-name agent) (agent-workspace-agent-colour agent)
+                        (agent-workspace-agent-worktree agent) (agent-workspace-agent-branch agent)))
+                (agent-workspace-agents project))
+        (lambda (one other) (string< (car one) (car other)))))
+
+(defun agent-workspace-test-workers--nothing-lost (project id)
+  "Fail unless ada holds ID in bd still, and what she and bea did is there."
+  (should (equal (agent-workspace-test-dispatch--holder project id) '("in_progress" . "ada")))
+  (should (file-exists-p (expand-file-name "draft" (agent-workspace-agent-worktree (agent-workspace-agent "ada" project)))))
+  (let ((default-directory project))
+    (should (equal (string-trim (agent-workspace-test-dispatch--run "git" "log" "-1" "--format=%s" "agent/bea")) "her work"))))
+
+(defun agent-workspace-test-workers--said-moved (project)
+  "What PROJECT's room said of who is a worker from now on."
+  (seq-filter (lambda (text) (string-search " now workers" text))
+              (mapcar (lambda (entry) (or (plist-get entry :text) ""))
+                      (agent-workspace-test-json-lines
+                       (expand-file-name ".agent-shell/agent-workspace/room.jsonl" project)))))
+
+(ert-deftest agent-workspace-workers/an-older-crew-at-work ()
+  "The code loaded over a crew at work: those that looped are workers, one
+holding an issue in its role until it's done, each in the session it has;
+the others as they were.  Said once, what one had of its own too; loaded
+again, nothing."
+  (agent-workspace-test-workers "workers-older-at-work"
+    (let* ((id (agent-workspace-test-workers--older project))
+           (kept (agent-workspace-test-workers--kept project))
+           (sessions (lambda () (mapcar #'agent-workspace-agent-buffer (agent-workspace-agents project))))
+           (before (funcall sessions))
+           (now `(("ada" t "builder" ,id t nil nil) ("bea" t nil nil t nil nil) ("cid" t nil nil t nil nil)
+                  ("dan" t nil nil t t nil) ("eve" nil "builder" nil nil nil nil) ("max" nil "chief" nil nil nil nil)
+                  ("sue" nil "scribe" nil nil nil nil))))
+      (dotimes (_ 2)
+        (load "agent-workspace-dispatch" nil t)
+        (should (equal (agent-workspace-test-workers--crew-now project) now)))
+      (should (equal (agent-workspace-test-workers--kept project) kept))
+      (should (equal (funcall sessions) before))
+      (should (eq (agent-workspace-agent-state (agent-workspace-agent "cid" project)) 'asleep))
+      (agent-workspace-test-workers--nothing-lost project id)
+      (should (equal (agent-workspace-test-workers--said-moved project)
+                     '("ada, bea, cid, dan are now workers: once free, each is given the next ready issue, of any role. \
+A worker has its issue's role's kind, model and mode, so bea's model opus went")))
+      ;; Its issue handed on: no role.
+      (let ((ada (agent-workspace-agent "ada" project)))
+        (agent-workspace-loop-set ada nil)
+        (delete-file (expand-file-name "draft" (agent-workspace-agent-worktree ada)))
+        (should (equal (plist-get (agent-workspace-test-workers--finish ada "done") :role) "reviewer"))
+        (should-not (agent-workspace-agent-role ada))))))
+
+(ert-deftest agent-workspace-workers/an-older-crew-started-again ()
+  "A crew.json from before workers: started, the same crew as the code loaded
+over one at work gives, its sessions its own, said once; crew.json has it so,
+and started again nothing more is said."
+  (agent-workspace-test-workers "workers-older-file"
+    (let* ((id (agent-workspace-test-workers--older project))
+           (kept (agent-workspace-test-workers--kept project))
+           (file (expand-file-name agent-workspace-crew-file project))
+           (agent-workspace-loop t)
+           (now (lambda (role issue)
+                  `(("ada" t ,role ,issue t nil nil) ("bea" t nil nil t nil nil) ("cid" t nil nil t nil nil)
+                    ("dan" t nil nil t t nil) ("eve" nil "builder" nil nil nil nil) ("max" nil "chief" nil nil nil nil)
+                    ("sue" nil "scribe" nil nil nil nil)))))
+      (agent-workspace-crew-save project)
+      (should-not (string-search "worker" (with-temp-buffer (insert-file-contents file) (buffer-string))))
+      (dotimes (_ 2)
+        (agent-workspace-close project)
+        (should-not (agent-workspace-agents project))
+        (should (agent-workspace--crew-start project))
+        ;; bd says whose each issue is: those with none have no role, the one
+        ;; asleep too once the app fetched them.
+        (agent-workspace--issues-mine-h
+         project (list :started (1+ (float-time))
+                       :issues (list (agent-workspace--issue `((id . ,id) (status . "in_progress") (assignee . "ada")
+                                                               (labels . ("build")))))))
+        (should (agent-workspace-test-dispatch--wait
+                 (lambda () (equal (agent-workspace-test-workers--crew-now project) (funcall now "builder" id)))))
+        (should (equal (agent-workspace-test-workers--kept project) kept))
+        (should (eq (agent-workspace-agent-state (agent-workspace-agent "cid" project)) 'asleep))
+        (agent-workspace-test-workers--nothing-lost project id)
+        (should (= (length (agent-workspace-test-workers--said-moved project)) 1))
+        (agent-workspace-crew-save project)
+        (should (equal (sort (cl-loop for entry in (plist-get (car (agent-workspace-crew-read project)) :agents)
+                                      when (plist-get entry :worker) collect (plist-get entry :name))
+                             #'string<)
+                       '("ada" "bea" "cid" "dan")))))))
+
 ;; ====== GIVEN ONE, OR NOT ======
 
 (ert-deftest agent-workspace-workers/given-one-of-any-role ()
@@ -305,16 +434,16 @@ worker isn't given a build, by you or by the coordinator, which says why."
       (agent-workspace-test-workers--holding bob one "builder")
       (pcase-let ((`(,how ,why) (funcall (agent-workspace-test-dispatch--ask cid two "hold: the parser"))))
         (should-not how)
-        (should (string-search "1 builder run already, as many as the role allows" why)))
+        (should (string-search "1 builder runs already, as many as the role allows" why)))
       (agent-workspace-loop-set cid t)
       (agent-workspace-test-dispatch--all-in (list cid) 'nap)
       (should (equal (agent-workspace-test-dispatch--holder project two) '("open" . nil))))))
 
 (ert-deftest agent-workspace-workers/matched ()
-  "Each ready issue to the agent free the longest that can take it, a worker
-or its role's own; one assigned to a worker to it, whatever its role; at its
-role's max, no worker, and why."
-  (agent-workspace-test-workers--crew '(("ken" "builder" :loop t) ("bob" nil :worker t :loop t) ("cid" nil :worker t :loop t))
+  "Each ready issue to the worker free the longest, never to an agent with a
+role of its own; one assigned to a worker to it, whatever its role; at its
+role's max, that agent counted, or with the last place left, none, and why."
+  (agent-workspace-test-workers--crew '(("ken" "builder") ("bob" nil :worker t :loop t) ("cid" nil :worker t :loop t))
     (let ((agent-workspace--queue-rested (make-hash-table :test #'eq))
           (agent-workspace--issues-left (make-hash-table :test #'eq))
           (buffer (generate-new-buffer " *a session*"))
@@ -332,15 +461,16 @@ role's max, no worker, and why."
                      do (setf (agent-workspace-agent-buffer (agent name)) buffer)
                      (puthash (agent name) (- 1766512800.0 (* 60 minutes)) agent-workspace--queue-rested))
             (should (equal (funcall match (funcall issue "p-1" "build") (funcall issue "p-2" "build") (funcall issue "p-3" "test"))
-                           '((("p-1" . "bob") ("p-2" . "ken") ("p-3" . "cid")))))
+                           '((("p-1" . "bob") ("p-3" . "cid")) "all 2 of the pool's places are taken")))
             (should (equal (funcall match (funcall issue "p-1" "review" "cid")) '((("p-1" . "cid")))))
-            ;; None left.
             (should (equal (funcall match (funcall issue "p-1" "test") (funcall issue "p-2" "test") (funcall issue "p-3" "test"))
-                           '((("p-1" . "bob") ("p-2" . "cid")) "no tester or worker is free")))
+                           (let ((why "1 of the pool's 2 places is taken, and the last is kept for a role with no worker busy"))
+                             (list '(("p-1" . "bob")) why why))))
             ;; At its max: ken's one of them.
             (let ((agent-workspace-test-flows--roles '(("builder" :labels ("build") :max 1) ("tester" :labels ("test")))))
               (should (equal (funcall match (funcall issue "p-1" "build") (funcall issue "p-2" "build"))
-                             '((("p-1" . "ken")) "1 builder run already, as many as the role allows")))))
+                             (let ((why "1 builder runs already, as many as the role allows"))
+                               (list nil why why))))))
         (kill-buffer buffer)))))
 
 (ert-deftest agent-workspace-workers/an-agent-for-every-role ()

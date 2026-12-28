@@ -26,11 +26,11 @@
 ;; What scaling (scaling-act.el) waits for, the settings it goes by and what
 ;; it did, as three parts of the flow's pane (flow-pane.el), which draws
 ;; them, while the project's crew.json has scaling on: "Scaling now", a row
-;; for each role that has something to say, or one line; "Scaling's
-;; settings", a line, under it until it's folded every general setting and a
-;; row for each role that differs; "What scaling did", a line, the last things
-;; it did under it likewise.  What acts on a row is the flow's pane's: RET or
-;; a click opens its agent.
+;; for each role that has something to say, then one for the idle workers, or
+;; one line; "Scaling's settings", a line, under it until it's folded every
+;; general setting and a row for each role that differs; "What scaling did", a
+;; line, the last things it did under it likewise.  What acts on a row is the
+;; flow's pane's: RET or a click opens its agent.
 ;;
 ;; NOW, FROM ITS OWN LOOKS
 ;; What it waits for is what its last look decided (its :decisions in the
@@ -74,7 +74,7 @@
 (defconst agent-workspace--flow-scaling-most 20
   "The things scaling did that the flow's pane lists, at most.")
 
-(defconst agent-workspace--flow-scaling-columns '("Role" "Min" "Max" "Add after" "To 1 after" "To 0 after")
+(defconst agent-workspace--flow-scaling-columns '("Role" "Min" "Max" "Add after")
   "The columns of a role's own values in scaling's settings.")
 
 (defconst agent-workspace--flow-scaling-actions
@@ -144,9 +144,10 @@ nothing holds, else the first and why each stays.  nil: they left since."
 
 (defun agent-workspace--flow-scaling-waits (project now)
   "What PROJECT's scaling waits for at NOW, by its last look: a plist each.
-For each role that has something to say: :role; :agent, the one it's about,
-or nil; :why, in words; :until, when that's over, a `float-time', next (at
-its next look) or t (nobody knows); :held, non-nil for a limit."
+For each role that has something to say, then the pool of workers: :role, or
+\"workers\" for the pool's; :agent, the one it's about, or nil; :why, in
+words; :until, when that's over, a `float-time', next (at its next look) or
+t (nobody knows); :held, non-nil for a limit."
   (seq-keep
    (lambda (decision)
      (let ((why (plist-get decision :why)))
@@ -156,12 +157,12 @@ its next look) or t (nobody knows); :held, non-nil for a limit."
                                         :until 'next))
                            ('remove (agent-workspace--flow-scaling-going project decision now))
                            (_ (cond ((plist-get decision :limit)
-                                     (list :why (format "no %s added: %s" (plist-get decision :role) why)
+                                     (list :why (concat "no worker added: " why)
                                            :until t :held t))
                                     ((plist-get decision :until)
                                      (list :agent (car (plist-get decision :agents)) :why why
                                            :until (plist-get decision :until))))))))
-         (append (list :role (plist-get decision :role)) wait))))
+         (append (list :role (or (plist-get decision :role) "workers")) wait))))
    (agent-workspace--scaling-get project :decisions)))
 
 ;; ====== ITS PARTS ======
@@ -187,7 +188,7 @@ KEY tells the row from another about the same agent."
    ((not (agent-workspace--scaling-get project :decisions)) "it looks at the queues in a moment.")
    ((agent-workspace--scaling-get project :unknown)
     (format "it waits for the issues: %s." (agent-workspace--scaling-get project :unknown)))
-   ((not waits) "it waits for nothing, no role needs one more agent, or one fewer.")))
+   ((not waits) "it waits for nothing, no role needs one more worker, and none is idle.")))
 
 (defun agent-workspace--flow-scaling-now (project agents now)
   "What PROJECT's scaling waits for at NOW, a component.  AGENTS: its crew.
@@ -264,17 +265,15 @@ pane's: too narrow for the two columns, a line each."
 
 (defun agent-workspace--flow-scaling-differs (row options)
   "What ROW's role has of its own by OPTIONS, as a table's row, or nil: nothing.
-ROW, its role file's keys and its name, :role.  Its min, its max, its three
-waiting times, nil for each that is the general one: (\"builder\" nil nil
-\"2m\" nil nil)."
+ROW, its role file's keys and its name, :role.  Its min, its max, how long
+its issues wait, nil for each that is the general one: (\"builder\" nil nil
+\"2m\")."
   (let* ((min (or (agent-workspace--scaling-own row options :min) 0))
          (max (agent-workspace--scaling-role-max row options))
-         (values (append (list (and (> min 0) (number-to-string min))
-                               (and (/= max (plist-get options :max-per-role)) (number-to-string max)))
-                         (mapcar (lambda (key)
-                                   (let ((minutes (car (agent-workspace--scaling-minutes row options key))))
-                                     (and (/= minutes (plist-get options key)) (format "%sm" minutes))))
-                                 '(:add-after-minutes :down-to-one-after-minutes :down-to-zero-after-minutes)))))
+         (minutes (car (agent-workspace--scaling-add-after row options)))
+         (values (list (and (> min 0) (number-to-string min))
+                       (and (/= max (plist-get options :max-per-role)) (number-to-string max))
+                       (and (/= minutes (plist-get options :add-after-minutes)) (format "%sm" minutes)))))
     (when (delq nil (copy-sequence values))
       (cons (plist-get row :role) values))))
 
@@ -293,7 +292,7 @@ after 2m\"."
            :text (if wide "The roles that differ (–: the general one holds):" "The roles that differ:"))
      (if wide
          (list :type "table" :id "scaling-settings-roles" :fill "Role" :columns columns
-               :align '("left" "right" "right" "right" "right" "right") :rows cells)
+               :align '("left" "right" "right" "right") :rows cells)
        (list :type "table" :id "scaling-settings-roles" :fill "Its own" :columns '("Role" "Its own")
              :rows (mapcar (lambda (row)
                              (list (car row)

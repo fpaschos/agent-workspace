@@ -27,8 +27,8 @@
 Its crew lea, a lead (a favourite: a blank before every name on the bars)
 and ken, a builder, their sessions plain buffers (no
 agent runs), at the desk.  Its looks only when called, their figures
-`rows' (nil: none); its flows `flows' (nil: none); bd not run, the minimap
-and the monitors' bar off."
+`rows', the roles' (nil: none), and `workers', the pool's; its flows `flows'
+\(nil: none); bd not run, the minimap and the monitors' bar off."
   (declare (indent 1))
   `(agent-workspace-test-with-reset
      (let* ((project (agent-workspace-test-flow-scaling--project ,name))
@@ -49,9 +49,11 @@ and the monitors' bar off."
             (agent-workspace-minimap nil)
             (agent-workspace-loop nil)
             (rows nil)
+            (workers (agent-workspace-test-flow-scaling--workers))
+            (pool (symbol-function 'agent-workspace--pool))
             (flows nil)
             (app nil))
-       (ignore rows flows app)
+       (ignore rows workers flows app)
        (agent-workspace-test-frame-size 180 45)
        (cl-letf (((symbol-function 'agent-workspace--start)
                   (lambda (agent)
@@ -74,6 +76,12 @@ and the monitors' bar off."
                  ((symbol-function 'agent-workspace-flows) (lambda (&optional _) flows))
                  ((symbol-function 'agent-workspace--pulse-read) #'ignore)
                  ((symbol-function 'agent-workspace--scaling-rows) (lambda (&rest _) rows))
+                 ((symbol-function 'agent-workspace--scaling-workers) (lambda (&rest _) workers))
+                 ;; Its workers at work are the figures'.
+                 ((symbol-function 'agent-workspace--pool)
+                  (lambda (&rest args)
+                    (let ((busy (mapcar (lambda (row) (cons (plist-get row :role) (plist-get row :running))) rows)))
+                      (append (and rows (list :counts busy :working busy)) (apply pool args)))))
                  ((symbol-function 'agent-workspace--queue-unknown) #'ignore))
          (unwind-protect
              (progn
@@ -88,9 +96,12 @@ and the monitors' bar off."
            (set-frame-parameter nil 'agent-workspace nil))))))
 
 (defun agent-workspace-test-flow-scaling--row (role &rest keys)
-  "ROLE's figures: one agent of it busy, nothing ready, with KEYS instead."
-  (append keys (list :role role :labels (list role) :agents 1 :count 1 :up 1 :running 1 :starting 0 :free 0
-                     :ready 0 :left 1 :pace 1800 :idle (length (plist-get keys :going)) :pinned 0)))
+  "ROLE's figures: a worker busy with it, nothing ready, with KEYS instead."
+  (append keys (list :role role :labels (list role) :running 1 :ready 0 :left 1 :pace 1800)))
+
+(defun agent-workspace-test-flow-scaling--workers (&rest keys)
+  "The pool's figures: a worker, busy, with KEYS instead."
+  (append keys (list :count 1 :free 0 :starting 0 :startable nil :idle (length (plist-get keys :going)) :pinned 0)))
 
 (defun agent-workspace-test-flow-scaling--stage ()
   "The stage's windows, top down: their buffers' names."

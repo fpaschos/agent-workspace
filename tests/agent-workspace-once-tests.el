@@ -538,7 +538,7 @@ taken for one gone from it."
         (setf (agent-workspace--app-selected app) bob)
         (should-not (plist-get (agent-workspace--crew-layout project app nil) :selected)))
       (should (equal (agent-workspace-crew-missing project '(:agents (("builder" . 1) ("lead" . 1))))
-                     '(("builder" . 1)))))))
+                     '((nil . 1)))))))
 
 (ert-deftest agent-workspace-once/its-crew-closed ()
   "Its crew closed before its result: not started again; as the crew opens,

@@ -146,9 +146,11 @@
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (declare-function agent-workspace-room-moved "agent-workspace-room")
 (declare-function agent-workspace-room-post "agent-workspace-room")
-(declare-function agent-workspace--crew-worker-p "agent-workspace-workers")
-(declare-function agent-workspace--takes-role-p "agent-workspace-workers")
-(declare-function agent-workspace--worker-full "agent-workspace-workers")
+(declare-function agent-workspace--pool "agent-workspace-coordinator-pool")
+(declare-function agent-workspace--pool-full "agent-workspace-coordinator-pool")
+(declare-function agent-workspace--pool-with "agent-workspace-coordinator-pool")
+(declare-function agent-workspace--worker-role-for "agent-workspace-workers")
+(declare-function agent-workspace--worker-roles "agent-workspace-workers")
 (defvar agent-workspace-flows-directory)
 ;; issues.el's; roles.el's; coordinator-queue.el's.
 (defvar agent-workspace-claim-timeout)
@@ -1069,10 +1071,12 @@ itself, or one of a free agent's: it looks (steps.el, dispatch.el)."
 ;; Who gives them is dispatch.el.  The order: an agent's own first (one you
 ;; assigned to it), then the one it left with changes not committed,
 ;; which its worktree is on still, then those nobody has, as bd ready lists
-;; them.  Only the last are shared out between a role's agents.
+;; them.  Only the last are shared out between the workers.  An agent that
+;; isn't one gets none: it has only what you give it.  How many workers a role
+;; may have at once is the pool's to say (coordinator-pool.el).
 
 (defun agent-workspace--coordinator-queue-role (project issue)
-  "The role whose agents ISSUE of PROJECT, a ready one, is for, or nil.
+  "The role ISSUE of PROJECT, a ready one, is for, or nil.
 By its step in its flow, else by its labels.  nil for one no agent does: an
 epic, or one at a step of yours or one that code does."
   (let* ((labels (plist-get issue :labels))
@@ -1111,37 +1115,53 @@ HELD: as `agent-workspace-coordinator-match' takes it."
                      (and (equal id (plist-get issue :id)) (equal name (agent-workspace-agent-name agent))))
                    held)))
 
-(defun agent-workspace--coordinator-waits (project issue role free held full)
+(defun agent-workspace--coordinator-no-worker (project role pool)
+  "Why no worker of PROJECT is free for ROLE, none being: (REASON . WHY).
+POOL: its workers now, `agent-workspace--pool'.  While it scales, the limit
+that keeps one from being added, or started again, for ROLE."
+  (let* ((workers (seq-filter (lambda (agent) (and (agent-workspace-worker-p agent)
+                                                   (not (eq (agent-workspace-agent-state agent) 'home))))
+                              (agent-workspace-agents project)))
+         (sleeps (seq-some (lambda (worker)
+                             (and (agent-workspace-agent-loop worker)
+                                  (not (agent-workspace-agent-issue worker))
+                                  (memq (agent-workspace-agent-state worker) '(asleep stuck))))
+                           workers))
+         (none (if workers "no worker is free" "the crew has no worker")))
+    (pcase (and (plist-get pool :options) (agent-workspace--pool-full pool role (if sleeps 'wake 'add)))
+      ('nil (cons 'role none))
+      (`(max-agents . ,why) (cons 'limit (concat none ": " why)))
+      (`(,_ . ,why) (cons 'limit why)))))
+
+(defun agent-workspace--coordinator-waits (project issue role free held pool)
   "Why ISSUE of PROJECT, for ROLE, goes to no agent: (REASON . WHY).
-FREE: the agents free, those given another issue too.  FULL: why no worker
-can take ROLE, as its max run, or nil.  HELD, and what REASON and WHY are:
-`agent-workspace-coordinator-match'."
+FREE: the agents free, those given another issue too.  POOL: its workers, as
+they are once those are given (`agent-workspace--pool').  HELD, and what
+REASON and WHY are: `agent-workspace-coordinator-match'."
   (let* ((name (plist-get issue :assignee))
          (yours (not (member name '(nil ""))))
          (agent (and yours (agent-workspace-agent name project)))
-         (able (seq-filter (lambda (other) (if yours (eq other agent) (agent-workspace--takes-role-p other role)))
-                           free))
+         (able (seq-filter (lambda (other) (if yours (eq other agent) (agent-workspace-worker-p other))) free))
          (on (seq-filter #'agent-workspace-agent-loop able))
-         (branch (seq-some (lambda (other) (agent-workspace--coordinator-held held issue other)) on)))
+         (branch (seq-some (lambda (other) (agent-workspace--coordinator-held held issue other)) on))
+         (full (and on (agent-workspace--pool-full pool role))))
     (cond
      ((agent-workspace-paused-p project) '(paused . "the crew is paused"))
      ((and yours (not agent)) (cons 'assignee (format "it's assigned to %s, who isn't in the crew" name)))
-     ((and yours (not (agent-workspace--takes-role-p agent role)))
-      (cons 'assignee (if (agent-workspace-worker-p agent)
-                          (format "it's assigned to %s, a worker, which can't take the role %s" name role)
-                        (format "it's assigned to %s, whose role is %s, and it's for the %ss"
-                                name (agent-workspace-agent-role agent) role))))
+     ((and yours (not (agent-workspace-worker-p agent)))
+      (cons 'off (format "it's assigned to %s, who isn't a worker: it gets only what you give it" name)))
+     ((not (member role (agent-workspace--worker-roles project)))
+      (cons 'role (cdr (agent-workspace--worker-role-for project issue))))
      (branch (cons 'branch branch))
      ((and able (not on))
       (cons 'off (if yours (format "it's assigned to %s, whose loop is off" name)
-                   (format "the loop of every free %s is off"
-                           (if (seq-some #'agent-workspace-worker-p able) (concat role " or worker") role)))))
-     ((and full (seq-some #'agent-workspace-worker-p on)) (cons 'role full))
+                   "the loop of every free worker is off")))
+     (full (cons 'limit (cdr full)))
      (yours (cons 'assignee (format (if on "it's assigned to %s, who gets another issue first"
                                       "it's assigned to %s, who isn't free")
                                     name)))
-     (t (cons 'role (format "no %s is free"
-                            (if (agent-workspace--crew-worker-p project role) (concat role " or worker") role)))))))
+     (on '(role . "the workers that are free get other issues"))
+     (t (agent-workspace--coordinator-no-worker project role pool)))))
 
 (defun agent-workspace-coordinator-match (project issues &optional held agents)
   "Work out which of ISSUES, PROJECT's ready ones, goes to which free agent.
@@ -1158,53 +1178,56 @@ AGENTS: those that may get one now, of the free ones; nil: every one;
 Return a plist:
 :pairs, those to make, an (ISSUE . AGENT) each, an agent in one at most;
 :waiting, the others, a plist each: :issue, :role, the one it's for,
-:reason, and :why, in words, \"no builder is free\".  REASON is one of:
+:reason, and :why, in words, \"no worker is free\".  REASON is one of:
 paused, the crew is;
 assignee, it's assigned to an agent that isn't free, that gets another
-first, or that isn't one for it;
-off, the loop of each agent free for it is;
-branch, HELD says so of an agent free for it;
-role, no agent of its role is free, nor a worker, or those that are get other
-issues; or a worker is, and as many run in its role as it allows.
+first, or that isn't in the crew;
+off, it's assigned to one that takes no issue by itself (not a worker, or its
+loop is off), or the loop of each worker that's free is;
+branch, HELD says so of a worker free for it;
+limit, its role has as many workers as it may have now
+\(`agent-workspace--pool-full'), or the crew as many agents;
+role, no worker is free, or those that are get other issues; or no worker
+takes its role: it leads, or has no labels.
 Both in ISSUES' order.  An issue that no agent does (an epic, a step of
 yours, or one that code does) is in neither.
 
-An issue assigned to an agent goes to that agent only, before any other.
-Then an agent gets the one it left with changes not committed.  Each of the
-rest goes to the agent that has been free longest, of those of its role and
-the workers, which take its role with it.  Changes nothing, and runs neither
-bd nor git."
+Only workers get one, and each takes its issue's role with it.  An issue
+assigned to one goes to that one only, before any other.  Then a worker gets
+the one it left with changes not committed.  Each of the rest goes to the
+worker that has been free longest.  None beyond what its role may have at
+once.  Changes nothing, and runs neither bd nor git."
   (let* ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
          (queue (seq-keep (lambda (issue)
                             (when-let* ((role (agent-workspace--coordinator-queue-role project issue)))
                               (cons issue role)))
                           issues))
-         (free (agent-workspace--coordinator-free project))
+         ;; One left out of AGENTS, as it waits for its next try, say, isn't free.
+         (free (seq-filter (lambda (agent)
+                             (or (null agents) (and (listp agents) (memq agent agents))
+                                 (not (agent-workspace-agent-loop agent))))
+                           (agent-workspace--coordinator-free project)))
          (left (unless (agent-workspace-paused-p project)
                  (seq-filter (lambda (agent)
-                               (and (agent-workspace-agent-loop agent)
-                                    (or (null agents) (and (listp agents) (memq agent agents)))))
+                               (and (agent-workspace-worker-p agent) (agent-workspace-agent-loop agent)))
                              free)))
+         ;; Each pair counts for the next one's limits.
+         (pool (agent-workspace--pool project))
+         (roles (agent-workspace--worker-roles project))
          (pairs nil))
-    (cl-flet* ((full (role worker)
-                 ;; Why WORKER can't take ROLE too, by its max, or nil.
-                 (agent-workspace--worker-full
-                  project role worker
-                  (seq-count (pcase-lambda (`(,issue . ,agent))
-                               (and (agent-workspace-worker-p agent) (equal (cdr (assq issue queue)) role)))
-                             pairs)))
-               (give (fits)
+    (cl-flet* ((give (fits)
                 ;; Each issue not given yet, to the first agent left that
                 ;; FITS says it may go to.
                 (pcase-dolist (`(,issue . ,role) queue)
                   (when-let* (((not (assq issue pairs)))
+                              ((member role roles))
+                              ((not (agent-workspace--pool-full pool role)))
                               (agent (seq-find (lambda (agent)
-                                                 (and (agent-workspace--takes-role-p agent role)
-                                                      (not (and (agent-workspace-worker-p agent) (full role agent)))
-                                                      (funcall fits issue agent)
+                                                 (and (funcall fits issue agent)
                                                       (not (agent-workspace--coordinator-held held issue agent))))
                                                left)))
                     (push (cons issue agent) pairs)
+                    (setq pool (agent-workspace--pool-with pool role))
                     (setq left (remq agent left)))))
               (nobodys-p (issue) (member (plist-get issue :assignee) '(nil ""))))
       (give (lambda (issue agent) (equal (plist-get issue :assignee) (agent-workspace-agent-name agent))))
@@ -1216,7 +1239,7 @@ bd nor git."
                               unless (assq issue pairs)
                               collect (pcase-let ((`(,reason . ,why)
                                                    (agent-workspace--coordinator-waits
-                                                    project issue role free held (full role nil))))
+                                                    project issue role free held pool)))
                                         (list :issue issue :role role :reason reason :why why)))))))
 
 (defun agent-workspace-coordinator-waiting (project)
@@ -1241,8 +1264,7 @@ give at its next look.  Changes nothing, and runs neither bd nor git."
 By the order of `agent-workspace-coordinator-match'."
   (cond ((equal (plist-get issue :assignee) (agent-workspace-agent-name agent)) "it's assigned to it")
         ((equal (plist-get issue :id) (agent-workspace--issue-left-id agent)) "its changes for it are in its worktree")
-        ((agent-workspace-worker-p agent) "it's a worker, the agent free the longest that can take it")
-        (t (format "it's the %s free the longest" (agent-workspace-agent-role agent)))))
+        (t "it's the worker free the longest")))
 
 ;; ====== WHAT IT DID, IN THE LOG ======
 

@@ -23,21 +23,21 @@
 
 ;;; Commentary:
 
-;; With scaling on (scaling.el), the agents its decisions no longer need
+;; With scaling on (scaling.el), the workers its decisions no longer need
 ;; (scaling-decide.el) taken out of the crew.  Here: who is asked to go, in
 ;; which order, and how often.  The coordinator removes it, or says why it
 ;; stays, nothing of its work lost (`agent-workspace-coordinator-remove',
 ;; coordinator-agents.el).
 ;;
 ;; WHO GOES
-;; Any agent but a lead's and a pinned one (pins.el), yours too, once it has
-;; been idle for long enough itself, no issue ready for its role, which has
-;; more than its min: the one idle the longest first, one at a time
-;; (scaling-act.el).  Never the crew's last one: with no agent, a crew isn't
-;; scaled.
+;; Any worker but a pinned one (pins.el), yours too, once it has been idle for
+;; long enough itself, no issue ready that it takes, the crew with more workers
+;; than the sum of its roles' mins: the one idle the longest first, one at a
+;; time (scaling-act.el).  An agent that isn't a worker never.  Nor the crew's
+;; last agent: with none, a crew isn't scaled.
 ;;
 ;; WHO STAYS
-;; One the coordinator refuses to remove, or calls off: the role's next one,
+;; One the coordinator refuses to remove, or calls off: the next one,
 ;; idle for long enough too, goes instead.  Kept by its worktrees, it isn't
 ;; asked for again for 5 minutes; bd not saying what it holds, for one.
 ;;
@@ -92,7 +92,7 @@ The first that the coordinator doesn't refuse; none while one is leaving."
      decisions)))
 
 (defun agent-workspace--scaling-remove (project agent decision)
-  "AGENT of PROJECT asked to be removed, DECISION, its role's, saying why.
+  "AGENT of PROJECT asked to be removed, DECISION, the pool's, saying why.
 Non-nil if the coordinator accepts; what comes of it is said, or kept."
   (let ((name (agent-workspace-agent-name agent))
         (role (agent-workspace-agent-role agent))
@@ -112,7 +112,7 @@ Non-nil if the coordinator accepts; what comes of it is said, or kept."
                                                             agent-workspace--scaling-every))
                                           more)
                               agent-workspace--scaling-kept)
-                     ;; The role's next one, in its place.
+                     ;; The next one, in its place.
                      (agent-workspace--scaling-soon project))))))))
 
 (defun agent-workspace--scaling-goes-p (project agent)

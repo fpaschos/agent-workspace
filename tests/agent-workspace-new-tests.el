@@ -517,9 +517,9 @@ in the rest of its row, its long name widening no column."
                            "✎ scribe        writes issues with you                  1 of 1  at its max"
                            "▶ Worker        an agent with no role of its own: it takes the role of each issue it's given"
                            "➀ For one job   an agent that does one job, returns its result and leaves: its role, then its job"
-                           "⁂ crew/scribe   named as a role                         scribe                       nothing to add         project"
-                           "⁂ pair          mine, with a long description for once  builder 3                    + builder 3            project, replaces the starter"
-                           "⁂ review        write, build, review                    scribe, builder 2, reviewer  + builder 2, reviewer"
+                           "⁂ crew/scribe   named as a role                         scribe                       nothing to add  project"
+                           "⁂ pair          mine, with a long description for once  builder 3                    + worker 3      project, replaces the starter"
+                           "⁂ review        write, build, review                    scribe, builder 2, reviewer  + worker 3"
                            "⇩ Save as the project's crew  the crew as it is (1 agent) in .agent-workspace/crew.json, for you to commit"
                            "✗ broken        line 3: agents wizard: no such role (builder, investigator, reviewer, scribe)")))
           (should (equal (agent-workspace-test-new--crew-rows facts 100)
@@ -529,9 +529,9 @@ in the rest of its row, its long name widening no column."
                            "✎ scribe        writes issues with you                  1 of 1  at its max"
                            "▶ Worker        an agent with no role of its own: it takes the role of each issue it's given"
                            "➀ For one job   an agent that does one job, returns its result and leaves: its role, then its job"
-                           "⁂ crew/scribe   named as a role                         nothing to add"
-                           "⁂ pair          mine, with a long description for once  + builder 3"
-                           "⁂ review        write, build, review                    + builder 2, reviewer"
+                           "⁂ crew/scribe   named as a role                         scribe                       nothing to add"
+                           "⁂ pair          mine, with a long description for once  builder 3                    + worker 3"
+                           "⁂ review        write, build, review                    scribe, builder 2, reviewer  + worker 3"
                            "⇩ Save as the project's crew  the crew as it is (1 agent) in .agent-workspace/crew.json, for you to…"
                            "✗ broken        line 3: agents wizard: no such role (builder, investigator, reviewer, scribe)")))
           (should (equal (agent-workspace-test-new--crew-rows facts 60)
@@ -542,8 +542,8 @@ in the rest of its row, its long name widening no column."
                            "▶ Worker        an agent with no role of its own: it takes …"
                            "➀ For one job   an agent that does one job, returns its res…"
                            "⁂ crew/scribe   named as a role           nothing to add"
-                           "⁂ pair          mine, with a long descr…  + builder 3"
-                           "⁂ review        write, build, review      + builder 2, revi…"
+                           "⁂ pair          mine, with a long descr…  + worker 3"
+                           "⁂ review        write, build, review      + worker 3"
                            "⇩ Save as the project's crew  the crew as it is (1 agent) i…"
                            "✗ broken        line 3: agents wizard: no such role (builde…")))
           ;; Its name alone wider than the narrowest: itself, nothing after.
@@ -561,7 +561,7 @@ in the rest of its row, its long name widening no column."
             (should-not dim)
             (should-not (get-text-property 0 'face icon))
             (should (eq (get-text-property (string-search "scribe" rest) 'face rest) 'shadow))
-            (should-not (get-text-property (string-search "+ builder" rest) 'face rest))))
+            (should-not (get-text-property (string-search "+ worker" rest) 'face rest))))
         ;; Without crews (a role to change, e), as before.
         (should-not (seq-some (lambda (fact) (plist-get (cdr fact) :crew)) (agent-workspace--role-picker project)))))))
 
@@ -580,7 +580,8 @@ again. A crew file left out: refused, naming its file and line."
             (should (equal (mapcar (lambda (agent) (list (agent-workspace-agent-name agent)
                                                          (agent-workspace-agent-role agent)))
                                    made)
-                           '(("ada" "scribe") ("grace" "builder") ("linus" "builder") ("ken" "reviewer"))))
+                           '(("ada" "scribe") ("grace" nil) ("linus" nil) ("ken" nil))))
+            (should (equal (mapcar #'agent-workspace-worker-p made) '(nil t t t)))
             (should (equal (agent-workspace-agents project) made))
             ;; Each as its worktree is there.
             (agent-workspace-test-settled)
@@ -616,11 +617,11 @@ nothing for a crew's request from the shell."
           (agent-workspace-test-new--answering '("review")
             (agent-workspace-new))
           (should (equal offered '((4 nil))))
-          (mapc #'agent-workspace-forget (seq-filter (lambda (agent) (equal (agent-workspace-agent-role agent) "builder"))
+          (mapc #'agent-workspace-forget (seq-filter #'agent-workspace-worker-p
                                                      (agent-workspace-agents project)))
           (agent-workspace-test-new--answering '("solo")
             (should (= 1 (length (agent-workspace-new)))))
-          (should (equal (car offered) '(3 ("build")))))))))
+          (should (equal (car offered) '(2 ("build")))))))))
 
 (ert-deftest agent-workspace-new/for-one-job ()
   "c, For one job picked: its role asked, its name, then its job (left empty,
@@ -885,7 +886,7 @@ again, none; an unknown crew refused, naming the crews there are."
                              :made (vector (list :name "ada" :role "scribe"
                                                  :worktree (expand-file-name ".agent-shell/worktrees/ada" project)
                                                  :branch "agent/ada" :state "desk")
-                                           (list :name "grace" :role "builder"
+                                           (list :name "grace" :role nil :worker t
                                                  :worktree (expand-file-name ".agent-shell/worktrees/grace" project)
                                                  :branch "agent/grace" :state "desk"))))))
       (should (equal (agent-workspace-test-new--request "crew" "{\"name\":\"pair\"}") (list :ok t :made [])))

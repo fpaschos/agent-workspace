@@ -165,24 +165,26 @@ codex...)."
 ;; agent-workspace-check-roles lists them all.
 
 ;; CREWS
-;; The agents a crew should have, made at once (agent-workspace-crews.el): a Markdown file each, NAME.md, its front matter as a role's: a
-;; description and its agents (roles with counts: agents: scribe, builder 2,
-;; reviewer); its new agents loop as any new one does (see LOOPS). It may name
+;; The agents a crew should have, made at once (agent-workspace-crews.el): a
+;; Markdown file each, NAME.md, its front matter as a role's: a description and
+;; its agents (roles with counts: agents: scribe, builder 2, reviewer). Its
+;; roles a worker can take make that many workers (see LOOPS), its others an
+;; agent of the role each. It may name
 ;; the flows it works by (flows: build): picked, it offers to add those the
 ;; project lacks (agent-workspace-flow-starters.el).
 ;; The starters ship in starters/crews/: small
-;; (scribe, builder: you review), full (scribe, builder, reviewer: it reviews),
-;; extended (full, with two builders); a project's own go in
+;; (scribe, builder: you review), full (scribe, builder, reviewer), extended
+;; (full, with two builds at once); a project's own go in
 ;; its .agent-workspace/crews/ (committed), yours in its
 ;; .agent-shell/agent-workspace/crews/ (out of git), a later one replacing
 ;; one of the same name: starter < project < local. In c's menu, after the
 ;; roles: a row each, its icon, name, description, its agents, and what it
-;; would add here (+ builder, reviewer), or, dimmed and refused, nothing to
-;; add. Picked, it makes for each role its count less the crew's agents of
-;; that role (asleep and gone home ones counting, and those crew.json keeps
+;; would add here (+ scribe, worker 2), or, dimmed and refused, nothing to
+;; add. Picked, it makes as many as it counts, less the crew's workers and its
+;; agents of each other role (asleep and gone home ones counting, and those crew.json keeps
 ;; while the crew isn't running), no name asked, as c makes one with its
 ;; name left empty; the room says who was made ("crew full: +
-;; builder ada, reviewer ken"). It only adds: an agent beyond its count,
+;; scribe ada, worker ken, worker rex"). It only adds: an agent beyond its count,
 ;; or of a role it doesn't list, stays as it is. A file's problems are
 ;; warnings naming file and line; an error leaves it out (a role that isn't
 ;; the project's, a count that isn't one, over its role's max:); M-x
@@ -213,14 +215,15 @@ the starters of the same name."
 ;; polled.
 
 ;; LOOPS
-;; (agent-workspace-dispatch.el) An agent's loop is a switch: on, the
-;; coordinator gives it issues; off, it gets only what you give it. On for a
-;; new agent whose role has labels (the issues it's for; a project whose
-;; issues Beads tracks), off for the others (a scribe); L turns one's on or
+;; (agent-workspace-dispatch.el) A worker's loop is a switch: on, the
+;; coordinator gives it issues; off, it gets only what you give it, as an agent
+;; with a role of its own (a lead, a scribe) always does. On for a new worker
+;; (in a project whose issues Beads tracks); L turns one's on or
 ;; off (↻ on its bar; kept in crew.json). Once free (its turn ended, the issue
 ;; it had closed or handed over: still in progress, it waits for you to look),
 ;; it's given the next issue: one you gave it first, else the next ready
-;; one its role's labels say, claimed as itself (bd update --claim: two never
+;; one, of any role with labels that doesn't lead, within the pool's limits
+;; (agent-workspace-coordinator-pool.el), claimed as itself (bd update --claim: two never
 ;; get the same one), on its branch (see ITS BRANCHES), its session fresh for
 ;; it. None left: it naps (☾ "napping: nothing to do"), said once in the
 ;; room and notified, and wakes when one comes (.beads changing; a look every
@@ -230,14 +233,14 @@ the starters of the same name."
 ;; `agent-workspace-loop-retry' seconds later (not an issue whose branch
 ;; another agent still uses: left for later, the next one given); after
 ;; `agent-workspace-loop-failures' in a row it stops, stuck, saying why. A
-;; crew started again brings a looping agent back awake: it's given the next
+;; crew started again brings a looping worker back awake: it's given the next
 ;; ready issue (one you put to sleep stays asleep).
 (defcustom agent-workspace-loop t
   "Non-nil: the coordinator gives issues without you:
-a new agent whose role has labels has its loop on from the start (said in
-the room), and a crew started again brings its looping agents back awake.
-nil: a new agent's loop is off (L turns it on), and a crew started again
-brings its looping agents back asleep: reopening never starts work by
+a new worker has its loop on from the start (said in the room), and a crew
+started again brings its looping workers back awake.
+nil: a new worker's loop is off (L turns it on), and a crew started again
+brings its looping workers back asleep: reopening never starts work by
 itself, waking one does."
   :type 'boolean
   :group 'agent-workspace)

@@ -209,6 +209,7 @@ folded instead); a write changing nothing leaves it as it is
   \"agents\": [
     {
       \"name\": \"ada\",
+      \"worker\": true,
       \"role\": \"builder\",
       \"colour\": \"blue\",
       \"asleep\": true,
@@ -673,20 +674,20 @@ asleep ones asleep, its layout applied; crew.json then as the app has it
   "A crew picked with no crew running (M-x, cmd: no app open): the agents
 crew.json keeps are the crew's, counted as its running ones are, their names
 and initials not given again (doom-pbk.128). Every agent of full kept:
-nothing to add (its row in c's menu says so), nothing made, crew.json only
-looked at. A scribe and a builder kept: a reviewer made; the app opened,
+nothing to add, one from before workers that looped counted as one (its row in c's menu says so), nothing made, crew.json only
+looked at. A scribe and a worker kept: a worker made; the app opened,
 the three run, none asleep for its role's max."
   (agent-workspace-test-saved "crew-meanwhile"
     (let ((full "{\"version\": 2,
  \"agents\": [
   {\"name\": \"ada\", \"role\": \"scribe\"},
-  {\"name\": \"grace\", \"role\": \"builder\"},
-  {\"name\": \"linus\", \"role\": \"reviewer\"}
+  {\"name\": \"grace\", \"worker\": true},
+  {\"name\": \"linus\", \"role\": \"reviewer\", \"loop\": true}
  ]}
 "))
       (agent-workspace-test-saved--write project full)
       (should (equal (agent-workspace-crew-members project)
-                     '(("ada" . "scribe") ("grace" . "builder") ("linus" . "reviewer"))))
+                     '(("ada" . "scribe") ("grace") ("linus"))))
       (should-not (agent-workspace-crew-missing
                    project (alist-get "full" (agent-workspace-crew-specs project) nil nil #'equal)))
       (should-not (plist-get (alist-get "full" (agent-workspace--crew-facts project) nil nil #'equal) :missing))
@@ -699,16 +700,16 @@ the three run, none asleep for its role's max."
     (agent-workspace-test-saved--write project "{\"version\": 2,
  \"agents\": [
   {\"name\": \"ada\", \"role\": \"scribe\"},
-  {\"name\": \"grace\", \"role\": \"builder\"}
+  {\"name\": \"grace\", \"worker\": true}
  ]}
 ")
     (should (equal (agent-workspace-crew-agents-text
                     (plist-get (alist-get "full" (agent-workspace--crew-facts project) nil nil #'equal) :missing))
-                   "reviewer"))
+                   "worker"))
     (pcase-let ((`(,made ,failed ,text) (agent-workspace-crew-make project "full")))
       (should (equal (mapcar #'agent-workspace-agent-name made) '("linus")))
       (should-not failed)
-      (should (equal text "crew full: + reviewer linus")))
+      (should (equal text "crew full: + worker linus")))
     (should (equal (reverse started) '("linus")))
     (let ((text (agent-workspace-test-saved--file project)))
       (dolist (name '("ada" "grace" "linus"))
@@ -905,13 +906,13 @@ off, applied."
     (cl-letf (((symbol-function 'agent-workspace--dispatch-soon) #'ignore)
               ((symbol-function 'agent-workspace--beads-watch-update) #'ignore))
       (agent-workspace-open t)
-      (let ((ada (agent-workspace-create :role "builder" :name "ada"))
-            (ken (agent-workspace-create :role "builder" :name "ken")))
+      (let ((ada (agent-workspace-create :worker t :name "ada"))
+            (ken (agent-workspace-create :worker t :name "ken")))
         (agent-workspace-loop-set ken t)
         (agent-workspace-test-saved--write project "{\"version\": 2,
  \"agents\": [
-  {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\", \"loop\": true},
-  {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\"}
+  {\"name\": \"ada\", \"worker\": true, \"colour\": \"blue\", \"loop\": true},
+  {\"name\": \"ken\", \"worker\": true, \"colour\": \"green\"}
  ],
  \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"ada\", \"open\": true}}
 ")
@@ -1234,7 +1235,7 @@ Activity panel folded), talk and sources_off; written again after, the same text
                 ((symbol-function 'agent-workspace--beads-watch-update) #'ignore))
         (agent-workspace-open t)
         (let ((ada (agent-workspace-create :role "builder" :name "ada" :model "opus" :mode "plan"))
-              (ken (agent-workspace-create :role "builder" :name "ken" :colour "green"))
+              (ken (agent-workspace-create :worker t :name "ken" :colour "green"))
               (sam (agent-workspace-create :role "investigator" :name "sam" :kind 'robot)))
           (agent-workspace-test-saved--open-panel ada "logs")
           (agent-workspace-test-saved--open-panel ada "tests")
@@ -1249,8 +1250,8 @@ Activity panel folded), talk and sources_off; written again after, the same text
           (should (equal (agent-workspace-crew-read project)
                          '((:agents ((:name "ada" :role "builder" :colour "blue" :model "opus" :mode "plan"
                                       :panels ("logs" "tests"))
-                                     (:name "ken" :role "builder" :colour "green" :asleep t :loop t)
-                                     (:name "sam" :role "investigator" :colour "magenta" :kind robot))
+                                     (:name "sam" :role "investigator" :colour "magenta" :kind robot)
+                                     (:name "ken" :worker t :colour "green" :asleep t :loop t))
                             :layout (:view stage :activity folded :selected "sam" :open t :minimap nil)
                             :messages (:talk off :sources-off (("ci" . "#all") ("cal" . "ada")))
                             :settings nil))))
@@ -1394,8 +1395,8 @@ nor touched: no crew started from it, nothing written beside it."
 
 (ert-deftest agent-workspace-saved/an-older-crew-file-its-lead-a-favourite ()
   "A crew.json without favourites (version 2, the doom project's: linus the
-builder and grace the maintainer looping, ada the lead): opened as it was,
-no warning, nothing lost; ada, the lead, a favourite, first on the stage,
+builder and grace the maintainer looping, ada the lead): linus a worker,
+grace's loop off, its role having no labels, no warning, nothing lost; ada, the lead, a favourite, first on the stage,
 nothing marked; written again, no favourites in it, the same crew."
   (agent-workspace-test-saved "older-favourites"
     (let ((agent-workspace-loop t)
@@ -1428,7 +1429,7 @@ nothing marked; written again, no favourites in it, the same crew."
                                            (agent-workspace-agent-state agent)))
                                    (agent-workspace--ordered project))
                            '(("linus" "builder" "blue" t desk) ("ada" "lead" "white" nil desk)
-                             ("grace" "maintainer" "cyan" t desk))))
+                             ("grace" "maintainer" "cyan" nil desk))))
             (should (eq (agent-workspace--favourites-saved project) :lead))
             (should (equal (agent-workspace--favourites project) (list ada)))
             (should (equal (mapcar #'agent-workspace-agent-name (agent-workspace--stage-ordered project))
@@ -1443,9 +1444,9 @@ nothing marked; written again, no favourites in it, the same crew."
         (agent-workspace-crew-save project)
         (should-not (string-search "favourites" (agent-workspace-test-saved--file project)))
         (should (equal (agent-workspace-crew-read project)
-                       '((:agents ((:name "linus" :role "builder" :colour "blue" :loop t)
+                       '((:agents ((:name "linus" :worker t :role "builder" :colour "blue" :loop t)
                                    (:name "ada" :role "lead" :colour "white")
-                                   (:name "grace" :role "maintainer" :colour "cyan" :loop t))
+                                   (:name "grace" :role "maintainer" :colour "cyan"))
                           :layout (:view stage :activity folded :selected "ada" :open t :minimap t)
                           :messages (:talk on :sources-off nil)
                           :settings nil))))))))

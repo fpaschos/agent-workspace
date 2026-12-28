@@ -127,7 +127,7 @@ its issues not known: why.  The part is under the graph."
       (should (equal (string-trim (funcall now)) "Coordinator now: it has nothing to do, and waits for nothing."))
       (agent-workspace-test-flow-coordinator--issues
        project (agent-workspace-test-flow-coordinator--issue "p-1" "flow:ship review"))
-      (should (string-search "no reviewer is free" (funcall now)))
+      (should (string-search "the crew has no worker" (funcall now)))
       (cl-letf (((symbol-function 'agent-workspace-paused-p) #'always))
         (agent-workspace--redraw app)
         (should (equal (string-trim (funcall now))
@@ -179,10 +179,11 @@ turn, one row for those at one step; with none at work, the next one starts."
 
 (ert-deftest agent-workspace-flow-coordinator/now-each-reason-an-issue-waits ()
   "Each ready issue that goes to nobody, why, as the coordinator says it:
-those of a role for one reason, one row, with their count and their ids."
+those for one reason, one row, with their count and their ids."
   (agent-workspace-test-flow-coordinator "waits"
     (let ((issue #'agent-workspace-test-flow-coordinator--issue)
           (ken (agent-workspace-agent "ken" project)))
+      (agent-workspace--worker-set ken t)
       (agent-workspace-test-flow-coordinator--issues
        project
        (funcall issue "p-1" "flow:ship review")
@@ -192,17 +193,16 @@ those of a role for one reason, one row, with their count and their ids."
        (funcall issue "p-5" "flow:ship build" "zoe"))
       (setf (agent-workspace-agent-issue ken) "p-9")
       (should (equal (agent-workspace-test-flow-coordinator--now project)
-                     '(("waits" ("p-1" "p-3") nil "no reviewer is free: 1, 3")
-                       ("waits" ("p-2") nil "no builder is free")
+                     '(("waits" ("p-1" "p-2" "p-3") nil "no worker is free: 1, 2, 3")
                        ("waits" ("p-4") "ken" "it's assigned to ken, who isn't free")
                        ("waits" ("p-5") "zoe" "it's assigned to zoe, who isn't in the crew"))))
       (agent-workspace--redraw app)
-      (should (string-search " waits 2 issues – no reviewer is free: 1, 3 "
+      (should (string-search " waits 3 issues – no worker is free: 1, 2, 3 "
                              (agent-workspace-test-flow-coordinator--part pane 'coordinator-now)))
       ;; Free, his loop off.
       (setf (agent-workspace-agent-issue ken) nil)
-      (should (equal (seq-subseq (agent-workspace-test-flow-coordinator--now project) 1 3)
-                     '(("waits" ("p-2") nil "the loop of every free builder is off")
+      (should (equal (take 2 (agent-workspace-test-flow-coordinator--now project))
+                     '(("waits" ("p-1" "p-2" "p-3") nil "the loop of every free worker is off: 1, 2, 3")
                        ("waits" ("p-4") "ken" "it's assigned to ken, whose loop is off"))))
       ;; On, git having said that p-2's branch is another's.
       (setf (agent-workspace-agent-loop ken) t)
@@ -210,10 +210,48 @@ those of a role for one reason, one row, with their count and their ids."
       (should (equal (nth 1 (agent-workspace-test-flow-coordinator--now project))
                      '("waits" ("p-2") nil "task/p-2 is ada's: it's working on it")))
       ;; More than a row names.
+      (setf (agent-workspace-agent-issue ken) "p-99")
       (apply #'agent-workspace-test-flow-coordinator--issues project
              (cl-loop for n from 1 to 11 collect (funcall issue (format "p-%d" n) "flow:ship review")))
       (should (equal (nth 3 (car (agent-workspace-test-flow-coordinator--now project)))
-                     "no reviewer is free: 1, 2, 3, 4, 5, 6, 7, 8 and 3 more")))))
+                     "no worker is free: 1, 2, 3, 4, 5, 6, 7, 8 and 3 more")))))
+
+(ert-deftest agent-workspace-flow-coordinator/now-a-limit-and-the-last-place ()
+  "An issue that waits for its role's limit, or for the pool's last place, says
+which, in the pane too, a worker free or not."
+  (agent-workspace-test-flow-coordinator "limits"
+    (let* ((issue #'agent-workspace-test-flow-coordinator--issue)
+           (workers (mapcar (lambda (name)
+                              (let ((worker (agent-workspace-create :worker t :name name)))
+                                (setf (agent-workspace-agent-loop worker) t)
+                                worker))
+                            '("ada" "bea" "cid")))
+           (busy (lambda (worker role)
+                   (setf (agent-workspace-agent-issue worker) (concat "p-" (agent-workspace-agent-name worker))
+                         (agent-workspace-agent-role worker) role)))
+           (now (lambda () (agent-workspace--redraw app)
+                  (agent-workspace-test-flow-coordinator--part pane 'coordinator-now)))
+           (last "2 of the pool's 3 places are taken, and the last is kept for a role with no worker busy"))
+      ;; Their panes took the stage: the flow's again.
+      (agent-workspace-test-flow-scaling--on bar "RET")
+      (funcall busy (nth 0 workers) "builder")
+      (funcall busy (nth 1 workers) "builder")
+      (agent-workspace-test-flow-coordinator--issues
+       project (funcall issue "p-1" "flow:ship build") (funcall issue "p-2" "flow:ship build"))
+      (should (equal (agent-workspace-test-flow-coordinator--now project)
+                     `(("waits" ("p-1" "p-2") nil ,(concat last ": 1, 2")))))
+      (should (string-search (concat last ": 1, 2") (funcall now)))
+      ;; Scaling's max_per_role, and a role's own: ken is a builder too.
+      (agent-workspace-crew-setting-set project 'scaling 'enabled t)
+      (agent-workspace-crew-setting-set project 'scaling 'max_per_role 2)
+      (should (string-search "3 builders run already, and max_per_role is 2: 1, 2" (funcall now)))
+      (agent-workspace-crew-setting-set project 'scaling 'roles '(:builder (:max 1)))
+      (should (string-search "3 builders run already, and its max in roles is 1: 1, 2" (funcall now)))
+      ;; The crew's: 3 workers, lea and ken, none of them free.
+      (agent-workspace-crew-setting-set project 'scaling 'max_agents 5)
+      (funcall busy (nth 2 workers) "tester")
+      (agent-workspace-test-flow-coordinator--issues project (funcall issue "p-3" "flow:ship review"))
+      (should (string-search "no worker is free: the crew has 5 agents, and max_agents is 5" (funcall now))))))
 
 (ert-deftest agent-workspace-flow-coordinator/now-questions-reminders-retries ()
   "Each question it has open, in the warning colour; an agent it reminded,
@@ -433,7 +471,7 @@ pane, in both parts, in a narrow pane too; a click as RET."
             (agent-workspace-test-flow-coordinator--settled pane)
             (setq did nil)
             (pcase-dolist (`(,key ,text) '((coordinator-now "waits") (coordinator-now "2 issues")
-                                           (coordinator-now "ken") (coordinator-now "loop is off")
+                                           (coordinator-now "ken") (coordinator-now "a worker")
                                            (coordinator-did-list "gave") (coordinator-did-list "ken")))
               (agent-workspace-test-flow-coordinator--at pane key text)
               (call-interactively (key-binding (kbd "RET"))))

@@ -452,16 +452,19 @@ again as it's held and as it's free, its icon back then."
                5)))))
 
 (ert-deftest agent-workspace-minimap/a-looping-agent-s-lane ()
-  "A looping agent's lane: ↻ after its role's icon, in its colour (dimmed
+  "A looping worker's lane: ↻ after its role's icon, in its colour (dimmed
 while it is, as its icon), what a loop does on hover, as on its bar; an
 agent that doesn't loop, 2 blank columns there; every lane's │ in a
 column, wide and narrow. L on a lane turns its loop on or off, its ↻
 drawn or gone at once. A minimap too narrow for the words: the ↻ kept, 2
 fewer minutes, the header's count its lanes'."
   (agent-workspace-test-minimap "looping"
-    (let ((ada (agent-workspace-create :role "builder" :name "ada"))
-          (ken (agent-workspace-create :role "builder" :name "ken"))
-          (rex (agent-workspace-create :role "reviewer" :name "rex")))
+    (let ((ada (agent-workspace-create :worker t :name "ada"))
+          (ken (agent-workspace-create :worker t :name "ken"))
+          (rex (agent-workspace-create :worker t :name "rex")))
+      ;; Each in its last issue's role.
+      (cl-loop for (worker role) in `((,ada "builder") (,ken "builder") (,rex "reviewer"))
+               do (setf (agent-workspace-agent-role worker) role))
       (setf (agent-workspace-agent-loop ada) t
             (agent-workspace-agent-loop rex) t)
       (agent-workspace--set-state rex 'asleep)

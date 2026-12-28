@@ -44,16 +44,19 @@
 ;;   Anything after it: notes for you, not read.
 ;;
 ;; Picked (in c's menu, new.el; bin/agent-workspace crew NAME, request.el),
-;; it makes what the crew lacks of it: for each of its roles, its count less
-;; the crew's agents of that role (asleep and gone home ones too, and those
-;; crew.json keeps while the crew doesn't run: saved.el), each as c
-;; makes one with its name left empty, one after another (each in the crew
-;; before the next one's name is picked), its loop on as any new one's
-;; (dispatch.el).  It only adds: an agent beyond its count, of a role it doesn't
-;; list, or there already (its loop as it was) is left alone.  One whose
+;; it makes what the crew lacks of it.  Its roles a worker can take (those with
+;; labels, but one that leads) make that many workers, which take the issues of
+;; every such role (workers.el): scribe, builder 2, reviewer is a scribe and
+;; three workers.  Each of its other roles makes agents of that role.  Less
+;; those the crew has already, its workers, its agents of the role (asleep and
+;; gone home ones too, and those crew.json keeps while the crew doesn't run:
+;; saved.el).  Each is made as c makes one with its name left empty, one after
+;; another (each in the crew before the next one's name is picked), a worker's
+;; loop on as any new one's (dispatch.el).  It only adds: an agent beyond its
+;; count, of a role it doesn't list, or there already is left alone.  One whose
 ;; worktree can't be made isn't made, said; one whose session doesn't start
 ;; is stuck, saying why; the others go on.  The room says what was made
-;; ("crew full: + builder ada, reviewer ken").  Not saved in crew.json:
+;; ("crew full: + scribe ada, worker ken, worker rex").  Not saved in crew.json:
 ;; the crew is still just its agents.
 ;;
 ;; flows: names flows of the project or starters (flow-starters.el).  Picked
@@ -92,6 +95,8 @@
 (declare-function agent-workspace-pool-name "agent-workspace-new")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace--once-lasting-members "agent-workspace-once")
+(declare-function agent-workspace--crew-workers "agent-workspace-saved")
+(declare-function agent-workspace--worker-roles "agent-workspace-workers")
 
 ;; ====== VARIABLES ======
 
@@ -201,9 +206,10 @@ there are; nil, those FILE names aren't checked.  PROBLEMS, as
   (apply #'+ (mapcar #'cdr (plist-get crew :agents))))
 
 (defun agent-workspace-crew-agents-text (agents)
-  "AGENTS ((ROLE . COUNT)...) as a crew file says them: \"scribe, builder 2\"."
-  (mapconcat (lambda (agent)
-               (if (= (cdr agent) 1) (car agent) (format "%s %d" (car agent) (cdr agent))))
+  "AGENTS ((ROLE . COUNT)...) as a crew file says them: \"scribe, builder 2\".
+ROLE nil: workers, \"worker 3\"."
+  (mapconcat (pcase-lambda (`(,role . ,count))
+               (concat (or role "worker") (if (= count 1) "" (format " %d" count))))
              agents ", "))
 
 ;; ====== A PROJECT'S CREWS ======
@@ -306,11 +312,22 @@ project's), as `agent-workspace-roles-left-out' gives role files."
 \((ROLE . COUNT)...), in its file's order, each COUNT above 0: its count
 less the crew's agents of that role, running or not (asleep, gone home,
 kept in crew.json while the crew doesn't run): MEMBERS, as
-`agent-workspace--once-lasting-members' gives them (default: read now)."
-  (let ((roles (mapcar #'cdr members)))
-    (seq-keep (lambda (agent)
-                (let ((count (- (cdr agent) (seq-count (lambda (role) (equal role (car agent))) roles))))
-                  (and (> count 0) (cons (car agent) count))))
+`agent-workspace--once-lasting-members' gives them (default: read now).
+Its roles a worker can take are one, ROLE nil, where the first of them is: as
+many workers as they count, less the crew's."
+  (let ((roles (mapcar #'cdr members))
+        (pool (agent-workspace--worker-roles project))
+        (workers nil))
+    (seq-keep (pcase-lambda (`(,role . ,count))
+                (let ((lacks (cond
+                              ((not (member role pool))
+                               (cons role (- count (seq-count (lambda (its) (equal its role)) roles))))
+                              ((not workers)
+                               (setq workers t)
+                               (cons nil (- (cl-loop for (its . n) in (plist-get crew :agents)
+                                                     when (member its pool) sum n)
+                                            (agent-workspace--crew-workers project)))))))
+                  (and lacks (> (cdr lacks) 0) lacks)))
               (plist-get crew :agents))))
 
 (defun agent-workspace--crew-spec (project name)
@@ -328,11 +345,11 @@ a user error if there's none, or its file was left out (saying why)."
   "Make what PROJECT's crew lacks of the crew NAME (see the top of this file).
 
 Make what PROJECT's crew lacks of the crew NAME (see the top of this
-file), each agent as c makes one with its name left empty (its loop
+file), each agent as c makes one with its name left empty (a worker's loop
 on as any new one's: dispatch.el); the room says what was made.  Return
 \(MADE FAILED TEXT): the agents made (a stuck one too), in order, those
-not made ((ROLE . WHY)...), and what the room was told (nil: nothing to
-add, nothing said).
+not made ((ROLE . WHY)...), ROLE \"worker\" for one of those, and what the
+room was told (nil: nothing to add, nothing said).
 
 THEN, a function: their worktrees are made in the background, Emacs not
 waiting for them, all in the crew at once, in order, each started once its
@@ -359,10 +376,10 @@ one returned holds those being made, and those refused at once."
                  (when why
                    (setq made (delq agent made))
                    (if (eq why 'left)
-                       (push (cons (agent-workspace-agent-role agent)
+                       (push (cons (agent-workspace-role-text agent)
                                    (format "%s left the crew before it was made" (agent-workspace-agent-name agent)))
                              gone)
-                     (push (cons (agent-workspace-agent-role agent) why) failed)))
+                     (push (cons (agent-workspace-role-text agent) why) failed)))
                  (over)))
       ;; All in the crew before any starts: each told the whole crew.
       (agent-workspace--together
@@ -370,12 +387,12 @@ one returned holds those being made, and those refused at once."
          (pcase-dolist (`(,role . ,count) (agent-workspace-crew-missing project crew))
            (dotimes (_ count)
              (condition-case err
-                 (progn (push (agent-workspace-create :project project :role role
-                                                      :name (agent-workspace-pool-name project role)
+                 (progn (push (agent-workspace-create :project project :role role :worker (not role)
+                                                      :name (agent-workspace-pool-name project (or role "worker"))
                                                       :then (and then #'done))
                               made)
                         (when then (setq left (1+ left))))
-               (error (push (cons role (error-message-string err)) failed)))))))
+               (error (push (cons (or role "worker") (error-message-string err)) failed)))))))
       (let ((now (result)))
         (over)
         now))))
@@ -388,7 +405,7 @@ As `agent-workspace-crew-make' has them."
             (string-join
              (append (and made
                           (list (concat "+ " (mapconcat (lambda (agent)
-                                                          (format "%s %s" (agent-workspace-agent-role agent)
+                                                          (format "%s %s" (agent-workspace-role-text agent)
                                                                   (agent-workspace-agent-name agent)))
                                                         made ", "))))
                      (mapcar (lambda (failure) (format "%s not made: %s" (car failure) (cdr failure))) failed))

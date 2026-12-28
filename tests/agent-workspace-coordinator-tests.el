@@ -843,8 +843,10 @@ close."
 
 (defmacro agent-workspace-test-coordinator--matching (flows crew &rest body)
   "BODY in the project \"/p/\" with FLOWS and CREW, no process run.
-CREW: its agents, (NAME ROLE MINUTES . SLOTS) each: free for MINUTES (nil:
-not known), looping, at the desk, unless SLOTS, a plist, says otherwise."
+CREW: its agents, (NAME MINUTES . SLOTS) each: a worker free for MINUTES (nil:
+not known), looping, at the desk, unless SLOTS, a plist, says otherwise:
+:state, :issue and :role, its issue's, :off, its loop's, :fixed, a role of
+its own."
   (declare (indent 2))
   `(let* ((project "/p/")
           (agent-workspace--crews (make-hash-table :test #'equal))
@@ -860,11 +862,14 @@ not known), looping, at the desk, unless SLOTS, a plist, says otherwise."
                    ((symbol-function 'call-process) (lambda (&rest args) (error "Run: %S" args)))
                    ((symbol-function 'make-process) (lambda (&rest args) (error "Run: %S" args))))
            (puthash project
-                    (mapcar (pcase-lambda (`(,name ,role ,minutes . ,slots))
-                              (let ((agent (agent-workspace--make-agent
-                                            :name name :role role :project project :buffer buffer
-                                            :state (or (plist-get slots :state) 'desk) :issue (plist-get slots :issue)
-                                            :loop (not (plist-get slots :off)))))
+                    (mapcar (pcase-lambda (`(,name ,minutes . ,slots))
+                              (let* ((fixed (plist-get slots :fixed))
+                                     (agent (agent-workspace--make-agent
+                                             :name name :role (or fixed (plist-get slots :role))
+                                             :project project :buffer buffer
+                                             :state (or (plist-get slots :state) 'desk) :issue (plist-get slots :issue)
+                                             :loop (not (or fixed (plist-get slots :off))))))
+                                (agent-workspace--worker-set agent (not fixed))
                                 (when minutes
                                   (puthash agent (- 1766512800.0 (* 60 minutes)) agent-workspace--queue-rested))
                                 agent))
@@ -889,32 +894,38 @@ ASSIGNEE's, of PRIORITY (2) and TYPE (a task)."
                   (plist-get match :waiting)))))
 
 (ert-deftest agent-workspace-coordinator/match ()
-  "Each issue to one agent of its role, the first ones listed first, each to
-the agent free longest; one not known since when last, equals as in the crew."
+  "Each issue to one worker, whatever its role, the first ones listed first,
+each to the worker free longest; one not known since when last, equals as in
+the crew.  The pool's last place not to a role that has one busy."
   (agent-workspace-test-coordinator--matching nil
-      '(("new" "builder" nil) ("ken" "builder" 5) ("bob" "builder" 40) ("ada" "reviewer" 1) ("ann" "reviewer" 1))
+      '(("new" nil) ("ken" 5) ("bob" 40) ("ada" 1) ("ann" 1))
     (let ((issues (list (agent-workspace-test-coordinator--ready "demo-1" '("build") nil 0)
                         (agent-workspace-test-coordinator--ready "demo-2" '("review") nil 0)
                         (agent-workspace-test-coordinator--ready "demo-3" '("build") "" 1)
                         (agent-workspace-test-coordinator--ready "demo-4" '("build") nil 1)
                         (agent-workspace-test-coordinator--ready "demo-5" '("build") nil 1))))
       (should (equal (agent-workspace-test-coordinator--match issues)
-                     '((("demo-1" . "bob") ("demo-2" . "ada") ("demo-3" . "ken") ("demo-4" . "new"))
-                       ("demo-5" role "no builder is free"))))
+                     '((("demo-1" . "bob") ("demo-2" . "ken") ("demo-3" . "ada") ("demo-4" . "ann"))
+                       ("demo-5" limit
+                        "4 of the pool's 5 places are taken, and the last is kept for a role with no worker busy"))))
       (should (equal (plist-get (car (plist-get (agent-workspace-coordinator-match project issues) :waiting)) :role)
                      "builder"))
+      ;; One with none busy gets it, though it's the last listed.
+      (should (equal (cdr (assoc "demo-6" (car (agent-workspace-test-coordinator--match
+                                                (append issues (list (agent-workspace-test-coordinator--ready
+                                                                      "demo-6" '("test") nil 3)))))))
+                     "new"))
       (should (equal (agent-workspace-test-coordinator--match nil) '(nil))))))
 
 (ert-deftest agent-workspace-coordinator/waiting-each-reason ()
   "The ready issues that go to nobody, each with why, of those the app has.
 Not one an agent holds or is being given, nor one about to be given; one
-whose agent waits for its next try waits too; git's word of a branch counts."
+whose worker waits for its next try waits too; git's word of a branch counts."
   (agent-workspace-test-coordinator--matching nil
-      '(("ken" "builder" 5) ("bob" "builder" 5 :state working :issue "demo-5") ("ada" "reviewer" 1 :off t))
-    (let* ((ready (list (agent-workspace-test-coordinator--ready "demo-1" '("build"))
-                        (agent-workspace-test-coordinator--ready "demo-2" '("build"))
-                        (agent-workspace-test-coordinator--ready "demo-3" '("review"))
-                        (agent-workspace-test-coordinator--ready "demo-4" '("test"))
+      '(("ken" 5) ("bob" 5 :state working :issue "demo-5" :role "builder"))
+    (let* ((ready (list (agent-workspace-test-coordinator--ready "demo-1" '("review"))
+                        (agent-workspace-test-coordinator--ready "demo-2" '("test"))
+                        (agent-workspace-test-coordinator--ready "demo-3" '("build"))
                         (agent-workspace-test-coordinator--ready "demo-5" '("build"))
                         (agent-workspace-test-coordinator--ready "demo-6" '("build") "bob")))
            (agent-workspace--dispatch-runs (make-hash-table :test #'eq))
@@ -925,20 +936,22 @@ whose agent waits for its next try waits too; git's word of a branch counts."
                                 (list (plist-get (plist-get waiting :issue) :id) (plist-get waiting :reason)
                                       (plist-get waiting :why)))
                               (agent-workspace-coordinator-waiting project))))
-           (others '(("demo-3" off "the loop of every free reviewer is off")
-                     ("demo-4" role "no tester is free")
-                     ("demo-6" assignee "it's assigned to bob, who isn't free"))))
+           (full '("demo-3" limit "all 2 of the pool's places are taken"))
+           (bobs '("demo-6" assignee "it's assigned to bob, who isn't free")))
       (cl-letf (((symbol-function 'agent-workspace-issues-data) (lambda (_) (list :ready ready)))
                 ((symbol-function 'agent-workspace--log-write) #'ignore)
                 ((symbol-function 'agent-workspace--room-say) #'ignore))
-        (should (equal (funcall waiting) (cons '("demo-2" role "no builder is free") others)))
+        (should (equal (funcall waiting)
+                       (list '("demo-2" role "the workers that are free get other issues") full bobs)))
+        ;; ken gets the next one then.
         (agent-workspace--dispatch-look-put project :held '(("demo-1" "ken" "task/demo-1 is bob's: it's working on it")))
-        (should (equal (funcall waiting) (cons '("demo-1" branch "task/demo-1 is bob's: it's working on it") others)))
+        (should (equal (funcall waiting) (list '("demo-1" branch "task/demo-1 is bob's: it's working on it") full bobs)))
         (agent-workspace--dispatch-look-put project :held nil)
         ;; Nobody the coordinator may give one to: not everyone.
         (agent-workspace--dispatch-failed ken "bd is broken")
-        (should (equal (funcall waiting) (append '(("demo-1" role "no builder is free") ("demo-2" role "no builder is free"))
-                                                 others)))
+        (should (equal (funcall waiting)
+                       (append (mapcar (lambda (id) (list id 'role "no worker is free")) '("demo-1" "demo-2" "demo-3"))
+                               (list bobs))))
         (agent-workspace--dispatch-cancel ken)
         (setq paused t)
         (should (equal (delete-dups (mapcar #'cadr (funcall waiting))) '(paused)))))))
@@ -947,64 +960,68 @@ whose agent waits for its next try waits too; git's word of a branch counts."
   "The crew, the issues and what's known of them are as they were.
 No process is run: `agent-workspace-test-coordinator--matching' refuses it."
   (agent-workspace-test-coordinator--matching agent-workspace-test-flows--data
-      '(("ken" "builder" 5) ("bob" "builder" nil) ("ada" "reviewer" 1 :off t))
+      '(("ken" 5) ("bob" nil) ("ada" 1 :off t))
     (let* ((issues (list (agent-workspace-test-coordinator--ready "demo-1" '("flow:ticket" "build"))
                          (agent-workspace-test-coordinator--ready "demo-2" '("review"))
                          (agent-workspace-test-coordinator--ready "demo-3" '("build") "bob")))
            (held '(("demo-1" "ken" "used")))
            (now (lambda () (list (format "%S" (agent-workspace-agents project)) (format "%S" issues) (format "%S" held)
                                  (hash-table-count agent-workspace--queue-rested)
-                                 (hash-table-count agent-workspace--issues-left))))
+                                 (hash-table-count agent-workspace--issues-left)
+                                 (hash-table-count agent-workspace--worker-taking))))
            (before (funcall now)))
       (should (plist-get (agent-workspace-coordinator-match project issues held) :pairs))
       (should (equal (funcall now) before)))))
 
 (ert-deftest agent-workspace-coordinator/match-assigned ()
   "One assigned to ken goes to ken alone, before a more urgent one, though bob
-has been free longer; while he can't have it, to nobody, saying why."
-  (let ((issues (list (agent-workspace-test-coordinator--ready "demo-1" '("build") nil 0)
+has been free longer; while he can't have it, to nobody, saying why.  Assigned
+to an agent with a role of its own, it waits for you."
+  (let ((issues (list (agent-workspace-test-coordinator--ready "demo-1" '("review") nil 0)
                       (agent-workspace-test-coordinator--ready "demo-2" '("build") "ken")
-                      (agent-workspace-test-coordinator--ready "demo-3" '("build") "ken"))))
-    (agent-workspace-test-coordinator--matching nil '(("ken" "builder" 5) ("bob" "builder" 40))
+                      (agent-workspace-test-coordinator--ready "demo-3" '("test") "ken"))))
+    (agent-workspace-test-coordinator--matching nil '(("ken" 5) ("bob" 40))
       (should (equal (agent-workspace-test-coordinator--match issues)
                      '((("demo-1" . "bob") ("demo-2" . "ken"))
                        ("demo-3" assignee "it's assigned to ken, who gets another issue first"))))
       ;; His next one, when that one's branch can't be had.
       (should (equal (agent-workspace-test-coordinator--match issues '(("demo-2" "ken" "task/demo-2 is ada's")))
                      '((("demo-1" . "bob") ("demo-3" . "ken")) ("demo-2" branch "task/demo-2 is ada's")))))
-    (agent-workspace-test-coordinator--matching nil '(("ken" "builder" nil :state working) ("bob" "builder" 40))
+    (agent-workspace-test-coordinator--matching nil '(("ken" nil :state working) ("bob" 40))
       (should (equal (agent-workspace-test-coordinator--match (cdr issues))
                      '(nil ("demo-2" assignee "it's assigned to ken, who isn't free")
                            ("demo-3" assignee "it's assigned to ken, who isn't free")))))
-    (agent-workspace-test-coordinator--matching nil '(("ken" "builder" 5 :off t) ("bob" "builder" 40))
+    (agent-workspace-test-coordinator--matching nil '(("ken" 5 :off t) ("bob" 40))
       (should (equal (cadr (agent-workspace-test-coordinator--match (cdr issues)))
                      '("demo-2" off "it's assigned to ken, whose loop is off"))))
-    ;; Of another role, as the loops have it; and nobody's of the crew.
-    (agent-workspace-test-coordinator--matching nil '(("ken" "reviewer" 5) ("bob" "builder" 40))
-      (should (equal (agent-workspace-test-coordinator--match
-                      (list (nth 1 issues) (agent-workspace-test-coordinator--ready "demo-4" '("build") "sam")))
-                     '(nil ("demo-2" assignee "it's assigned to ken, whose role is reviewer, and it's for the builders")
-                           ("demo-4" assignee "it's assigned to sam, who isn't in the crew")))))))
+    ;; With a role of its own, its issue's even; and nobody's of the crew.
+    (dolist (role '("lead" "builder"))
+      (agent-workspace-test-coordinator--matching nil `(("ken" 5 :fixed ,role) ("bob" 40))
+        (should (equal (agent-workspace-test-coordinator--match
+                        (list (nth 1 issues) (agent-workspace-test-coordinator--ready "demo-4" '("build") "sam")))
+                       '(nil ("demo-2" off "it's assigned to ken, who isn't a worker: it gets only what you give it")
+                             ("demo-4" assignee "it's assigned to sam, who isn't in the crew"))))))))
 
 (ert-deftest agent-workspace-coordinator/match-one-left-with-changes ()
   "The one ken left with changes not committed is his before a more urgent one,
 though bob has been free longer; after one assigned to him."
-  (agent-workspace-test-coordinator--matching nil '(("ken" "builder" 5) ("bob" "builder" 40))
+  (agent-workspace-test-coordinator--matching nil '(("ken" 5) ("bob" 40))
     (puthash (agent-workspace-agent "ken" project) '("demo-3" . t) agent-workspace--issues-left)
-    (let ((issues (list (agent-workspace-test-coordinator--ready "demo-1" '("build") nil 0)
-                        (agent-workspace-test-coordinator--ready "demo-2" '("build") nil 1)
+    (let ((issues (list (agent-workspace-test-coordinator--ready "demo-1" '("review") nil 0)
+                        (agent-workspace-test-coordinator--ready "demo-2" '("test") nil 1)
                         (agent-workspace-test-coordinator--ready "demo-3" '("build")))))
       (should (equal (agent-workspace-test-coordinator--match issues)
-                     '((("demo-1" . "bob") ("demo-3" . "ken")) ("demo-2" role "no builder is free"))))
+                     '((("demo-1" . "bob") ("demo-3" . "ken"))
+                       ("demo-2" role "the workers that are free get other issues"))))
       (should (equal (car (agent-workspace-test-coordinator--match
                            (cons (agent-workspace-test-coordinator--ready "demo-4" '("build") "ken") issues)
                            '(("demo-3" "bob" "ken has changes not committed"))))
                      '(("demo-4" . "ken") ("demo-1" . "bob")))))))
 
 (ert-deftest agent-workspace-coordinator/match-one-after-the-other ()
-  "One agent gets, one after the other: those assigned to it, the one it left,
+  "One worker gets, one after the other: those assigned to it, the one it left,
 then bd's order, equals as listed; never another's."
-  (agent-workspace-test-coordinator--matching nil '(("ken" "builder" 5))
+  (agent-workspace-test-coordinator--matching nil '(("ken" 5))
     (let ((ken (agent-workspace-agent "ken" project))
           (alists (mapcar (pcase-lambda (`(,id ,priority ,assignee))
                             `((id . ,id) (title . "Lexer") (status . "open") (labels "build") (priority . ,priority)
@@ -1022,53 +1039,55 @@ then bd's order, equals as listed; never another's."
       (should-not (car (agent-workspace-test-coordinator--match (mapcar #'agent-workspace--issue alists)))))))
 
 (ert-deftest agent-workspace-coordinator/match-nobody-free ()
-  "No agent of its role free: at work, asleep, stuck, its hand raised, on an
-issue still, a message on its way to it, or none in the crew; one made for
-one job doesn't count, though it's free."
+  "No worker free: at work, asleep, stuck, its hand raised, on an issue still,
+a message on its way to it, or none in the crew; one made for one job doesn't
+count, though it's free, nor an agent with a role, though it's the issue's."
   (let ((issues (list (agent-workspace-test-coordinator--ready "demo-1" '("build"))))
-        (nobody '(nil ("demo-1" role "no builder is free"))))
+        (nobody '(nil ("demo-1" role "no worker is free")))
+        (none '(nil ("demo-1" role "the crew has no worker"))))
     (dolist (slots '((:state working) (:state hand) (:state waiting) (:state waking) (:state asleep) (:state stuck)
-                     (:state home) (:state done :issue "demo-2")))
-      (agent-workspace-test-coordinator--matching nil `(("ken" "builder" 5 ,@slots) ("ada" "reviewer" 5))
+                     (:state done :issue "demo-2" :role "builder")))
+      (agent-workspace-test-coordinator--matching nil `(("ken" 5 ,@slots) ("ada" 5 :fixed "builder"))
         (should (equal (agent-workspace-test-coordinator--match issues) nobody))))
     (dolist (state '(desk done nap))
-      (agent-workspace-test-coordinator--matching nil `(("ken" "builder" 5 :state ,state))
+      (agent-workspace-test-coordinator--matching nil `(("ken" 5 :state ,state))
         (should (equal (agent-workspace-test-coordinator--match issues) '((("demo-1" . "ken")))))
         (cl-letf (((symbol-function 'agent-workspace--queued-p) #'always))
           (should (equal (agent-workspace-test-coordinator--match issues) nobody)))
         (cl-letf (((symbol-function 'agent-workspace-once-p) #'always))
           (should (equal (agent-workspace-test-coordinator--match issues) nobody)))))
-    (agent-workspace-test-coordinator--matching nil '(("ada" "reviewer" 5))
-      (should (equal (agent-workspace-test-coordinator--match issues) nobody)))))
+    (dolist (crew '((("ada" 5 :fixed "builder")) (("ken" 5 :state home) ("ada" 5 :fixed "lead"))))
+      (agent-workspace-test-coordinator--matching nil crew
+        (should (equal (agent-workspace-test-coordinator--match issues) none))))))
 
 (ert-deftest agent-workspace-coordinator/match-loops-off ()
-  "The loop of every free agent of its role off: it says that; one on, though
-free for less, gets it; one on but at work isn't free."
+  "The loop of every free worker off: it says that; one on, though free for
+less, gets it; one on but at work isn't free."
   (let ((issues (list (agent-workspace-test-coordinator--ready "demo-1" '("build"))))
-        (off '(nil ("demo-1" off "the loop of every free builder is off"))))
-    (agent-workspace-test-coordinator--matching nil '(("ken" "builder" 5 :off t) ("bob" "builder" 40 :off t))
+        (off '(nil ("demo-1" off "the loop of every free worker is off"))))
+    (agent-workspace-test-coordinator--matching nil '(("ken" 5 :off t) ("bob" 40 :off t))
       (should (equal (agent-workspace-test-coordinator--match issues) off)))
-    (agent-workspace-test-coordinator--matching nil '(("ken" "builder" 5) ("bob" "builder" 40 :off t))
+    (agent-workspace-test-coordinator--matching nil '(("ken" 5) ("bob" 40 :off t))
       (should (equal (agent-workspace-test-coordinator--match issues) '((("demo-1" . "ken"))))))
-    (agent-workspace-test-coordinator--matching nil '(("ken" "builder" nil :state working) ("bob" "builder" 40 :off t))
+    (agent-workspace-test-coordinator--matching nil '(("ken" nil :state working) ("bob" 40 :off t))
       (should (equal (agent-workspace-test-coordinator--match issues) off)))))
 
 (ert-deftest agent-workspace-coordinator/match-branch-held ()
   "Its branch another's still: it waits, saying so, and bob gets the next one;
-or another free agent, who can have it, gets it."
+or another free worker, who can have it, gets it."
   (let ((issues (list (agent-workspace-test-coordinator--ready "demo-1" '("build"))
-                      (agent-workspace-test-coordinator--ready "demo-2" '("build"))))
+                      (agent-workspace-test-coordinator--ready "demo-2" '("review"))))
         (held '(("demo-1" "bob" "task/demo-1 is ada's: it's working on it"))))
-    (agent-workspace-test-coordinator--matching nil '(("bob" "builder" 40))
+    (agent-workspace-test-coordinator--matching nil '(("bob" 40))
       (should (equal (agent-workspace-test-coordinator--match issues held)
                      '((("demo-2" . "bob")) ("demo-1" branch "task/demo-1 is ada's: it's working on it")))))
-    (agent-workspace-test-coordinator--matching nil '(("bob" "builder" 40) ("ken" "builder" 5))
+    (agent-workspace-test-coordinator--matching nil '(("bob" 40) ("ken" 5))
       (should (equal (agent-workspace-test-coordinator--match issues held)
                      '((("demo-1" . "ken") ("demo-2" . "bob"))))))))
 
 (ert-deftest agent-workspace-coordinator/match-paused ()
   "The crew paused: nothing goes to anyone, whatever else would keep it."
-  (agent-workspace-test-coordinator--matching nil '(("ken" "builder" 5))
+  (agent-workspace-test-coordinator--matching nil '(("ken" 5))
     (setq paused t)
     (should (equal (agent-workspace-test-coordinator--match
                     (list (agent-workspace-test-coordinator--ready "demo-1" '("build"))
@@ -1080,7 +1099,7 @@ or another free agent, who can have it, gets it."
 an epic, a step of the user's, one that code does, one for no role."
   (agent-workspace-test-coordinator--matching
       (append agent-workspace-test-flows--data (list agent-workspace-test-flows--shipped))
-      '(("ken" "builder" 5) ("ada" "reviewer" 5))
+      '(("ken" 5) ("ada" 40))
     (should (equal (agent-workspace-test-coordinator--match
                     (list (agent-workspace-test-coordinator--ready "demo-1" '("build") nil 0 "epic")
                           (agent-workspace-test-coordinator--ready "demo-2" '("flow:ticket" "step:approve" "review"))

@@ -147,6 +147,8 @@
 (declare-function agent-workspace-open-panels "agent-workspace-panels")
 (declare-function agent-workspace-role-count "agent-workspace-roles")
 (declare-function agent-workspace-roles "agent-workspace-roles")
+(declare-function agent-workspace--worker-entries-move "agent-workspace-workers")
+(declare-function agent-workspace--worker-entry-becomes-p "agent-workspace-workers")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-set-panels "agent-workspace-panels")
 (declare-function agent-workspace-worktree-ensure "agent-workspace-worktree")
@@ -871,8 +873,18 @@ running, then those of its saved crew not running
 \(`agent-workspace-crew-saved')."
   (append (mapcar (lambda (agent) (cons (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)))
                   (agent-workspace-agents project))
-          (mapcar (lambda (entry) (cons (plist-get entry :name) (plist-get entry :role)))
+          (mapcar (lambda (entry)
+                    (cons (plist-get entry :name)
+                          ;; One that becomes a worker as the crew starts.
+                          (and (not (agent-workspace--worker-entry-becomes-p project entry)) (plist-get entry :role))))
                   (agent-workspace-crew-saved project))))
+
+(defun agent-workspace--crew-workers (project)
+  "How many workers PROJECT's crew has, running or not.
+Those its crew.json keeps too, as `agent-workspace-crew-members' has them."
+  (+ (seq-count #'agent-workspace-worker-p (agent-workspace-agents project))
+     (seq-count (lambda (entry) (or (plist-get entry :worker) (agent-workspace--worker-entry-becomes-p project entry)))
+                (agent-workspace-crew-saved project))))
 
 (defun agent-workspace--crew-written-p (project)
   "Non-nil if PROJECT's crew.json is written as its crew changes:
@@ -1335,9 +1347,15 @@ app is next."
 (defun agent-workspace--crew-start-entries (project crew entries)
   "PROJECT's crew.json's ENTRIES (agents of CREW, as read)
 in its crew again, its layout's minimap, its talk switch and its sources
-off set."
-  (dolist (entry entries)
-    (agent-workspace--restore project entry))
+off set.  Those that looped with a role of their own, workers from now on."
+  (pcase-let ((`(,entries . ,say) (agent-workspace--worker-entries-move project entries)))
+    (dolist (entry entries)
+      (agent-workspace--restore project entry))
+    (when say
+      (funcall say)
+      ;; Written as they are now: said once.
+      (let ((agent-workspace--crew-loading nil))
+        (agent-workspace--crew-save-soon project))))
   (when-let* ((layout (plist-get crew :layout))
               ((plist-member layout :minimap))
               ((fboundp 'agent-workspace--minimap-set)))
@@ -1381,7 +1399,9 @@ packages' settings (each changed told to
              ((not agent)
               (when (y-or-n-p (format "Start %s (%s), new in %s? " (plist-get entry :name) (or (plist-get entry :role) "worker")
                                        (agent-workspace--crew-file-name)))
-                (agent-workspace--restore project entry)))
+                (pcase-let ((`((,entry) . ,say) (agent-workspace--worker-entries-move project (list entry))))
+                  (agent-workspace--restore project entry)
+                  (when say (funcall say)))))
              (t
               (when (and (plist-get entry :colour)
                          (not (equal (plist-get entry :colour) (agent-workspace-agent-colour agent))))
@@ -1390,7 +1410,9 @@ packages' settings (each changed told to
               (unless (agent-workspace-once-p agent)
                 (agent-workspace-pin agent (plist-get entry :pinned)))
               (let ((loop (and (plist-get entry :loop) t)))
-                (unless (eq loop (agent-workspace-agent-loop agent))
+                ;; Only a worker's goes on.
+                (unless (or (eq loop (agent-workspace-agent-loop agent))
+                            (and loop (not (agent-workspace-worker-p agent))))
                   (if (not loop)
                       (agent-workspace-loop-set agent nil)
                     (when (y-or-n-p (format "Turn %s's loop on, as %s says? " (agent-workspace-agent-name agent)
