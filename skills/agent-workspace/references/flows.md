@@ -42,7 +42,7 @@ jobs:
 
 - `description` says which issues it's for: whoever files one picks the flow by it. Make each flow's tell it from the
   others.
-- A job is a step. Its `needs` is the step before it, and it's one of `role: NAME` (any free agent of that role),
+- A job is a step. Its `needs` is the step before it, and it's one of `role: NAME` (any free worker, in that role),
   `role: user` (it waits for the user), `workflow: NAME` (a workflow the user runs), or a step that
   [code does](#a-step-that-code-does).
 - An issue is at one step at a time. Work done side by side is several issues.
@@ -54,7 +54,7 @@ jobs:
 | Outcome's value | Then |
 |---|---|
 | `continue` | On to the step that needs this one. None does: the issue closes |
-| `rerun JOB` | Back to an earlier step, for any free agent of its role. JOB itself: done again, by the agent that has the issue |
+| `rerun JOB` | Back to an earlier step, for any free worker. JOB itself: done again, by the agent that has the issue |
 | `goto JOB` | On to a later step, those between skipped |
 | `flow NAME`, `flow NAME JOB` | This issue closes, and another, linked to it, is at that flow's first step, or at JOB. A list: several issues |
 | `end` | The issue closes |

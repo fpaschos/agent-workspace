@@ -29,11 +29,13 @@ ready issues by themselves, hand work on to each other through the issues, and w
 - **Crews as Markdown files**: the agents a crew should have, made at once. Three ship with the package.
 - **Any agent agent-shell runs**: Claude Code by default; Codex, Gemini CLI, OpenCode, Qwen Code, Copilot, Goose and
   Cursor too.
-- **Workers**: agents with no role of their own. Each takes the role of the issue it's given, in a fresh session.
-- **Loops**: the crew's coordinator gives each free agent the next ready issue of its role, claimed so two never get the
-  same one. An agent naps when nothing is left.
+- **Workers**: one pool of agents with no role of their own. Each takes the role of the issue it's given, in a fresh
+  session. The pool can grow and shrink by itself, as issues wait.
+- **Loops**: the crew's coordinator gives each free worker the next ready issue, claimed so two never get the same one. A
+  worker naps when nothing is left.
+- **Fixed agents**: a lead, a scribe. Each keeps its role and its conversation, and gets only what you give it.
 - **Work handed on through issues**: builder, tester, documenter, reviewer, then merged once approved; changes go
-  back to the builders, for the first one free.
+  back to be built, by the first worker free.
 - **A lead**: a role that answers your questions about the crew, and runs it on your word.
 - **Saved crews**, per project, started again as the app opens.
 - **Driven from the shell** with one command, `bin/agent-workspace` (JSON replies): for you, your scripts, and the
@@ -47,7 +49,7 @@ ready issues by themselves, hand work on to each other through the issues, and w
 
 - **A flow is the path one kind of issue takes**, written in a file of the project's: its steps, whose each one is, and
   where each outcome leads. A change is built, then reviewed, then merged; one the reviewer sends back is there for
-  any free builder. A project has [as many flows as it needs](docs/working-together.md#flows).
+  any free worker. A project has [as many flows as it needs](docs/working-together.md#flows).
 - **Steps of your own**: put one where you want a say, before the merge for example. The work waits there for your
   approval, and goes on once you give it.
 - **Every issue on its step**: a bar on the stage counts the issues moving, waiting for you and sent back. Its pane has

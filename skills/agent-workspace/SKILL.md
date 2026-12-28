@@ -17,20 +17,21 @@ between them: its part done, an agent hands the issue to the next role.
 |---|---|
 | Role | What a kind of agent does and may do: a file, its rules, then its instructions. It says which issues are its (`labels`) and where they go next (`hands-to`, `returns-to`) |
 | Coordinator | Code, no agent: gives out ready issues, does a flow's merges, commands |
-| Loop | An agent's switch: on, the coordinator gives it issues; off, only the user |
+| Loop | A worker's switch: on, the coordinator gives it issues; off, only the user |
 | Hand-over | An issue moved to another role: its labels changed, open again, what's needed next in its notes |
 | Flow | A file saying how one kind of issue moves, step by step. Optional |
 | Monitor | A file that acts on the crew by itself, on a schedule or as something happens |
 | Crew file | Roles and how many of each, made at once |
-| Worker | An agent with no role of its own: it takes its issue's |
+| Fixed agent | One with its own role (a lead): it gets only what the user gives it |
+| Worker | One with none: given ready issues of any role, it takes each one's role |
 | Lead | The one role that runs the crew (gives issues, wakes, adds agents), only on the user's word |
 
 ## How an issue moves
 
 1. **It's filed**, with a role's label. That label sends it to the role: there's no other queue.
 2. **It's ready** once it's open, nobody's, and what it depends on is closed.
-3. **It's given.** The coordinator gives the highest priority one ready to a free agent of the role, or a free worker
-   (no lead's issue), its loop on: in progress, assigned to it. No agent looks for one. The user can give one too, or
+3. **It's given.** The coordinator gives the highest priority one ready to a free worker, its loop on, within the
+   [pool's limits](../../docs/agents.md#the-pools-limits): in progress, assigned to it. The user can give one too, or
    the lead when they ask. The agent starts on it in a fresh session, on its branch, and holds no other. Asked by the
    user to work on one, an agent that holds none runs `agent-workspace take ID` and ends its turn.
 4. **It's handed on.** Its part done, the agent runs `agent-workspace finish --outcome NAME --notes "..."`. That moves
@@ -45,7 +46,7 @@ between them: its part done, an agent hands the issue to the next role.
    - in no flow, `hands-to: any` (a triager): the outcome is a role, a flow's step (`FLOW/STEP`), or `duplicate`
      (closed, `--filed` the one that stays open).
 5. **It's sent back** the same way when something must change: open and unassigned, by the flow's `rerun`, which gives it
-   back the label it had there, or the role's `returns-to` (the outcome `changes`). Any free agent of that role gets it,
+   back the label it had there, or the role's `returns-to` (the outcome `changes`). Any free worker gets it,
    on its branch, with its commits: the notes must say all it needs.
 6. **It's closed** by the agent whose step is the last: in a flow, at an outcome with no step after it, or one that goes
    on as another issue; after a flow's `uses: merge` or `run`, by the crew; in no flow, by the starter reviewer, once it
@@ -89,16 +90,15 @@ another flow, one an outcome leads to, the agent asks before it follows that out
 
 ## Scaling
 
-A crew may add and remove its agents by itself, by its queues: `agent-workspace status` says so in `scaling` (`on`), and
-what it does now for each role, those with no agent too (`action`, `why`, `limit`, `until`).
+A crew may add and remove workers by itself: `agent-workspace status` says so in `scaling` (`on`), and
+what it does now for the workers (`pool`) and each role (`action`, `why`, `limit`, `until`).
 
 On:
 
-- A crew of the lead alone is normal: idle agents leave.
-- An issue with a role's label, once ready, brings an agent of that role: the first within a minute or so, one more
-  once the issues have waited its `add_after_minutes`. Nobody needs to add one.
-- Not for a role whose `scales` is false, one with a `limit` (it has its most agents, or the crew has), nor while
-  scaling is `stopped` (the crew paused, say).
+- A lead alone is normal.
+- An issue with a role's label, once ready, goes to a free worker, or brings one: a role's first in a minute or so, one
+  more once the issues have waited its `add_after_minutes`. Nobody needs to add one.
+- Not for a role whose `scales` is false, or that has a `limit`, nor while scaling is `stopped` (the crew paused, say).
 
 Off (`{"on": false}`): only the user, or the lead on their word, adds an agent.
 
@@ -130,14 +130,14 @@ Only a lead may run these, on the user's word (the user runs them from their own
 ```sh
 agent-workspace give demo-a1b --to grace   # an issue given
 agent-workspace move demo-a1b --outcome changes --notes "..."   # one nobody works on, moved by its step's outcome
-agent-workspace loop linus off             # a loop turned on or off; on starts a stuck agent again
+agent-workspace loop linus off             # its loop off, or on: that starts a stuck one again
 agent-workspace sleep linus                # put to sleep; wake linus wakes it
 agent-workspace wake linus
 agent-workspace pin linus on               # never removed by scaling; off: once idle, it may be
 agent-workspace pause                      # the whole crew: nothing new starts, those at work finish, then all sleep
 agent-workspace pause --now                # those at work interrupted too, keeping their issue, branch and files
 agent-workspace resume                     # on again: those the pause put to sleep woken, those interrupted go on
-agent-workspace new --role tester          # an agent added; --worker, no --role: a worker
+agent-workspace new --worker               # or --role scribe: a fixed agent
 agent-workspace crew full                  # the agents of a crew file that the crew lacks
 agent-workspace crew-save                  # the crew as it is, saved for the project
 ```

@@ -2,8 +2,8 @@
 
 A **role** is what a kind of agent does and may do. A **crew file** lists the agents a crew should have. Both are
 Markdown files, as Claude Code's own agents are: a front matter, then text. The package ships starters of both, and a
-project adds its own, and you yours. An agent has one role, or none: a [worker](agents.md#workers) takes the role of
-each issue it's given.
+project adds its own, and you yours. A fixed agent has one role, its own. A
+[worker](agents.md#workers) has none: it takes the role of each issue it's given.
 
 ## The starter roles
 
@@ -65,12 +65,12 @@ Write the tests first, then run them.
 | `deny` | Never offered: Claude Code's `disallowedTools`, another kind's own, or asked ([What holds](#what-holds-kind-by-kind)) | The same; on a kind that doesn't hold it, a warning |
 | `model` | Claude Code's `fable`, `opus`, `sonnet`, `haiku`, or a model's id (`claude-...`); another agent's own. None, or `inherit`: your default model | Claude Code's not one of `agent-workspace-models`, another's not one of its `:models`: a warning |
 | `mode` | Its permission mode: Claude Code's `default`, `acceptEdits` (or `accept-edits`), `plan`, `auto`, `dontAsk`, `bypassPermissions`; another agent's own (Codex's `read-only`...). None: `agent-workspace-permission-mode` (`auto`) for Claude Code; another kind's mode that asks if the role is denied what it doesn't hold, else its own default | Claude Code's not one: an error; another's not one of its `:modes`: a warning |
-| `labels` | The issues it's for: their Beads labels. Its agents loop on them, and a [worker](agents.md#workers) can take the role with one of them (not a role that `leads`) | |
-| `max` | How many of it may run at once, the workers in that role counted. None: as many as you add | Not a whole number above 0: an error |
+| `labels` | The issues it's for: their Beads labels. The crew's [workers](agents.md#workers) take them, and this role with each (not a role that `leads`) | |
+| `max` | How many of it may run at once: the workers in that role, and its fixed agents. At its max, its next issue waits. None: no limit of its own | Not a whole number above 0: an error |
 | `talks-to` | The roles it may [message](working-together.md#agents-asking-each-other) without your OK while the crew asks | Naming no role of the project's, or its own: a warning |
 | `spawns` | The roles it may make agents of, each [for one job](working-together.md#an-agent-for-one-job) (`spawns: investigator, tester`). None: it makes none. A lead needs none. No starter has it: a project adds it in its own copy | The same |
 | `hands-to` | Where its finished issues [go](working-together.md#work-handed-on-through-issues): roles in order, the first the crew has an agent of; `any`: every role with labels, the agent choosing, or a flow's step, or closed as a duplicate. An issue in a [flow](working-together.md#flows) follows its flow instead | The same |
-| `returns-to` | Where work goes back (changes asked, a test failing), to any agent of that role. In a flow, its flow says | The same |
+| `returns-to` | Where work goes back (changes asked, a test failing), to any free worker, in that role. In a flow, its flow says | The same |
 | `leads` | `true`: its agents run the crew from their shell ([The lead](working-together.md#the-lead)). Default `false` | Neither `true` nor `false`: an error |
 | `repositories` | Other repositories its work changes, each `LABEL: PATH`: an issue labelled LABEL gets its agent a worktree of PATH ([Other repositories](#other-repositories)). A comma-separated line, or a YAML list | An item not `LABEL: PATH`, or two in folders of the same name: an error |
 | `icon` | A nerd icon (`md-NAME` or `cod-NAME`) for the GUI, then a glyph for a terminal | Not a nerd icon: a warning |
@@ -316,18 +316,23 @@ These ship with the package, in `starters/crews/`:
 
 | Crew | Agents | Works by the flow |
 |---|---|---|
-| small | scribe, builder: you review, the builder telling you its work is ready. Approved, it's merged by the flow, or by you without it | `build-alone` |
-| full | scribe, builder, reviewer: what the reviewer approves is merged, by the flow, or by the reviewer without it | `build` |
-| extended | scribe, two builders, reviewer | `build` |
+| small | a scribe, and a worker that builds: you review, the builder telling you its work is ready. Approved, it's merged by the flow, or by you without it | `build-alone` |
+| full | a scribe, and two workers that build and review: what the reviewer approves is merged, by the flow, or by the reviewer without it | `build` |
+| extended | a scribe, and three workers: two issues built at once | `build` |
 
-- For each role, it makes the file's count less the crew's agents of that role. Asleep and gone-home agents count, and,
-  while the crew isn't running, those `crew.json` keeps.
-- Each agent is made as `c` makes one with its name left empty: a name from `agent-workspace-names`, its role's
-  colour, model and mode, [looping](working-together.md#loops) if its role has labels. Nothing is asked, not even with
+- **Workers or fixed agents.** The file's roles that have `labels`, other than one that leads, make that many
+  [workers](agents.md#workers): `builder 2, reviewer` makes 3, and each takes builds and reviews alike. Its other roles
+  (a lead, a scribe) make fixed agents.
+- It makes as many of them as the file counts, less those the crew has: its workers, and its agents of each other role.
+  Asleep and gone-home agents count, and, while the crew isn't running, those `crew.json` keeps.
+- Each agent is made as `c` makes one with its name left empty: a name from `agent-workspace-names`, a fixed agent with
+  its role's colour, model and mode, a worker [looping](working-together.md#loops). Nothing is asked, not even with
   `C-u`. They're in the crew at once, in the file's order, their worktrees made in the background.
+- A project without flows hands an issue on by its roles' `hands-to`, and a worker can take every role with labels: what
+  the crew `small` or `full` builds is then tested, documented and reviewed, in a fresh session each.
 - Then, with [Agent workflow](https://github.com/smyrgeorge/agent-workflow) installed, each flow the crew works by that
   the project lacks is offered. Declined, only the agents are made. Without Agent workflow, nothing is offered.
-- The Activity panel says who was made: `crew full: + builder ada, reviewer ken`.
+- The Activity panel says who was made: `crew full: + scribe ada, worker ken, worker rex`.
 - It only adds. The crew's agents stay as they are (their loops too), including one beyond the file's count or of a role
   it doesn't list.
 - An agent whose worktree can't be made isn't made, and the Activity panel says why. One whose session doesn't start is
@@ -347,7 +352,8 @@ flows: build
 Notes for you: not read.
 ```
 
-- `agents` are roles, each with how many (none: 1). A YAML list works too (`- builder 2`).
+- `agents` are roles, each with how many (none: 1). Those with labels say how many workers there are, not what each
+  does. A YAML list works too (`- builder 2`).
 - `flows`, if given, are the flows the crew works by: starters, or the project's own.
 - A crew file needs its front matter, with a `description` and `agents`. A file with a mistake is left out (the menu
   lists it, refused), and a warning names its file and line. Mistakes are those of a role file's front matter, and a

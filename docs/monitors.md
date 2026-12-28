@@ -20,7 +20,7 @@ minutes later, it sends it again, up to 3 times, and then tells you.
 
 Every crew has three monitors to start with, which ship with the package: `stuck-on-issue`, reporting a stalled agent
 to the crew's lead, `idle-too-long`, starting the lead and the scribe again, fresh, after 10 minutes at rest, and
-`stuck-on-leftover`, asking a looping agent to stop what it left running in the background
+`stuck-on-leftover`, asking a looping worker to stop what it left running in the background
 ([The starters](#the-starters)). A project changes one, replaces it or turns it off with a file of the same name, and
 so do you, for yourself alone ([A file of the same name](#a-file-of-the-same-name)).
 
@@ -61,7 +61,7 @@ The file is read as data, never run as it is: only a function in its `:do` is co
 | `(:agent-rest NAME)` | When the agent NAME is at rest: at the desk, done or napping |
 | `(:idle MINUTES)` | For each agent at the desk or done for MINUTES since its session's last turn ended. Not one napping, which costs nothing, nor one whose session has had no turn yet (started again, fresh) |
 | `(:idle MINUTES :agents ("ada" "#lead"))` | The same, for the agents named alone: a name, or a role's agents (`"#lead"`) |
-| `(:leftover MINUTES)` | For each looping agent holding no issue that has waited MINUTES on its own background work (a command, a watcher it left running), counted from when that wait began: it's given no issue meanwhile. It lasts until the agent rests, its loop is turned off or it's given an issue, through the turns its tries start ([Leftover work](#leftover-work)) |
+| `(:leftover MINUTES)` | For each looping worker holding no issue that has waited MINUTES on its own background work (a command, a watcher it left running), counted from when that wait began: it's given no issue meanwhile. It lasts until the agent rests, its loop is turned off or it's given an issue, through the turns its tries start ([Leftover work](#leftover-work)) |
 | `(:issue-closed ID)` | When the issue ID is closed. `bd show ID` runs each minute, without waiting |
 | `(:check COMMAND :every MINUTES)` | When COMMAND exits 0. It runs each MINUTES (default 5) in the project's root, without waiting: a string for the shell, or a list (a program and its arguments). `gh run view 123 --exit-status`, `test -f build/done` |
 
@@ -215,9 +215,9 @@ On any other agent's event, `(:restart)` starts it again at once, as `r` does, s
 ## Leftover work
 
 An agent's turn can end with something of its own still running in the background: a command, a watcher, "I'll pick up
-from here when it finishes". It's waiting on it, not at rest, and the coordinator gives a looping agent its next issue
-only at rest. `(:leftover MINUTES)` is the event for it: a looping agent holding no issue that has waited MINUTES on its
-own background work, counted from when that wait began. The starter `stuck-on-leftover` asks the agent to stop it:
+from here when it finishes". It's waiting on it, not at rest, and the coordinator gives a looping worker its next issue
+only at rest. `(:leftover MINUTES)` is the event for it: a looping worker holding no issue that has waited MINUTES on
+its own background work, counted from when that wait began. The starter `stuck-on-leftover` asks the agent to stop it:
 
 ```elisp
 (agent-workspace-monitor
@@ -234,7 +234,7 @@ own background work, counted from when that wait began. The starter `stuck-on-le
   wait has lasted MINUTES and the cooldown is over, as the event's next try. After the last, `:then (:tell-user)` tells
   you once, and it's tried no more until it rests. If each turn ended the event, its tries would start over every
   time, and you'd never be told.
-- Fired by hand, it fires on each looping agent that has waited long enough, not on one at work on its last message.
+- Fired by hand, it fires on each looping worker that has waited long enough, not on one at work on its last message.
 
 ## The starters
 
@@ -246,7 +246,7 @@ read as a monitor's file is), and run without asking your trust: they're the pac
 |---|---|---|---|
 | `stuck-on-issue` | `(:stalled 20)`: an agent holding an issue with no progress for 20 minutes, or a command run far past its usual time | Sends the crew's lead `Monitor stuck-on-issue: an agent has stalled (below). Check it, then nudge it or stop its hung command, as your role allows, and tell the user what you found and what you did.` with who stalled and on what under it (`:to "#lead"`). 3 tries, 15 minutes apart, then you're told. With no lead in the crew, you're told at once instead | The starter lead acts on its reports by itself, a standing permission its role gives it and no other: it checks the agent, nudges it, stops its command if it's clearly hung, and tells you ([The lead](working-together.md#the-lead)) |
 | `idle-too-long` | `(:idle 10 :agents ("#lead" "#scribe"))`: the lead or the scribe at the desk or done, 10 minutes since its last turn ended | `(:restart)`: starts it again, fresh ([Starting an agent again](#starting-an-agent-again)) | The roles that never loop keep one conversation, which only grows, and each turn reads all of it again. Agents that loop start each issue in a fresh session already |
-| `stuck-on-leftover` | `(:leftover 5)`: a looping agent holding no issue, its turn over, waiting 5 minutes on what it left running in the background | Sends the agent `Monitor stuck-on-leftover: your turn is over, but you left something running in the background, and you're given no other issue until it ends. Stop it unless it's still needed, and say which.` 3 tries, each once it has waited 5 minutes again, 10 minutes apart at the soonest, then you're told ([Leftover work](#leftover-work)). It never stops a process itself: the agent decides | A looping agent is given its next issue only at rest: what it left running keeps it from one until someone notices |
+| `stuck-on-leftover` | `(:leftover 5)`: a looping worker holding no issue, its turn over, waiting 5 minutes on what it left running in the background | Sends the agent `Monitor stuck-on-leftover: your turn is over, but you left something running in the background, and you're given no other issue until it ends. Stop it unless it's still needed, and say which.` 3 tries, each once it has waited 5 minutes again, 10 minutes apart at the soonest, then you're told ([Leftover work](#leftover-work)). It never stops a process itself: the agent decides | A looping worker is given its next issue only at rest: what it left running keeps it from one until someone notices |
 
 `agent-workspace-starter-monitors-directory` is their folder; nil, none.
 

@@ -1,7 +1,7 @@
 ---
-description: full, with two builders
+description: full, with two builds at once
 agents: scribe, builder 2, reviewer
 flows: build
 ---
-The full crew with a second builder: two issues built at once, both
-reviewed and merged as in the full crew.
+The full crew with a third worker: two issues built at once, a place left for a
+review, both reviewed and merged as in the full crew.

@@ -6,29 +6,35 @@ ask each other questions. An agent always works with you: the others, and events
 
 ## Loops
 
-The crew's coordinator, code and not an agent, gives the project's ready issues to its free agents. An agent's **loop**
-says whether it's given any: with it on, it works through the issues of its role, one after the other; with it off, it
-gets only what you give it. It's on from the start for a new agent whose role has `labels` (a builder, a reviewer), in a
-project whose issues Beads tracks. It stays off for one whose role has none (a scribe).
+The crew's coordinator, code and not an agent, gives the project's ready issues to its free
+[workers](agents.md#workers), whatever role an issue is for. A worker's **loop** says whether it's given any: with it
+on, it works through the ready issues, one after the other; with it off, it gets only what you give it. It's on from the
+start for a new worker, in a project whose issues Beads tracks.
+
+A fixed agent (one with a role of its own: a lead, a scribe) has no loop, and gets only what you give it. `L` on one is
+refused, saying how to make a worker: `ada has a role of its own, scribe, so it gets only what you give it: for one that
+takes the ready issues, make a worker (c, then worker; agent-workspace new --worker)`.
 
 | Key or command | Action |
 |---|---|
-| `L` | Turn the agent's loop off, or on again |
+| `L` | Turn the worker's loop off, or on again |
 | `bin/agent-workspace loop NAME on` / `off` | The same, from the shell |
 
-- The Activity panel says so as a looping agent joins. Its bar and its [minimap](the-app.md#the-minimap) lane show `↻`
+- The Activity panel says so as a looping worker joins. Its bar and its [minimap](the-app.md#the-minimap) lane show `↻`
   while it loops.
-- The coordinator looks at the ready issues when an agent becomes free, an issue moves, the project's `.beads` changes,
-  a loop is turned on, an agent joins or the crew resumes, and every 5 minutes. One look serves all the free agents.
+- The coordinator looks at the ready issues when a worker becomes free, an issue moves, the project's `.beads` changes,
+  a loop is turned on, a worker joins or the crew resumes, and every 5 minutes. One look serves all the free workers.
   [The flow's pane](the-app.md#the-coordinator-in-the-flows-pane) says why each issue it gives to nobody waits.
-- Once free, a looping agent is given the next issue: one you gave it first (`t`), then one assigned to it, then one it
+- Once free, a worker is given the next issue: one you gave it first (`t`), then one assigned to it, then one it
   left with [changes not committed](#changes-not-committed). The other ready ones go by priority, the highest first,
-  each to the agent of its role that has been free longest. One sent back is among those. One assigned to another agent
-  is that agent's alone.
+  each to the worker that has been free longest. One sent back is among those. One assigned to another agent
+  is that agent's alone: assigned to a fixed agent, it waits until you give it (`t`, `agent-workspace give`).
+- Not every ready issue goes to a free worker at once: a role has [a limit](agents.md#the-pools-limits), and the pool's
+  last place is kept for a role with no worker busy.
 - The issue is claimed as the agent, so nobody else gets it. If someone else claimed it first (you in a shell, another
   Emacs), the agent is given the next one.
-- Its session starts again for each issue, with a fresh context, on the issue's [branch](agents.md#its-branches). It
-  gets the issue as `t` gives it: "Work on demo-a1b: ...".
+- Its session starts again for each issue, in that issue's role, with a fresh context, on the issue's
+  [branch](agents.md#its-branches). It gets the issue as `t` gives it: "Work on demo-a1b: ...".
 - One issue at a time: an agent is told to hold only the one the crew gave it, and never claim another itself while it
   holds it ([What an agent is told](getting-started.md#what-an-agent-is-told)). A claim made in a turn starts no fresh
   session and makes no branch: the next issue comes from the crew once this one is closed or handed on, fresh, on its
@@ -59,19 +65,16 @@ project whose issues Beads tracks. It stays off for one whose role has none (a s
     given the next ready one. `bd` is asked in the background which: `stuck on demo-a1b: waiting for bd` when it's slow.
   - `r`, `Z` twice (asleep, then woken), or `bin/agent-workspace wake NAME`: a fresh session. It's given the next ready
     issue, or waits for you if it holds one.
-- Its loop is kept in the [saved crew](agents.md#the-saved-crew). A crew started again brings a looping agent back
+- Its loop is kept in the [saved crew](agents.md#the-saved-crew). A crew started again brings a looping worker back
   awake, and it's given the next ready issue. One you put to sleep (`Z`) stays asleep.
-- A [worker](agents.md#workers), which has no role of its own, is given the ready issues of every role that has `labels`
-  and doesn't lead, each to the agent free longest, a worker or one of its role. One assigned to a worker goes to that
-  worker, whatever its role.
-- A role without `labels` has no issues to be given, and a project without Beads has none either: their agents can't
-  loop.
-- If a role's labels go while its agents loop (its file saved mid-edit, or missing on the branch checked out), they
-  pause, saying so, until the labels are back.
+- A worker takes the issues of every role that has `labels` and doesn't lead. A project with no such role, or without
+  Beads, has none to give: a worker can't loop there.
+- If the roles' labels all go while a worker loops (their files saved mid-edit, or missing on the branch checked out),
+  it pauses, saying so, until one has labels again.
 
 | Option | Default | What it does |
 |---|---|---|
-| `agent-workspace-loop` | `t` | nil: agents wait for you. A new agent starts with its loop off (`L` turns it on), and a crew started again brings a looping agent back asleep: wake it (`Z`) and it loops |
+| `agent-workspace-loop` | `t` | nil: workers wait for you. A new worker starts with its loop off (`L` turns it on), and a crew started again brings a looping worker back asleep: wake it (`Z`) and it loops |
 | `agent-workspace-loop-check` | `5` | Minutes between the coordinator's looks at the ready issues, besides those a change brings; nil: none |
 | `agent-workspace-loop-retry` | `30` | Seconds before the coordinator tries an agent again after a failure |
 | `agent-workspace-loop-failures` | `3` | Failures in a row before it stops, stuck |
@@ -108,7 +111,7 @@ A role's file says where its work goes ([A role file](roles.md#a-role-file)):
   asleep) takes them, so a crew missing a role skips it. With none of them, the agent tells you it's done.
 - `hands-to: any` is for a role that routes issues, such as a triager or a planner. It picks among the roles with
   labels the crew has. It may also put an issue in a flow, at a step where one may start, or close it as a duplicate.
-- `returns-to:` says where work goes back (changes asked, a test failing): to any agent of that role.
+- `returns-to:` says where work goes back (changes asked, a test failing): to any free worker, in that role.
 - Every agent is told the project's roles and their labels. An agent checks the crew as it hands an issue on
   (`bin/agent-workspace status`), so agents made or forgotten while it works count.
 
@@ -121,16 +124,16 @@ How an issue is handed on:
 - The issue's labels are then changed from its role's (all of them) to the next role's. It's open and unassigned,
   handed on or sent back. The agent changes none of this itself, and is told where the issue went.
 - An agent that can't go on hands the issue back, `--outcome hand-back`: it's open and unassigned in the same queue, with
-  its notes. An agent of that role whose loop is on may be given it again, the same one too.
+  its notes. A worker whose loop is on may be given it again, the same one too.
 - An agent that ends its turn holding an issue, with no outcome, [is reminded, then you're
   asked](#no-outcome-reported).
 - It's done with `bd`, as the agent, so Beads' history says who did what. The agent itself is
   [denied](roles.md#issues-moved-by-the-crews-commands-alone) the `bd` commands that would move an issue; a lead isn't.
 - The Activity panel says each hand-over, with why: `◆ handed demo-3 to the builders: done at investigator leads on to
   builder, ...`. [The crew's log](the-app.md#the-crews-log) keeps it.
-- When an issue is ready for a role and one of its agents is free, the Activity panel offers it once:
-  `demo-3 is ready for the builders: ken is free`, with `[Give it to ken]`. One whose loop is on is given it by the
-  coordinator, and isn't offered it.
+- When an issue is ready for a role, and a fixed agent of it or a worker whose loop is off is free, the Activity panel
+  offers it once: `demo-3 is ready for the builders: ken is free`, with `[Give it to ken]`. A worker whose loop is on is
+  given it by the coordinator, and isn't offered it.
 - Two agents claiming one issue at once never both get it: bd's claim is atomic.
 - An issue you give (`t`, `[Give it to ken]`) is claimed for its agent at once, so no other agent is given it while
   that one finishes its turn. An issue another agent already has isn't given.
@@ -152,10 +155,11 @@ How an issue is handed on:
   - Given while you have text typed at its prompt, not sent, it's refused, saying so: send the text or clear it, then
     give the issue again. Text you type at its prompt while the issue is being given is kept: the issue waits until you
     send it or clear it.
-- An issue sent back (a reviewer's changes) is ready for its role like any other, and
-  [scaling](agents.md#scaling) counts it. Who worked on it before stays in its history and its notes. To have
-  one agent do it, assign it to that agent (`bd update demo-3 --assignee ken`): only that one is given it, and with
-  its loop off you're offered it once the agent is free: `demo-3 is assigned to ken, free now`.
+- An issue sent back (a reviewer's changes) is ready like any other, for any free worker, and
+  [scaling](agents.md#scaling) counts it. Who worked on it before stays in its history and its notes. To have one agent
+  do it, assign it to that agent (`bd update demo-3 --assignee ken`): only that one is given it. A fixed agent, or a
+  worker with its loop off, isn't given it by itself: you're offered it once the agent is free: `demo-3 is assigned to
+  ken, free now`.
 
 With `agent-workspace-agents-talk` set to nil, nothing is handed on. An agent whose role hands on is told to leave the
 issue as it is and tell you which role is next ("next: the testers"), for you to give it on with `t`. The Activity panel
@@ -271,10 +275,10 @@ At any step:
 - Its session started again while it holds the issue (`r`, or put to sleep and woken) is told the same as it starts, by
   the issue's labels then: that message went with the session before. It starts no turn by itself.
 - Handed to another role, the issue is open and unassigned, as [without a flow](#work-handed-on-through-issues), and
-  the first free agent of that role takes it. If the crew has none, it waits there, and you're told.
-- Work sent back (`rerun`) is open and unassigned too: any free agent of that step's role takes it, on its branch, with
-  its commits. An agent whose own role has that step keeps it. It gets back the label it had there: an `incident` comes back to the investigator as one, not as an
-  `investigation`.
+  the first free worker takes it, in that role. If the crew has none, it waits there, and you're told.
+- Work sent back (`rerun`) is open and unassigned too: any free worker takes it, in that step's role, on its branch,
+  with its commits. An agent whose own role has that step keeps it. It gets back the label it had there: an `incident`
+  comes back to the investigator as one, not as an `investigation`.
 - A step may rerun itself (`again: rerun review`, at `review`). Its agent keeps the issue and does the step again, or
   asks you again if the step is yours. No label changes, so its note begins `Again at review`. Beads' history tells that
   note from any other by those words, and counts a new round.
@@ -629,12 +633,13 @@ The lead answers your questions about the crew, and runs it when you tell it to.
 - Ask it why linus takes no review, why the agents sleep, or what the minimap's ⚠ means. It reads `bin/agent-workspace
   status`, the issues and the Activity panel, and says why ("linus is asleep, and his loop is off").
 - Tell it what to do and it does it from its shell. It gives an issue to an agent, wakes an agent or puts it to sleep,
-  turns its loop on or off, messages one, [pauses the crew](#pausing-the-crew) or resumes it, or adds agents to it: one of a role (`agent-workspace new`), or what a
-  crew file has that the crew lacks (`agent-workspace crew`). It doesn't ask your OK for each, since you asked.
+  turns a worker's loop on or off, messages one, [pauses the crew](#pausing-the-crew) or resumes it, or adds agents to
+  it: a worker or one of a role (`agent-workspace new`), or what a crew file has that the crew lacks (`agent-workspace
+  crew`). It doesn't ask your OK for each, since you asked.
 - The Activity panel says each action as the lead's: `max turned linus's loop on`, `max woke linus`.
 - Its messages go as `T` says, as any agent's: at once, or each waiting for your OK while the crew asks.
-- It acts only on your word. It never starts work by itself, doesn't watch the Activity panel, and doesn't loop. It has
-  no labels, so `L` is refused.
+- It acts only on your word. It never starts work by itself, doesn't watch the Activity panel, and doesn't loop: it's a
+  fixed agent, so `L` is refused.
 - One thing it does by itself, a standing permission its role gives it: the
   [stuck-on-issue monitor](monitors.md#the-starters)'s reports, a message from that monitor naming itself, about an
   agent that has stalled. On one, it checks the agent (`agent-workspace status`, the crew's log, its command's process with
@@ -645,9 +650,10 @@ The lead answers your questions about the crew, and runs it when you tell it to.
   it notices itself isn't one. A project whose own `lead.md` replaces the starter's keeps this bullet in it to keep it.
 - It can't edit. A change you give it (the code, tests, docs) goes, on that word of yours, to an agent of the crew whose
   role makes it: a builder for the code, a tester for tests, a documenter for docs. Its issue first, yours or one it
-  files labelled for that role, then given to one of that role who's free (`agent-workspace give`), and it tells you
-  who has it. None free, it tells you who has that role's agents and what they're on, that the issue waits labelled
-  for that role, for its looping agents to take once free, and asks whether to add one (`agent-workspace new`). It
+  files labelled for that role, then given to a worker that's free, or an agent of that role (`agent-workspace give`),
+  and it tells you who has it. None free, it tells you who the workers are and what they're on, that the issue waits
+  labelled for that role, for a looping worker to take once free, and asks whether to add one (`agent-workspace new
+  --worker`). It
   never adds an agent without your OK: a change you give it isn't that.
 - With [scaling](agents.md#scaling) on, it reads what scaling will do ([status](command-line.md#status)) before it says
   that nobody can take an issue. If the role can get an agent, it labels the issue and says that scaling adds one, and
@@ -658,7 +664,7 @@ The lead answers your questions about the crew, and runs it when you tell it to.
   one only when you say delete, since that can't be undone. An issue another agent holds is that agent's work: the lead
   closes, deletes or reassigns it only when you say so, and tells you whose it was.
 - It never hands work to another agent by itself: an issue given, a message, a wake, a loop, an agent added or its
-  first prompt, or an issue written for another role (whose looping agents would take it) only on your word. A change
+  first prompt, or an issue written for another role (which a looping worker would take) only on your word. A change
   you give it is that word for one of the crew who's free, not for an agent added.
 - When you ask, it moves an issue on or back with [`agent-workspace move`](command-line.md#move): by an outcome of the
   step it's at, as `x` does, not by changing its labels. One sent back is any free agent's of that step's role. If no

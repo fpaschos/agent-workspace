@@ -5,20 +5,25 @@ branch of its own for each piece of work. Its role says what it does and may do 
 
 ## Making one
 
-`c` in the app, or `M-x agent-workspace-new` in the project, makes an agent. It asks for its role (or a crew), then its
-name. The agent gets its worktree and its session starts; then it waits for you, or, if its
-[loop](working-together.md#loops) is on, the crew's coordinator gives it the next ready issue of its role. Or make it a
-[worker](#workers), with no role of its own.
+`c` in the app, or `M-x agent-workspace-new` in the project, makes an agent. A crew has two kinds:
+
+- **A fixed agent** has a role, and a conversation it keeps: a lead, a scribe, or any you make with a role. It takes no
+  issue by itself, only what you give it.
+- A **[worker](#workers)** has no role of its own. The workers are one pool: the crew's coordinator gives each the next
+  ready issue, whatever its role, and it takes that role for it.
+
+`c` asks for its role (or Worker, or a crew), then its name. The agent gets its worktree and its session starts. Then a
+fixed agent waits for you, and a worker is given an issue if its [loop](working-together.md#loops) is on.
 
 | Key or command | Action |
 |---|---|
 | `c` | A new agent, or a [crew](roles.md#crews) |
 | `C-u c` | Also ask for its model, permission mode and colour |
-| `c`, then Worker | A [worker](#workers), which takes the role of each issue it's given |
+| `c`, then Worker | A [worker](#workers), which takes the ready issues, and the role of each |
 | `c`, then For one job | An agent [made for one job](#made-for-one-job) |
 | `c` (on a ready issue) | An agent for that issue |
 | `M-x agent-workspace-new` | A new agent, from the project (the app needn't be open) |
-| `bin/agent-workspace new --role builder [--name ada] [--prompt TEXT]` | A new agent, from the shell ([The command line](command-line.md#new)) |
+| `bin/agent-workspace new --role builder [--name ada] [--prompt TEXT]` | A new fixed agent, from the shell ([The command line](command-line.md#new)) |
 | `bin/agent-workspace new --worker [--name bob]` | A [worker](#workers) |
 | `bin/agent-workspace new --role builder --once --prompt TEXT` | An agent [made for one job](#made-for-one-job) |
 
@@ -43,8 +48,8 @@ name. The agent gets its worktree and its session starts; then it waits for you,
    ➀ For one job   an agent that does one job, returns its result and leaves: its role, then its job
    ──── crews ─────────────────────────────────────────────────────────────────────────────────────
    ⁂ small         write and build; you review       scribe, builder              nothing to add
-   ⁂ full          write, build, review and merge    scribe, builder, reviewer    + reviewer
-   ⁂ extended      full, with two builders           scribe, builder 2, reviewer  + builder, reviewer
+   ⁂ full          write, build, review and merge    scribe, builder, reviewer    + worker
+   ⁂ extended      full, with two builds at once     scribe, builder 2, reviewer  + worker 2
    ──── the project's crew · .agent-workspace/crew.json ───────────────────────────────────────────
    ⇩ Save as the project's crew  the crew as it is (2 agents) in .agent-workspace/crew.json, for you to commit
    ──── left out ──────────────────────────────────────────────────────────────────────────────────
@@ -93,7 +98,8 @@ its first message ("Work on demo-a1b: ..."):
 ### Workers
 
 A **worker** is an agent with no role of its own. It takes the role of each issue it's given: a builder for a build,
-then a reviewer for a review. It works beside agents that have a role, which take their own role's issues as always.
+then a reviewer for a review. The workers are one pool: a free one takes the next ready issue of any role, so a review
+needs no reviewer in the crew. An agent with a role takes none of these: it gets only what you give it.
 
 Make one with `c`, Worker: it asks for its name (with `C-u`, its colour too). Or, from the shell:
 
@@ -101,9 +107,9 @@ Make one with `c`, Worker: it asks for its name (with `C-u`, its colour too). Or
 agent-workspace new --worker --name bob
 ```
 
-- **Which issues.** Those of any role that has `labels` and doesn't lead. It's given one as any agent is: by the
-  coordinator while its [loop](working-together.md#loops) is on (it is from the start, as `agent-workspace-loop` says),
-  by you (`t`, `agent-workspace give`), or by itself when you ask it to (`agent-workspace take`). Any other issue is
+- **Which issues.** Those of any role that has `labels` and doesn't lead. It's given one by the coordinator while its
+  [loop](working-together.md#loops) is on (it is from the start, as `agent-workspace-loop` says), by you (`t`,
+  `agent-workspace give`), or takes one when you ask it to (`agent-workspace take`). Any other issue is
   refused, saying why: `demo-a1b not given to bob, a worker: it has no role's label: a worker takes its role from its
   issue`.
 - **A fresh session for each.** Its session starts again for each issue, with that role's prompt, tools, model, mode,
@@ -118,11 +124,47 @@ agent-workspace new --worker --name bob
   role.
 - **Handing on.** A crew with a worker has an agent for every role a worker can take: an issue handed to the reviewers
   is, with no reviewer in the crew.
-- **A role's `max`** counts the workers in it. At its max, no worker is given an issue of it, and the
-  [flow's pane](the-app.md#the-coordinator-in-the-flows-pane) says so.
+- **How many at once.** Each role has [a limit](#the-pools-limits), and the pool keeps its last place for a role that
+  has no worker busy.
 - Its role, mode and model aren't yours to set (`e`): they come with its issue. Its name and colour are.
 - The [saved crew](#the-saved-crew) keeps that it's a worker, and its role while it holds an issue: started again, it
   goes on with that issue in that role.
+
+### The pool's limits
+
+Any free worker takes a ready issue of any role, but within these. They hold for an issue the coordinator gives, for one
+you give, and for a worker that [scaling](#scaling) adds:
+
+| Limit | When it holds |
+|---|---|
+| The role file's [`max`](roles.md#a-role-file) | Always |
+| The role's `max` in [`roles`](#a-roles-own-options), or else `max_per_role` | While scaling is on |
+| `max_agents`, the whole crew's, fixed agents counted | While scaling is on. It stops a new worker, never an issue for one that's free |
+| The last place | Always, in a pool of 2 places or more |
+
+- **The last place** in the pool goes only to a role that has no worker busy. With builds waiting, a review still gets a
+  worker at once. While only builds wait, one place may stay unused.
+- **How many places there are.** With scaling on, `max_agents` less the agents that aren't workers. With scaling off,
+  the workers that are there. A worker whose loop is off takes no place, unless it holds an issue.
+- With scaling off, two workers therefore never build at once: the second waits for a review, say. Add a third
+  worker to have two builds at once.
+- **An issue that waits for a limit says so,** in [the flow's pane](the-app.md#the-coordinator-in-the-flows-pane): `2 of
+  the pool's 3 places are taken, and the last is kept for a role with no worker busy`. One you give is refused with the
+  same words.
+
+### A crew from before workers
+
+Before, each agent with a role took the ready issues of that role, its loop on. As such a crew starts, or as the new
+version is loaded with the crew at work, each of those agents becomes a worker, if its role has `labels` and doesn't
+lead:
+
+- It keeps its name, colour, pin, worktrees, branch and conversation, and what isn't committed. One that holds an issue
+  keeps it, and its role until the issue leaves it.
+- A model, a permission mode or a kind you had given it goes: a worker has those of its issue's role.
+- The Activity panel says once who became a worker, and what went.
+
+Every other agent stays as it was: the lead, a scribe, one whose loop was off. They're fixed agents. To have one of them
+take ready issues, make a worker in its place.
 
 ### Made for one job
 
@@ -358,7 +400,7 @@ Nothing is merged or pushed in those repositories: that's yours, or its role's.
 
 ### Merging
 
-- `d` and `M` take the branch the agent is on, or ask which when others of its branches hold work (a looping agent's
+- `d` and `M` take the branch the agent is on, or ask which when others of its branches hold work (a looping worker's
   earlier issues).
 - A merge always makes a merge commit naming the branch, even when it could fast-forward:
   `Merge branch 'fix/demo-a1b-minimap-dividers-line-up'`.
@@ -527,8 +569,9 @@ again, its worktree is on the branch it was on.
 - Started again, every agent is fresh, each in its worktree, with its role as it is now. Its panels open again there,
   fetched afresh.
 - Asleep agents stay asleep, and their panels open when they wake.
-- Looping agents come back awake and are given the next ready issue (asleep, with `agent-workspace-loop` set to nil).
-  The others wait for you.
+- Workers whose loop is on come back awake and are given the next ready issue (asleep, with `agent-workspace-loop` set
+  to nil). The others wait for you.
+- An agent of an older crew that took its role's issues comes back as [a worker](#a-crew-from-before-workers).
 - An agent made while the crew isn't running (`M-x agent-workspace-new`, `bin/agent-workspace new` or `crew`) is added
   to it. The saved agents stay in it, and start beside the new one when the app opens.
 - An agent whose worktree is gone gets a new one, made in the background as [one you make](#making-one)'s is.
@@ -575,7 +618,7 @@ Your `crew.json` is read over it:
 - The layout and the settings key by key (the settings by package, then key): yours, else the project's. So are `talk`
   and `sources_off`, whichever of the two places each file has them in.
 - With no `crew.json` of yours, the crew is the project's. Opening the app starts it as it would start yours: each agent
-  in its worktree, made if it isn't there yet, looping agents given ready issues as `agent-workspace-loop` allows.
+  in its worktree, made if it isn't there yet, looping workers given ready issues as `agent-workspace-loop` allows.
 
 Every change to the crew goes to your `crew.json`. Only Save as the project's crew writes the project's: `c`, then its
 row after the crews, `M-x agent-workspace-crew-save-project`, or `agent-workspace crew-save`
@@ -594,53 +637,54 @@ picked with `c` to add agents. The project's `crew.json` is the crew itself, its
 
 ## Scaling
 
-With scaling on, a crew grows and shrinks by its queues, without asking you: with the lead alone in it, an issue ready
-for a builder starts a builder, which takes it. With no more issues for it, the builder goes again, nothing of its work
-lost. [Pin](#pinning-one) an agent to keep it.
+With scaling on, a crew's pool of [workers](#workers) grows and shrinks by its queues, without asking you: with the lead
+alone in the crew, an issue ready for a builder adds a worker, which takes it. With no more issues, the worker goes
+again, nothing of its work lost. [Pin](#pinning-one) one to keep it. Fixed agents are never added, woken or removed.
 
 While [the crew is paused](working-together.md#pausing-the-crew), it adds, wakes and removes nobody.
 
 Two parts do this, each with its own job:
 
-- **Scaling** decides how many agents each role has. It never reads or changes an issue.
+- **Scaling** decides how many workers there are. It never reads or changes an issue.
 - **The coordinator** knows the issues, and [gives them out](working-together.md#loops). It tells scaling what waits for
-  each role and who is free for it. It also adds, wakes and removes the agents, when scaling asks or when you do. It
-  never decides how many there are.
+  each role and which workers are free, and says whether a role may have [one more](#the-pools-limits). It also adds,
+  wakes and removes the agents, when scaling asks or when you do. It never decides how many there are.
 
 ### What it adds
 
 - **When it looks:** a moment after the issues or the crew change, and every minute, while the crew runs here with its
-  app open (shown or not). It starts one agent at a time, then looks again.
-- **A new agent** has a name of its own, its role's settings, and its loop on, whatever `agent-workspace-loop` says: the
+  app open (shown or not). It starts one worker at a time, then looks again.
+- **A free worker first:** an issue that a free worker can take adds nobody, whatever that worker did before.
+- **A new worker** has a name of its own and its loop on, whatever `agent-workspace-loop` says: the
   coordinator gives it the issue. The agent you're looking at stays the one selected. Its worktree is made in the
   background, as [one you make](#making-one)'s is: it's said as added once that's there.
-- **One issue never starts two:** an agent that starts, or is free, counts as there to take it, and an issue an agent
-  has just taken isn't waiting any more. The new agent is written to `crew.json` at once, so it's counted after a
+- **One issue never starts two:** a worker that starts, or is free, counts as there to take it, and an issue one
+  has just taken isn't waiting any more. The new worker is written to `crew.json` at once, so it's counted after a
   restart of Emacs too.
-- **An asleep agent is woken before one is added,** pinned or yours too: it's no reason to leave issues waiting. One
-  that's stuck without an issue is started again likewise. Only an agent whose loop is on: turn its loop off (`L`) to
-  keep it asleep, and a new agent comes instead.
-- **An agent that doesn't start** isn't tried again and again. The coordinator's tries over, the Activity panel says
-  why, and the role's next try comes 10 minutes later, then 20, 40, and an hour at most. It's the same agent that's
+- **An asleep worker is woken before one is added,** pinned or yours too: it's no reason to leave issues waiting. One
+  that's stuck without an issue is started again likewise. Only one whose loop is on: turn its loop off (`L`) to keep it
+  asleep, and a new worker comes instead.
+- **A worker that doesn't start** isn't tried again and again. The coordinator's tries over, the Activity panel says
+  why, and the role's next try comes 10 minutes later, then 20, 40, and an hour at most. It's the same worker that's
   started again, not another one beside it.
-- **Turned off,** it stops at once. The agents it added stay, and nobody is removed.
+- **Turned off,** it stops at once. The workers it added stay, and nobody is removed.
 
 While scaling is on, the [minimap](the-app.md#the-minimap)'s header line shows `⇅` and the crew's agents of
-`max_agents`: `⇅ 5/8`. The count is in the warning colour while a limit keeps issues waiting, or keeps a role below its
-[`min`](#a-roles-own-options).
+`max_agents`: `⇅ 5/8`. The count is in the warning colour while a limit keeps issues waiting, or keeps the pool below
+its [`min`](#a-roles-own-options).
 
 [The flow's bar](the-app.md#scaling-in-the-flows-pane), on the app's stage, shows the same count. Its pane says why
 scaling hasn't acted yet: each wait with when it ends, each limit that holds. At its bottom, it lists the last 20 things
 scaling did, until you fold that list. While scaling is on, a project without flows has that bar too, for scaling alone.
 
-The Activity panel says each one, with why, and a limit that stops scaling while issues wait, or below a role's `min`.
-The limit is said once, until the role has no issue ready, gets an agent, or meets another limit:
+The Activity panel says each one, with why, and a limit that stops scaling while issues wait, or below the pool's `min`.
+The limit is said once, until the role has no issue left for it, gets a worker, or meets another limit:
 
 ```
-ken  added by scaling: 1 issue is ready for it, and the crew has no builder
-ada  woken by scaling: 2 issues are ready for it, and none of its agents runs
-     scaling adds no builder: 7 issues are ready, the oldest for 25m, and none of its agents is free, but the crew has
-     3 builders, and max_per_role is 3
+ken  added by scaling for the role builder: 1 issue is ready for it, and no worker is busy with one
+ada  woken by scaling for the role reviewer: 2 issues are ready for it, and no worker is busy with one
+     no worker added for the role builder: 7 issues are ready, the oldest for 25m, but 3 builders run already, and
+     max_per_role is 3
 ```
 
 An agent it added has `"scaled": true` in your `crew.json`, and [`status`](command-line.md#status) says so. It's never
@@ -648,17 +692,18 @@ in the project's committed crew: Save as the project's crew leaves it out. To ke
 
 ### What it removes
 
-Every agent but the lead, those you added too, once it has been [idle](#what-scaling-decides) for long enough itself and
-its role has no issue ready: the role goes down to one, then to none, never below its [`min`](#a-roles-own-options). The
-one idle the longest goes first, one at a time. The crew's last agent stays, whatever its role.
+Every worker, those you added too, once it has been [idle](#what-scaling-decides) for long enough itself and no issue is
+ready that one could take: the pool goes down to one, then to none, never below the sum of the roles'
+[`min`](#a-roles-own-options), and never a [pinned](#pinning-one) one. The one idle the longest goes first, one at a
+time. A fixed agent stays, whatever its role, and so does the crew's last agent.
 
-Each agent has its own countdown. One at work, or one that became idle later, doesn't keep the others: with 10 and 30
+Each worker has its own countdown. One at work, or one that became idle later, doesn't keep the others: with 10 and 30
 minutes, `grace` at work, `linus` idle for 10 minutes and `ivan` for 4, `linus` goes now and `ivan` in 6 minutes. Once
-`grace` is done too, with no other issue for it, it's the role's last, and goes after 30 minutes of its own.
+`grace` is done too, with no other issue, it's the pool's last, and goes after 30 minutes of its own.
 
-An agent whose issue is with another one, in review say, is idle too, and goes as any other.
+A worker whose issue is with another one, in review say, is idle too, and goes as any other.
 
-An agent stays while anything of its is unfinished:
+A worker stays while anything of its is unfinished:
 
 - it holds an issue, or is taking one, its hand is raised, or its background work runs;
 - a prompt, an event or a message waits for it, a message of its waits for your OK, or it waits for another agent's
@@ -669,16 +714,16 @@ An agent stays while anything of its is unfinished:
 - you're in a conversation with it: the cursor is in its session, text is typed at its prompt, or you wrote to it since
   its last issue, and haven't seen its answer yet or its turn ended less than an hour ago.
 
-The next one of its role goes instead, once its own time is over.
+The next worker goes instead, once its own time is over.
 
 The coordinator removes it. From the moment it accepts to, it gives the agent no more issues. It then reads the issues
 again and checks all of the above again. The agent stays, and may get issues as before, if:
 
 - it was given an issue meanwhile, did something, or you woke it;
-- an issue became ready for its role: the coordinator gives that out instead;
+- an issue became ready that a worker takes: the coordinator gives that out instead;
 - `bd` doesn't say what it holds, or it's no longer one too many (you turned scaling off, say).
 
-An issue that becomes ready just after that goes to another agent of the role.
+An issue that becomes ready just after that goes to another worker.
 
 Its worktrees and its own `agent/ada` go, in the background: it leaves the crew at once, and is said as removed once
 that's done. Its branches with work that isn't merged stay, and the Activity panel names them:
@@ -686,10 +731,10 @@ that's done. Its branches with work that isn't merged stay, and the Activity pan
 ```
 ken  removed by scaling: ken has been idle for 1h, and it goes after down_to_zero_after_minutes (60); not merged
      yet, kept: feat/demo-a1b-lexer-string-escapes
-     demo-a1b was assigned to ken, who left the crew: any builder takes it
+     demo-a1b was assigned to ken, who left the crew: any worker takes it
 ```
 
-An issue assigned to an agent that left the crew, one sent back to it say, is unassigned, so any agent of its role takes
+An issue assigned to an agent that left the crew, one sent back to it say, is unassigned, so any worker takes
 it: an issue open and ready, with a role's label, assigned to a name the crew's log has. The coordinator does that with
 scaling off too, and for an agent you removed yourself. An issue of somebody who never was in the crew stays theirs.
 
@@ -699,16 +744,16 @@ What scaling does is in [the crew's log](the-app.md#the-crews-log) too, a line o
 time. You can list it after Emacs restarts, for the days the log keeps:
 
 ```json
-{"time":1798234562,"kind":"scaling","action":"removed","agent":"joan","role":"reviewer","why":"joan has been idle for 11m, and it goes after down_to_one_after_minutes (10)"}
+{"time":1798234562,"kind":"scaling","action":"removed","agent":"joan","why":"joan has been idle for 11m, and it goes after down_to_one_after_minutes (10)"}
 ```
 
 | `action` | What happened |
 |---|---|
-| `added` | A new agent was added |
+| `added` | A new worker was added |
 | `woken` | One asleep was woken |
 | `started` | One whose session had ended, or that was stuck, was started again |
 | `removed` | One [left the crew](#what-it-removes). `why` names its branches that stay |
-| `failed` | One didn't start, or couldn't be made. `why` says when the role's next try comes |
+| `failed` | One didn't start, or couldn't be made. `why` says when the next try comes |
 | `held` | A limit stops scaling. Written once, as the Activity panel says it |
 
 `agent` is left out when there is none: a limit, or an agent that couldn't be made. A look that changes nothing writes
@@ -738,7 +783,7 @@ optional:
     "exclude_roles": ["designer"],
     "roles": {
       "builder": {"max": 2, "add_after_minutes": 2},
-      "reviewer": {"min": 1, "down_to_one_after_minutes": 20}
+      "reviewer": {"min": 1}
     }
   }
 }
@@ -755,19 +800,19 @@ So your `"enabled": false` wins over the project's `true`.
 
 | Key | Option | Default | What it is |
 |---|---|---|---|
-| `add_after_minutes` | `agent-workspace-scaling-add-after-minutes` | `10` | How long a role's issues wait, ready, before one more agent is added |
-| `down_to_one_after_minutes` | `agent-workspace-scaling-down-to-one-after-minutes` | `15` | How long an agent is idle before it goes, while its role has several, those at work counted |
-| `down_to_zero_after_minutes` | `agent-workspace-scaling-down-to-zero-after-minutes` | `60` | How long the last agent of a role is idle before it goes too |
-| `max_per_role` | `agent-workspace-scaling-max-per-role` | `3` | The most agents of one role |
-| `max_agents` | `agent-workspace-scaling-max-agents` | `8` | The most agents in the whole crew. Everyone counts, the lead and pinned agents too |
+| `add_after_minutes` | `agent-workspace-scaling-add-after-minutes` | `10` | How long a role's issues wait, ready, before one more worker is added |
+| `down_to_one_after_minutes` | `agent-workspace-scaling-down-to-one-after-minutes` | `15` | How long a worker is idle before it goes, while the pool has several, those at work counted |
+| `down_to_zero_after_minutes` | `agent-workspace-scaling-down-to-zero-after-minutes` | `60` | How long the pool's last worker is idle before it goes too |
+| `max_per_role` | `agent-workspace-scaling-max-per-role` | `3` | The most agents of one role at once |
+| `max_agents` | `agent-workspace-scaling-max-agents` | `8` | The most agents in the whole crew. Everyone counts, the lead and pinned agents too. Its [last place](#the-pools-limits) is kept for a role with no worker busy |
 | `max_test_suites` | `agent-workspace-scaling-max-test-suites` | `2` | The most test suites that run at once |
-| `exclude_roles` | `agent-workspace-scaling-exclude-roles` | `[]` | Roles that never scale |
+| `exclude_roles` | `agent-workspace-scaling-exclude-roles` | `[]` | Roles that never add a worker. One that's free still takes their issues |
 | `roles` | `agent-workspace-scaling-roles` | `{}` | [A role's own options](#a-roles-own-options) |
 
 - `max_test_suites` acts with scaling off too: it limits the scripts that ask for a place with
   [`agent-workspace suite`](command-line.md#suite).
 - `roles` is merged role by role, and each role's keys one by one: with `"builder": {"max": 1}` in your `crew.json`, the
-  builders keep the project's `min` and waiting times, or your Emacs setting's.
+  builders keep the project's `min` and waiting time, or your Emacs setting's.
 - `exclude_roles` is replaced whole: `[]` excludes none.
 - The minutes are numbers, 0 or more; the limits whole numbers above 0; a `min` a whole number, 0 or more.
 - An edit is read as the rest of `crew.json` is: as the crew opens, or with `gR`.
@@ -788,74 +833,78 @@ Under `roles`, a role takes any of these. A key it leaves out is the crew's:
 
 | Key | In Emacs | What it is |
 |---|---|---|
-| `max` | `:max` | The most agents of it, in place of `max_per_role`, higher or lower |
-| `min` | `:min` | The fewest agents of it. `0` when left out |
+| `max` | `:max` | The most agents of it at once, in place of `max_per_role`, higher or lower |
+| `min` | `:min` | How many workers the pool keeps for it. `0` when left out |
 | `add_after_minutes` | `:add-after-minutes` | Its own, in place of the crew's |
-| `down_to_one_after_minutes` | `:down-to-one-after-minutes` | Its own, in place of the crew's |
-| `down_to_zero_after_minutes` | `:down-to-zero-after-minutes` | Its own, in place of the crew's |
 
 In Emacs, for every project: `(setq agent-workspace-scaling-roles '(("builder" :max 2 :add-after-minutes 2)))`.
 
-- **`min`:** scaling never removes an agent that would leave the role with fewer. When it has fewer, scaling adds up to
-  it at once, with no issue waiting.
-- **Who counts:** the same agents as for `max`, those asleep and pinned too. Nobody is woken for a `min`: an agent it
-  keeps may sleep until an issue comes.
-- **The limits win:** the role file's `max:`, the role's `max` or `max_per_role`, and `max_agents`. A `min` they keep
-  out of reach changes nothing else: an agent asleep is still woken for issues that wait.
+- **`min`:** the pool is never left with fewer workers than the sum of the roles' `min`. When it has fewer, scaling adds
+  up to that at once, with no issue waiting. They're workers as any other: kept for the reviewers' `min`, one may build.
+- **Who counts for it:** every worker, those asleep and pinned too. Nobody is woken for a `min`: a worker it keeps may
+  sleep until an issue comes.
+- **The limits win:** `max_agents` stops a worker for a `min` too, and changes nothing else: one asleep is still woken
+  for issues that wait.
 - **A `min` above the role's `max`** is a mistake: a warning names the file the `min` is in, and the next place's `min`
   applies instead. The `max` is the one that applies, whichever place it's from.
-- **A role that never scales** (the lead, one without labels, one of `exclude_roles`) doesn't for its `min` either.
+- **The `min` of a role that never scales** (the lead, one without labels, one of `exclude_roles`) doesn't count.
+- **A role's own `down_to_one_after_minutes` and `down_to_zero_after_minutes`** do nothing any more: an idle worker has
+  no role, so it goes by the crew's. A warning says so, naming the file. Take them out.
 
 ### What scaling decides
 
-From the queues, the options and the time, each role gets one more agent, loses one, or stays as it is, with the reason
-in a sentence. Lisp can ask for it, scaling on or off
+From the queues, the options and the time, each role gets one more worker or stays as it is, and the pool loses one,
+gets one up to its `min`, or stays, with the reason in a sentence. Lisp can ask for it, scaling on or off
 ([`agent-workspace-scaling-decisions`](lisp.md#the-saved-crew)), and so can the shell, while it's on
-([`agent-workspace status`](command-line.md#status)): asking starts and removes nobody. One that loses an
-agent names those that may go. Which one does is up to [what each has unfinished](#what-it-removes).
+([`agent-workspace status`](command-line.md#status)): asking starts and removes nobody. A pool that loses one names
+those that may go. Which one does is up to [what each has unfinished](#what-it-removes).
+
+The issues that the free and the starting workers can take are left out first, in the order the coordinator gives them,
+within the same limits. What's below is about the others.
 
 | A role | When |
 |---|---|
-| Gets its first agent | An issue is ready for it, and none of its agents runs: it has none, or they're asleep. No wait |
-| Gets one up to its `min` | It has fewer agents than its [`min`](#a-roles-own-options). No issue nor wait needed |
-| Gets one more | Its oldest ready issue has waited longer than `add_after_minutes`, none of its agents is free or starting, it's the bottleneck, and one more clears its issues clearly sooner. A short burst adds nobody |
-| Loses one | No issue is ready for it, and one of its agents has been idle for `down_to_one_after_minutes`, with several, those at work counted; or its only one has been idle for `down_to_zero_after_minutes` |
-| Loses none | Its agents are all [pinned](#pinning-one), or no more than its `min` |
-| Never changes | It leads the crew, it has no labels, or `exclude_roles` names it |
+| Gets its first worker | An issue is ready for it, and no worker is busy with another of its. No wait |
+| Gets one more | Its oldest ready issue has waited longer than `add_after_minutes`, it's the bottleneck, and one more clears its issues clearly sooner. A short burst adds nobody |
+| Never gets one | It leads the crew, it has no labels, or `exclude_roles` names it |
 
-- **The waiting times** are the role's own, where [`roles`](#a-roles-own-options) has them. The reason then says so: `it
-  goes after its down_to_one_after_minutes in roles (20)`.
-- **Ready issues** are those a new agent could take: one sent back is, one assigned to somebody (an agent, or
+| The pool | When |
+|---|---|
+| Gets one up to its `min` | It has fewer workers than the sum of the roles' [`min`](#a-roles-own-options). No issue nor wait needed |
+| Loses one | No issue is ready that a worker takes, and one has been idle for `down_to_one_after_minutes`, with several, those at work counted; or the only one has been idle for `down_to_zero_after_minutes` |
+| Loses none | The workers idle for long enough are all [pinned](#pinning-one), or there are no more than its `min` |
+
+- **One more** is a worker that's asleep or stuck, started again, before a new one.
+- **A role's own waiting time**, where [`roles`](#a-roles-own-options) has one, goes before the crew's. The reason then
+  says so: `one more comes after its add_after_minutes in roles (2)`.
+- **Ready issues** are those a new worker could take: one sent back is, one assigned to somebody (an agent, or
   you) isn't. Nor is one at a [step](working-together.md#flows) that code does (a merge, a script), or at one of yours.
-- **A free agent** would be given the next issue: its loop on, at rest (nothing typed at its prompt, queued or in
-  the background), holding no issue, and not being removed. One whose turn ended with its issue still in progress isn't free: it's
-  reminded, then you're asked ([No outcome reported](working-together.md#no-outcome-reported)).
-- **The bottleneck** is the role whose issues have waited longest, of those that may still get an agent. Only it gets
-  one more at a time. One whose last agent didn't start leaves its place to the next until its next try.
+- **A free worker** would be given the next issue: its loop on, at rest (nothing typed at its prompt, queued or in
+  the background), holding no issue, and not being removed. One whose turn ended with its issue still in progress isn't
+  free: it's reminded, then you're asked ([No outcome reported](working-together.md#no-outcome-reported)).
+- **The bottleneck** is the role whose issues have waited longest, of those that may still get a worker. Only it gets
+  one more at a time. One whose last worker didn't start leaves its place to the next until its next try.
 - **Work held up further on** comes before that: a role gets no more while a role its work goes on to has issues waiting
-  longer than that role's `add_after_minutes` with none of its agents free, even one at its limit or left out. No more
+  longer than that role's `add_after_minutes` that no free worker takes, even one at its limit or left out. No more
   builders while the review is behind. Where work goes on to is the later steps of the project's
-  [flows](working-together.md#flows), or, without flows, its roles' `hands-to` (`any` aside). A first agent isn't held
+  [flows](working-together.md#flows), or, without flows, its roles' `hands-to` (`any` aside). A first worker isn't held
   up.
 - **Clearly sooner** is a quarter of the time at least, or an hour, and never under 5 minutes, as
   [the pulse estimates it](the-app.md#when-a-roles-issues-clear): 4 issues of 18 minutes take 1 builder 72 minutes and 2
-  builders 36, so one more comes. With the role's pace not known, the quarter alone counts. An agent that isn't free
-  counts as on an issue, whatever it does.
-- **Idle** is an agent at rest (at the desk, done, napping or asleep) that holds no issue, since it became so itself,
-  whatever the others of its role do. Emacs restarted, it counts from then.
-- **The limits:** the role file's `max:`, the role's `max` in `roles` (in place of `max_per_role`, higher or lower),
-  `max_per_role`, `max_agents`. Agents asleep count, and those made for one job; those gone home don't. To
-  wake one, which adds nobody, only those that run are counted. A crew above a
-  limit by the agents you added gets no more, and loses none for it. With few places left in `max_agents`, first agents
-  come before those up to a `min`, and those before one more, the longest wait first.
-- The reason names the limit that stops an agent: `4 issues are ready, the oldest for 25m, and none of its agents is
-  free, but the crew has 3 reviewers, and max_per_role is 3`.
+  builders 36, so one more comes. With the role's pace not known, the quarter alone counts.
+- **Idle** is a worker at rest (at the desk, done, napping or asleep) that holds no issue, since it became so itself,
+  whatever the others do. Emacs restarted, it counts from then.
+- **The limits** are [the pool's](#the-pools-limits). For `max_agents`, agents asleep count, and those made for one job;
+  those gone home don't. To wake one, which adds nobody, only those that run are counted. A crew above a limit by the
+  agents you added gets no more, and loses none for it. With few places left, first workers come before those up to the
+  `min`, and those before one more, the longest wait first.
+- The reason names the limit that stops a worker: `4 issues are ready, the oldest for 25m, but 3 reviewers run
+  already, and max_per_role is 3`.
 - It goes by the coordinator's queue ([`agent-workspace-coordinator-queue`](lisp.md#what-waits-for-each-role)), which is
   what Emacs has already: no command is run. Since when an issue waits comes from the histories
   [the pulse](the-app.md#the-pulse) reads while the app is shown; with scaling on, the ready issues' are read while it's
-  hidden too. Until an issue's is read, its wait adds nobody. So with the pulse off, a role gets its first agent, never
-  one more. With the app not open, or `bd` failing, every role
-  stays.
+  hidden too. Until an issue's is read, its wait adds nobody. So with the pulse off, a role gets its first worker, never
+  one more. With the app not open, or `bd` failing, nothing changes.
 
 ## Closing a crew
 

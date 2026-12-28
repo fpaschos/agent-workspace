@@ -356,12 +356,14 @@ A move, a plist:
 | `(agent-workspace-coordinator-match PROJECT ISSUES &optional HELD AGENTS)` | Works out which of PROJECT's ready ISSUES goes to which free agent, and why each of the others goes to none, as below. Changes nothing, and runs neither `bd` nor `git`. ISSUES: issue plists, in the order `bd ready` lists them. HELD: the branches that `git` says an agent can't have yet, `(ID NAME WHY)` each: issue ID's, for the agent NAME. AGENTS: the agents that may get one now; nil: every free one. |
 | `(agent-workspace-coordinator-claim-for AGENT ID CALLBACK &optional ASK)` | Issue ID claimed in `bd` for AGENT, as AGENT, in the background. CALLBACK is called with WHY, nil once it's claimed, else why not, and the issue as `bd` has it. ASK runs `bd`, `agent-workspace--bd-ask` by default. It starts nothing: to give an issue, use `agent-workspace-give-issue`. |
 
-The coordinator gives out the ready issues by it, to the agents whose [loop](working-together.md#loops) is on. It asks
+The coordinator gives out the ready issues by it, to the [workers](agents.md#workers) whose
+[loop](working-together.md#loops) is on. It asks
 `git` about the branch of each pair before it claims the issue.
 
 1. An issue assigned to an agent goes to that agent only, before any other issue.
 2. An agent gets the issue that it left with changes not committed.
-3. Each of the rest, the highest priority first, goes to the agent of its role that has been free longest.
+3. Each of the rest, the highest priority first, goes to the worker that has been free longest, unless [a
+   limit](agents.md#the-pools-limits) keeps its role from one more.
 
 It returns a plist:
 
@@ -372,10 +374,11 @@ It returns a plist:
 | `:reason` | Why it goes to nobody |
 |---|---|
 | `paused` | The crew is paused. |
-| `assignee` | The agent it's assigned to isn't free, gets another issue first, has another role, or isn't in the crew. |
-| `off` | The agents free for it have their loop off. |
+| `assignee` | The agent it's assigned to isn't free, gets another issue first, or isn't in the crew. |
+| `off` | It's assigned to a fixed agent, or to a worker whose loop is off; or the workers that are free have theirs off. |
 | `branch` | HELD has it for an agent free for it: another agent still uses its branch, or has changes not committed on it. |
-| `role` | No agent of its role is free, or those that are get other issues. |
+| `limit` | [A limit](agents.md#the-pools-limits) keeps its role from one more worker, or the crew from one more agent. |
+| `role` | No worker is free, or those that are get other issues; or no worker takes its role (it leads, or has no labels). |
 
 An issue that no agent does is in neither: an epic, or one at a step of yours or one that code does.
 
@@ -394,8 +397,13 @@ It uses what Emacs has already: it runs nothing and changes nothing. [Scaling](a
 
 It returns a plist:
 
-- `:unknown`, why the issues aren't known, in words, or nil. Each role is its `:role` alone then.
+- `:unknown`, why the issues aren't known, in words, or nil. Then only `:agents`, `:running` and `:roles` are there,
+  each role its `:role` alone.
 - `:agents`, the crew's agents but those gone home, and `:running`, those of them that run.
+- `:workers`, its [workers](agents.md#workers). Of them: `:free`, those that would be given an issue now; `:starting`,
+  those that start; `:startable`, those that don't run, and would be given an issue once started again; `:idle`, those
+  that do nothing and hold no issue, `(AGENT . SINCE)`, the one idle the longest first.
+- `:ready`, the ready issues that nobody has, each with its `:role`, in the order they're given out.
 - `:roles`, a plist for each role:
 
 | Key | What it is |
@@ -405,19 +413,16 @@ It returns a plist:
 | `:since` | Since when each is ready, `(ID . TIME)`. An issue whose history isn't read yet is left out |
 | `:doing` | The issues in progress with its label, each with its `:assignee` |
 | `:pace` | The seconds an issue takes, or nil |
-| `:agents` | Its agents, without those made for one job |
-| `:free` | Those that would be given an issue now |
-| `:starting` | Those that start |
-| `:startable` | Those that don't run, and would be given an issue once started again |
-| `:idle` | Those that do nothing and hold no issue, `(AGENT . SINCE)`, the one idle the longest first |
+| `:agents` | Those of that role now, the workers with an issue of it too, without those made for one job |
 
 `(agent-workspace-coordinator-queue-read PROJECT)` reads the histories that `:since` lacks, in the background.
 
 ```elisp
-;; Say how many issues wait for each role.
-(dolist (role (plist-get (agent-workspace-coordinator-queue "~/src/demo/") :roles))
-  (message "%s: %d ready, %d free" (plist-get role :role) (length (plist-get role :ready))
-           (length (plist-get role :free))))
+;; Say how many issues wait for each role, and how many workers are free.
+(let ((queue (agent-workspace-coordinator-queue "~/src/demo/")))
+  (dolist (role (plist-get queue :roles))
+    (message "%s: %d ready" (plist-get role :role) (length (plist-get role :ready))))
+  (message "%d workers free" (length (plist-get queue :free))))
 ```
 
 ### Agents added, woken and removed
@@ -436,7 +441,7 @@ Scaling changes the crew by the first three functions only. `c` and `X` go throu
 | STATE | What came of it | MORE |
 |---|---|---|
 | `left` | It left the crew, and its worktrees are gone | Its branches with work that stay, or nil |
-| `busy` | It stays: it does something, or an issue is ready for its role | Why |
+| `busy` | It stays: it does something, or an issue is ready that it could take | Why |
 | `work` | It stays: its worktrees hold work | Why |
 | `unknown` | It stays: `bd` didn't say what it holds | Why |
 | `failed` | An error | Its message |
@@ -496,7 +501,7 @@ activity elsewhere (a chat, a notification) reads the same entries as they're po
 | `(agent-workspace-crew-setting-set PROJECT PACKAGE KEY VALUE)` | Sets it: a string, a number, `t`, nil (`false`), a vector or a plist. Written with the crew while it runs (in a moment, only if it changed); else at once, the rest of the file as it was. |
 | `(agent-workspace-crew-setting-remove PROJECT PACKAGE KEY)` | Removes it from `crew.json`: the project's crew's again, else its default. A package left without a setting goes from the file. |
 | `(agent-workspace-scaling-options &optional PROJECT)` | Its [options for scaling](agents.md#its-options-for-scaling), all layers merged: a plist, `:enabled` (non-nil if scaling is on), `:add-after-minutes`, `:max-agents`..., `:exclude-roles` (names) and `:roles` (`(("reviewer" :max 2 :min 1))`, each role's [own](agents.md#a-roles-own-options) alone). What's wrong in them is shown as warnings. |
-| `(agent-workspace-scaling-decisions &optional PROJECT)` | Which of its roles need one more agent, or one fewer, now ([What scaling decides](agents.md#what-scaling-decides)), scaling on or off: a plist a role, `:role`, `:action` (`add` a new one, `wake` the one `:agent` names, `remove` one of those `:agents` names, or `stay`), `:why` (in words) and `:limit` (the limit that stops an agent it needs: `max`, `roles`, `max-per-role` or `max-agents`, else nil), with `:held` (that limit in words). One that stays only for now has `:until`: when what it waits for is over, a `float-time`, or t when nobody knows; one with an idle agent has `:agents` too, the one that goes then. With `:agents`, `:whys` says why of each: `(("linus" . "linus has been idle for ..."))`. Starts and removes nobody, runs nothing. |
+| `(agent-workspace-scaling-decisions &optional PROJECT)` | Which of its roles need one more [worker](agents.md#workers) now, and whether its pool of workers loses one ([What scaling decides](agents.md#what-scaling-decides)), scaling on or off: a plist for each role, then one for the pool, `:role` (nil for the pool), `:action` (`add` a new one, `wake` the one `:agent` names, `remove` one of those `:agents` names, or `stay`), `:why` (in words) and `:limit` (the [limit](agents.md#the-pools-limits) that stops one it needs: `max`, `roles`, `max-per-role`, `max-agents` or `last-place`, else nil), with `:held` (that limit in words). One that stays only for now has `:until`: when what it waits for is over, a `float-time`, or t when nobody knows; the pool with an idle worker has `:agents` too, the one that goes then. With `:agents`, `:whys` says why of each: `(("linus" . "linus has been idle for ..."))`. Starts and removes nobody, runs nothing. |
 | `(agent-workspace-scaled-p AGENT)` | Non-nil if [scaling](agents.md#scaling) added it to its crew. |
 | `(agent-workspace-pin AGENT ON)` | [Pins](agents.md#pinning-one) it (ON non-nil) or unpins it. A user error for one made for one job. |
 | `(agent-workspace-pinned-p AGENT)` | Non-nil if it's pinned: scaling never removes it. |
@@ -600,7 +605,7 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 | `agent-workspace-hand-functions` | With an agent that raised its hand, its `ask` set: for each request, a second one while the first still waits too. |
 | `agent-workspace-question-functions` | With one of [the crew's questions to you](#the-crews-questions-to-you) and what became of it, a symbol: `opened` or `closed`. Closed, its `:answered` is the answer's label, nil if it closed by itself. |
 | `agent-workspace-session-functions` | With an agent and its session's buffer, once its session started. |
-| `agent-workspace-nap-functions` | With a looping agent that found no issue left for it: it naps. Once, until it takes an issue again. |
+| `agent-workspace-nap-functions` | With a looping worker that found no issue left for it: it naps. Once, until it takes an issue again. |
 | `agent-workspace-renamed-functions` | With an agent just renamed and its name before. |
 | `agent-workspace-moving-functions` | With an agent whose worktree is about to move (renamed, or its folder named as before, ROLE-NAME, as its session starts), its session stopped: close what's open there, to open again once it's `renamed` or `moved`, or where it was if it's `unmoved`. |
 | `agent-workspace-closing-functions` | With a project as its crew closes, before any agent stops. |

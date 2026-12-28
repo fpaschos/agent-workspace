@@ -510,10 +510,15 @@ Coordinator now has a row for:
 
 A ready issue waits because:
 
-- **no agent of its role is free:** `no reviewer is free`;
+- **no worker is free:** `no worker is free`;
+- **a limit holds:** its role has [as many workers as it may](agents.md#the-pools-limits), or the crew as many agents:
+  `3 builders run already, and max_per_role is 3`;
+- **the last place is kept:** `2 of the pool's 3 places are taken, and the last is kept for a role with no worker busy`;
 - **its agent can't have it now:** it's assigned to one that's busy, that gets another issue first, or that isn't in the
   crew: `it's assigned to ken, who isn't free`;
-- **the loop is off** of every agent free for it: `the loop of every free builder is off`. `L` turns it on;
+- **it's a fixed agent's:** assigned to one, it waits until you give it (`t`): `it's assigned to ada, who isn't a
+  worker: it gets only what you give it`;
+- **the loop is off** of every worker free for it: `the loop of every free worker is off`. `L` turns it on;
 - **its branch is in use:** another agent still works on it, or has changes there it hasn't committed.
 
 These are the coordinator's own reasons, not a guess of the pane's. Several issues that wait for the same reason are one
@@ -540,18 +545,18 @@ for them alone.
 
 | Part | What it shows |
 |---|---|
-| Scaling now | Under the graph: what scaling waits for, a row for each role that has something to say: the role, the agent it's about, what it waits for, and until when. No other role is listed. With nothing to wait for, or with [the crew paused](working-together.md#pausing-the-crew), it's one line that says so |
+| Scaling now | Under the graph: what scaling waits for, a row for each role whose issues wait, and one for the idle workers (`workers`): the role, the agent it's about, what it waits for, and until when. No other role is listed. With nothing to wait for, or with [the crew paused](working-together.md#pausing-the-crew), it's one line that says so |
 | Scaling's settings | Under a line, right before What scaling did, the [options](agents.md#its-options-for-scaling) it goes by, as in force: every general one, those left at their defaults too, then a row for each role that differs. Folded, the line alone |
 | What scaling did | At the bottom, one line once you fold it: the last 20 things, the newest first: when, what (`added`, `woken`, `started again`, `removed`, `failed`, `held` by a limit), the agent, its role, and why. They come from [the crew's log](agents.md#in-the-crews-log), so they're there after Emacs restarts |
 
 Scaling now has a row for:
 
-- **an idle agent:** the one of its role that goes next, and when, also while another of the role works: `linus has been
+- **the idle workers:** the one that goes next, and when, also while another works: `linus has been
   idle for 6m: it goes after down_to_one_after_minutes (10)`, until `22:46`. Once it's time, that it goes at the next
   look, or why it stays: `but it stays: its hand is raised`;
-- **issues waiting:** when one more agent comes, or why none does: the work is held up further on, say;
-- **a limit** that stops an agent the role needs, in the warning colour;
-- **an agent that didn't start:** when the next try is.
+- **issues waiting:** when one more worker comes, or why none does: the work is held up further on, say;
+- **a limit** that stops a worker the role needs, in the warning colour, the last place too;
+- **a worker that didn't start:** when the next try is.
 
 It's what scaling itself decided at its last look, drawn again after each: a moment after a change, and every minute.
 
@@ -564,8 +569,6 @@ Scaling's settings lists the general ones first, by their names in `crew.json`: 
 | Min | Its `min`, when it isn't `0` |
 | Max | The most agents of it, when it isn't `max_per_role`: its `max` in `roles`, or its role file's `max:` when that's lower |
 | Add after | Its own `add_after_minutes` |
-| To 1 after | Its own `down_to_one_after_minutes` |
-| To 0 after | Its own `down_to_zero_after_minutes` |
 
 A `–` means the general setting holds. A value of [the role's own](agents.md#a-roles-own-options) that equals the general
 one changes nothing, so it isn't shown. When no role differs, a line says so. A role that never scales (the lead, one
@@ -583,10 +586,11 @@ they don't fit either.
 | One outcome | To confirm, saying where the issue goes: `Move a1b on to build, for the builders?` |
 | Several | Which one, each with where it leads: `changes: back to build, for the builders` |
 
-- It then changes the issue in Beads, as you: its labels, its status and its assignee, as the flow says. The next role's
-  looping agent can be given it. The Activity panel says it, with why.
-- Work sent back goes to any free agent of that step's role. You're asked for a note saying what it needs; leave it empty for none. An outcome that reruns your own step keeps the issue there, and its note says so
-  even if you write nothing: `Again at approve`.
+- It then changes the issue in Beads, as you: its labels, its status and its assignee, as the flow says. A free worker
+  can then be given it, in the next role. The Activity panel says it, with why.
+- Work sent back goes to any free worker, in that step's role. You're asked for a note saying what it needs; leave it
+  empty for none. An outcome that reruns your own step keeps the issue there, and its note says so even if you write
+  nothing: `Again at approve`.
 - An outcome that ends the flow closes the issue, with a reason you're asked for.
 - From a shell, or for the lead when you ask it: [`agent-workspace move`](command-line.md#move).
 - Where the next role has several labels and the issue has none of them, you pick one.
@@ -804,7 +808,7 @@ and an agent's canvas have keys of their own only.
 | `v` | anywhere | Its Agent UI, the cursor in its first view; there, the next view |
 | `V` | anywhere | Its Agent UI full size, the session keeping its last lines; again: back. On the Activity panel's bar, the panel full size |
 | `I` | anywhere | Its issue |
-| `L` | anywhere | Its [loop](working-together.md#loops) on or off: once free, the coordinator gives it the next ready issue |
+| `L` | anywhere | A worker's [loop](working-together.md#loops) on or off: once free, the coordinator gives it the next ready issue |
 | `*` | anywhere | Mark it a [favourite](#favourites), first on the stage, or unmark it |
 | `p` | anywhere | [Pin it](agents.md#pinning-one), so that scaling never removes it, or unpin it. In the issue read and on the monitors, `p` is their own |
 | `a` / `A` | anywhere | The next [raised hand](#raised-hands) / answer it |
@@ -942,7 +946,7 @@ order.
   avatar: waking, asleep, gone home. Hover either for the agent's name and role, `ada · builder`.
 - A `⚠` in the icon's place: the agent rests behind your branch, which it can't follow, as on its bar. Hover it for
   why.
-- A `↻` after the icon: the agent [loops](working-together.md#loops), as on its bar. Once free, it's given the next
+- A `↻` after the icon: the worker [loops](working-together.md#loops), as on its bar. Once free, it's given the next
   ready issue. The `↻` is in the agent's colour, dimmed with its icon; hover it for what it means. An agent that
   doesn't loop has two blank columns there, so the bars still line up. `L` on a lane turns its loop on or off, and the
   lane shows it at once.
@@ -960,7 +964,7 @@ order.
    CREW ⏸ paused 12m  ⇅ 5/8
   ```
 
-  - The count is in the warning colour while a limit keeps issues waiting, or keeps a role below its
+  - The count is in the warning colour while a limit keeps issues waiting, or keeps the pool below its
     [`min`](agents.md#a-roles-own-options). While the crew is paused, `⇅` and the count are dimmed: scaling is on, but
     does nothing until Resume.
   - Hover it for the limits, what they hold back now, and the last thing scaling did, with why. [The flow's

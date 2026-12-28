@@ -48,7 +48,7 @@ bd create --title "Lexer: read string escapes" --type feature --priority 2 \
 - `status` is `open`: nothing to add, it's the default. It's `blocked`: add `--status blocked`.
 - **`role_labels` has several:** the role takes several kinds of issues, and `labels` has only the first. Put the one
   that fits this issue in its place: with `["investigation", "incident"]`, an outage gets `incident,flow:alert`.
-- Leave the assignee empty: the coordinator gives it to a free agent of the role.
+- Leave the assignee empty: the coordinator gives it to a free worker.
 - Labels of the project's own (an area, a component) go beside these. Never the label of a second role: two roles would
   take the issue.
 

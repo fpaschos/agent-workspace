@@ -32,18 +32,19 @@ You're a tester: you write and run the tests of the issue you're given, in your 
 |---|---|
 | `description` | What it does, in a few words. Required: every agent is told it |
 | `tools`, `deny` | Allowed without asking, and never allowed: `Tool` or `Tool(pattern)`, in Claude Code's syntax. Anything else asks the user |
-| `labels` | The issues its agents take, and a worker's in that role. None: it takes no issues, and never loops |
-| `hands-to`, `returns-to` | Roles in order: where finished work goes, and where work goes back (to any agent of that role). `hands-to: any`: the agent chooses, a role, a flow's step or a duplicate. An issue in a flow follows its flow instead |
-| `max` | How many of it at once, the workers in that role counted. Left out: no limit. Set it only when the user wants one |
+| `labels` | The issues for it: any free worker takes them, in this role. None: only fixed agents have the role, given work by the user |
+| `hands-to`, `returns-to` | Roles in order: where finished work goes, and where work goes back (to any free worker, in that role). `hands-to: any`: the agent chooses, a role, a flow's step or a duplicate. An issue in a flow follows its flow instead |
+| `max` | How many of it at once, the workers in that role counted: its next issue waits. Left out: no limit. Set it only when the user wants one |
 | `model`, `mode`, `kind` | Its model, its permission mode, which agent runs it. Left out: the user's defaults |
 | `talks-to`, `spawns` | The roles it may message without the user's OK, and those it may make an agent of for one job |
 | `leads` | `true`: its agents run the crew, on the user's word. A crew needs only one lead |
 | `repositories` | Other repositories it changes, each `LABEL: PATH`. An agent adds one to its issue with `agent-workspace repository NAME`, NAME the folder's |
 | `icon`, `colour` | How its agents look |
 
-A **worker** is an agent with no role of its own: given an issue of any role that has `labels` and doesn't lead, it takes
-that role, in a fresh session with that file's instructions, tools, model and kind. Once the issue leaves it, it has no
-role (`"role": null` in `status`). So write a role's instructions for an agent that has done nothing before.
+A **worker** is an agent with no role of its own, and only workers take the ready issues by themselves: given an issue
+of any role that has `labels` and doesn't lead, it takes that role, in a fresh session with that file's instructions,
+tools, model and kind. Once the issue leaves it, it has no role (`"role": null` in `status`). So write a role's
+instructions for an agent that has done nothing before.
 
 Before you write one:
 

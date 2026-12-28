@@ -157,9 +157,9 @@ In a git repository with a commit, whose issues Beads tracks (`bd init`):
 1. `M-x agent-workspace-open`. The app opens, in a workspace of its own named `crew · demo` with persp-mode, else in
    the selected frame. The issues are on the left. The stage is empty, and says so.
 2. `c`. "Role or crew:" lists the roles, a row each (what it does, how many run, its model, its
-   mode, the issues it takes), then the crews. Pick the crew `full`: a scribe, a builder and a reviewer are made at
-   once, each named from `agent-workspace-names` (in a new project: the scribe `ada`, the builder `grace`, the
-   reviewer `linus`), each in its own worktree. The builder and the reviewer loop: their roles have labels.
+   mode, the issues it takes), then the crews. Pick the crew `full`: a scribe and two [workers](agents.md#workers) are
+   made at once, each named from `agent-workspace-names` (in a new project: the scribe `ada`, the workers `grace` and
+   `linus`), each in its own worktree. The workers build and review: each takes the role of the issue it's given.
    With [Agent workflow](https://github.com/smyrgeorge/agent-workflow) installed, you're then asked whether to add the
    flow `build`, which says the way an issue goes from the builder to merged. Say yes, give the command that runs your
    project's tests (`make test`), and commit the file. Or say no: the crew works either way ([The starter
@@ -167,10 +167,10 @@ In a git repository with a commit, whose issues Beads tracks (`bd init`):
 3. `#` opens the Activity panel on the stage, the cursor in its compose line, at its bottom:
    `#scribe we need string escapes in the lexer`. The scribe writes the issue with you, with `bd`, labelled for the
    builders.
-4. The issue shows under **Ready**, for the builders. The builder is free, its loop on: the crew's coordinator gives it
-   the issue, claimed as the builder. Its worktree goes on the branch `feat/demo-a1b-lexer-string-escapes`, and its
-   fresh session gets `Work on demo-a1b: Lexer: string escapes`. The issue moves to **In progress**, with the builder on
-   it.
+4. The issue shows under **Ready**, for the builders. A worker is free, its loop on: the crew's coordinator gives it the
+   issue, claimed as that worker, which is a builder for it. Its worktree goes on the branch
+   `feat/demo-a1b-lexer-string-escapes`, and its fresh session gets `Work on demo-a1b: Lexer: string escapes`. The issue
+   moves to **In progress**, with the builder on it.
 5. When it wants to run a command its role doesn't allow, it raises its hand: the Activity panel, its bar and its
    pane's header line show the options as buttons. `a` goes to the next raised hand, `A` answers it.
 6. Done, the builder hands the issue to the reviewers. The reviewer reviews its branch. Changes asked go back to the

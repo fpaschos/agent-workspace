@@ -99,14 +99,14 @@ To have you or an agent do it, give the step a role in place of `uses: merge` or
 
 | Option | Default | What it does |
 |---|---|---|
-| `agent-workspace-loop` *(always)* | `t` | The coordinator gives out ready issues without you: a new agent whose role has labels has its [loop](working-together.md#loops) on from the start, and a crew started again brings its looping agents back awake. nil: a new agent doesn't loop (`L` turns its loop on), and a crew started again brings its looping agents back asleep: waking one starts it. |
+| `agent-workspace-loop` *(always)* | `t` | The coordinator gives out ready issues without you: a new [worker](agents.md#workers) has its [loop](working-together.md#loops) on from the start, and a crew started again brings its looping workers back awake. nil: a new worker doesn't loop (`L` turns its loop on), and a crew started again brings its looping workers back asleep: waking one starts it. |
 | `agent-workspace-loop-check` | `5` | Minutes between two looks of the coordinator at the project's ready issues, besides one each time its `.beads` changes. nil: none. |
-| `agent-workspace-loop-retry` | `30` | Seconds after a looping agent's failure before the coordinator tries it again. |
-| `agent-workspace-loop-failures` | `3` | Failures in a row after which a looping agent is given no more issues: stuck, saying why. |
+| `agent-workspace-loop-retry` | `30` | Seconds after a looping worker's failure before the coordinator tries it again. |
+| `agent-workspace-loop-failures` | `3` | Failures in a row after which a looping worker is given no more issues: stuck, saying why. |
 
 ## Scaling
 
-How a crew is scaled by its queues, once its `crew.json` turns it on ([Scaling](agents.md#scaling)): agents are added,
+How a crew is scaled by its queues, once its `crew.json` turns it on ([Scaling](agents.md#scaling)): workers are added,
 and removed once idle. These options say when, and how many. The coordinator does the rest: it says what waits, adds and
 removes the agents, and gives the issues out ([Loops](working-together.md#loops)). The options in a project's `crew.json`, yours then the committed one, go over them, key by key
 ([Its options for scaling](agents.md#its-options-for-scaling)).
@@ -114,14 +114,14 @@ removes the agents, and gives the issues out ([Loops](working-together.md#loops)
 
 | Option | Default | What it does |
 |---|---|---|
-| `agent-workspace-scaling-add-after-minutes` | `10` | Minutes a role's issues wait, ready, before one more agent is added. |
-| `agent-workspace-scaling-down-to-one-after-minutes` | `15` | Minutes an agent is idle before it goes, while its role has several, those at work counted. |
-| `agent-workspace-scaling-down-to-zero-after-minutes` | `60` | Minutes the last agent of a role is idle before it goes too. |
-| `agent-workspace-scaling-max-per-role` | `3` | The most agents of one role. |
-| `agent-workspace-scaling-max-agents` | `8` | The most agents in the whole crew, the lead and pinned agents too. |
+| `agent-workspace-scaling-add-after-minutes` | `10` | Minutes a role's issues wait, ready, before one more worker is added. |
+| `agent-workspace-scaling-down-to-one-after-minutes` | `15` | Minutes a worker is idle before it goes, while the crew has several, those at work counted. |
+| `agent-workspace-scaling-down-to-zero-after-minutes` | `60` | Minutes the crew's last worker is idle before it goes too. |
+| `agent-workspace-scaling-max-per-role` | `3` | The most agents of one role at once. |
+| `agent-workspace-scaling-max-agents` | `8` | The most agents in the whole crew, the lead and pinned agents too. The workers' [last place](agents.md#the-pools-limits) is kept for a role with no worker busy. |
 | `agent-workspace-scaling-max-test-suites` | `2` | The most test suites the crew's agents run at once, scaling on or off. |
-| `agent-workspace-scaling-exclude-roles` | nil | Roles that never scale, by name: `("designer")`. |
-| `agent-workspace-scaling-roles` | nil | What a single role has of its own: `(("builder" :max 3 :min 1 :add-after-minutes 2))`. `:max`, `:min`, `:add-after-minutes`, `:down-to-one-after-minutes`, `:down-to-zero-after-minutes` ([A role's own options](agents.md#a-roles-own-options)). |
+| `agent-workspace-scaling-exclude-roles` | nil | Roles that never add a worker, by name: `("designer")`. One that's free still takes their issues. |
+| `agent-workspace-scaling-roles` | nil | What a single role has of its own: `(("builder" :max 3 :min 1 :add-after-minutes 2))`. `:max`, `:min`, `:add-after-minutes` ([A role's own options](agents.md#a-roles-own-options)). `:down-to-one-after-minutes` and `:down-to-zero-after-minutes` are obsolete: they do nothing, and give a warning. |
 
 ## The inbox
 
