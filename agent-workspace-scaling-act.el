@@ -49,11 +49,12 @@
 ;; written as soon as one is added: an issue waiting never starts two, Emacs
 ;; restarted or not.
 ;;
-;; Its loop is on, whatever `agent-workspace-loop' says: the coordinator gives
-;; it the issue.  While one of a role is being removed, none of that role is
-;; started: an issue ready for it calls the removal off.  An agent of the role that doesn't run is started again
-;; instead of a new one (asleep, or stuck without an issue: scaling-decide.el;
-;; one scaling added whose session ended too).
+;; Its loop is on, whatever `agent-workspace-loop' says: the coordinator
+;; gives it the issue.  While one of a role is being removed, none of that
+;; role is started: an issue ready for it calls the removal off.  An agent of
+;; the role that doesn't run is started again instead of a new one (asleep, or
+;; stuck without an issue: coordinator-queue.el; one scaling added whose
+;; session ended too).
 ;;
 ;; WHAT IT SAYS
 ;; In the room: each agent added or woken, and why; a limit that stops it
