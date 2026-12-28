@@ -87,9 +87,10 @@ crew has none of.
   see. Either one, with nothing to do, says so in the issue and hands it on.
 - An investigator's findings, and a designer's, security's or a profiler's, go to the builders.
 - Work going back goes to the builders: the first one free takes it, on its branch, with its commits.
-- A reviewer merges what it approves. It tries the merge in a worktree of its own and runs the whole suite there. Then
-  it merges into the main branch without asking you, closes the issue, and never pushes. A merge that conflicts, or a
-  suite that fails, goes back to the builder, and you're told.
+- A reviewer merges what it approves, unless the issue is in a flow with [a merge step](#a-merge): then it only reviews.
+  It tries the merge in a worktree of its own and runs the whole suite there. Then it merges into the main branch
+  without asking you, closes the issue, and never pushes. A merge that conflicts, or a suite that fails, goes back to
+  the builder, and you're told.
 
 A role's file says where its work goes ([A role file](roles.md#a-role-file)):
 
@@ -183,15 +184,23 @@ jobs:
   review:
     needs: build
     role: reviewer
+    outcomes:
+      done: continue
+      changes: rerun build
   approve:
     needs: review
     role: user                 # a step that waits for you
     outcomes:
       approved: continue
       changes: rerun build
-  merge:
+  merge:                       # no agent's: the crew's coordinator merges
     needs: approve
-    role: reviewer
+    uses: merge
+    with:
+      suite: make test
+    outcomes:
+      done: end
+      failed: rerun build
 ```
 
 An issue's labels say where it is:
@@ -245,8 +254,9 @@ At any step:
 - An outcome that leads to a step of yours leaves the issue there, `blocked` and unassigned, for you to
   [move on](the-app.md#moving-an-issue-on-from-a-step-of-yours). An agent you give an issue at such a step asks you,
   holds the issue meanwhile, and reports the outcome you choose.
-- It does only the work of the step it's at. The starter reviewer merges what it approves without asking, but where the
-  flow has a step of yours before the merge, as above, it merges nothing until you approve.
+- It does only the work of the step it's at. The starter reviewer merges nothing in a flow like the one
+  above, where a merge step, or a step of yours, comes after its review. In a flow without them, or in no flow, it
+  merges what it approves without asking.
 - Its session started again while it holds the issue (`r`, or put to sleep and woken) is told the same as it starts, by
   the issue's labels then: that message went with the session before. It starts no turn by itself.
 - Handed to another role, the issue is open and unassigned, as [without a flow](#work-handed-on-through-issues), and
@@ -279,7 +289,8 @@ step of yours that no agent holds.
 A step can be a merge or a command, that no agent does: `uses: merge`, with the `suite` that tests the merge, or
 `run: scripts/publish.sh`. [Agent workflow's
 docs](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/workflows.md#a-step-that-code-does) say how to write
-one. The crew's coordinator does both itself: [a merge](#a-merge), and [a command](#a-command).
+one, and three of [the starter flows](roles.md#the-starter-flows) end in a merge. The crew's coordinator does both
+itself: [a merge](#a-merge), and [a command](#a-command).
 
 - An issue that comes to one is open and nobody's, with its `step:` label. The agent that brought it there tells you what
   it waits for.

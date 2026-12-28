@@ -31,7 +31,7 @@ ready issues by themselves, hand work on to each other through the issues, and w
   Cursor too.
 - **Loops**: an agent takes the next ready issue of its role by itself, claimed so two never get the same one, and naps
   when nothing is left.
-- **Work handed on through issues**: builder, tester, documenter, reviewer, which merges what it approves; changes go
+- **Work handed on through issues**: builder, tester, documenter, reviewer, then merged once approved; changes go
   back to the builders, for the first one free.
 - **A lead**: a role that answers your questions about the crew, and runs it on your word.
 - **Saved crews**, per project, started again as the app opens.

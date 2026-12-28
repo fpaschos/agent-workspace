@@ -1,5 +1,5 @@
 name: build-alone
-description: A change the builder builds, and the user reviews and merges.
+description: A change the builder builds, merged once the user approves it.
 jobs:
   # Yours: a fix found by an investigation waits here until you open it.
   # An issue filed to be built starts at build.
@@ -12,5 +12,16 @@ jobs:
     needs: build
     role: user
     outcomes:
-      merged: end
+      approved: continue
       changes: rerun build
+  # The crew's coordinator merges the branch: no agent does, nor you.
+  merge:
+    needs: review
+    uses: merge
+    # No tests run on the merge. To run them first, give their command:
+    # with:
+    #   suite: make test
+    outcomes:
+      done: end
+      # A conflict, or the tests failing on the merge.
+      failed: rerun build

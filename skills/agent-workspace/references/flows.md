@@ -5,7 +5,9 @@ package that reads it: [its flows](https://github.com/smyrgeorge/agent-workflow/
 Without that package, a project has no flows.
 
 Four ship with the package, in its `starters/flows/`: `build`, `build-with-approval`, `build-alone` and `investigate`.
-One may do, or be a start: ask the user to add it (`M-x agent-workspace-add-flow`).
+One may do, or be a start: ask the user to add it (`M-x agent-workspace-add-flow`). The three build flows end in a merge
+that [code does](#a-step-that-code-does): adding one asks the user for the command that runs the project's tests, its
+`suite`.
 
 A file per kind of issue, `.agent-workspace/flows/NAME.yml`, committed:
 
@@ -30,7 +32,12 @@ jobs:
       dropped: end
   merge:
     needs: approve
-    role: reviewer
+    uses: merge
+    with:
+      suite: make test
+    outcomes:
+      done: end
+      failed: rerun build
 ```
 
 - `description` says which issues it's for: whoever files one picks the flow by it. Make each flow's tell it from the
@@ -98,6 +105,8 @@ jobs:
       failed: rerun build
 ```
 
+- End a flow that changes the project in a `uses: merge`, not in a merge of the reviewer's: it needs no agent. The step
+  before it reports `approved`, not `merged`.
 - `uses` takes only `merge`, and its `with` only `suite`, the command that tests the merge. Without it, no tests run.
 - `run` is one command, on one line. Several go in a script of the project's.
 - Its outcomes are `done` and `failed`, no others. Left out, `done` continues, and the user is asked when it fails.

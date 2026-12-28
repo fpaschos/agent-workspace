@@ -37,7 +37,7 @@ issue of its role.
    ──── one job ───────────────────────────────────────────────────────────────────────────────────
    ➀ For one job   an agent that does one job, returns its result and leaves: its role, then its job
    ──── crews ─────────────────────────────────────────────────────────────────────────────────────
-   ⁂ small         write and build; you merge        scribe, builder              nothing to add
+   ⁂ small         write and build; you review       scribe, builder              nothing to add
    ⁂ full          write, build, review and merge    scribe, builder, reviewer    + reviewer
    ⁂ extended      full, with two builders           scribe, builder 2, reviewer  + builder, reviewer
    ──── the project's crew · .agent-workspace/crew.json ───────────────────────────────────────────

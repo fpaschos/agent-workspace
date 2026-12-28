@@ -84,6 +84,8 @@ But a warning for each of the steps ENDLESS, that no path ends from.
 (ert-deftest agent-workspace-flow-draft/a-starter-s ()
   "Crews of starters: the starter flows that move issues so, not a draft;
 the same with the user's approval offered too.  Nothing is written."
+  ;; An Agent workflow that doesn't know a merge step reads no build flow.
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml") (agent-workspace-test-flows-code-steps-p)))
   (pcase-dolist (`(,crew ,starters ,other)
                  '((("scribe" "builder" "reviewer") ("build") "build-with-approval moves issues between the same roles")
                    (("scribe" "builder") ("build-alone") nil)
@@ -206,6 +208,8 @@ The round, that nothing ends, with a warning too."
   "The user's approval only in the reviewer's instructions: the draft says to
 read them, and names the starter flows that move so.  Its step added, as
 moving-to-flows.md says, the reviewer's review leads to the user, the merge to come after."
+  ;; An Agent workflow that doesn't know a merge step reads no build flow.
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml") (agent-workspace-test-flows-code-steps-p)))
   (agent-workspace-test-flow-draft '("builder" "reviewer") agent-workspace-test-flow-draft--asks
     (let ((draft (agent-workspace-flow-draft project)))
       (should-not (plist-get draft :starters))

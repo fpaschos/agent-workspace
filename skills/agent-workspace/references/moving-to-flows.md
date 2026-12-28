@@ -36,13 +36,14 @@ keys. Look for what's in the prose, and note its file and line:
 | The role says | In the flow |
 |---|---|
 | It waits for the user: "ask before you merge", "the user picks" | A step of the user's (`role: user`) there, with an outcome for each answer. What the role does after it is a step of its own, `needs` the user's |
+| It merges what's approved, once the tests pass | A step `merge` that the crew does, `uses: merge`, the tests' command its `suite`. The review before it ends `approved`, not `merged` |
 | Work goes back: "a red pipeline goes to the builder" | An outcome, `rerun JOB` |
 | Work ends early: "nothing to fix: close it" | An outcome, `end` |
 | It files another issue: "file the fix for the builders" | An outcome, `flow NAME JOB`. This issue closes, and the other starts at JOB |
 | It does one thing or another | An outcome for each, `goto JOB` for one that skips steps |
 
 So a reviewer whose file says "merge it only once the user approves" becomes three steps: `review`, `approve` and
-`merge`, as in the example of [flows.md](flows.md).
+`merge`, as in the example of [flows.md](flows.md). Only the first is the reviewer's.
 
 - One outcome for each thing that can happen. "Close it, and file one for the writer if users see the change" is two:
   `shipped: end` and `document: flow docs`.
@@ -88,6 +89,8 @@ files (a builder, usually). Its agent knows nothing of your talk, so the ticket 
     to the writer's flow, naming the issue you filed for it (--filed)."
   - a hand-over written out as `bd update` with labels, or a `bd close`: "Hand it on as you're told", which gives the
     `agent-workspace finish` command of each outcome, in a flow or not.
+  - a merge: "An issue in no flow: merge what you approve. An issue in a flow with a merge step: don't merge, report
+    `approved`."
 
   Take a rule out whole only if every issue it's about is in a flow.
 - **What stays:** `hands-to` and `returns-to`, every rule about how the work is done, and one that's true with a flow or
@@ -117,6 +120,22 @@ bd update demo-c3d --add-label flow:change --add-label step:review
 ```
 
 A new issue gets its labels as [writing-issues.md](writing-issues.md) says.
+
+## A flow from before the merge step
+
+A flow whose reviewer merges, its outcome `merged: end`, works as it is. When the user asks for the merge to be done by
+the crew, file a ticket as in step 5, with the flow's whole new file:
+
+1. In the step that merges now, `merged: end` becomes `approved: continue`. When merging is a step of its own
+   (`merge`, `role: reviewer`), the one below replaces it, and the step before it stays.
+2. After it, the step `merge` of the first example in [flows.md](flows.md), its `needs` the step before it. Ask the user
+   for the command that runs the tests, its `suite`.
+3. If the project has a reviewer's file of its own that says to merge, its rule changes as in step 5. The starter
+   reviewer needs no change.
+
+An unchanged starter flow: the user can add it again instead (`M-x agent-workspace-add-flow`), which asks before it
+replaces the file. An issue at a step the new file doesn't have gets a step of it first. Before the first merge, the user
+is asked to trust the flow's file: tell them.
 
 ## Going back
 

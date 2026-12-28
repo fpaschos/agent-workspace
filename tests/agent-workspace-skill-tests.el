@@ -124,7 +124,7 @@ the command says of the flow it's for."
       (let ((agent-workspace--flows-cache (make-hash-table :test #'equal))
             (flows (agent-workspace-test-skill--blocks "yaml")))
         (should (= (length flows) 3))
-        ;; The one with steps that code does: only with an Agent workflow
+        ;; Those with steps that code does: only with an Agent workflow
         ;; that knows them.
         (unless (agent-workspace-test-flows-code-steps-p)
           (setq flows (seq-remove (lambda (flow) (string-search "uses: merge" flow)) flows)))
@@ -133,9 +133,10 @@ the command says of the flow it's for."
           (funcall write (format ".agent-workspace/flows/%s.yml" (match-string 1 flow)) flow))
         (should-not (agent-workspace-flow-problems project))
         (should (equal (mapcar #'car (agent-workspace-flows project))
-                       (if (cddr flows) '("change" "publish" "quick") '("change" "quick"))))
-        (should (equal (plist-get (cdr (assoc "build" (agent-workspace-flow-starts project "change"))) :labels)
-                       '("build" "flow:change")))))
+                       (if (cdr flows) '("change" "publish" "quick") '("quick"))))
+        (when (cdr flows)
+          (should (equal (plist-get (cdr (assoc "build" (agent-workspace-flow-starts project "change"))) :labels)
+                         '("build" "flow:change"))))))
     (let* ((reply (json-parse-string (car (agent-workspace-test-skill--blocks "json"))
                                      :object-type 'plist :array-type 'list :null-object nil :false-object nil))
            (flow (car (plist-get reply :flows))))

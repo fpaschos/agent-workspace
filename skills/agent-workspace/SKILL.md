@@ -46,7 +46,8 @@ between them: an agent finishes its part, hands the issue to the next role, and 
    back the label it had there, or the role's `returns-to` (the outcome `changes`). Any free agent of that role takes it,
    on its branch, with its commits: the notes must say all it needs. Once fixed, it's handed on as in 4.
 6. **It's closed** by the agent whose step is the last: in a flow, at an outcome with no step after it, or one that goes
-   on as another issue; with the starters and no flow, by the reviewer, once the suite passed and it merged the branch.
+   on as another issue; after a flow's `uses: merge` or `run`, by the crew; in no flow, by the starter reviewer, once it
+   merged.
 
 An agent that can't go on with its issue hands it back, `finish --outcome hand-back`: open and nobody's, at the step it
 was at, its notes saying why.

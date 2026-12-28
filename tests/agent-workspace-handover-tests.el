@@ -98,7 +98,7 @@ order, the first the crew has then, else the user
       (should (equal (agent-workspace-hands-to project "chain" :returns-to) '("builder")))
       (let ((told (agent-workspace--handover-context ann)))
         (should (string-search (concat "hand it to the first of these roles the crew has an agent of (" agent-workspace-command " status") told))
-        (should (string-search "the testers (tests it), the reviewers (reviews a branch, then merges it): " told))
+        (should (string-search "the testers (tests it), the reviewers (reviews a branch, and merges it where no flow does): " told))
         (should (string-search " finish --outcome done --notes" told))
         (should (string-search "If the crew has none of them, it's refused" told))
         (should (string-search "give it back to the builders, if the crew has one" told))

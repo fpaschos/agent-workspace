@@ -359,7 +359,8 @@ the others; none starts at one that code does."
   "flows draft: the crew's flows drafted, their files' names and texts, the
 roles read, what's unsettled; a starter flow's name in their place; refused
 for a crew without a role that takes issues.  No file written."
-  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
+  ;; An Agent workflow that doesn't know a merge step reads no build flow.
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml") (agent-workspace-test-flows-code-steps-p)))
   (agent-workspace-test-with-reset
     (let* ((project (agent-workspace-test-request--project "flows-draft"))
            (default-directory project)

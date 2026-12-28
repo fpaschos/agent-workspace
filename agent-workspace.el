@@ -171,7 +171,7 @@ codex...)."
 ;; the flows it works by (flows: build): picked, it offers to add those the
 ;; project lacks (agent-workspace-flow-starters.el).
 ;; The starters ship in starters/crews/: small
-;; (scribe, builder: you merge), full (scribe, builder, reviewer: it merges),
+;; (scribe, builder: you review), full (scribe, builder, reviewer: it reviews),
 ;; extended (full, with two builders); a project's own go in
 ;; its .agent-workspace/crews/ (committed), yours in its
 ;; .agent-shell/agent-workspace/crews/ (out of git), a later one replacing

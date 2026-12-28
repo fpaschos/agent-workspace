@@ -469,7 +469,7 @@ builder anything but push, the reviewer merging what it approves (git -C
 but never pushing; no merger (doom-pbk.163); no git rule with a * before
 its subcommand; what each does alone is allowed (bd). The triager on
 haiku, the others on your default; the reviewer handing nothing on (it
-merges), its changes back to the builders. None limits how many of it a
+merges, but where its flow has a merge step), its changes back to the builders. None limits how many of it a
 crew has. Only the lead leads: no labels (no issue its, no loop), handing
 nothing on, adding no agent by itself: none of a role free for a change you gave it, it asks.
 On the stuck-on-issue monitor's reports alone, it acts by itself: checks the
@@ -511,7 +511,13 @@ agent, nudges it, stops its hung command, tells you."
     (let ((reviewer (car (agent-workspace-role-read (expand-file-name "reviewer.md" dir)))))
       (should-not (plist-get reviewer :hands-to))
       (should (equal (plist-get reviewer :returns-to) '("builder")))
-      (should (equal (plist-get reviewer :labels) '("review"))))
+      (should (equal (plist-get reviewer :labels) '("review")))
+      ;; A merge step after its review, or your approval: it only reviews.
+      (should (string-match-p "^- Approved, in a flow where approving leads to a merge step [^\n]*: don't merge"
+                              (plist-get reviewer :instructions)))
+      ;; None, or no flow: it merges, the whole suite run first.
+      (should (string-match-p "^- Approved, in no flow, or in one that has no merge step [^\n]*: merge it\\. [^\n]*whole test suite"
+                              (plist-get reviewer :instructions))))
     (let ((lead (car (agent-workspace-role-read (expand-file-name "lead.md" dir)))))
       (dolist (key '(:labels :hands-to :returns-to :talks-to))
         (should-not (plist-get lead key)))

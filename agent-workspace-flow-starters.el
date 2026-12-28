@@ -38,7 +38,9 @@
 ;; crew has no agent of; one of that name there already is replaced only on
 ;; your yes.  investigate sends its fix to the project's build flow, at your
 ;; step before the builder's: its name written in the copy, asked when
-;; several could be, and one added first when there's none.
+;; several could be, and one added first when there's none.  A build flow
+;; ends in a merge, the coordinator's (steps.el): once you agree, the command
+;; that tests it is asked, and written in the copy as its suite.
 ;;
 ;; Agent workflow reads them, as a project's own: without it, none is
 ;; offered.
@@ -159,16 +161,59 @@ flows, added first, if the user agrees; nil if not."
         (and (agent-workspace--flow-add project build starters)
              (assoc build (agent-workspace--build-flows (agent-workspace-flows project)))))))))
 
+;; ====== THE TESTS OF ITS MERGE ======
+
+(defconst agent-workspace--flow-no-suite-regexp "^    # No tests run on the merge\\..*\n\\(?:    #.*\n\\)*"
+  "The comment of a starter flow's merge step that has no suite.
+The suite given goes in its place.")
+
+(defun agent-workspace--flow-merge (flow)
+  "FLOW's step that's a merge no agent does: (JOB . SPEC), or nil."
+  (seq-find (lambda (job) (eq (plist-get (cdr job) :kind) 'merge)) (plist-get flow :jobs)))
+
+(defun agent-workspace--flow-suite-yaml (suite)
+  "SUITE, a command, as YAML's value: quoted unless it's plainly a string.
+\"make test\" as it is; \"make test # all\" in single quotes."
+  (if (let ((case-fold-search nil))
+        (string-match-p "\\`[a-zA-Z./][a-zA-Z0-9_./=-]*[ /][a-zA-Z0-9_ ./=-]*\\'" suite))
+      suite
+    (concat "'" (string-replace "'" "''" suite) "'")))
+
+(defun agent-workspace--flow-suite-read (name suite)
+  "The command that tests the merge of the flow NAME, asked, or nil: none.
+SUITE: the one its file has, to change, or nil."
+  (let ((answer (string-trim (replace-regexp-in-string
+                              "[\n\r]+" " "
+                              (read-string (format "%s merges what's approved.  The command that runs the project's tests \
+first (empty: none): " name)
+                                           suite)))))
+    (and (not (string-empty-p answer)) answer)))
+
 ;; ====== ADDING ONE ======
 
-(defun agent-workspace--flow-starter-text (name leads target)
+(defun agent-workspace--flow-starter-missing (name starters)
+  "A user error: NAME is none of STARTERS, the starter flows.
+One that ships but can't be read, by an Agent workflow from before the steps
+that code does: that it's too old, and the problem."
+  (let ((problem (seq-find (lambda (problem) (equal (file-name-base (or (nth 2 problem) "")) name))
+                           (cdr (agent-workspace--flows-parsed agent-workspace-starter-flows-directory :project nil)))))
+    (if problem
+        (user-error "The starter flow %s can't be read: Agent workflow is too old for it, update it (%s)" name (cadr problem))
+      (user-error "No starter flow %s: %s" name (string-join (mapcar #'car starters) ", ")))))
+
+(defun agent-workspace--flow-starter-text (name leads target &optional suite)
   "The starter flow NAME's file's text, its fix sent to TARGET, (FLOW JOB).
-LEADS: where it's sent as it ships, likewise; nil: it sends none."
+LEADS: where it's sent as it ships, likewise; nil: it sends none.  SUITE:
+the command that tests its merge; nil: none, as it ships."
   (with-temp-buffer
     (insert-file-contents (expand-file-name (concat name ".yml") agent-workspace-starter-flows-directory))
     (when leads
       (while (re-search-forward (concat "\\bflow " (regexp-quote (string-join leads " ")) "$") nil t)
         (replace-match (concat "flow " (string-join target " ")) t t)))
+    (when suite
+      (goto-char (point-min))
+      (when (re-search-forward agent-workspace--flow-no-suite-regexp nil t)
+        (replace-match (format "    with:\n      suite: %s\n" (agent-workspace--flow-suite-yaml suite)) t t)))
     (buffer-string)))
 
 (defun agent-workspace--flow-roles-said (roles)
@@ -194,9 +239,9 @@ the crew is LACKING."
   "The starter flow NAME copied to PROJECT's flows, if the user agrees.
 STARTERS: the starter flows (`agent-workspace-starter-flows').  What it is
 shown first, after WHY, a sentence; nothing there is replaced without
-asking.  Its file; nil if the user declined."
-  (let* ((flow (or (cdr (assoc name starters))
-                   (user-error "No starter flow %s: %s" name (string-join (mapcar #'car starters) ", "))))
+asking.  Agreed, the command that tests its merge is asked, if it has one.
+Its file; nil if the user declined."
+  (let* ((flow (or (cdr (assoc name starters)) (agent-workspace--flow-starter-missing name starters)))
          (leads (agent-workspace--flow-leads-to flow))
          (target (and leads (agent-workspace--build-flow-read project name starters))))
     (if (and leads (not target))
@@ -206,7 +251,12 @@ asking.  Its file; nil if the user declined."
              (file (or there (expand-file-name (concat name ".yml")
                                                (expand-file-name agent-workspace-flows-directory project))))
              (shown (file-relative-name file project))
-             (text (agent-workspace--flow-starter-text name leads target))
+             (merges (agent-workspace--flow-merge flow))
+             ;; Its file's there: the one it has.
+             (suite (and merges there
+                         (plist-get (cdr (agent-workspace--flow-merge (cdr (assoc name (agent-workspace-flows project)))))
+                                    :suite)))
+             (text (agent-workspace--flow-starter-text name leads target suite))
              (lacking (agent-workspace--flow-roles-lacking project flow)))
         (cond
          ((and there (equal text (with-temp-buffer (insert-file-contents there) (buffer-string))))
@@ -221,6 +271,9 @@ asking.  Its file; nil if the user declined."
           (message "%s not added" name)
           nil)
          (t
+          ;; Once agreed: one who declines isn't asked it.
+          (when merges
+            (setq text (agent-workspace--flow-starter-text name leads target (agent-workspace--flow-suite-read name suite))))
           (make-directory (file-name-directory file) t)
           (write-region text nil file nil 'silent)
           ;; Its bar on the stage, and the issues in no flow marked.
@@ -253,9 +306,11 @@ Each with what it's for, and whether PROJECT has one of its name."
 A copy of it in PROJECT's .agent-workspace/flows/, to change there and to
 commit: its issues can be filed in it from then on.  You see it first, with
 the roles it needs that the crew has no agent of, and are asked; a file of
-its name there already is replaced only if you say so.  investigate is
-given the name of the project's build flow.  Return its file, or nil if you
-declined.  Interactively, NAME is asked."
+its name there already is replaced only if you say so.  One that ends in a
+merge no agent does: once you agree, the command that runs the project's
+tests is asked, and written as the merge's suite; empty, none run on it.
+investigate is given the name of the project's build flow.  Return its
+file, or nil if you declined.  Interactively, NAME is asked."
   (interactive (progn (agent-workspace--flows-need)
                       (list (agent-workspace--flow-starter-read
                              (or (agent-workspace-project) (user-error "Not in a git repository"))))))

@@ -13,7 +13,7 @@ These ship with the package, in `starters/roles/`:
 | scribe | writes issues with you | read, `bd`; no edits |
 | investigator | investigates what you give it, writes its findings into the issue, hands it to the builders | read, search the web, `bd`; no edits |
 | builder | builds what you give it with its tests, runs them, commits on its branch, hands it on (to the testers, the documenters or the reviewers) | edit, commit; never push |
-| reviewer | reviews a branch; approved, merges it once the whole suite passes in a worktree of its own, without asking you, and closes its issue; changes asked, a conflict or a failure go back to the builders | read, `bd`, merge there, then into the main branch; no edits, never push |
+| reviewer | reviews a branch; changes asked go back to the builders. Approved, in a flow with [a merge step](working-together.md#a-merge), it's merged there, by no agent. Else the reviewer merges it, once the whole suite passes in a worktree of its own, without asking you, and closes its issue; a conflict or a failure goes back to the builders | read, `bd`, merge there, then into the main branch; no edits, never push |
 | tester | tests built work against its issue, runs the suite, reproduces a bug as a failing test; hands it on (to the documenters or the reviewers), or back to the builders | edit its tests (`tests/`), commit; never push |
 | documenter | documents finished features: how to use them, their keys and settings | edit the docs (`docs/`, Markdown), commit; never push |
 | triager | triages new issues (labelled `triage`): type, priority, duplicates, splits, then the role that takes each | read, `bd`; no edits; on haiku |
@@ -313,8 +313,8 @@ These ship with the package, in `starters/crews/`:
 
 | Crew | Agents | Works by the flow |
 |---|---|---|
-| small | scribe, builder: you review and merge, the builder telling you its work is ready | `build-alone` |
-| full | scribe, builder, reviewer: the reviewer merges what it approves | `build` |
+| small | scribe, builder: you review, the builder telling you its work is ready. Approved, it's merged by the flow, or by you without it | `build-alone` |
+| full | scribe, builder, reviewer: what the reviewer approves is merged, by the flow, or by the reviewer without it | `build` |
 | extended | scribe, two builders, reviewer | `build` |
 
 - For each role, it makes the file's count less the crew's agents of that role. Asleep and gone-home agents count, and,
@@ -369,9 +369,9 @@ A [flow](working-together.md#flows) says how a kind of issue moves from step to 
 
 | Flow | What happens | The crew it needs |
 |---|---|---|
-| `build` | The builder builds, the reviewer reviews and merges. Changes go back to the builder | `full`, `extended` |
-| `build-with-approval` | The same, but the reviewer asks you before it merges | `full`, `extended` |
-| `build-alone` | The builder builds, then you review and merge | `small` |
+| `build` | The builder builds, the reviewer reviews, and what it approves is merged. Changes go back to the builder | `full`, `extended` |
+| `build-with-approval` | The same, but it waits for your approval before it's merged | `full`, `extended` |
+| `build-alone` | The builder builds, then you review. What you approve is merged | `small` |
 | `investigate` | The investigator finds the cause and files a fix, which waits for you to open it | An investigator, and one of the three above |
 
 Unlike a starter role, a starter flow does nothing until you add it to a project:
@@ -385,8 +385,19 @@ Unlike a starter role, a starter flow does nothing until you add it to a project
 - You see the file before it's written, and which roles it needs that the crew has no agent of. An issue waits at such a
   step until the crew has one.
 - A flow of the same name that differs is replaced only if you say so.
+- For the three build flows, you're then asked for the command that runs the project's tests (`make test`). It's written
+  as the merge's `suite`. Left empty, no tests run on the merge, and a comment in the file says how to add them.
 - Once a project has a flow, its open issues that are in none [are marked](the-app.md#the-issues). They still go from
   role to role as before.
+
+The three build flows end in a step `merge`, which no agent does: the crew's coordinator [merges the
+branch](working-together.md#a-merge) once the tests pass on the merge, and closes the issue. A conflict or a failing test
+sends it back to the builder. Before the tests' command runs the first time, you're asked to trust the flow's file. An
+Agent workflow too old to know this step can't read the three: they aren't offered until you update it.
+
+A build flow you added before it had this step works as it did: its reviewer (in `build-alone`, you) merges, and reports
+`merged`. To have the step, add the flow again with `gf`, which asks before it replaces your file. An issue of the flow
+that's open goes on from the step it's at.
 
 The three build flows start at `open`, a step of yours, where a fix found by an investigation waits. An issue filed to
 be built starts at `build`. To open a fix, press `x` on it in the app

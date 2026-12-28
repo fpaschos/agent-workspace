@@ -160,8 +160,9 @@ In a git repository with a commit, whose issues Beads tracks (`bd init`):
    once, each named from `agent-workspace-names` (in a new project: the scribe `ada`, the builder `grace`, the
    reviewer `linus`), each in its own worktree. The builder and the reviewer loop: their roles have labels.
    With [Agent workflow](https://github.com/smyrgeorge/agent-workflow) installed, you're then asked whether to add the
-   flow `build`, which says the way an issue goes from the builder to merged. Say yes, and commit its file, or no: the
-   crew works either way ([The starter flows](roles.md#the-starter-flows)).
+   flow `build`, which says the way an issue goes from the builder to merged. Say yes, give the command that runs your
+   project's tests (`make test`), and commit the file. Or say no: the crew works either way ([The starter
+   flows](roles.md#the-starter-flows)).
 3. `#` opens the Activity panel on the stage, the cursor in its compose line, at its bottom:
    `#scribe we need string escapes in the lexer`. The scribe writes the issue with you, with `bd`, labelled for the
    builders.
@@ -170,15 +171,18 @@ In a git repository with a commit, whose issues Beads tracks (`bd init`):
    `Work on demo-a1b: Lexer: string escapes`. The issue moves to **In progress**, with the builder on it.
 5. When it wants to run a command its role doesn't allow, it raises its hand: the Activity panel, its bar and its
    pane's header line show the options as buttons. `a` goes to the next raised hand, `A` answers it.
-6. Done, the builder hands the issue to the reviewers. The reviewer reviews its branch, tries the merge with the whole
-   suite in a worktree of its own, then merges it into the main branch and closes the issue. Changes asked go back to
-   the builder.
+6. Done, the builder hands the issue to the reviewers. The reviewer reviews its branch. Changes asked go back to the
+   builder. Approved, it's merged into the main branch, once the tests pass on the merge, and the issue is closed:
+   - with the flow `build`, by [the crew's coordinator](working-together.md#a-merge), not an agent. The tests are the
+     command you gave as you added the flow. The first time, you're asked whether it may run;
+   - without a flow, by the reviewer, which tries the merge with the whole suite in a worktree of its own first.
 
 ![The crew's app: the issues and the minimap on the left; the stage beside them, ada's pane open, the other agents folded to bars, then the pulse's, the monitors' and the Activity panel's bars](images/app.png)
 
 With the crew `small` there's no reviewer: the builder tells you its work is ready. `d` shows its branch's changes, and
-`M` merges it into your checkout, closing its issue. To approve each change before the reviewer merges it, add the flow
-`build-with-approval` with `gf`.
+`M` merges it into your checkout, closing its issue. With its flow, `build-alone`, the issue waits for you at `review`:
+`x` on it says `approved`, and it's merged for you, or `changes`. To approve each change that a reviewer approved before
+it's merged, add the flow `build-with-approval` with `gf`.
 
 `q` leaves the app: the crew goes on, its lanes under treemacs and what needs you in the mode line. `Q` closes it at
 once: every agent exits. Its worktrees stay, and the crew is saved in `.agent-shell/agent-workspace/crew.json`:

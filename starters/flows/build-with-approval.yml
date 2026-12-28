@@ -20,10 +20,14 @@ jobs:
     outcomes:
       approved: continue
       changes: rerun build
+  # The crew's coordinator merges the branch: no agent does, nor you.
   merge:
     needs: approve
-    role: reviewer
+    uses: merge
+    # No tests run on the merge. To run them first, give their command:
+    # with:
+    #   suite: make test
     outcomes:
-      merged: end
-      # A conflict, or the suite failing on the merge.
+      done: end
+      # A conflict, or the tests failing on the merge.
       failed: rerun build

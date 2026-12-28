@@ -741,7 +741,7 @@ flow with no file: said too; another flow's issue: as ever."
 (ert-deftest agent-workspace-flows/a-role-renamed ()
   "With Agent workflow itself: the starter flow with an approval, a role in it
 misspelt, then put right."
-  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml") (agent-workspace-test-flows-code-steps-p)))
   (agent-workspace-test-flows--project
    (let ((text (with-temp-buffer
                  (insert-file-contents (expand-file-name "build-with-approval.yml" agent-workspace-starter-flows-directory))
