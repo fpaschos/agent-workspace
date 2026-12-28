@@ -27,7 +27,8 @@
 ANSWERS: what the user answers, in order, t or nil to a yes or no, a string
 to a choice; one asked more, or fewer, fails.  `asked': the questions, each
 with what its window showed, the last first; `offered': what the last
-command asked had already; `said': the messages."
+command asked had already; `said': the messages.  The coordinator does no
+step: an issue that comes to its merge stays there, for the test to look at."
   (declare (indent 1))
   `(progn
      (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")
@@ -54,7 +55,8 @@ command asked had already; `said': the messages."
                                         (with-current-buffer buffer (buffer-string))))
                          asked)
                    (pop answers)))
-         (cl-letf (((symbol-function 'y-or-n-p) #'answer)
+         (cl-letf (((symbol-function 'agent-workspace--steps-soon) #'ignore)
+                   ((symbol-function 'y-or-n-p) #'answer)
                    ((symbol-function 'completing-read) (lambda (prompt &rest _) (answer prompt)))
                    ((symbol-function 'read-string)
                     (lambda (prompt &optional initial &rest _) (setq offered initial) (answer prompt)))
