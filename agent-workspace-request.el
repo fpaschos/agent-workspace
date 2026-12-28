@@ -209,7 +209,6 @@
 (declare-function agent-workspace-time "agent-workspace-look")
 (declare-function agent-workspace-activity "agent-workspace-activity")
 (declare-function agent-workspace-conflicts "agent-workspace-activity")
-(declare-function agent-workspace--issues-data "agent-workspace-handover")
 (declare-function agent-workspace--still-ready "agent-workspace-handover")
 (declare-function agent-workspace--bd-ask "agent-workspace-issues")
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
@@ -238,10 +237,9 @@
 (defvar agent-workspace-flows-directory)
 (defvar agent-workspace--monitors-local-directory)
 (declare-function agent-workspace-room-post "agent-workspace-room")
-(declare-function agent-workspace--room-redraw-soon "agent-workspace-room")
 (defvar agent-workspace--offered)
 (declare-function agent-workspace--ready-given "agent-workspace-handover")
-(declare-function agent-workspace--session-process "agent-workspace-session")
+(declare-function agent-workspace--agent-pid "agent-workspace-session")
 
 ;; ====== WHO ASKS ======
 
@@ -257,12 +255,6 @@ nil (your shell, a script).")
       (push pid pids)
       (setq pid (alist-get 'ppid (condition-case nil (process-attributes pid) (error nil)))))
     (nreverse pids)))
-
-(defun agent-workspace--agent-pid (agent)
-  "The id of AGENT's session's process (its ACP client's), or nil."
-  (when-let* ((process (agent-workspace--session-process (agent-workspace-agent-buffer agent)))
-              ((process-live-p process)))
-    (process-id process)))
 
 (defun agent-workspace--request-caller (pid)
   "The agent whose session ran the command that sent a request (see WHO ASKS):

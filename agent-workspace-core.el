@@ -729,6 +729,10 @@ its agents, in the order they were made."
   (when-let* ((project (or project (agent-workspace-project))))
     (gethash (agent-workspace--root project) agent-workspace--crews)))
 
+(defun agent-workspace--in-crew-p (agent)
+  "Non-nil if AGENT is in its crew (not closed, nor forgotten)."
+  (memq agent (agent-workspace-agents (agent-workspace-agent-project agent))))
+
 (defun agent-workspace-agent (name &optional project)
   "The agent named NAME in PROJECT's crew (default: the current project's)."
   (seq-find (lambda (agent) (equal (agent-workspace-agent-name agent) name))

@@ -204,7 +204,7 @@ talk setting. From an agent's shell too, any role's."
                        (("demo-2" "reviewer" nil) . "linus")
                        (("demo-2" "builder" nil) . "sam"))
              agent-workspace--offered)
-    (cl-letf (((symbol-function 'agent-workspace--issues-data)
+    (cl-letf (((symbol-function 'agent-workspace-issues-data)
                (lambda (_project)
                  (list :ready (list (list :id "demo-2" :title "review the lexer" :role "reviewer")
                                     (list :id "demo-4" :title "the parser" :role "reviewer"))))))

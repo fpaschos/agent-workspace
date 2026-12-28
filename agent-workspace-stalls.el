@@ -166,7 +166,7 @@ any tool call's update."
                            ((not logged))
                            (seconds (- now (nth 2 running)))
                            ((>= seconds agent-workspace--stall-logged))
-                           ((agent-workspace--log-member-p agent)))
+                           ((agent-workspace--in-crew-p agent)))
                  (agent-workspace--log-agent agent 'command :command (nth 1 running) :seconds (round seconds))))
               ;; Its command line may come after its first update (Claude
               ;; Code's says "Terminal" alone): the latest kept.

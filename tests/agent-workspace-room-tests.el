@@ -804,7 +804,7 @@ the stage again if the panel was full size."
           (app (agent-workspace--app project)))
       (cl-letf (((symbol-function 'agent-workspace--reader-show)
                  (lambda (_project id &rest _) (setq read id)))
-                ((symbol-function 'agent-workspace--issues-data)
+                ((symbol-function 'agent-workspace-issues-data)
                  (lambda (_project) (list :issues (list (list :id "p-7") (list :id "p-7.2"))))))
         (with-current-buffer (agent-workspace--room-buffer project)
           (cl-flet ((ret (text)

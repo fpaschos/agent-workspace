@@ -324,10 +324,6 @@ dropped (`agent-workspace--log-prune')."
   (list :kind 'state :agent (agent-workspace-agent-name agent) :role (agent-workspace--session-role-text agent)
         :state (agent-workspace-agent-state agent) :issue (agent-workspace-agent-issue agent)))
 
-(defun agent-workspace--log-member-p (agent)
-  "Non-nil if AGENT is in its crew (not closed, nor forgotten)."
-  (memq agent (agent-workspace-agents (agent-workspace-agent-project agent))))
-
 (defun agent-workspace--log-open (project)
   "PROJECT's crew open in its log: non-nil if it wasn't, said now.
 Each agent's state with it, its sessions' usage followed
@@ -376,7 +372,7 @@ A turn starting notes its issue.  In
     (if-let* ((issue (agent-workspace-agent-issue agent)))
         (puthash agent issue agent-workspace--log-turn-issues)
       (remhash agent agent-workspace--log-turn-issues)))
-  (when (agent-workspace--log-member-p agent)
+  (when (agent-workspace--in-crew-p agent)
     (let ((project (agent-workspace-agent-project agent)))
       ;; Just opened: its state written with the others'.
       (unless (agent-workspace--log-open project)
@@ -387,7 +383,7 @@ A turn starting notes its issue.  In
 Made, its state (its crew opened there first if it wasn't); its issue,
 noted for its turn.  In `agent-workspace-change-functions'."
   (pcase what
-    ('created (when (agent-workspace--log-member-p agent)
+    ('created (when (agent-workspace--in-crew-p agent)
                 (unless (agent-workspace--log-open (agent-workspace-agent-project agent))
                   (agent-workspace--log-write (agent-workspace-agent-project agent)
                                               (agent-workspace--log-state-entry agent)))))
@@ -444,7 +440,7 @@ log was: what it cost before left out).  In
    :on-event (lambda (event)
                (when (and (eq (agent-workspace-agent-buffer agent) buffer)
                           (memq (alist-get :event event) '(turn-complete usage-update))
-                          (agent-workspace--log-member-p agent))
+                          (agent-workspace--in-crew-p agent))
                  (agent-workspace--log-usage agent buffer event)))))
 
 ;; ====== ITS DAYS ======

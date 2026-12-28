@@ -89,6 +89,7 @@
 (declare-function agent-workspace--typed-p "agent-workspace-free")
 (declare-function agent-workspace--pause-slept-p "agent-workspace-pause")
 (declare-function agent-workspace--pause-rouse "agent-workspace-pause")
+(declare-function agent-workspace--branch-say "agent-workspace-worktree")
 (declare-function agent-workspace--issue-branch-then "agent-workspace-worktree")
 (declare-function agent-workspace--issue-branch-undo "agent-workspace-worktree")
 (declare-function agent-workspace--in-turn-p "agent-workspace-core")
@@ -1445,18 +1446,11 @@ Else tried again."
      (let ((said (plist-get (agent-workspace--give-back-of agent id) :said)))
        (agent-workspace--give-back-end agent id)
        (when (and said (eql (car result) 0))
-         (agent-workspace--give-back-say agent (format "gave %s back" id))
+         (agent-workspace--branch-say agent (format "gave %s back" id))
          (agent-workspace--beads-changed (agent-workspace-agent-project agent)))))
     (`(timeout . ,_)
      (agent-workspace--give-back-failed agent id (format "bd didn't answer in %ss" agent-workspace-claim-timeout)))
     (`(,_ . ,output) (agent-workspace--give-back-failed agent id (agent-workspace--bd-why output)))))
-
-(defun agent-workspace--give-back-say (agent text)
-  "TEXT said of AGENT in its room, and as a message."
-  (message "%s %s" (agent-workspace-agent-name agent) text)
-  (when (fboundp 'agent-workspace-room-post)
-    (agent-workspace-room-post (agent-workspace-agent-project agent)
-                               :kind 'note :agent (agent-workspace-agent-name agent) :text text)))
 
 (defun agent-workspace--give-back-failed (agent id why)
   "Issue ID not given back for AGENT, WHY: said once in its room.
@@ -1469,8 +1463,8 @@ longer AGENT's; or AGENT is given ID again (`agent-workspace--bd-claim',
                               agent-workspace--give-backs)))))
     (unless (plist-get entry :said)
       (plist-put entry :said t)
-      (agent-workspace--give-back-say agent (format "couldn't give %s back, tries again every %ss: %s"
-                                                    id agent-workspace-loop-retry why)))
+      (agent-workspace--branch-say agent (format "couldn't give %s back, tries again every %ss: %s"
+                                                 id agent-workspace-loop-retry why)))
     (when-let* ((timer (plist-get entry :timer)))
       (cancel-timer timer))
     (plist-put entry :timer (run-at-time agent-workspace-loop-retry nil #'agent-workspace--give-back-run entry))

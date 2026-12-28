@@ -1347,7 +1347,7 @@ After `agent-workspace--resized-h' in `window-size-change-functions'."
 ;; ====== ITS COMMANDS ======
 
 (declare-function agent-workspace--reader-show "agent-workspace-reader")
-(declare-function agent-workspace--issues-data "agent-workspace-handover")
+(declare-function agent-workspace-issues-data "agent-workspace-issues")
 
 (defun agent-workspace-room-compose (&optional to)
   "The cursor in the Activity panel's compose line (TO: \"#NAME \" in it).
@@ -1382,8 +1382,8 @@ proj-7.2: Fix it\" (proj-7.2, not proj-7)."
   (or (plist-get entry :issue-id)
       (plist-get entry :issue)
       (when-let* ((text (plist-get entry :text))
-                  ((fboundp 'agent-workspace--issues-data))
-                  (data (agent-workspace--issues-data project))
+                  ((fboundp 'agent-workspace-issues-data))
+                  (data (agent-workspace-issues-data project))
                   (ids (seq-filter #'stringp (mapcar (lambda (issue) (plist-get issue :id))
                                                      (append (plist-get data :issues) (plist-get data :ready))))))
         (seq-find (lambda (id)

@@ -59,7 +59,7 @@ newest first)."
          (written nil))
      (ignore entries written)
      (cl-letf (((symbol-function 'agent-workspace-log-entries) (lambda (_project) entries))
-               ((symbol-function 'agent-workspace--log-member-p) #'always)
+               ((symbol-function 'agent-workspace--in-crew-p) #'always)
                ((symbol-function 'agent-workspace--log-agent)
                 (lambda (agent kind &rest keys)
                   (push (append (list :kind kind :agent (agent-workspace-agent-name agent)) keys) written))))

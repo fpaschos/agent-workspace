@@ -1026,6 +1026,12 @@ denied too."
                                (map-elt agent-shell--state :client))))
         (map-elt client :process)))))
 
+(defun agent-workspace--agent-pid (agent)
+  "The id of AGENT's session's process (its ACP client's), running, or nil."
+  (when-let* ((process (agent-workspace--session-process (agent-workspace-agent-buffer agent)))
+              ((process-live-p process)))
+    (process-id process)))
+
 (defun agent-workspace--watch-process (agent buffer)
   "AGENT's process watched, once BUFFER has one:
 its end (not stopped by us) sends AGENT home."

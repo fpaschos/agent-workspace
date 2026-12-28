@@ -65,7 +65,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--app "agent-workspace-app")
 (declare-function agent-workspace--inbox-button "agent-workspace-inbox")
-(declare-function agent-workspace--issues-buffer "agent-workspace-issues")
+(declare-function agent-workspace-issues-data "agent-workspace-issues")
 (declare-function agent-workspace--ordered "agent-workspace-app")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 (declare-function agent-workspace--room-redraw-soon "agent-workspace-room")
@@ -273,12 +273,6 @@ another role (or back to an agent).")
 non-nil if it's never offered an issue (its loop on: the coordinator gives
 it them).")
 
-(defun agent-workspace--issues-data (project)
-  "PROJECT's issues as last fetched (the issue list's), or nil."
-  (when-let* (((agent-workspace--app project))
-              (buffer (agent-workspace--issues-buffer project)))
-    (buffer-local-value 'agent-workspace--issues-data buffer)))
-
 (defun agent-workspace--free-to-offer-p (agent)
   "Non-nil if AGENT is free to be offered an issue:
 at the desk or done, on none, nothing skipping it (its loop)."
@@ -303,7 +297,7 @@ role files checked once a second at most for them all (the crew's order:
 `agent-workspace--roles-checked')."
   (let* ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
          (key (agent-workspace--root project))
-         (data (or data (agent-workspace--issues-data project)))
+         (data (or data (agent-workspace-issues-data project)))
          (ready (mapcar (lambda (issue) (list (plist-get issue :id) (plist-get issue :role) (plist-get issue :assignee)))
                         (plist-get data :ready))))
     ;; One ready no more (taken, handed on): forgotten, offered again the
@@ -352,14 +346,14 @@ since, and nobody's (or the agent NAME's: assigned to it)."
   (seq-find (lambda (issue) (and (equal (plist-get issue :id) id)
                                  (not (plist-get issue :given))
                                  (member (plist-get issue :assignee) (list nil name))))
-            (plist-get (agent-workspace--issues-data project) :ready)))
+            (plist-get (agent-workspace-issues-data project) :ready)))
 
 (defun agent-workspace--ready-given (project id name)
   "PROJECT's ready issue ID (as last fetched)
 marked given to the agent NAME until it's fetched again: not offered to
 another meanwhile, its offer's button gone."
   (when-let* ((ready (seq-find (lambda (ready) (equal (plist-get ready :id) id))
-                               (plist-get (agent-workspace--issues-data project) :ready))))
+                               (plist-get (agent-workspace-issues-data project) :ready))))
     (plist-put ready :assignee name)
     (plist-put ready :given name)
     (agent-workspace--room-redraw-soon project)))

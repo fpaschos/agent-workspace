@@ -50,7 +50,7 @@ On p-1, at build.  `written': the crew's log, the newest first; `said', what
                                 (and labels (list :issues (list (list :id "p-1" :labels labels))))))
                         issues))
                      ((symbol-function 'agent-workspace-agents) (lambda (&optional _project) (list ken)))
-                     ((symbol-function 'agent-workspace--log-member-p) #'always)
+                     ((symbol-function 'agent-workspace--in-crew-p) #'always)
                      ((symbol-function 'agent-workspace--log-open) #'ignore)
                      ((symbol-function 'agent-workspace--log-write)
                       (lambda (_project entry) (push entry written)))

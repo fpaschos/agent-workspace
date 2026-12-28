@@ -292,7 +292,7 @@ of its own for those ps wasn't asked for, all looked at together after."
           (children (make-hash-table))
           (listings 0))
       (cl-letf (((symbol-function 'agent-workspace--background-list) (lambda (_callback) (cl-incf listings)))
-                ((symbol-function 'agent-workspace--background-pid) (lambda (_agent) 1))
+                ((symbol-function 'agent-workspace--agent-pid) (lambda (_agent) 1))
                 ((symbol-function 'agent-workspace--background-own-pending-p) #'ignore)
                 ((symbol-function 'agent-workspace--background-count) (lambda (&rest _) 1)))
         (cl-flet ((ends () (agent-workspace--background-listed agent-workspace--background-listing children))
@@ -415,7 +415,7 @@ for: its look waits for it."
             ;; Still looked for: its turn's look waits.
             (with-current-buffer buffer
               (setq agent-workspace--background-own (list :pending t)))
-            (cl-letf (((symbol-function 'agent-workspace--background-pid) (lambda (_agent) (emacs-pid))))
+            (cl-letf (((symbol-function 'agent-workspace--agent-pid) (lambda (_agent) (emacs-pid))))
               (agent-workspace-test-background--emit agent 'turn-complete '((:stop-reason . "end_turn")))
               (should (agent-workspace--background-p agent))
               (agent-workspace-test-sleep 0.3)

@@ -73,7 +73,7 @@
 (require 'agent-workspace-core)
 
 ;; session.el's and free.el's, loaded with it (agent-workspace-parts.el).
-(declare-function agent-workspace--session-process "agent-workspace-session")
+(declare-function agent-workspace--agent-pid "agent-workspace-session")
 (declare-function agent-workspace--system-processes "agent-workspace-session")
 (declare-function agent-workspace--rested "agent-workspace-free")
 (declare-function agent-workspace--once-rested "agent-workspace-once")
@@ -155,12 +155,6 @@ running.  Its next turn ends its wait; waiting after that, anew."
                                           (format "%d sub-agent%s" subagents (if (= subagents 1) "" "s")))))
                      ", ")
         "")))
-
-(defun agent-workspace--background-pid (agent)
-  "The pid of AGENT's process (its ACP client's), running, or nil."
-  (when-let* ((process (agent-workspace--session-process (agent-workspace-agent-buffer agent)))
-              ((process-live-p process)))
-    (process-id process)))
 
 (defun agent-workspace--process-args (attributes)
   "The command line in ATTRIBUTES, a process's `process-attributes'.
@@ -294,7 +288,7 @@ by core.el at input-submitted."
   (when-let* ((buffer (agent-workspace-agent-buffer agent))
               ((buffer-live-p buffer))
               ((not (buffer-local-value 'agent-workspace--background-own buffer))))
-    (let ((pid (agent-workspace--background-pid agent)))
+    (let ((pid (agent-workspace--agent-pid agent)))
       (with-current-buffer buffer
         (setq agent-workspace--background-own
               (if (and pid (executable-find (car agent-workspace--background-ps)))
@@ -419,7 +413,7 @@ second.  Then the next look to come, if none is."
           (pending nil))
       (maphash (lambda (agent entry)
                  (when (eq (plist-get entry :look) 'next)
-                   (cond ((not (agent-workspace--background-pid agent)) (push agent gone))
+                   (cond ((not (agent-workspace--agent-pid agent)) (push agent gone))
                          ((agent-workspace--background-own-pending-p agent) (setq pending t))
                          (t (push entry asking)))))
                agent-workspace--background)
@@ -454,7 +448,7 @@ looked at."
       (maphash (lambda (agent entry)
                  (when (eq (plist-get entry :look) process)
                    (push (cons agent (if-let* ((children)
-                                               (pid (agent-workspace--background-pid agent)))
+                                               (pid (agent-workspace--agent-pid agent)))
                                          (agent-workspace--background-count agent pid children)
                                        0))
                          counts)))

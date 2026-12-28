@@ -121,10 +121,6 @@ look, at rest).")
   "KEY of AGENT's job now VALUE."
   (puthash agent (plist-put (gethash agent agent-workspace--once) key value) agent-workspace--once))
 
-(defun agent-workspace--once-in-crew-p (agent)
-  "Non-nil if AGENT is in its crew."
-  (memq agent (agent-workspace-agents (agent-workspace-agent-project agent))))
-
 (defun agent-workspace--once-lasting-members (project)
   "PROJECT's crew's ((NAME . ROLE)...) but its one-job agents.
 As `agent-workspace-crew-members' gives them: those a role can count on."
@@ -349,7 +345,7 @@ Activity panel.  Return MAKER if it goes to it."
 (defun agent-workspace--once-maker (agent)
   "The name of the agent that made AGENT, if it's still in the crew, else nil."
   (when-let* ((maker (agent-workspace--once-get agent :maker))
-              ((agent-workspace--once-in-crew-p maker)))
+              ((agent-workspace--in-crew-p maker)))
     (agent-workspace-agent-name maker)))
 
 (defun agent-workspace-once-done (agent result)
@@ -448,7 +444,7 @@ it, or you interrupted it."
     (agent-workspace--once-put agent :timer nil)
     (let ((state (agent-workspace-agent-state agent)))
       (cond
-       ((or (not (agent-workspace--once-in-crew-p agent)) (memq state '(working hand waking))))
+       ((or (not (agent-workspace--in-crew-p agent)) (memq state '(working hand waking))))
        ((agent-workspace--once-get agent :done)
         (cond ((and (agent-workspace-live-p agent) (agent-workspace--queued-p agent)))
               ((and (agent-workspace-live-p agent) (agent-workspace--typed-p agent))
@@ -488,7 +484,7 @@ Called by core.el before its state changes."
 Its job done, or its turn over: looked at.  Stuck, or its session ended:
 its maker told.  In `agent-workspace-state-change-functions'."
   ;; Out of its crew already: the crew closing, told as it opens.
-  (when (and (agent-workspace-once-p agent) (agent-workspace--once-in-crew-p agent))
+  (when (and (agent-workspace-once-p agent) (agent-workspace--in-crew-p agent))
     (cond
      ((agent-workspace--once-get agent :done)
       (unless (memq new '(working hand waking))

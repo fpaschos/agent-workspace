@@ -63,7 +63,6 @@
 (declare-function agent-workspace--flow-of "agent-workspace-flows")
 (declare-function agent-workspace--flow-place "agent-workspace-flows")
 (declare-function agent-workspace--issues-buffer "agent-workspace-issues")
-(declare-function agent-workspace--log-member-p "agent-workspace-log")
 (declare-function agent-workspace--log-open "agent-workspace-log")
 (declare-function agent-workspace--log-write "agent-workspace-log")
 (declare-function agent-workspace--stall-background-p "agent-workspace-stalls")
@@ -142,7 +141,7 @@ Its issue not fetched: of its role's steps in every flow."
 ENDED how, unless it was done: \"failed\", \"stopped\", \"unknown\"."
   (let ((now (or now (float-time)))
         (project (agent-workspace-agent-project agent)))
-    (when (agent-workspace--log-member-p agent)
+    (when (agent-workspace--in-crew-p agent)
       (agent-workspace--log-open project)
       (agent-workspace--log-write
        project (append (list :time (round now) :kind 'command :agent (agent-workspace-agent-name agent)
