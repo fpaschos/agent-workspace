@@ -301,7 +301,7 @@ for."
            (ken (agent-workspace-test-dispatch--create "ken"))
            (liz (agent-workspace-test-dispatch--create "liz"))
            (crew (list ada ken liz))
-           (asked 0) (running 0) (most 0))
+           (asked 0) (claims nil) (running 0) (most 0))
       (dolist (agent crew) (agent-workspace-loop-set agent t))
       (agent-workspace-test-dispatch--all-in crew 'nap)
       (agent-workspace-test-dispatch--quiet ada)
@@ -311,7 +311,9 @@ for."
             (urgent (agent-workspace-test-dispatch--issue project "hold: urgent" "build" 0)))
         (agent-workspace-test-dispatch--asking
             ((args answer)
-             (if (not (equal (car args) "ready")) (answer)
+             (if (not (equal (car args) "ready"))
+                 (progn (when (member "--claim" args) (push asked claims))
+                        (answer))
                (cl-incf asked)
                (setq most (max most (cl-incf running)))
                (answer (lambda () (cl-decf running)))))
@@ -319,8 +321,14 @@ for."
           (dolist (_agent crew) (agent-workspace--dispatch-soon project))
           (should (agent-workspace-test-dispatch--wait
                    (lambda () (and (agent-workspace-agent-issue ken) (agent-workspace-agent-issue liz))) 20))
+          ;; Both claimed by the first look.
+          (should (equal claims '(1 1)))
+          ;; Both at work: a fresh session at its desk brings a look too.
+          (should (agent-workspace-test-dispatch--wait
+                   (lambda () (seq-every-p (lambda (agent) (eq (agent-workspace-agent-state agent) 'working))
+                                           (list ken liz)))
+                   20))
           (agent-workspace-test-dispatch--quiet ada)
-          (should (= asked 1))
           ;; Two more while one runs: one after it.
           (setq asked 0)
           (dotimes (_ 3) (agent-workspace--dispatch-look project))

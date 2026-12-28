@@ -34,9 +34,10 @@
 ;; issues; off, it gets only what you give it (t: give.el, claimed by the
 ;; coordinator too), as an agent that isn't a worker always does.  On for a new
 ;; worker, in a project whose issues Beads tracks (`agent-workspace-loop',
-;; agent-workspace.el: said in the room as it joins).  A crew started again from crew.json brings an agent whose loop is on
-;; back awake (one put to sleep stays asleep); with `agent-workspace-loop' nil,
-;; asleep: reopening never starts work by itself, waking it does.
+;; agent-workspace.el: said in the room as it joins).  A crew started again
+;; from crew.json brings an agent whose loop is on back awake (one put to sleep
+;; stays asleep); with `agent-workspace-loop' nil, asleep: reopening never
+;; starts work by itself, waking it does.
 ;;
 ;; Free: at rest (at the desk, done or napping), nothing queued for it, and no
 ;; issue in progress of its own (bd): the one it had is closed, or handed over.
