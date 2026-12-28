@@ -1,4 +1,4 @@
-;;; agent-workspace-reader-flow.el --- An issue's own flow, in the issue reader  -*- lexical-binding: t; -*-
+;;; agent-workspace-issues-reader-flow.el --- An issue's own flow, in the issue reader  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -63,8 +63,8 @@
 (declare-function agent-workspace--pulse-context "agent-workspace-pulse")
 (declare-function agent-workspace--pulse-money "agent-workspace-pulse")
 (declare-function agent-workspace--pulse-tokens "agent-workspace-pulse")
-(declare-function agent-workspace--reader-draw "agent-workspace-reader")
-(declare-function agent-workspace--reader-indent "agent-workspace-reader")
+(declare-function agent-workspace--reader-draw "agent-workspace-issues-reader")
+(declare-function agent-workspace--reader-indent "agent-workspace-issues-reader")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
 (declare-function agent-workspace-log-entries "agent-workspace-log")
 (defvar agent-workspace--reader-data)
@@ -321,6 +321,6 @@ labels name none, or one there isn't."
                   (at (agent-workspace--reader-flow-body at flow width window))
                   (t (propertize "   Fetching its steps…" 'face 'shadow)))))))
 
-(provide 'agent-workspace-reader-flow)
+(provide 'agent-workspace-issues-reader-flow)
 
-;;; agent-workspace-reader-flow.el ends here
+;;; agent-workspace-issues-reader-flow.el ends here

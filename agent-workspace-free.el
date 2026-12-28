@@ -24,7 +24,7 @@
 ;;; Commentary:
 
 ;; Whether an agent can be given work now, for whatever gives it some: the
-;; coordinator (coordinator-dispatch.el), an issue you give (give.el),
+;; coordinator (coordinator-dispatch.el), an issue you give (issues-give.el),
 ;; monitors, scaling, a pause.
 ;;
 ;; At rest: at the desk, done or napping, and idle, no issue on its way to it.
@@ -46,11 +46,11 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-shell--input "agent-shell")
 (declare-function agent-workspace--background-p "agent-workspace-background")
-(declare-function agent-workspace--give-due "agent-workspace-give")
+(declare-function agent-workspace--give-due "agent-workspace-issues-give")
 (declare-function agent-workspace--dispatch-soon "agent-workspace-coordinator-dispatch")
 
 (defvar agent-shell--state)
-;; give.el's.
+;; issues-give.el's.
 (defvar agent-workspace--given)
 
 (defvar agent-workspace--turned (make-hash-table :test #'eq :weakness 'key)

@@ -1,8 +1,8 @@
-;;; agent-workspace-beads-watch-tests.el --- Tests for Agent workspace: .beads watched  -*- lexical-binding: t; -*-
+;;; agent-workspace-issues-watch-tests.el --- Tests for Agent workspace: .beads watched  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-beads-watch.el: one watch of a project's .beads for its app
+;; agent-workspace-issues-watch.el: one watch of a project's .beads for its app
 ;; and its agents' loops, the app's issue list fetched again as it changes.  Batch
 ;; Emacs gets no file-notify events: a change to .beads is the watch's
 ;; callback, called.
@@ -12,7 +12,7 @@
 (require 'agent-workspace-test-helper)
 (require 'agent-workspace-coordinator-dispatch-helper)
 
-(ert-deftest agent-workspace-beads-watch/one-watch-for-the-app-and-the-loops ()
+(ert-deftest agent-workspace-issues-watch/one-watch-for-the-app-and-the-loops ()
   "A project's .beads watched while its app is open or an agent of it loops,
 one watch for both; its look every few minutes only while one loops; not
 watched once neither, its look cancelled."
@@ -57,7 +57,7 @@ watched once neither, its look cancelled."
         (should-not (funcall watch))
         (should (= notified 1))))))
 
-(ert-deftest agent-workspace-beads-watch/a-watch-s-descriptor-reused ()
+(ert-deftest agent-workspace-issues-watch/a-watch-s-descriptor-reused ()
   "Two projects' last-touched replaced, their watches ended: one's new watch
 given the other's old descriptor, each still watches its own file."
   (agent-workspace-test-with-watches
@@ -92,7 +92,7 @@ given the other's old descriptor, each still watches its own file."
           (mapc #'agent-workspace--beads-watch-update roots))
         (should-not live)))))
 
-(ert-deftest agent-workspace-beads-watch/the-app-s-list-follows-beads ()
+(ert-deftest agent-workspace-issues-watch/the-app-s-list-follows-beads ()
   "The app open, no agent looping: its .beads watched; an issue filed from a
 shell (the watch's callback, called) in its issue list a moment later, no
 gr, no agent's turn; a burst of changes, one fetch; an agent's bd command
@@ -158,7 +158,7 @@ empty): not watched, its file watches removed."
         (should made)
         (should (seq-set-equal-p removed (number-sequence 1 (length made))))))))
 
-(ert-deftest agent-workspace-beads-watch/reading-an-issue-changes-nothing-watched ()
+(ert-deftest agent-workspace-issues-watch/reading-an-issue-changes-nothing-watched ()
   "The real bd: bd show writes .beads/last-touched, which is watched; run
 by the agent workspace, each way it runs bd, it doesn't."
   (agent-workspace-test-dispatch--with-crew "read-only"
@@ -187,6 +187,6 @@ by the agent workspace, each way it runs bd, it doesn't."
       (apply #'agent-workspace-test-dispatch--run "bd" args)
       (should-not (funcall untouched)))))
 
-(provide 'agent-workspace-beads-watch-tests)
+(provide 'agent-workspace-issues-watch-tests)
 
-;;; agent-workspace-beads-watch-tests.el ends here
+;;; agent-workspace-issues-watch-tests.el ends here

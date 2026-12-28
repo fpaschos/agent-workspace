@@ -1,10 +1,10 @@
-;;; agent-workspace-reader-tests.el --- Tests for Agent workspace: the issue reader  -*- lexical-binding: t; -*-
+;;; agent-workspace-issues-reader-tests.el --- Tests for Agent workspace: the issue reader  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-reader.el: an issue read in the stage's place.  Its parts,
-;; from bd's answers: its notes split at each "NAME, DATE:", its story from
-;; bd's events and its comments, the roles it went through, its acceptance
+;; agent-workspace-issues-reader.el: an issue read in the stage's place.  Its
+;; parts, from bd's answers: its notes split at each "NAME, DATE:", its story
+;; from bd's events and its comments, the roles it went through, its acceptance
 ;; criteria as boxes, the links in its text, its branch found by its name,
 ;; its links and children, its text drawn whole.  The reader in the app (RET,
 ;; the list followed, n/p, l/r, its keys, bd's answers fetched):
@@ -22,7 +22,7 @@ FIELDS (comment, new_value...) as keywords."
           (cl-loop for (key value) on fields by #'cddr
                    collect (cons (intern (substring (symbol-name key) 1)) value))))
 
-(ert-deftest agent-workspace-reader/a-label-in-its-role-s-colour ()
+(ert-deftest agent-workspace-issues-reader/a-label-in-its-role-s-colour ()
   "The label saying which role an issue is for, in that role's colour: one
 of the theme's or one of the agent workspace's own."
   (dolist (colour '("blue" "orange"))
@@ -37,7 +37,7 @@ of the theme's or one of the agent workspace's own."
                              'bold)))
         (should (stringp (face-foreground (agent-workspace-colour-face colour) nil t)))))))
 
-(ert-deftest agent-workspace-reader/notes-split-at-each-name-and-date ()
+(ert-deftest agent-workspace-issues-reader/notes-split-at-each-name-and-date ()
   "Notes split at each paragraph starting NAME, DATE: (a time after it too),
 the part before the first one's NAME and DATE nil; nothing to split, one part."
   (should (equal (agent-workspace--reader-notes-split
@@ -51,7 +51,7 @@ the part before the first one's NAME and DATE nil; nothing to split, one part."
   ;; Only at a line's start.
   (should (equal (length (agent-workspace--reader-notes-split "As said by ada, 2026-12-14: no")) 1)))
 
-(ert-deftest agent-workspace-reader/notes-diff-what-an-update-added ()
+(ert-deftest agent-workspace-issues-reader/notes-diff-what-an-update-added ()
   "An update's notes: what they add to those before, `rewritten' when they
 don't start with them, nil when nothing."
   (should (equal (agent-workspace--reader-notes-diff nil "First.") "First."))
@@ -60,7 +60,7 @@ don't start with them, nil when nothing."
   (should-not (agent-workspace--reader-notes-diff "First." "First.\n"))
   (should-not (agent-workspace--reader-notes-diff "First." "")))
 
-(ert-deftest agent-workspace-reader/the-story-from-bd-s-events ()
+(ert-deftest agent-workspace-issues-reader/the-story-from-bd-s-events ()
   "Its story: filed and labelled at once, one item; claimed; an update's
 words; its notes as added, split at each NAME, DATE: (the paragraph's
 NAME); a rewrite said once; label changes; closed; comments by their
@@ -106,7 +106,7 @@ time; all oldest first, whatever order bd lists them in."
     (should (equal (mapcar (lambda (item) (list (plist-get item :who) (plist-get item :what))) story)
                    '(("ada" "note: Filed with it.") ("ada" "filed it") ("ken" "note: ken, 2026-12-18: later"))))))
 
-(ert-deftest agent-workspace-reader/bd-failing-for-a-moment-keeps-what-it-showed ()
+(ert-deftest agent-workspace-issues-reader/bd-failing-for-a-moment-keeps-what-it-showed ()
   "bd's answers kept as they come, bd show's issue taken out of its list;
 bd failing (its database locked by another bd), what it had kept; `error'
 only when it had nothing; the data before never changed."
@@ -122,7 +122,7 @@ only when it had nothing; the data before never changed."
     ;; bd show answering nothing: `error'.
     (should (eq (plist-get (agent-workspace--reader-answer nil :issue nil) :issue) 'error))))
 
-(ert-deftest agent-workspace-reader/the-roles-it-went-through ()
+(ert-deftest agent-workspace-issues-reader/the-roles-it-went-through ()
   "The roles it went through, from its labels' history: each once in turn,
 the one it's for now ●, where its role hands it next ○, then closed; a
 closed one's all ✓; a label no role has, left out; none, no line."
@@ -153,14 +153,14 @@ closed one's all ✓; a label no role has, left out; none, no line."
                      "tester ● ─▶ closed ○"))
       (should-not (agent-workspace--reader-trail "/p/" '((status . "open") (labels "ui")) nil)))))
 
-(ert-deftest agent-workspace-reader/acceptance-criteria-as-boxes ()
+(ert-deftest agent-workspace-issues-reader/acceptance-criteria-as-boxes ()
   "Its acceptance criteria's list items as boxes (those without one get
 one), counted: the ticked ones done."
   (should (equal (agent-workspace--reader-tasks "Done when:\n- it lexes\n- [x] it's quick\n  * [X] nested\n1. numbered")
                  '("Done when:\n- [ ] it lexes\n- [x] it's quick\n  * [X] nested\n1. numbered" 2 . 3)))
   (should (equal (agent-workspace--reader-tasks "A sentence.") '("A sentence." 0 . 0))))
 
-(ert-deftest agent-workspace-reader/an-issue-s-branch-by-its-name ()
+(ert-deftest agent-workspace-issues-reader/an-issue-s-branch-by-its-name ()
   "An issue's branch: TYPE/ID or TYPE/ID-WORDS, not another id's that
 starts the same, nor an agent's."
   (should (agent-workspace--reader-branch-p "fix/proj-18-lexer" "proj-18"))
@@ -170,7 +170,7 @@ starts the same, nor an agent's."
   (should-not (agent-workspace--reader-branch-p "agent/proj-18" "proj-18"))
   (should-not (agent-workspace--reader-branch-p "fix/x-proj-18" "proj-18")))
 
-(ert-deftest agent-workspace-reader/the-links-in-its-text ()
+(ert-deftest agent-workspace-issues-reader/the-links-in-its-text ()
   "In its text, links: a URL (not its last full stop), an issue id of its
 project's prefix (not one in a branch's name, nor another project's), a
 file and its line, a commit hash (a letter and a digit in it, not part of
@@ -199,7 +199,7 @@ a longer word); one already a link kept as it is."
     (should (memq 'link (ensure-list (get-text-property (1- (point)) 'face))))
     (should (eq (get-text-property (1- (point)) 'keymap) agent-workspace-reader-link-map))))
 
-(ert-deftest agent-workspace-reader/its-links-and-children ()
+(ert-deftest agent-workspace-issues-reader/its-links-and-children ()
   "Its links: its parent, what blocks it and what it blocks, the related
 ones, the others by their type; its children apart, those open first, in
 progress before, the last closed first."
@@ -222,7 +222,7 @@ progress before, the last closed first."
     ;; bd not answering: none.
     (should-not (agent-workspace--reader-children 'error))))
 
-(ert-deftest agent-workspace-reader/an-epic-s-children-and-a-closed-one-s-reason ()
+(ert-deftest agent-workspace-issues-reader/an-epic-s-children-and-a-closed-one-s-reason ()
   "An epic: its children section, counted, each with its status; a closed
 issue: its close reason first in its story; folded: a section's heading
 alone, its summary after it; drawn in a terminal at most 80 columns wide."
@@ -260,6 +260,6 @@ alone, its summary after it; drawn in a terminal at most 80 columns wide."
             (should (string-search "bd didn't answer: bd show e-1"
                                    (agent-workspace--reader-text project "e-1" '(:issue error) 80 nil)))))))))
 
-(provide 'agent-workspace-reader-tests)
+(provide 'agent-workspace-issues-reader-tests)
 
-;;; agent-workspace-reader-tests.el ends here
+;;; agent-workspace-issues-reader-tests.el ends here

@@ -77,7 +77,7 @@
 (require 'agent-workspace-look)
 (require 'agent-workspace-stage)
 (require 'agent-workspace-issues)
-(require 'agent-workspace-reader)
+(require 'agent-workspace-issues-reader)
 (require 'agent-workspace-flows)
 (require 'agent-workspace-flow-parts)
 (require 'agent-workspace-flow-chain)

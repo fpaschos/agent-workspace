@@ -42,12 +42,12 @@
 ;; Moving the cursor, by a key or a click, never selects an agent: the
 ;; highlight follows it, the stage stays.  RET on an issue (a click on its
 ;; id too: an id is the only link of its rows) reads it below the list, or
-;; in the stage's place (reader.el: o moves it); while it's shown, moving
+;; in the stage's place (issues-reader.el: o moves it); while it's shown, moving
 ;; onto another issue, or a click on it, shows that one.
 ;; Fetched again when the app opens, gr, after an agent's bd command (that
 ;; agent noted with what's fetched: the room says what it did, room.el), at
 ;; the end of each of its turns, and when the project's .beads changes, by
-;; anyone (beads-watch.el, while the app is open); asked while a fetch
+;; anyone (issues-watch.el, while the app is open); asked while a fetch
 ;; runs, once it's done.  One gr asked for says in the echo area that it
 ;; ended, with the sections' counts.  Drawn again only when what it shows
 ;; changed, and while a window shows it: otherwise once one does.
@@ -70,22 +70,22 @@
 (declare-function agent-workspace--once-started "agent-workspace-session")
 (declare-function agent-workspace--start-asked-p "agent-workspace-session")
 (declare-function agent-workspace-send "agent-workspace-session")
-(declare-function agent-workspace--reader-show "agent-workspace-reader")
-(declare-function agent-workspace--reader-follow-list "agent-workspace-reader")
+(declare-function agent-workspace--reader-show "agent-workspace-issues-reader")
+(declare-function agent-workspace--reader-follow-list "agent-workspace-issues-reader")
 (declare-function agent-workspace--chain-deps "agent-workspace-flow-chain")
 (declare-function agent-workspace-coordinator-give-back "agent-workspace-coordinator")
 (declare-function agent-workspace-coordinator-claim-for "agent-workspace-coordinator")
 (declare-function agent-workspace-coordinator-rename "agent-workspace-coordinator")
-(declare-function agent-workspace--beads-changed "agent-workspace-beads-watch")
+(declare-function agent-workspace--beads-changed "agent-workspace-issues-watch")
 (declare-function agent-workspace--needs-fresh-p "agent-workspace-free")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
-(declare-function agent-workspace--beads-p "agent-workspace-beads-watch")
+(declare-function agent-workspace--beads-p "agent-workspace-issues-watch")
 (declare-function agent-workspace--dispatch-soon "agent-workspace-coordinator-dispatch")
-(declare-function agent-workspace--give-fresh "agent-workspace-give")
-(declare-function agent-workspace--give-later "agent-workspace-give")
+(declare-function agent-workspace--give-fresh "agent-workspace-issues-give")
+(declare-function agent-workspace--give-later "agent-workspace-issues-give")
 (declare-function agent-workspace--resting-p "agent-workspace-free")
 (declare-function agent-workspace-room-post "agent-workspace-room")
-(declare-function agent-workspace--given-id "agent-workspace-give")
+(declare-function agent-workspace--given-id "agent-workspace-issues-give")
 (declare-function agent-workspace--typed-p "agent-workspace-free")
 (declare-function agent-workspace--pause-slept-p "agent-workspace-pause")
 (declare-function agent-workspace--pause-rouse "agent-workspace-pause")
@@ -1486,7 +1486,7 @@ once, so no other agent is given it meanwhile; its branch for it
 \(`agent-workspace-give'); then sent \"Work on ID: TITLE\", now if AGENT
 is free, after its turn if it's working (`queued' then).  Its session
 had a turn, none on ID: it starts again first, fresh, as for each
-issue the coordinator gives (give.el); ID given back to the session that
+issue the coordinator gives (issues-give.el); ID given back to the session that
 worked on it keeps it.
 
 THEN, a function: bd is asked, then its branch opened, in the background,

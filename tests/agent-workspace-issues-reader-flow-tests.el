@@ -1,9 +1,9 @@
-;;; agent-workspace-reader-flow-tests.el --- Tests for Agent workspace: an issue's flow in its reader  -*- lexical-binding: t; -*-
+;;; agent-workspace-issues-reader-flow-tests.el --- Tests for Agent workspace: an issue's flow in its reader  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-reader-flow.el: the Flow section of the issue reader, an
-;; issue's steps in its flow as a checklist and a graph: its rounds, who,
+;; agent-workspace-issues-reader-flow.el: the Flow section of the issue reader,
+;; an issue's steps in its flow as a checklist and a graph: its rounds, who,
 ;; when, how long, the cost, why it was sent back; one waiting for the user;
 ;; what an issue in no flow has instead; the cursor kept as it grows.  In the
 ;; app, below the list and in the stage's place: agent-workspace-app-tests.el.
@@ -80,7 +80,7 @@ EVENTS as `agent-workspace-test-reader-flow--back' has them."
   "TEXT on one line, its columns' border and its runs of blanks one blank."
   (string-join (split-string text "[ \n│]+" t) " "))
 
-(ert-deftest agent-workspace-reader-flow/sent-back-once-both-rounds ()
+(ert-deftest agent-workspace-issues-reader-flow/sent-back-once-both-rounds ()
   "Sent back once: both rounds as jobs, who, their times and why it went back."
   (agent-workspace-test-reader-flow
     (let* ((data (agent-workspace-test-reader-flow--data "in_progress" '("build" "flow:change")
@@ -112,7 +112,7 @@ EVENTS as `agent-workspace-test-reader-flow--back' has them."
           ;; Its roles' line is what an issue in no flow has.
           (should-not (string-search "closed ○" words)))))))
 
-(ert-deftest agent-workspace-reader-flow/done-again-both-rounds ()
+(ert-deftest agent-workspace-issues-reader-flow/done-again-both-rounds ()
   "A step that reran itself: both rounds drawn, and why."
   (agent-workspace-test-reader-flow
     (cl-letf (((symbol-function 'agent-workspace-flows)
@@ -132,7 +132,7 @@ EVENTS as `agent-workspace-test-reader-flow--back' has them."
         (dolist (part '("● review r2" "↩ review: New tests."))
           (should (string-search part words)))))))
 
-(ert-deftest agent-workspace-reader-flow/side-by-side-when-wide ()
+(ert-deftest agent-workspace-issues-reader-flow/side-by-side-when-wide ()
   "The graph beside the checklist where both fit, else under it."
   (agent-workspace-test-reader-flow
     (let ((data (agent-workspace-test-reader-flow--data "in_progress" '("build" "flow:change")
@@ -145,7 +145,7 @@ EVENTS as `agent-workspace-test-reader-flow--back' has them."
                                     "\n"))
           (should (<= (string-width line) width)))))))
 
-(ert-deftest agent-workspace-reader-flow/waiting-for-the-user ()
+(ert-deftest agent-workspace-issues-reader-flow/waiting-for-the-user ()
   "A step of the user's stands out: ◆, asked by whom; its folded line too."
   (agent-workspace-test-reader-flow
     (let* ((data (agent-workspace-test-reader-flow--data
@@ -161,7 +161,7 @@ EVENTS as `agent-workspace-test-reader-flow--back' has them."
       (should (equal (get-text-property 0 'face (agent-workspace--reader-flow-summary (plist-get data :flow)))
                      'warning)))))
 
-(ert-deftest agent-workspace-reader-flow/a-step-that-code-does ()
+(ert-deftest agent-workspace-issues-reader-flow/a-step-that-code-does ()
   "An issue at a command's step, a merge to come: what does each, said."
   (agent-workspace-test-reader-flow
     (cl-letf (((symbol-function 'agent-workspace-flows) (lambda (&optional _) (list agent-workspace-test-flows--shipped))))
@@ -180,7 +180,7 @@ EVENTS as `agent-workspace-test-reader-flow--back' has them."
             (should (string-search "▾ Flow · shipped" words))
             (should (string-search "publish" words))))))))
 
-(ert-deftest agent-workspace-reader-flow/what-a-step-cost-and-why ()
+(ert-deftest agent-workspace-issues-reader-flow/what-a-step-cost-and-why ()
   "A step's cost: money, else its tokens; why it went back: its note's first
 paragraph without who wrote it, else the one outcome that leads there."
   (should (equal (agent-workspace--reader-flow-cost '(:tokens 12000 :cost 0.42 :currency "USD")) "$0.42"))
@@ -192,7 +192,7 @@ paragraph without who wrote it, else the one outcome that leads there."
   (should (equal (agent-workspace--reader-flow-reason '(:outcomes ("changes"))) "changes"))
   (should-not (agent-workspace--reader-flow-reason '(:outcomes ("conflict" "red")))))
 
-(ert-deftest agent-workspace-reader-flow/in-no-flow-the-line-of-its-roles ()
+(ert-deftest agent-workspace-issues-reader-flow/in-no-flow-the-line-of-its-roles ()
   "In no flow, or without Agent workflow's drawing: its roles' line, no Flow
 section; a flow there isn't, said."
   (agent-workspace-test-reader-flow
@@ -229,7 +229,7 @@ section; a flow there isn't, said."
           (should (string-search "builder ● ─▶" text))
           (should-not (string-search "Flow ·" text)))))))
 
-(ert-deftest agent-workspace-reader-flow/the-cursor-kept-as-it-grows ()
+(ert-deftest agent-workspace-issues-reader-flow/the-cursor-kept-as-it-grows ()
   "Drawn again with more steps: the cursor on the line it was on, in a
 section under the flow, in the flow, and above it."
   (agent-workspace-test-reader-flow
@@ -255,6 +255,6 @@ section under the flow, in the flow, and above it."
             (should (= (current-column) column))
             (should (string-search there (buffer-substring (line-beginning-position) (line-end-position))))))))))
 
-(provide 'agent-workspace-reader-flow-tests)
+(provide 'agent-workspace-issues-reader-flow-tests)
 
-;;; agent-workspace-reader-flow-tests.el ends here
+;;; agent-workspace-issues-reader-flow-tests.el ends here

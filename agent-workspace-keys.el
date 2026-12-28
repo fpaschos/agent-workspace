@@ -50,7 +50,7 @@
 (require 'agent-workspace-room)
 (require 'agent-workspace-inbox)
 (require 'agent-workspace-branches)
-(require 'agent-workspace-reader)
+(require 'agent-workspace-issues-reader)
 (require 'agent-workspace-minimap)
 (require 'agent-workspace-pulse)
 (require 'agent-workspace-flow-pane)

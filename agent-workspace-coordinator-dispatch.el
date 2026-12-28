@@ -31,7 +31,7 @@
 ;; (coordinator.el).
 ;;
 ;; Its loop is a switch, L, a worker's alone.  On, the coordinator may give it
-;; issues; off, it gets only what you give it (t: give.el, claimed by the
+;; issues; off, it gets only what you give it (t: issues-give.el, claimed by the
 ;; coordinator too), as an agent that isn't a worker always does.  On for a new
 ;; worker, in a project whose issues Beads tracks (`agent-workspace-loop',
 ;; agent-workspace.el: said in the room as it joins).  A crew started again
@@ -51,7 +51,7 @@
 ;; progress (whose are they), then its ready ones; which goes to whom; git
 ;; asked whether each can have its branch, and worked out again if not; then
 ;; each claimed, one after the other.  Emacs waits for none of it.  It looks as
-;; an agent is free, an issue is moved, .beads changes (beads-watch.el), a loop
+;; an agent is free, an issue is moved, .beads changes (issues-watch.el), a loop
 ;; is turned on, the crew resumes, or another part calls
 ;; `agent-workspace-loop-wake'; and every `agent-workspace-loop-check' minutes,
 ;; a change maybe missed (not while a look runs: its answer is as new).  A
@@ -99,13 +99,13 @@
 (declare-function agent-workspace--at-rest-p "agent-workspace-free")
 (declare-function agent-workspace--bd-ask "agent-workspace-issues")
 (declare-function agent-workspace--bd-issue "agent-workspace-issues")
-(declare-function agent-workspace--beads-p "agent-workspace-beads-watch")
-(declare-function agent-workspace--beads-unwatch "agent-workspace-beads-watch")
-(declare-function agent-workspace--beads-watch-update "agent-workspace-beads-watch")
+(declare-function agent-workspace--beads-p "agent-workspace-issues-watch")
+(declare-function agent-workspace--beads-unwatch "agent-workspace-issues-watch")
+(declare-function agent-workspace--beads-watch-update "agent-workspace-issues-watch")
 (declare-function agent-workspace--current "agent-workspace-app")
 (declare-function agent-workspace--flow-pane-coordinator-changed "agent-workspace-flow-pane")
 (declare-function agent-workspace--give-back-of "agent-workspace-issues")
-(declare-function agent-workspace--give-due "agent-workspace-give")
+(declare-function agent-workspace--give-due "agent-workspace-issues-give")
 (declare-function agent-workspace--issue "agent-workspace-issues")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
 (declare-function agent-workspace--note-turn "agent-workspace-free")
@@ -124,7 +124,7 @@
 ;; agent-workspace.el's; saved.el's, loaded after.
 (defvar agent-workspace-loop)
 (defvar agent-workspace--crew-loading)
-;; give.el's.
+;; issues-give.el's.
 (defvar agent-workspace--given)
 
 ;; ====== VARIABLES ======

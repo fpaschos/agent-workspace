@@ -453,7 +453,7 @@ itself, waking one does."
 ;; before its id (its icon, `agent-workspace-issue-types'; its first letter in
 ;; a terminal);
 ;; moving onto one selects no agent; RET (or a click on its id) on one
-;; reads it below the list (agent-workspace-reader.el: its labels, who
+;; reads it below the list (agent-workspace-issues-reader.el: its labels, who
 ;; holds it, its sections, its story, links; j and k in the list showing
 ;; the next; o moving it to the stage's place and back,
 ;; `agent-workspace-issue-view-place' where it's read first; q closing

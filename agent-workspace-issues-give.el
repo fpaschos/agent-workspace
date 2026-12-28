@@ -1,4 +1,4 @@
-;;; agent-workspace-give.el --- An issue you give, in a fresh session once its agent rests  -*- lexical-binding: t; -*-
+;;; agent-workspace-issues-give.el --- An issue you give, in a fresh session once its agent rests  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -159,6 +159,6 @@ its prompt says of the issue is asked of bd first, in the background."
                agent-workspace--given))
      (t (puthash agent (list id title nil nil keep) agent-workspace--given)))))
 
-(provide 'agent-workspace-give)
+(provide 'agent-workspace-issues-give)
 
-;;; agent-workspace-give.el ends here
+;;; agent-workspace-issues-give.el ends here

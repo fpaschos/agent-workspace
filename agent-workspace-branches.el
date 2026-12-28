@@ -54,7 +54,7 @@
 (declare-function agent-workspace--branch-notes "agent-workspace-worktree")
 (declare-function agent-workspace--git "agent-workspace-worktree")
 (declare-function agent-workspace--git-lines "agent-workspace-worktree")
-(declare-function agent-workspace--reader-find "agent-workspace-reader")
+(declare-function agent-workspace--reader-find "agent-workspace-issues-reader")
 (declare-function agent-workspace--worktree-agent-name "agent-workspace-worktree")
 (declare-function agent-workspace--worktrees "agent-workspace-worktree")
 (declare-function agent-workspace-agent-branches "agent-workspace-worktree")

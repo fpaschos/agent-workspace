@@ -104,9 +104,9 @@
 (declare-function agent-workspace--issues-goto-agent "agent-workspace-issues")
 (declare-function agent-workspace--issues-agent-at "agent-workspace-issues")
 (declare-function agent-workspace--branches-place "agent-workspace-branches")
-(declare-function agent-workspace--reader-place "agent-workspace-reader")
-(declare-function agent-workspace--reader-below-place "agent-workspace-reader")
-(declare-function agent-workspace--reader-holder-update "agent-workspace-reader")
+(declare-function agent-workspace--reader-place "agent-workspace-issues-reader")
+(declare-function agent-workspace--reader-below-place "agent-workspace-issues-reader")
+(declare-function agent-workspace--reader-holder-update "agent-workspace-issues-reader")
 (declare-function agent-workspace--branches-agent-at "agent-workspace-branches")
 (declare-function agent-workspace--pulse-open "agent-workspace-pulse")
 (declare-function agent-workspace--pulse-redraw "agent-workspace-pulse")
@@ -1007,7 +1007,8 @@ shown)."
     ;; The minimap: under the issue list.
     (when (fboundp 'agent-workspace--minimap-place)
       (agent-workspace--minimap-place app))
-    ;; The issue read below the list (RET: reader.el), between it and the minimap.
+    ;; The issue read below the list (RET: issues-reader.el), between it and
+    ;; the minimap.
     (when (fboundp 'agent-workspace--reader-below-place)
       (agent-workspace--reader-below-place app))
     (agent-workspace--hint-draw project agents)
@@ -1021,7 +1022,8 @@ shown)."
            ((and (eq (agent-workspace--app-view app) 'branches) (fboundp 'agent-workspace--branches-place))
             (agent-workspace--branches-place app base anew)
             nil)
-           ;; An issue read in the stage's place (RET in the list, o: reader.el).
+           ;; An issue read in the stage's place (RET in the list, o:
+           ;; issues-reader.el).
            ((and (eq (agent-workspace--app-view app) 'reader) (fboundp 'agent-workspace--reader-place))
             (agent-workspace--reader-place app base)
             nil)

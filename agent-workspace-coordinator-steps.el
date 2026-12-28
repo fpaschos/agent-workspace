@@ -34,7 +34,7 @@
 ;; One step at a time in a project; the next issue is claimed only once the
 ;; one before is over, so in Beads in progress means at work, or waiting for
 ;; you.  Bd ready's order.  It looks as the crew starts, as .beads changes
-;; (beads-watch.el), as an issue is moved, as a step ends, as the crew
+;; (issues-watch.el), as an issue is moved, as a step ends, as the crew
 ;; resumes.  Paused, it starts none; the one going ends.
 ;;
 ;; Beads is the only record.  Emacs stopped in the middle of a step: the issue
@@ -91,7 +91,7 @@
 (declare-function agent-workspace--issue "agent-workspace-issues")
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
 (declare-function agent-workspace--log-write "agent-workspace-log")
-(declare-function agent-workspace--beads-watch-update "agent-workspace-beads-watch")
+(declare-function agent-workspace--beads-watch-update "agent-workspace-issues-watch")
 (declare-function agent-workspace--minimap-soon "agent-workspace-minimap")
 (declare-function agent-workspace--pulse-duration "agent-workspace-pulse")
 (declare-function agent-workspace--unfinished-title "agent-workspace-coordinator-unfinished")

@@ -1347,7 +1347,7 @@ After `agent-workspace--resized-h' in `window-size-change-functions'."
 
 ;; ====== ITS COMMANDS ======
 
-(declare-function agent-workspace--reader-show "agent-workspace-reader")
+(declare-function agent-workspace--reader-show "agent-workspace-issues-reader")
 (declare-function agent-workspace-issues-data "agent-workspace-issues")
 
 (defun agent-workspace-room-compose (&optional to)

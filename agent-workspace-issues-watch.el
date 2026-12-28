@@ -1,4 +1,4 @@
-;;; agent-workspace-beads-watch.el --- A project's .beads, watched  -*- lexical-binding: t; -*-
+;;; agent-workspace-issues-watch.el --- A project's .beads, watched  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -154,6 +154,6 @@ watched."
         (cancel-timer timer)))
     (remhash project agent-workspace--beads-watches)))
 
-(provide 'agent-workspace-beads-watch)
+(provide 'agent-workspace-issues-watch)
 
-;;; agent-workspace-beads-watch.el ends here
+;;; agent-workspace-issues-watch.el ends here

@@ -87,7 +87,7 @@
 (require 'agent-workspace-look)
 (require 'agent-workspace-stage)
 (require 'agent-workspace-issues)
-(require 'agent-workspace-reader)
+(require 'agent-workspace-issues-reader)
 (require 'agent-workspace-log)
 (require 'agent-workspace-stalls)
 

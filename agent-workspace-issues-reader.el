@@ -1,4 +1,4 @@
-;;; agent-workspace-reader.el --- An issue, read below the list or in the stage's place  -*- lexical-binding: t; -*-
+;;; agent-workspace-issues-reader.el --- An issue, read below the list or in the stage's place  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -45,7 +45,7 @@
 ;; they're doing now, the roles it went through (from bd's history of its
 ;; labels), its epic's progress.  Then its sections, each folding with TAB:
 ;; its steps in its flow, in place of the roles' line, if it's in one
-;; (reader-flow.el), and the issues its work came from and led to
+;; (issues-reader-flow.el), and the issues its work came from and led to
 ;; (flow-chain.el); its description, design, acceptance criteria (as
 ;; checkboxes, counted) and notes, as Markdown (Agent UI's), about 80
 ;; columns wide; an epic's children; its story (bd's events, its notes
@@ -90,10 +90,10 @@
 (declare-function agent-workspace--chain-read-due "agent-workspace-flow-chain")
 (declare-function agent-workspace--chain-section "agent-workspace-flow-chain")
 (defvar agent-workspace--chain-due)
-(declare-function agent-workspace--reader-flow-again "agent-workspace-reader-flow")
-(declare-function agent-workspace--reader-flow-fetched "agent-workspace-reader-flow")
+(declare-function agent-workspace--reader-flow-again "agent-workspace-issues-reader-flow")
+(declare-function agent-workspace--reader-flow-fetched "agent-workspace-issues-reader-flow")
 (declare-function agent-workspace--flow-missing "agent-workspace-flows")
-(declare-function agent-workspace--reader-flow-section "agent-workspace-reader-flow")
+(declare-function agent-workspace--reader-flow-section "agent-workspace-issues-reader-flow")
 
 (declare-function agent-ui-render "agent-ui-core")
 (declare-function agent-ui-context "agent-ui-core")
@@ -1654,6 +1654,6 @@ In Magit, where you came from (the app left, the crew going on)."
     (when (agent-workspace-frame-p) (agent-workspace-leave t))
     (agent-workspace-review-branch project branch (or (alist-get 'assignee (agent-workspace--reader-issue)) id))))
 
-(provide 'agent-workspace-reader)
+(provide 'agent-workspace-issues-reader)
 
-;;; agent-workspace-reader.el ends here
+;;; agent-workspace-issues-reader.el ends here

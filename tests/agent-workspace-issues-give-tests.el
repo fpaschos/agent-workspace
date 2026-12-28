@@ -1,9 +1,9 @@
-;;; agent-workspace-give-tests.el --- Tests for Agent workspace: an issue you give  -*- lexical-binding: t; -*-
+;;; agent-workspace-issues-give-tests.el --- Tests for Agent workspace: an issue you give  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-give.el, and issues.el's giving: an issue you give an agent
-;; is claimed for it, and gets a fresh session once it rests, in the
+;; agent-workspace-issues-give.el, and issues.el's giving: an issue you give an
+;; agent is claimed for it, and gets a fresh session once it rests, in the
 ;; background, what you type kept (stand-ins:
 ;; agent-workspace-coordinator-dispatch-helper.el).
 
@@ -12,7 +12,7 @@
 (require 'agent-workspace-test-helper)
 (require 'agent-workspace-coordinator-dispatch-helper)
 
-(ert-deftest agent-workspace-give/an-issue-you-give-is-never-taken ()
+(ert-deftest agent-workspace-issues-give/an-issue-you-give-is-never-taken ()
   "An issue you give a busy agent (t, an offer) is claimed for it in bd at
 once, its prompt queued: a looping agent waking doesn't take it, it naps.
 Given to another agent then: refused, saying who has it, nothing sent, no
@@ -46,7 +46,7 @@ issue noted (doom-pbk.55)."
       (should-not (agent-workspace-test-dispatch--prompts "ada"))
       (should (equal (agent-workspace-agent-issue ken) given)))))
 
-(ert-deftest agent-workspace-give/an-issue-you-give-gets-a-fresh-session ()
+(ert-deftest agent-workspace-issues-give/an-issue-you-give-gets-a-fresh-session ()
   "An issue you give an agent whose session had a turn: its session starts
 again first, fresh, as for one the coordinator gives, the room saying so; a session that
 had none is kept. The same issue given back to the session that worked on
@@ -81,7 +81,7 @@ it keeps that session, its work there; another issue then, fresh again."
                                  (list (list lexer) (list parser parser)
                                        (list (format "Work on %s: the docs" three))))))))))
 
-(ert-deftest agent-workspace-give/an-issue-given-while-it-works-waits-for-its-turn ()
+(ert-deftest agent-workspace-issues-give/an-issue-given-while-it-works-waits-for-its-turn ()
   "An issue you give an agent at work, its session to start again: `queued',
 its turn not cut; once that turn ends, its session starts again and gets
 the issue. Another issue given meanwhile: refused, saying which waits. Its
@@ -114,7 +114,7 @@ coordinator gives it none meanwhile."
       (agent-workspace-test-dispatch--quiet ada)
       (should (equal (agent-workspace-test-dispatch--status project two) "open")))))
 
-(ert-deftest agent-workspace-give/an-issue-given-keeps-what-s-typed ()
+(ert-deftest agent-workspace-issues-give/an-issue-given-keeps-what-s-typed ()
   "An issue you give an agent whose session would start again, with text
 typed at its prompt, not sent: refused, saying why, nothing claimed, its
 session and the text kept."
@@ -137,7 +137,7 @@ would lose: send it or clear it first" one)))
       (should (string-suffix-p "half a thought" (with-current-buffer buffer (buffer-string))))
       (should (equal (agent-workspace-test-dispatch--sessions "ada") (list (list "hello")))))))
 
-(ert-deftest agent-workspace-give/given-and-taken-emacs-never-waits-for-bd ()
+(ert-deftest agent-workspace-issues-give/given-and-taken-emacs-never-waits-for-bd ()
   "A bd that takes a second: an issue you give, then one the coordinator gives, bd
 never waited for, asked to show each once at most.  Meanwhile the agent is
 being given it, then waiting for bd; its prompt says its flow, its step and
@@ -186,7 +186,7 @@ its worktree of another repository."
                        (should (string-search "It's in the flow check, at its step test" prompt))
                        (should (string-search "Its changes to other repositories go in your worktrees of them" prompt))))))))))
 
-(ert-deftest agent-workspace-give/giving-again-meanwhile-does-nothing-twice ()
+(ert-deftest agent-workspace-issues-give/giving-again-meanwhile-does-nothing-twice ()
   "An issue being given: given again to the same agent, or to another one,
 refused, as another issue to that agent is, each saying so; the agent
 isn't renamed meanwhile.  The first is then given, once."
@@ -211,7 +211,7 @@ isn't renamed meanwhile.  The first is then given, once."
       (should-not (agent-workspace-test-dispatch--prompts "ken"))
       (should (equal (agent-workspace-test-dispatch--holder project two) '("open"))))))
 
-(ert-deftest agent-workspace-give/asleep-or-gone-while-given-an-issue ()
+(ert-deftest agent-workspace-issues-give/asleep-or-gone-while-given-an-issue ()
   "An agent put to sleep, killed or removed while it's being given an issue:
 not given, said why, the issue open and nobody's again."
   (agent-workspace-test-dispatch--with-crew "give-gone"
@@ -230,7 +230,7 @@ not given, said why, the issue open and nobody's again."
         (should-not (agent-workspace-agent-issue agent))
         (should-not (agent-workspace-test-dispatch--prompts name))))))
 
-(ert-deftest agent-workspace-give/asleep-before-it-gets-its-issue ()
+(ert-deftest agent-workspace-issues-give/asleep-before-it-gets-its-issue ()
   "An issue waiting for its agent's turn to end, for a fresh session, the
 agent put to sleep before: given back, the room saying so."
   (agent-workspace-test-dispatch--with-crew "queued-asleep"
@@ -246,7 +246,7 @@ agent put to sleep before: given back, the room saying so."
       (should (member (cons "note" (format "gave %s back: put to sleep before it got it" one))
                       (agent-workspace-test-dispatch--room project "ada"))))))
 
-(ert-deftest agent-workspace-give/given-while-you-type-at-its-prompt ()
+(ert-deftest agent-workspace-issues-give/given-while-you-type-at-its-prompt ()
   "Text you type at an agent's prompt while it's being given an issue is left
 as it is, the issue waiting; once it's gone, the issue is sent, alone, in
 the same session."
@@ -270,7 +270,7 @@ the same session."
       (should (equal (agent-workspace-test-dispatch--prompts "ada") (list (format "Work on %s: the lexer" one))))
       (should (eq (agent-workspace-agent-buffer ada) buffer)))))
 
-(ert-deftest agent-workspace-give/given-your-focus-stays ()
+(ert-deftest agent-workspace-issues-give/given-your-focus-stays ()
   "An issue given with t, its give over, or refused, while you write to
 another agent: the selected window, its cursor and what you typed stay;
 refused, the room says why.  Its session starts again for it meanwhile."
@@ -324,6 +324,6 @@ refused, the room says why.  Its session starts again for it meanwhile."
             (should (member (cons "note" (format "%s not given to ada: issue already claimed by zoe" two))
                             (agent-workspace-test-dispatch--room project "ada")))))))))
 
-(provide 'agent-workspace-give-tests)
+(provide 'agent-workspace-issues-give-tests)
 
-;;; agent-workspace-give-tests.el ends here
+;;; agent-workspace-issues-give-tests.el ends here

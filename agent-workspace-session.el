@@ -49,7 +49,7 @@
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-flow-problems "agent-workspace-flows")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
-(declare-function agent-workspace--beads-p "agent-workspace-beads-watch")
+(declare-function agent-workspace--beads-p "agent-workspace-issues-watch")
 (declare-function agent-workspace--drawn-once "agent-workspace-app")
 (declare-function agent-workspace--roles-checked-now "agent-workspace-roles")
 (declare-function agent-workspace--background-list "agent-workspace-background")
