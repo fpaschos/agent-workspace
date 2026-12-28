@@ -127,6 +127,14 @@ jobs:
     the command, its output's end and its log's path in the notes. Any other means that the script broke (no network,
     say): the user is asked, and it's no failure.
   - Write it safe to run twice: after a restart it runs again from its start. It gets no input.
+- **`holds` says which repositories the step works on**, so that steps on different ones run at the same time:
+  `holds: [project, lib]`, or one name. `project` is the project's own; another is the folder's name of a repository in
+  a role's `repositories`. Any other name is an error in `problems`, and so is one that roles give to different folders.
+  - A merge always holds `project`: name what its `suite` reads besides.
+  - A `run` without `holds` runs alone in the project: no other merge or `run` beside it. Name every repository that the
+    script changes or reads. One left out may change under it.
+  - Steps that hold the same repository run one after the other, in `bd ready`'s order. One that waits isn't overtaken by
+    a later one that needs what it waits for. At most `agent-workspace-steps-at-once` run at once, 2 by default.
 - Neither a `suite` nor a `run` is stopped for taking long: after an hour (`agent-workspace-step-limit`) the user is
   asked whether to wait or stop it. Stopped, it's no failure, and the issue waits for the user's answer.
 - A `suite` or a `run` runs only if the user trusts the flow's file. Changed, the file waits for their yes again: tell

@@ -336,14 +336,14 @@ this:
    merged, and its branch deleted. An agent whose worktree is on that branch rests first, once its turn is over. A branch
    with commits your branch hasn't is kept.
 
-It does one issue at a time, a merge or [a command](#a-command), in `bd ready`'s order, and claims the next once it's
-done with one. An issue that you move to such a step by hand is done too. One with no branch, or whose branch adds
-nothing, passes: there's nothing to merge. The branches it has in [other
+A merge runs beside [a command](#a-command) on other repositories, never beside another merge ([Steps that run at the
+same time](#steps-that-run-at-the-same-time)). An issue that you move to such a step by hand is done too. One with no
+branch, or whose branch adds nothing, passes: there's nothing to merge. The branches it has in [other
 repositories](agents.md#its-worktrees-of-other-repositories) aren't merged.
 
-What it does shows in the Activity panel as it starts and as it ends, on a line under the minimap's lanes, under
-`coordinator` in the issue list, and in [the flow's pane](the-app.md#the-coordinator-in-the-flows-pane), with the issues
-that wait their turn. The [crew's log](the-app.md#the-crews-log) keeps it.
+What it does shows in the Activity panel as it starts and as it ends, on a line of its own under the minimap's lanes,
+under `coordinator` in the issue list, and in [the flow's pane](the-app.md#the-coordinator-in-the-flows-pane), with the
+issues that wait their turn. The [crew's log](the-app.md#the-crews-log) keeps it.
 
 **When it fails**, on a conflict or a `suite` that fails, nothing is merged. The issue goes where the
 step's `failed` leads, open and nobody's. Its notes say why: the files in conflict, or the suite's exit status, the end of
@@ -361,22 +361,22 @@ its output and its log's path.
 | The merge couldn't be tried at all, or you [stopped it](#a-step-that-takes-too-long) | `Try again`, `Leave it to me` |
 | It has run for an hour. It goes on meanwhile | `Keep waiting`, `Stop it` |
 
-- The issue stays the coordinator's until you answer, and the next issue's merge goes on, unless this one still runs. Only a conflict or a failing
-  suite counts as a failure. They're counted from the issue's history in Beads.
+- The issue stays the coordinator's until you answer, and its step holds back no other, unless it still runs. Only a
+  conflict or a failing suite counts as a failure. They're counted from the issue's history in Beads.
 - `Merge it` is for the branch as it is then. With a commit more, you're asked again.
 - `Run it` trusts the flow's file as it is, as for [the monitors](monitors.md#trusting-a-monitor). Changed, you're asked again. To
   trust all of a project, use `M-x agent-ui-trust-project`.
 - `Leave it to me` makes the issue `blocked` and nobody's. Set it `open`, and its merge is tried again: merged by you
   meanwhile, it passes.
 
-While [the crew is paused](#pausing-the-crew), no merge starts, and the one going ends. Emacs stopped in the middle of
-one: it's done again from its start as the crew starts, and what was merged already isn't merged twice.
+While [the crew is paused](#pausing-the-crew), no step starts, and those going end. Emacs stopped in the middle of some:
+each is done again from its start as the crew starts, and what was merged already isn't merged twice.
 
 ### A command
 
-An issue at a `run: COMMAND` step goes as [a merge](#a-merge) does: claimed by the coordinator, one step at a time,
-shown in the same places, and moved on by its outcome. Bash runs the command in the project's main checkout, as you, so
-a script is your checkout's, never the one on the issue's branch. A change under review can't change how it's published.
+An issue at a `run: COMMAND` step goes as [a merge](#a-merge) does: claimed by the coordinator as it starts, shown in
+the same places, and moved on by its outcome. Bash runs the command in the project's main checkout, as you, so a script
+is your checkout's, never the one on the issue's branch. A change under review can't change how it's published.
 
 Its environment says which issue it's for:
 
@@ -402,28 +402,58 @@ Its exit status says what comes next:
 - **It runs only if you trust the flow's file**, as a merge's `suite` does. Otherwise you're asked, with the command
   shown: `Run it` or `Leave it to me`. Your yes is for the flow's file as it is, not for what's in the scripts it names.
 - Its output goes to `.agent-shell/agent-workspace/steps/ISSUE.STEP.log` once it ends, over that of the step's last run.
-- It gets no input, so a script that asks something fails. One that hangs keeps the other issues' steps waiting, so
-  [you're asked](#a-step-that-takes-too-long). Closing the crew kills it, with what it started.
+- It gets no input, so a script that asks something fails. One that hangs keeps the steps that need its repositories
+  waiting, so [you're asked](#a-step-that-takes-too-long). Closing the crew kills it, with what it started.
 - When it closes the issue, the issue's branch is deleted as after a merge, if your branch has all its commits.
+
+### Steps that run at the same time
+
+Each merge and command holds repositories while it runs, and those that hold different ones run at the same time. Its
+`holds`, in the flow's file, says which:
+
+```yaml
+  publish:
+    needs: review
+    run: scripts/publish.sh
+    holds: [project, lib]
+```
+
+- `project` is the project's own repository. Any other name is the folder's name of a repository that one of the roles
+  lists ([Other repositories](roles.md#other-repositories)): `lib` for `~/dev/lib`. A name that no role lists, or that
+  the roles give to different folders, is an error of the flow's file: `M-x agent-workspace-check-roles` lists it.
+- A merge always holds `project`. Give it a `holds` for what its `suite` reads besides, `holds: lib` say.
+- **A command without `holds` runs alone:** nothing else runs beside it, as it could touch anything. Say what it holds,
+  and other steps needn't wait for it.
+- Two names of one folder, one a link to the other say, are one repository. A repository nested in another is one of its
+  own.
+- A step starts once every repository it holds is free, and takes them all together, so no two steps wait for each
+  other.
+- They start in `bd ready`'s order. One that has to wait keeps its place: a later one that needs a repository it waits
+  for waits too, and one that needs none of them starts. Behind one that runs alone, all wait.
+- At most `agent-workspace-steps-at-once` run at once in a project, [2 by
+  default](customization.md#steps-that-code-does).
+- An issue is claimed only as its step starts. [The flow's pane](the-app.md#the-coordinator-in-the-flows-pane) says what
+  each waits for: the issue that holds its repository, or the limit.
 
 ### A step that takes too long
 
-The coordinator does one step at a time, so a merge or a command that hangs holds back the others. It's never stopped by
-itself. After an hour (`agent-workspace-step-limit`, [in minutes](customization.md#steps-that-code-does)) you're asked, in
-the Activity panel, while it goes on:
+A merge or a command that hangs holds back those that need its repositories, and takes one of the places. It's never
+stopped by itself. After an hour (`agent-workspace-step-limit`, [in minutes](customization.md#steps-that-code-does))
+you're asked, in the Activity panel, while it goes on:
 
 | Answer | What happens |
 |---|---|
 | `Keep waiting` | It goes on. You're asked again after another hour |
 | `Stop it` | It's stopped |
 
-The question closes by itself if the step ends first. You don't have to wait for it: `S` on the issue stops its step at
-any time, in [the flow's pane](the-app.md#the-flow), the issue list and the issue reader. It asks you to confirm.
+The question closes by itself if the step ends first. You don't have to wait for it: `S` on the issue stops its step,
+and no other, at any time, in [the flow's pane](the-app.md#the-flow), the issue list and the issue reader. It asks you
+to confirm.
 
 - Stopping ends the merge's `suite`, or the command, with what it started, and removes the worktree the merge was tried
   in. Nothing is merged. What a command did already isn't undone, and a process it detached from itself, a daemon, stays.
 - The issue stays the coordinator's, and you're asked what now: `Try again` or `Leave it to me`. It isn't a failure of the
-  step. The next issue's step begins meanwhile.
+  step. What it held is free meanwhile.
 - A merge that's moving your branch already isn't stopped: it's done.
 
 ### No outcome reported

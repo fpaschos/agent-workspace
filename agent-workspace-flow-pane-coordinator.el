@@ -31,7 +31,7 @@
 ;; coordinator-dispatch.el, coordinator-steps.el, coordinator-unfinished.el).
 ;;
 ;; NOW, FROM ITS OWN FUNCTIONS
-;; Each says what it has: the step it does (`agent-workspace-steps-going') and
+;; Each says what it has: the steps it does (`agent-workspace-steps-going') and
 ;; the issues that wait for one (`agent-workspace-steps-waiting'), its
 ;; questions (`agent-workspace-questions'), the ready issues it gives to
 ;; nobody, and why (`agent-workspace-coordinator-waiting'), the agents it
@@ -68,6 +68,7 @@
 (declare-function agent-workspace-dispatch-retries "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace-questions "agent-workspace-coordinator-questions")
+(declare-function agent-workspace--steps-most "agent-workspace-coordinator-steps")
 (declare-function agent-workspace-steps-going "agent-workspace-coordinator-steps")
 (declare-function agent-workspace-steps-waiting "agent-workspace-coordinator-steps")
 (declare-function agent-workspace-unfinished-reminded "agent-workspace-coordinator-unfinished")
@@ -123,19 +124,31 @@ See `agent-workspace--flow-coordinator-rows'; PREFIX, left out of the ids."
     (lambda (wait) (plist-get wait :why))
     (agent-workspace-coordinator-waiting project))))
 
+(defun agent-workspace--flow-coordinator-next (wait prefix)
+  "Where WAIT, one of `agent-workspace-steps-waiting', waits, and for what.
+\"at merge: after a1b, for its repository\", PREFIX left out of the ids."
+  (pcase-let (((map :job :after :alone) wait))
+    (format "at %s: %s" job
+            (pcase after
+              ('nil "it starts in a moment")
+              ('limit (format "as many steps run as may at once (agent-workspace-steps-at-once: %d)"
+                              (agent-workspace--steps-most)))
+              (_ (format "after %s, %s" (agent-workspace--flow-coordinator-named after prefix)
+                         (if alone "as it runs alone" "for its repository")))))))
+
 (defun agent-workspace--flow-coordinator-rows (project now prefix)
   "What PROJECT's coordinator does and waits for at NOW: a plist each.
 :what, in a word or two, and its :face, or nil; :issues, the ids of those
 it's about; :agent, an agent's name, or nil; :why, in words; :question, its
 id, for one it asks you.  PREFIX, left out of the ids in :why."
-  (let ((going (agent-workspace-steps-going project))
-        (clock (lambda (time) (agent-workspace--flow-scaling-time time now))))
+  (let ((clock (lambda (time) (agent-workspace--flow-scaling-time time now))))
     (append
-     (when going
-       (list (list :what (if (eq (plist-get going :does) 'merge) "merging" "running")
-                   :issues (list (plist-get going :id))
-                   :why (format "at %s, for %s" (plist-get going :job)
-                                (agent-workspace--pulse-duration (max 0 (- now (plist-get going :since))))))))
+     (mapcar (lambda (step)
+               (list :what (if (eq (plist-get step :does) 'merge) "merging" "running")
+                     :issues (list (plist-get step :id))
+                     :why (format "at %s, for %s" (plist-get step :job)
+                                  (agent-workspace--pulse-duration (max 0 (- now (plist-get step :since)))))))
+             (agent-workspace-steps-going project))
      (mapcar (lambda (question)
                (list :what "asks you" :face 'warning :question (plist-get question :id)
                      :issues (and (plist-get question :issue) (list (plist-get question :issue)))
@@ -143,17 +156,13 @@ id, for one it asks you.  PREFIX, left out of the ids in :why."
                      ;; Its text may be several paragraphs, a script's output in one.
                      :why (string-join (split-string (plist-get question :text)) " ")))
              (agent-workspace-questions project))
-     (mapcar (pcase-lambda (`(,job . ,waits))
+     (mapcar (pcase-lambda (`(,why . ,waits))
                (let ((ids (mapcar (lambda (wait) (plist-get (plist-get wait :issue) :id)) waits)))
                  (list :what "next" :issues ids
-                       :why (concat "at " job ": "
-                                    (if going
-                                        (format "after %s, it does one at a time"
-                                                (agent-workspace--flow-pane-id (plist-get going :id) prefix))
-                                      "it starts in a moment")
-                                    (if (cdr ids) (concat ": " (agent-workspace--flow-coordinator-named ids prefix)) "")))))
-             (agent-workspace--flow-coordinator-grouped (lambda (wait) (plist-get wait :job))
-                                                        (agent-workspace-steps-waiting project)))
+                       :why (concat why (if (cdr ids) (concat ": " (agent-workspace--flow-coordinator-named ids prefix)) "")))))
+             (agent-workspace--flow-coordinator-grouped
+              (lambda (wait) (agent-workspace--flow-coordinator-next wait prefix))
+              (agent-workspace-steps-waiting project)))
      (agent-workspace--flow-coordinator-waits project prefix)
      (mapcar (lambda (reminded)
                (list :what "reminded" :issues (list (plist-get reminded :issue)) :agent (plist-get reminded :agent)
@@ -175,8 +184,12 @@ PREFIX, left out of an id."
     (concat "the crew is paused, it gives, merges and runs nothing until Resume (go)"
             ;; What it had begun isn't stopped.
             (if-let* ((going (agent-workspace-steps-going project)))
-                (format ", but %s's %s goes on" (agent-workspace--flow-pane-id (plist-get going :id) prefix)
-                        (plist-get going :job))
+                (format ", but %s %s on"
+                        (mapconcat (lambda (step)
+                                     (format "%s's %s" (agent-workspace--flow-pane-id (plist-get step :id) prefix)
+                                             (plist-get step :job)))
+                                   going " and ")
+                        (if (cdr going) "go" "goes"))
               "")
             "."))
    (rows nil)

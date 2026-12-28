@@ -112,11 +112,66 @@ ASSIGNEE's, or nobody's; STATUS: open."
   (should (agent-workspace-test-wait-for
            (lambda () (not (timerp (buffer-local-value 'agent-workspace--flow-pane-soon (get-buffer pane))))))))
 
-(defun agent-workspace-test-flow-coordinator--step (project id job does since)
-  "PROJECT's coordinator at work on issue ID, its step JOB, SINCE.  DOES: which."
-  (agent-workspace--steps-put project :work (list :project project :id id :title id :job job :since since :does does)))
+(defun agent-workspace-test-flow-coordinator--step (project id job does since &rest holds)
+  "PROJECT's coordinator at work on issue ID, its step JOB, SINCE.  DOES: which.
+Alone, or, given what it HOLDS, folders, beside those at work already."
+  (agent-workspace--steps-put
+   project :works (append (and holds (agent-workspace--steps-get project :works))
+                          (list (list :project project :id id :title id :job job :since since :does does
+                                      :holds (or holds t))))))
 
 ;; ====== NOW ======
+
+(ert-deftest agent-workspace-flow-pane-coordinator/now-several-steps ()
+  "A row for each step that goes; what each that waits is after: those that
+hold its repositories, one before it that waits for them, or the limit."
+  (agent-workspace-test-flow-coordinator "several"
+    (let ((issue #'agent-workspace-test-flow-coordinator--issue)
+          (roles (agent-workspace-roles project))
+          (dirs (mapcar (lambda (name) (file-name-as-directory (file-truename (agent-workspace-test-tmp-file name))))
+                        '("lib" "other")))
+          (jobs (mapcar (lambda (holds)
+                          (let ((job (string-join holds "-")))
+                            (list job :name job :needs '("review") :kind 'run :command "true" :holds holds
+                                  :outcomes '(("done" . end)))))
+                        '(("lib") ("other") ("lib" "other") ("project")))))
+      (setq flows (list (list "ship" :name "ship"
+                              :jobs (append (plist-get (cdar agent-workspace-test-flow-coordinator--flows) :jobs) jobs))))
+      (cl-letf (((symbol-function 'agent-workspace-roles)
+                 (lambda (&optional _)
+                   (cons (list "keeper" :repositories
+                               (cl-mapcar (lambda (name dir) (list :label name :name name :path dir)) '("lib" "other") dirs))
+                         roles))))
+        (agent-workspace-test-flow-coordinator--issues
+         project
+         (funcall issue "p-1" "flow:ship step:lib" "coordinator" "in_progress")
+         (funcall issue "p-2" "flow:ship step:other" "coordinator" "in_progress")
+         (funcall issue "p-3" "flow:ship step:lib-other")
+         (funcall issue "p-4" "flow:ship step:project")
+         (funcall issue "p-5" "flow:ship step:lib"))
+        (agent-workspace-test-flow-coordinator--step project "p-1" "lib" 'run (- (float-time) 720) (car dirs))
+        (agent-workspace-test-flow-coordinator--step project "p-2" "other" 'run (float-time) (cadr dirs))
+        (should (equal (agent-workspace-test-flow-coordinator--now project)
+                       '(("running" ("p-1") nil "at lib, for 12m")
+                         ("running" ("p-2") nil "at other, for <1m")
+                         ("next" ("p-3") nil "at lib-other: after 1, 2, for its repository")
+                         ("next" ("p-4") nil "at project: as many steps run as may at once (agent-workspace-steps-at-once: 2)")
+                         ("next" ("p-5") nil "at lib: after 1, for its repository"))))
+        (cl-letf (((symbol-function 'agent-workspace-paused-p) #'always))
+          (agent-workspace--redraw app)
+          (should (string-search "until Resume (go), but 1's lib and 2's other go on."
+                                 (agent-workspace-test-flow-coordinator--part pane 'coordinator-now))))
+        ;; Its repository free, it's after the one before it that waits for it.
+        (agent-workspace--steps-put project :works (cdr (agent-workspace--steps-get project :works)))
+        (agent-workspace-test-flow-coordinator--issues
+         project
+         (funcall issue "p-3" "flow:ship step:lib-other")
+         (funcall issue "p-5" "flow:ship step:lib")
+         (funcall issue "p-4" "flow:ship step:project"))
+        (should (equal (cdr (agent-workspace-test-flow-coordinator--now project))
+                       '(("next" ("p-3") nil "at lib-other: after 2, for its repository")
+                         ("next" ("p-5") nil "at lib: after 3, for its repository")
+                         ("next" ("p-4") nil "at project: it starts in a moment"))))))))
 
 (ert-deftest agent-workspace-flow-pane-coordinator/now-nothing-to-say ()
   "Nothing to say: a line; the crew paused: a line, a row waiting or not;
@@ -135,7 +190,7 @@ its issues not known: why.  The part is under the graph."
         (agent-workspace-test-flow-coordinator--step project "p-2" "merge" 'merge (float-time))
         (agent-workspace--redraw app)
         (should (string-search "until Resume (go), but 2's merge goes on." (funcall now)))
-        (agent-workspace--steps-put project :work nil))
+        (agent-workspace--steps-put project :works nil))
       (agent-workspace-test-flow-coordinator--issues project)
       (cl-letf (((symbol-function 'agent-workspace--queue-unknown) (lambda (_) "bd didn't give its issues")))
         (agent-workspace--redraw app)
@@ -155,8 +210,8 @@ turn, one row for those at one step; with none at work, the next one starts."
       (agent-workspace-test-flow-coordinator--step project "p-1" "merge" 'merge (- (float-time) 720))
       (should (equal (agent-workspace-test-flow-coordinator--now project)
                      '(("merging" ("p-1") nil "at merge, for 12m")
-                       ("next" ("p-2" "p-4") nil "at merge: after 1, it does one at a time: 2, 4")
-                       ("next" ("p-3") nil "at publish: after 1, it does one at a time"))))
+                       ("next" ("p-2" "p-4") nil "at merge: after 1, for its repository: 2, 4")
+                       ("next" ("p-3") nil "at publish: after 1, as it runs alone"))))
       (agent-workspace--redraw app)
       (let ((text (agent-workspace-test-flow-coordinator--part pane 'coordinator-now)))
         (should (string-search " merging 1 – at merge, for 12m " text))
@@ -170,12 +225,13 @@ turn, one row for those at one step; with none at work, the next one starts."
       (should (equal (car (agent-workspace-test-flow-coordinator--now project))
                      '("running" ("p-3") nil "at publish, for <1m")))
       ;; Its own of before Emacs stopped first; one it asked about isn't next.
-      (agent-workspace--steps-put project :work nil)
-      (should (equal (car (agent-workspace-test-flow-coordinator--now project))
-                     '("next" ("p-1" "p-2" "p-4") nil "at merge: it starts in a moment: 1, 2, 4")))
+      (agent-workspace--steps-put project :works nil)
+      (should (equal (take 2 (agent-workspace-test-flow-coordinator--now project))
+                     '(("next" ("p-1") nil "at merge: it starts in a moment")
+                       ("next" ("p-2" "p-4") nil "at merge: after 1, for its repository: 2, 4"))))
       (agent-workspace-question-open project "Merge it?" nil :issue "p-1" :agent "coordinator")
       (should (equal (mapcar #'cadr (agent-workspace-test-flow-coordinator--now project))
-                     '(("p-1") ("p-2" "p-4") ("p-3")))))))
+                     '(("p-1") ("p-2") ("p-3") ("p-4")))))))
 
 (ert-deftest agent-workspace-flow-pane-coordinator/now-each-reason-an-issue-waits ()
   "Each ready issue that goes to nobody, why, as the coordinator says it:

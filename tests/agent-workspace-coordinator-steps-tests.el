@@ -211,7 +211,8 @@ Its id."
 (defun agent-workspace-test-steps--rest (project)
   "Wait until the coordinator does nothing in PROJECT."
   (should (agent-workspace-test-wait-for
-           (lambda () (not (or (agent-workspace--steps-get project :work) (agent-workspace--steps-get project :timer))))
+           (lambda () (not (or (agent-workspace--steps-get project :look) (agent-workspace--steps-get project :works)
+                               (agent-workspace--steps-get project :timer))))
            20)))
 
 (defun agent-workspace-test-steps--question (project)
@@ -280,7 +281,7 @@ its own heading in the issue list."
         (agent-workspace--steps-soon project)
         (should (agent-workspace-test-wait-for (lambda () agent-workspace-test-steps--held)))
         (should (equal (agent-workspace-test-steps--now id) '("in_progress" "coordinator" ("flow:ship" "step:merge"))))
-        (should (equal (seq-take (agent-workspace-steps-going project) 6)
+        (should (equal (seq-take (car (agent-workspace-steps-going project)) 6)
                        '(:id "demo-1" :title "demo-1 (Lexer)" :job "merge")))
         (should (= (agent-workspace--lanes project) (1+ lanes))))
       (should (string-search "coordinator: demo-1 at merge"
@@ -638,7 +639,7 @@ its step runs again as the crew starts, nothing merged twice."
         (should (equal (car agent-workspace-test-steps--stopped) '(merging "task/demo-1-lexer")))
         ;; What it says as it's stopped is of nothing any more.
         (funcall (car agent-workspace-test-steps--held) '(:branch "task/demo-1-lexer" :result stopped :why "stopped"))
-        (should-not (agent-workspace--steps-get project :work)))
+        (should-not (agent-workspace--steps-get project :works)))
       (agent-workspace--steps-changed-h ken 'created)
       ;; No agent loops, and no app is open: .beads is watched all the same.
       (should (gethash project agent-workspace--beads-watches))
@@ -880,7 +881,8 @@ again.  It ends by itself: the question closes, no failure, done as ever."
       (agent-workspace--steps-soon project)
       (dotimes (_ 2)
         (should (equal (agent-workspace-test-steps--asked project)
-                       "demo-1 (Lexer), at merge: it has run for <1m, and the steps after it wait. Keep waiting, or stop it?"))
+                       (format "demo-1 (Lexer), at merge: it has run for <1m, and the steps that need %s wait. Keep waiting, or stop it?"
+                               (file-name-nondirectory (directory-file-name project)))))
         (should (equal (agent-workspace-test-steps--labels project) '("Keep waiting" "Stop it")))
         (should (agent-workspace-steps-going project))
         (should-not (agent-workspace-test-steps--answer project "Keep waiting"))
@@ -906,7 +908,7 @@ again.  It ends by itself: the question closes, no failure, done as ever."
         (should (agent-workspace-test-wait-for (lambda () agent-workspace-test-steps--held)))
         (agent-workspace-test-sleep 0.2)
         (should-not (agent-workspace-questions project))
-        (should (eq (and (plist-get (agent-workspace--steps-get project :work) :timer) t) (and limit t)))
+        (should (eq (and (plist-get (car (agent-workspace--steps-get project :works)) :timer) t) (and limit t)))
         (agent-workspace--steps-closing-h project)))))
 
 (ert-deftest agent-workspace-coordinator-steps/a-merge-stopped ()
@@ -974,7 +976,7 @@ it started, its issue waits with a question, and the next one's begins."
       (should (agent-workspace-test-wait-for (lambda () (= (length (agent-workspace-test-steps--lines "pids")) 2))))
       (should-error (stop "demo-2" t) :type 'user-error)
       (stop "demo-1" nil)
-      (should (plist-get (agent-workspace--steps-get project :work) :stop))
+      (should (plist-get (car (agent-workspace--steps-get project :works)) :stop))
       (stop "demo-1" t))
     (agent-workspace-test-steps--gone "pids")
     (should (string-match-p "\\`demo-1 (Lexer), at publish: scripts/publish.sh was stopped after <1m\\.\nLog: .*\n.*\n\nbegun\n\nWhat now\\?\\'"
@@ -991,6 +993,290 @@ it started, its issue waits with a question, and the next one's begins."
     (should (eq (lookup-key map "S") 'agent-workspace-flow-stop))
     (should (member '((("S" . agent-workspace-flow-stop)) "stop its merge or its command")
                     (cdr (assoc "Here" (agent-workspace--help-groups map)))))))
+
+;; ====== SEVERAL AT ONCE ======
+
+(defconst agent-workspace-test-steps--holds
+  '(("lib" "lib") ("other" "other") ("both" "lib" "other") ("htob" "other" "lib") ("own" "project") ("any"))
+  "The steps of `agent-workspace-test-steps-several', each with what it holds.")
+
+(defmacro agent-workspace-test-steps-several (&rest body)
+  "BODY as in `agent-workspace-test-steps', its flow's steps several commands.
+Each holds what `agent-workspace-test-steps--holds' says, of the
+repositories lib and other, in `repositories', a folder; the step merge
+merges.  A command notes its issue in ran, +ID, then waits for the file
+go-ID, and notes -ID."
+  (declare (indent 0))
+  `(agent-workspace-test-steps
+     (let ((repositories (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "steps-several-") t))))
+       (dolist (name '("lib" "other")) (make-directory (expand-file-name name repositories)))
+       (agent-workspace-test-steps--runs
+        project file "echo +$AGENT_WORKSPACE_ISSUE >> ran; echo $$ >> pids
+until [ -e go-$AGENT_WORKSPACE_ISSUE ]; do sleep 0.05; done; echo -$AGENT_WORKSPACE_ISSUE >> ran")
+       (setq flows (list (list "ship" :name "ship" :file file
+                               :jobs (append (seq-take agent-workspace-test-steps--flow 2)
+                                             '(("merge" :name "merge" :needs ("review") :kind merge :outcomes (("done" . end))))
+                                             (mapcar (pcase-lambda (`(,job . ,holds))
+                                                       `(,job :name ,job :needs ("review") :kind run :command "scripts/publish.sh"
+                                                              ,@(and holds (list :holds holds)) :outcomes (("done" . end))))
+                                                     agent-workspace-test-steps--holds)))))
+       (cl-letf (((symbol-function 'agent-workspace-roles)
+                  (lambda (&optional _)
+                    `(("keeper" :labels ("keep")
+                       :repositories ,(mapcar (lambda (name)
+                                                (list :label name :name name :path (expand-file-name name repositories)))
+                                              '("lib" "other")))
+                      ,@agent-workspace-test-flows--roles))))
+         ,@body))))
+
+(defun agent-workspace-test-steps--at-each (&rest steps)
+  "An issue at each of STEPS, in their order: demo-1, demo-2..."
+  (dolist (step steps)
+    (agent-workspace-test-steps--bd "sam" "create" "--title" (capitalize step) "--labels" (concat "flow:ship,step:" step))))
+
+(defun agent-workspace-test-steps--ran (&rest lines)
+  "Wait until the commands noted LINES in ran, those together in any order.
+A list among LINES: together.  Then nothing more for a while."
+  (let ((count (length (flatten-tree lines))))
+    (should (agent-workspace-test-wait-for (lambda () (>= (length (agent-workspace-test-steps--lines "ran")) count))))
+    (agent-workspace-test-sleep 0.3)
+    (let ((ran (agent-workspace-test-steps--lines "ran")))
+      (should (= (length ran) count))
+      (dolist (line lines)
+        (let ((some (ensure-list line)))
+          (should (equal (sort (take (length some) ran) #'string<) (sort (copy-sequence some) #'string<)))
+          (setq ran (nthcdr (length some) ran)))))))
+
+(defun agent-workspace-test-steps--go (&rest ids)
+  "The commands of the issues IDS end."
+  (dolist (id ids) (write-region "" nil (concat "go-" id) nil 'silent)))
+
+(defun agent-workspace-test-steps--going (project)
+  "The ids of the issues whose steps go in PROJECT, sorted."
+  (sort (mapcar (lambda (step) (plist-get step :id)) (agent-workspace-steps-going project)) #'string<))
+
+(ert-deftest agent-workspace-coordinator-steps/different-repositories-together ()
+  "Two commands that hold different repositories run at once, each shown: on
+the minimap, in the issue list and in the room."
+  (agent-workspace-test-steps-several
+    (agent-workspace-test-steps--at-each "lib" "other")
+    (let ((lanes (agent-workspace--lanes project)))
+      (agent-workspace--steps-soon project)
+      (agent-workspace-test-steps--ran '("+demo-1" "+demo-2"))
+      (should (equal (agent-workspace-test-steps--going project) '("demo-1" "demo-2")))
+      (should (= (agent-workspace--lanes project) (+ lanes 2))))
+    (let ((text (mapconcat #'substring-no-properties (agent-workspace-minimap-text project 60) "\n"))
+          (issues (mapcar #'agent-workspace--issue (agent-workspace-test-steps--json "list"))))
+      (should (string-search "coordinator: demo-1 at lib" text))
+      (should (string-search "coordinator: demo-2 at other" text))
+      (should (seq-some (lambda (line) (string-match-p "\\` +[^a-z]* coordinator  2\\'" line))
+                        (mapcar #'substring-no-properties (agent-workspace--issues-lines project (list :doing issues) 60)))))
+    (should (agent-workspace-test-steps--said "running scripts/publish.sh, for demo-1"))
+    (should (agent-workspace-test-steps--said "running scripts/publish.sh, for demo-2"))
+    ;; The one begun last ends first: the other goes on.
+    (agent-workspace-test-steps--go "demo-2")
+    (should (agent-workspace-test-wait-for (lambda () (equal (agent-workspace-test-steps--going project) '("demo-1")))))
+    (should (equal (car (agent-workspace-test-steps--now "demo-2")) "closed"))
+    (agent-workspace-test-steps--go "demo-1")
+    (agent-workspace-test-steps--rest project)
+    (should (equal (car (agent-workspace-test-steps--now "demo-1")) "closed"))
+    (should-not (agent-workspace-steps-going project))))
+
+(ert-deftest agent-workspace-coordinator-steps/one-repository-in-order ()
+  "Commands that hold the same repository: one after the other, in bd ready's
+order, each claimed only as it starts."
+  (agent-workspace-test-steps-several
+    (agent-workspace-test-steps--at-each "lib" "lib")
+    (agent-workspace-test-steps--bd "sam" "create" "--title" "Urgent" "--labels" "flow:ship,step:lib" "--priority" "0")
+    (let ((order (mapcar (lambda (issue) (alist-get 'id issue)) (agent-workspace-test-steps--json "ready")))
+          (ran nil))
+      (should (equal (car order) "demo-3"))
+      (agent-workspace--steps-soon project)
+      (dolist (id order)
+        (apply #'agent-workspace-test-steps--ran (setq ran (append ran (list (concat "+" id)))))
+        (should (equal (car (agent-workspace-test-steps--now id)) "in_progress"))
+        (dolist (later (cdr (member id order)))
+          (should (equal (car (agent-workspace-test-steps--now later)) "open")))
+        (agent-workspace-test-steps--go id)
+        (setq ran (append ran (list (concat "-" id)))))
+      (agent-workspace-test-steps--rest project)
+      (should (equal (agent-workspace-test-steps--lines "ran") ran)))))
+
+(ert-deftest agent-workspace-coordinator-steps/a-merge-beside-a-command ()
+  "A merge holds the project's own repository: a command on another runs
+beside it, one that holds project waits."
+  (agent-workspace-test-steps-several
+    (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")
+    (agent-workspace-test-steps--at-each "own" "lib")
+    (let ((agent-workspace-steps-at-once 3))
+      (setq agent-workspace-test-steps--results '(hold))
+      (agent-workspace--steps-soon project)
+      (agent-workspace-test-steps--ran "+demo-3")
+      (should agent-workspace-test-steps--held)
+      (should (equal (agent-workspace-test-steps--going project) '("demo-1" "demo-3")))
+      (funcall (car agent-workspace-test-steps--held) '(:branch "task/demo-1-lexer" :into "main" :result nothing))
+      (agent-workspace-test-steps--ran "+demo-3" "+demo-2")
+      (agent-workspace-test-steps--go "demo-2" "demo-3")
+      (agent-workspace-test-steps--rest project))))
+
+(ert-deftest agent-workspace-coordinator-steps/one-that-hangs-or-asks ()
+  "A command that hangs, you asked whether to stop it, holds back no other
+repository's; one that broke and asks you, not even its own's."
+  (agent-workspace-test-steps-several
+    (let ((agent-workspace-step-limit 0.003))
+      (agent-workspace-test-steps--at-each "lib" "other" "other")
+      (agent-workspace-test-steps--go "demo-2" "demo-3")
+      (agent-workspace--steps-soon project)
+      (should (agent-workspace-test-wait-for
+               (lambda () (and (equal (agent-workspace-test-steps--going project) '("demo-1"))
+                               (seq-every-p (lambda (id) (equal (car (agent-workspace-test-steps--now id)) "closed"))
+                                            '("demo-2" "demo-3"))))))
+      (should (string-search "demo-1 (Lib), at lib: it has run for <1m, and the steps that need lib wait."
+                             (agent-workspace-test-steps--asked project))))
+    (agent-workspace-test-steps--go "demo-1")
+    (agent-workspace-test-steps--rest project)
+    (should-not (agent-workspace-questions project))
+    (agent-workspace-test-steps--runs project file "[ $AGENT_WORKSPACE_ISSUE = demo-4 ] && exit 3; exit 0")
+    (agent-workspace-test-steps--at-each "lib" "lib")
+    (agent-workspace-test-steps--look project)
+    (should (equal (plist-get (agent-workspace-test-steps--question project) :issue) "demo-4"))
+    (should (equal (car (agent-workspace-test-steps--now "demo-5")) "closed"))))
+
+(ert-deftest agent-workspace-coordinator-steps/no-holds-runs-alone ()
+  "A command that doesn't say what it holds: nothing beside it, and those
+after it wait for it even as it waits."
+  (agent-workspace-test-steps-several
+    (let ((agent-workspace-steps-at-once 5))
+      (agent-workspace-test-steps--at-each "lib" "any" "other")
+      (agent-workspace--steps-soon project)
+      (agent-workspace-test-steps--ran "+demo-1")
+      (agent-workspace-test-steps--go "demo-1")
+      (agent-workspace-test-steps--ran "+demo-1" "-demo-1" "+demo-2")
+      (agent-workspace-test-steps--go "demo-2")
+      (agent-workspace-test-steps--ran "+demo-1" "-demo-1" "+demo-2" "-demo-2" "+demo-3")
+      (agent-workspace-test-steps--go "demo-3")
+      (agent-workspace-test-steps--rest project))))
+
+(ert-deftest agent-workspace-coordinator-steps/two-repositories-each ()
+  "Two that hold the same two repositories, named in another order: both
+finish, one after the other."
+  (agent-workspace-test-steps-several
+    (agent-workspace-test-steps--at-each "both" "htob")
+    (agent-workspace-test-steps--go "demo-1" "demo-2")
+    (agent-workspace-test-steps--look project)
+    (should (equal (agent-workspace-test-steps--lines "ran") '("+demo-1" "-demo-1" "+demo-2" "-demo-2")))
+    (should (equal (mapcar (lambda (id) (car (agent-workspace-test-steps--now id))) '("demo-1" "demo-2"))
+                   '("closed" "closed")))))
+
+(ert-deftest agent-workspace-coordinator-steps/not-overtaken ()
+  "One that waits for two repositories: a later one that needs the free one
+waits for it, and one that needs neither doesn't."
+  (agent-workspace-test-steps-several
+    (let ((agent-workspace-steps-at-once 5))
+      (agent-workspace-test-steps--at-each "lib" "both" "other" "own")
+      (agent-workspace--steps-soon project)
+      (agent-workspace-test-steps--ran '("+demo-1" "+demo-4"))
+      (agent-workspace-test-steps--go "demo-1")
+      (agent-workspace-test-steps--ran '("+demo-1" "+demo-4") "-demo-1" "+demo-2")
+      (agent-workspace-test-steps--go "demo-2")
+      (agent-workspace-test-steps--ran '("+demo-1" "+demo-4") "-demo-1" "+demo-2" "-demo-2" "+demo-3")
+      (agent-workspace-test-steps--go "demo-3" "demo-4")
+      (agent-workspace-test-steps--rest project))))
+
+(ert-deftest agent-workspace-coordinator-steps/as-many-at-once ()
+  "Two at once by default, whatever they hold; as many as you set, 1 at least."
+  (agent-workspace-test-steps-several
+    (agent-workspace-test-steps--at-each "lib" "other" "own")
+    (should (= (default-value 'agent-workspace-steps-at-once) 2))
+    (agent-workspace--steps-soon project)
+    (agent-workspace-test-steps--ran '("+demo-1" "+demo-2"))
+    (let ((agent-workspace-steps-at-once 3))
+      (agent-workspace--steps-soon project)
+      (agent-workspace-test-steps--ran '("+demo-1" "+demo-2") "+demo-3")
+      (agent-workspace-test-steps--go "demo-1" "demo-2" "demo-3")
+      (agent-workspace-test-steps--rest project))
+    (delete-file "ran")
+    (let ((agent-workspace-steps-at-once 0))
+      (agent-workspace-test-steps--at-each "lib" "other")
+      (agent-workspace--steps-soon project)
+      (agent-workspace-test-steps--ran "+demo-4")
+      (agent-workspace-test-steps--go "demo-4" "demo-5")
+      (agent-workspace-test-steps--rest project)
+      (should (equal (agent-workspace-test-steps--lines "ran") '("+demo-4" "-demo-4" "+demo-5" "-demo-5"))))))
+
+(ert-deftest agent-workspace-coordinator-steps/one-of-several-stopped ()
+  "S stops the command of its issue alone.  The crew closed, those that go
+are all stopped, and each runs again as it starts."
+  (agent-workspace-test-steps-several
+    (agent-workspace-test-steps--at-each "lib" "other" "own")
+    (agent-workspace--steps-soon project)
+    (agent-workspace-test-steps--ran '("+demo-1" "+demo-2"))
+    (cl-letf (((symbol-function 'agent-workspace--flow-move-here) (lambda () (cons project "demo-2")))
+              ((symbol-function 'y-or-n-p) #'always))
+      (agent-workspace-flow-stop))
+    ;; Stopped, it leaves its place to the next.
+    (agent-workspace-test-steps--ran '("+demo-1" "+demo-2") "+demo-3")
+    (should (equal (agent-workspace-test-steps--going project) '("demo-1" "demo-3")))
+    (should (equal (plist-get (agent-workspace-test-steps--question project) :issue) "demo-2"))
+    (agent-workspace--steps-closing-h project)
+    (agent-workspace-test-steps--gone "pids")
+    (should-not (agent-workspace-steps-going project))
+    (should (equal (mapcar (lambda (id) (car (agent-workspace-test-steps--now id))) '("demo-1" "demo-2" "demo-3"))
+                   '("in_progress" "in_progress" "in_progress")))
+    (delete-file "ran")
+    (agent-workspace-test-steps--go "demo-1" "demo-2" "demo-3")
+    (agent-workspace--steps-changed-h ken 'created)
+    (agent-workspace-test-steps--rest project)
+    (should (equal (sort (agent-workspace-test-steps--lines "ran") #'string<)
+                   '("+demo-1" "+demo-2" "+demo-3" "-demo-1" "-demo-2" "-demo-3")))
+    (dolist (id '("demo-1" "demo-2" "demo-3"))
+      (should (equal (car (agent-workspace-test-steps--now id)) "closed")))
+    (agent-workspace--beads-unwatch project)))
+
+(ert-deftest agent-workspace-coordinator-steps/what-each-holds ()
+  "A merge: the project's own too; a command with no holds, or of a name no
+role has: everything.  A repository by two names is one."
+  (agent-workspace-test-steps-several
+    (let* ((lib (file-name-as-directory (file-truename (expand-file-name "lib" repositories))))
+           (roles (agent-workspace-roles))
+           (holds (lambda (&rest spec) (agent-workspace--steps-holds project spec))))
+      (make-symbolic-link lib (expand-file-name "alias" repositories))
+      (cl-letf (((symbol-function 'agent-workspace-roles)
+                 (lambda (&optional _)
+                   (cons `("linker" :repositories ((:label "a" :name "alias" :path ,(expand-file-name "alias" repositories))
+                                                   (:label "p" :name "self" :path ".")))
+                         roles))))
+        (should (equal (funcall holds :kind 'merge) (list project)))
+        (should (equal (funcall holds :kind 'merge :holds '("lib" "project")) (list project lib)))
+        (should (equal (funcall holds :kind 'run :holds '("alias" "lib")) (list lib)))
+        (should (equal (funcall holds :kind 'run :holds '("self")) (list project)))
+        (should (eq (funcall holds :kind 'run) t))
+        (should (eq (funcall holds :kind 'run :holds '("lib" "gone")) t))))))
+
+(ert-deftest agent-workspace-coordinator-steps/asked-during-a-look ()
+  "A step that ends while the issues are listed: the question it asks isn't
+closed by a list from before it, nor does its step run again."
+  (agent-workspace-test-steps-several
+    (agent-workspace-test-steps--runs project file "echo x >> ran; until [ -e end ]; do sleep 0.05; done; exit 3")
+    (agent-workspace-test-steps--at-each "lib")
+    (agent-workspace--steps-soon project)
+    (should (agent-workspace-test-wait-for (lambda () (agent-workspace-test-steps--lines "ran"))))
+    (let ((ask (symbol-function 'agent-workspace--bd-ask))
+          (listed nil))
+      (cl-letf (((symbol-function 'agent-workspace--bd-ask)
+                 (lambda (project actor args callback)
+                   (funcall ask project actor args
+                            (if (and (equal (car args) "list") (not listed))
+                                (lambda (result) (setq listed (lambda () (funcall callback result))))
+                              callback)))))
+        (agent-workspace--steps-soon project)
+        (should (agent-workspace-test-wait-for (lambda () listed)))
+        (write-region "" nil "end" nil 'silent)
+        (agent-workspace-test-steps--asked project)
+        (funcall listed)
+        (agent-workspace-test-steps--rest project)))
+    (should (equal (plist-get (agent-workspace-test-steps--question project) :issue) "demo-1"))
+    (should (= (length (agent-workspace-test-steps--lines "ran")) 1))))
 
 ;; ====== ITS BRANCH ======
 

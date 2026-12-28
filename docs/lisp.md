@@ -158,8 +158,8 @@ and the functions with KEY read or answer that one. Without KEY, it's the latest
 
 | Function | What it does |
 |---|---|
-| `(agent-workspace-steps-going PROJECT)` | The issue whose [merge](working-together.md#a-merge) or [command](working-together.md#a-command) the coordinator does now, or nil: a plist, its `:id`, its `:title`, the step's name, `:job`, `:since`, when it began, and `:does`, `merge` or `run`. |
-| `(agent-workspace-steps-waiting PROJECT)` | The issues that wait for the coordinator to do their step, one at a time, the next first: a plist each, its `:issue` and the step's name, `:job`. As the app last fetched them; runs nothing. |
+| `(agent-workspace-steps-going PROJECT)` | The issues whose [merge](working-together.md#a-merge) or [command](working-together.md#a-command) the coordinator does now, the first begun first, nil if none: a plist each, its `:id`, its `:title`, the step's name, `:job`, `:since`, when it began, and `:does`, `merge` or `run`. |
+| `(agent-workspace-steps-waiting PROJECT)` | The issues that wait for the coordinator to do their step, the next first: a plist each, its `:issue`, the step's name, `:job`, `:after`, what it waits for, and `:alone`, non-nil if it runs alone. `:after` is a list of the ids of the issues that [hold its repositories](working-together.md#steps-that-run-at-the-same-time), or come before it for one; `limit`, as many steps run as may; or nil, it starts in a moment. As the app last fetched them; runs nothing. |
 | `(agent-workspace-dispatch-retries PROJECT)` | The agents the coordinator tries again after a failure, the next first: a plist each, its `:agent`, the `:issue` it holds, or nil, `:at`, when, and `:why`, what failed. |
 | `(agent-workspace-unfinished-reminded PROJECT)` | The agents [reminded](working-together.md#no-outcome-reported) of the issue they still hold, the latest first: a plist each, its `:agent`, `:issue` and `:at`, when. |
 

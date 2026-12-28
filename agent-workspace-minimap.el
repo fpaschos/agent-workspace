@@ -186,12 +186,12 @@ lanes.")
   "How many lanes PROJECT's crew shows at once:
 an agent's each, a conflict's each, at most
 `agent-workspace-minimap-lines' (then they scroll:
-`agent-workspace--lanes-draw'); one line with no agents.  One more while the
-coordinator does a step."
+`agent-workspace--lanes-draw'); one line with no agents.  One more for each
+step the coordinator does."
   (+ (max 1 (min agent-workspace-minimap-lines
                  (+ (length (agent-workspace-agents project))
                     (length (agent-workspace-conflicts project)))))
-     (if (agent-workspace-steps-going project) 1 0)))
+     (length (agent-workspace-steps-going project))))
 
 (defun agent-workspace--lanes-rows (lines)
   "The rows of a lanes' window LINES tall:
@@ -680,8 +680,8 @@ WIDTH wide."
    'agent-workspace-minimap-conflict conflict))
 
 (defun agent-workspace--minimap-step (step width)
-  "STEP, one the coordinator does (`agent-workspace-steps-going'): its line.
-WIDTH wide: \"▸ coordinator: demo-1 at merge\", the issue's title on hover."
+  "The line of STEP, one of `agent-workspace-steps-going', WIDTH wide.
+\"▸ coordinator: demo-1 at merge\", the issue's title on hover."
   (pcase-let (((map :id :title :job) step))
     (propertize
      (agent-workspace--minimap-fit
@@ -720,7 +720,7 @@ all, where now goes, then the minutes (the pause's own words, paused)."
 (defun agent-workspace--minimap-parts (project width &optional now)
   "PROJECT's minimap, WIDTH columns, up to NOW:
 \(LANES . UNDER), its lanes (an agent's, a conflict's) and the lines
-under them: one saying so with no agents, and one for the step the
+under them: one saying so with no agents, and one for each step the
 coordinator does itself, while it does (`agent-workspace--minimap-step')."
   (let ((agents (agent-workspace--stage-ordered project))
         (conflicts (agent-workspace-conflicts project)))
@@ -730,8 +730,8 @@ coordinator does itself, while it does (`agent-workspace--minimap-step')."
                   (mapcar (lambda (conflict) (agent-workspace--minimap-conflict conflict width)) conflicts))
           (append (unless agents
                     (list (propertize "  No agents yet." 'face 'shadow)))
-                  (when-let* ((step (agent-workspace-steps-going project)))
-                    (list (agent-workspace--minimap-step step width)))))))
+                  (mapcar (lambda (step) (agent-workspace--minimap-step step width))
+                          (agent-workspace-steps-going project))))))
 
 (defun agent-workspace-minimap-text (project width &optional now)
   "PROJECT's minimap, WIDTH columns, up to NOW:

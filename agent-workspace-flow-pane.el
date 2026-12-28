@@ -1203,14 +1203,14 @@ once for a few histories coming in."
 (defun agent-workspace--flow-pane-next (figures agents &optional going)
   "Seconds until a time FIGURES' pane shows changes, or nil if none can.
 Its minutes rounded, as `agent-workspace--pulse-duration' says them, those
-of GOING too, the step the coordinator does (`agent-workspace-steps-going');
+of GOING too, the steps the coordinator does (`agent-workspace-steps-going');
 or a stall of AGENTS' work."
   (let ((now (plist-get figures :now)))
     (when-let* ((next (delq nil (cons (agent-workspace--stalls-next agents now)
                                       (mapcar (lambda (row)
                                                 (when-let* ((since (plist-get row :since)))
                                                   (- 60 (mod (- now since 30) 60))))
-                                              (cons going (plist-get figures :rows)))))))
+                                              (append going (plist-get figures :rows)))))))
       (max 1 (apply #'min next)))))
 
 (defun agent-workspace--flow-pane-schedule (app pane)
