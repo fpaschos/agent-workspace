@@ -298,6 +298,28 @@ cell."
 
 ;; ====== ITS KEYS ======
 
+(ert-deftest agent-workspace-minimap-coordinator/no-pane-why ()
+  "RET with no flow's pane to open says why: no agent in the crew yet, in a
+project with flows or scaling on; no flows, with agents or none."
+  (agent-workspace-test-lane "why"
+    (agent-workspace-open t)
+    (set-buffer (agent-workspace--minimap-buffer project))
+    (agent-workspace-test-minimap--goto project "▌☻")
+    (let ((flows nil) (problems nil) (scaling nil))
+      (cl-letf (((symbol-function 'agent-workspace-flows) (lambda (&rest _) flows))
+                ((symbol-function 'agent-workspace-flow-problems) (lambda (&rest _) problems))
+                ((symbol-function 'agent-workspace--scaling-on-p) (lambda (&rest _) scaling)))
+        (cl-flet ((why () (cadr (should-error (agent-workspace-minimap-select) :type 'user-error))))
+          (should (string-search "this project has no flows" (why)))
+          (pcase-dolist (`(,f ,p ,s) '((t nil nil) (nil t nil) (nil nil t)))
+            (setq flows f problems p scaling s)
+            (should (string-search "the crew has no agents yet" (why)))
+            (should-not (string-search "no flows" (why))))
+          (setq flows nil problems nil scaling nil)
+          (agent-workspace-create :worker t :name "ada")
+          (agent-workspace-test-minimap--goto project "▌☻")
+          (should (string-search "this project has no flows" (why))))))))
+
 (ert-deftest agent-workspace-minimap-coordinator/its-keys ()
   "With no agents: j reaches it.  RET opens the flow's pane, and says so in
 a project with no flow; o, d, and the keys that act on an agent (L) say

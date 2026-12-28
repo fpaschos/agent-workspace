@@ -1043,8 +1043,8 @@ it does now, the first of these that holds:
   minutes fills each of them.
 - The cells come from [the crew's log](#the-crews-log), so they're still there after a restart. With no log kept
   (`agent-workspace-log-days` at `0`), they start with Emacs.
-- `RET` opens [the flow's pane](#the-flow), which says more. `o`, `d` and `L` are for an agent's lane: here they only say
-  so.
+- `RET` opens [the flow's pane](#the-flow), which says more. With no pane to open (no flows in the project, or no agents
+  in the crew yet), it says why. `o`, `d` and `L` are for an agent's lane: here they only say so.
 
 ## The crew under treemacs
 

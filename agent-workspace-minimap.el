@@ -87,6 +87,7 @@
 (declare-function agent-workspace--coordinator-lane "agent-workspace-minimap-coordinator")
 (declare-function agent-workspace--coordinator-minutes "agent-workspace-minimap-coordinator")
 (declare-function agent-workspace--flow-pane-on-p "agent-workspace-app")
+(declare-function agent-workspace--flow-pane-some-p "agent-workspace-app")
 (declare-function agent-workspace--flow-pane-open "agent-workspace-flow-pane")
 (defvar agent-workspace-activity-minutes)
 
@@ -877,9 +878,13 @@ lane, the flow's pane, which says all it does."
   (interactive)
   (pcase (agent-workspace--minimap-at)
     ('(coordinator)
-     (let ((app (agent-workspace--here-or-error)))
-       (unless (agent-workspace--flow-pane-on-p (agent-workspace--app-project app))
-         (user-error "The coordinator has no pane here: the flow's says what it does, and this project has no flows"))
+     (let* ((app (agent-workspace--here-or-error))
+            (project (agent-workspace--app-project app)))
+       (unless (agent-workspace--flow-pane-on-p project)
+         (user-error "The coordinator has no pane here: the flow's says what it does, and %s"
+                     (if (agent-workspace--flow-pane-some-p project)
+                         "it's there once an agent is: the crew has no agents yet"
+                       "this project has no flows")))
        (agent-workspace--flow-pane-open app t)))
     (`(agent . ,agent) (agent-workspace-select agent t))
     (`(conflict . ,conflict) (agent-workspace-minimap-conflict-diff conflict))))

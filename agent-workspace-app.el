@@ -347,17 +347,22 @@ rex."
   (and (gethash app agent-workspace--pulse-opened)
        (agent-workspace--pulse-on-p (agent-workspace--app-project app))))
 
-(defun agent-workspace--flow-pane-on-p (project)
-  "Non-nil if PROJECT's app has its flow's bar on its stage:
-agents on the stage, and flows in the project (flows.el), be they all left
-out for their errors: its pane lists these; or scaling on (scaling.el): its
-pane says what that waits for and did."
-  (and (agent-workspace-agents project)
-       (fboundp 'agent-workspace--flow-pane-open)
-       (or (agent-workspace--scaling-on-p project)
+(defun agent-workspace--flow-pane-some-p (project)
+  "Non-nil if PROJECT has something for its flow's pane to show:
+flows (flows.el), be they all left out for their errors: its pane lists
+these; or scaling on (scaling.el): its pane says what that waits for and
+did."
+  (and (or (agent-workspace--scaling-on-p project)
            (agent-workspace-flows project)
            (agent-workspace-flow-problems project))
        t))
+
+(defun agent-workspace--flow-pane-on-p (project)
+  "Non-nil if PROJECT's app has its flow's bar on its stage:
+agents on the stage, and something for its pane to show."
+  (and (agent-workspace-agents project)
+       (fboundp 'agent-workspace--flow-pane-open)
+       (agent-workspace--flow-pane-some-p project)))
 
 (defun agent-workspace--flow-pane-open-p (app)
   "Non-nil if APP's flow's pane is the one open on its stage."
