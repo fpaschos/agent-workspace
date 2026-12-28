@@ -35,6 +35,7 @@
 ;;             agents' bars, the pulse's, the monitors' and the Activity
 ;;             panel's: stage.png (the stage alone)
 ;;   pulse     the pulse's pane open on the stage, ada stalled: pulse.png
+;;             (the stage alone)
 ;;   pulse-time   further down in it, the roles' hours and where an issue's
 ;;             time goes: pulse-time.png
 ;;             (the stage alone)
@@ -834,9 +835,13 @@ of state and no commit for so long (its worktree's HEAD's reflog as old)."
 (defun media-scene-pulse ()
   "The pulse's pane open on the stage, ada stalled."
   (media--crew)
+  ;; At work first: her state's change is progress.
+  (media--wait #'media--ready 20)
   (media--stalled (car media--crew))
   (agent-workspace-pulse-open)
-  (lambda () (and (media--ready) (media--pulse-read-p))))
+  (lambda () (and (media--ready)
+                  (media--shows-p 'agent-workspace-pulse-mode "Stalled · 1 agent")
+                  (media--pulse-read-p))))
 
 (defun media-scene-monitors ()
   "The monitors' pane open on the stage: each monitor, the recent firings."
