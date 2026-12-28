@@ -55,7 +55,7 @@
 (require 'agent-workspace-pulse)
 (require 'agent-workspace-flow-pane)
 (require 'agent-workspace-monitors-pane)
-(require 'agent-workspace-activity-pane)
+(require 'agent-workspace-room-pane)
 (require 'agent-workspace-sidebar)
 
 (defconst agent-workspace-app-keys

@@ -1,8 +1,8 @@
-;;; agent-workspace-activity-pane-tests.el --- Tests for Agent workspace: the Activity panel  -*- lexical-binding: t; -*-
+;;; agent-workspace-room-pane-tests.el --- Tests for Agent workspace: the Activity panel  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-activity-pane.el: the crew's chat and what it does, in
+;; agent-workspace-room-pane.el: the crew's chat and what it does, in
 ;; a panel on its stage.  Its line (its icon and name, the hands raised,
 ;; the latest line on its right), its bar last on the stage while the crew
 ;; has agents, opened in place (RET, TAB, a click), the room's feed and
@@ -107,7 +107,7 @@ left out)."
 
 ;; ====== ITS LINE ======
 
-(ert-deftest agent-workspace-activity-pane/its-line ()
+(ert-deftest agent-workspace-room-pane/its-line ()
   "Folded, ▸, its icon (≡ in a terminal) and name; the hands raised, if
 any; on its right the room's latest line: its time, its agent and role, an answer's
 ↳, its text.  Open, ▾, the feed's filter after its name and its keys on
@@ -131,7 +131,7 @@ its right."
         (should (string-match-p "\\`▾ ≡  activity · all · 1 hand raised +F filter · V full size · # write +\\'"
                                 (line t)))))))
 
-(ert-deftest agent-workspace-activity-pane/last-on-the-stage ()
+(ert-deftest agent-workspace-room-pane/last-on-the-stage ()
   "Its bar after the pulse's and the monitors', last, a row; more agents
 than fit, it stays in view.  No agents, no bar; off, none."
   (let ((agents (mapcar (lambda (name) (agent-workspace--make-agent :name name :role "builder" :state 'desk
@@ -168,7 +168,7 @@ than fit, it stays in view.  No agents, no bar; off, none."
 
 ;; ====== OPENED ======
 
-(ert-deftest agent-workspace-activity-pane/opened-in-place ()
+(ert-deftest agent-workspace-room-pane/opened-in-place ()
   "RET, TAB or a click on its bar: its pane opens in place, the room's
 feed with its compose line under it, the bars above, its line the feed's
 header line, the cursor in the feed; TAB there (not on a thread) folds
@@ -223,7 +223,7 @@ j on it the first agent, k on the first agent it; M-] and M-[ skip it."
                               (key-binding (kbd "M-["))))
         (should (eq (window-buffer) (agent-workspace-agent-buffer ken)))))))
 
-(ert-deftest agent-workspace-activity-pane/its-feed-killed-folds-it ()
+(ert-deftest agent-workspace-room-pane/its-feed-killed-folds-it ()
   "Its feed killed (C-x k, any `kill-buffer'): folded as TAB folds it,
 the cursor on its bar; RET there opens it again, its entries read back."
   (agent-workspace-test-activity-pane "killed"
@@ -243,7 +243,7 @@ the cursor on its bar; RET there opens it again, its entries read back."
       (should (eq (window-buffer) (agent-workspace--room-buffer project)))
       (should (string-search "said before" (agent-workspace-test-activity-pane--text (window-buffer)))))))
 
-(ert-deftest agent-workspace-activity-pane/full-size ()
+(ert-deftest agent-workspace-room-pane/full-size ()
   "V in its feed or on its bar: full size, the stage's whole place, the
 agents' bars too, the cursor in its feed; V again, the stage, the panel
 open there; 1, the stage too.  An agent's pane opened from its feed (RET
@@ -281,7 +281,7 @@ on an answer): the stage again."
 
 ;; ====== WRITING ======
 
-(ert-deftest agent-workspace-activity-pane/writing-there ()
+(ert-deftest agent-workspace-room-pane/writing-there ()
   "# on an agent's bar: the panel opened, the cursor in its compose line,
 #NAME in it, the agent selected without the panel folding; #ken typed
 there selects ken, and a message sent to him, the panel stays open.  #
@@ -323,7 +323,7 @@ stage: full size."
 
 ;; ====== ITS KEYS ======
 
-(ert-deftest agent-workspace-activity-pane/the-agent-keys-say-it-isn-t-one ()
+(ert-deftest agent-workspace-room-pane/the-agent-keys-say-it-isn-t-one ()
   "On its bar, the keys that act on an agent say it isn't one, and do
 nothing."
   (agent-workspace-test-activity-pane "agent-keys"
@@ -337,7 +337,7 @@ nothing."
                                     (cadr (should-error (call-interactively command) :type 'user-error)))))))
       (should (eq (agent-workspace-agent-state ada) 'desk)))))
 
-(ert-deftest agent-workspace-activity-pane/r-and-2-gone ()
+(ert-deftest agent-workspace-room-pane/r-and-2-gone ()
   "R (the room under the stage) and 2 (the room alone) are gone: unbound
 in the app, in the panel's feed too; their commands and options with
 them.  The panel's keys in its feed: V, F, #, E."
@@ -361,7 +361,7 @@ them.  The panel's keys in its feed: V, F, #, E."
       (should (eq (key-binding (kbd "#")) #'agent-workspace-room-compose))
       (should (eq (key-binding (kbd "E")) #'agent-workspace-inbox-view)))))
 
-(ert-deftest agent-workspace-activity-pane/the-events-in-its-feed-s-place ()
+(ert-deftest agent-workspace-room-pane/the-events-in-its-feed-s-place ()
   "E: the events waiting in its feed's place, the panel opened; q gives
 the feed back."
   (agent-workspace-test-activity-pane "events"
@@ -376,6 +376,6 @@ the feed back."
         (agent-workspace-inbox-view-quit))
       (should (eq (window-buffer) (agent-workspace--room-buffer project))))))
 
-(provide 'agent-workspace-activity-pane-tests)
+(provide 'agent-workspace-room-pane-tests)
 
-;;; agent-workspace-activity-pane-tests.el ends here
+;;; agent-workspace-room-pane-tests.el ends here

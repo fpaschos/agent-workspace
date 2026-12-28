@@ -329,7 +329,7 @@ itself, waking one does."
 
 ;; THE ROOM, IN THE ACTIVITY PANEL
 ;; One chat for the whole crew, and all it does (agent-workspace-room.el),
-;; in the Activity panel (agent-workspace-activity-pane.el): a bar last on
+;; in the Activity panel (agent-workspace-room-pane.el): a bar last on
 ;; the stage, after the pulse's and the monitors' (its latest line on its
 ;; right; hands raised, events waiting), RET, TAB or a click opening it in
 ;; place as a pane's; V there full size, the stage's whole place (V again,

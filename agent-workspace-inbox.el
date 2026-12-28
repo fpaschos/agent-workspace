@@ -72,7 +72,7 @@
 (declare-function agent-workspace--percent-escaped "agent-workspace-look")
 (declare-function agent-workspace--room-buffer "agent-workspace-room")
 (declare-function agent-workspace--room-feed "agent-workspace-room")
-(declare-function agent-workspace--activity-pane-bring "agent-workspace-activity-pane")
+(declare-function agent-workspace--activity-pane-bring "agent-workspace-room-pane")
 (declare-function agent-workspace--once-started "agent-workspace-session")
 (declare-function agent-workspace-mode-of "agent-workspace-session")
 (declare-function agent-workspace-roles "agent-workspace-roles")

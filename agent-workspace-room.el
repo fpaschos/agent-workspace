@@ -24,7 +24,7 @@
 ;;; Commentary:
 
 ;; The room: one chat for the whole crew, and all it does.  Shown in its
-;; Activity panel (activity-pane.el), on the stage, or full size there (V).
+;; Activity panel (room-pane.el), on the stage, or full size there (V).
 ;;
 ;; Two windows:
 ;; - the feed: a line for each thing that matters, its time, its agent's
@@ -80,11 +80,11 @@
 (declare-function agent-workspace-branch "agent-workspace-worktree")
 (declare-function agent-workspace-worktree-directory "agent-workspace-worktree")
 (declare-function agent-workspace-send "agent-workspace-session")
-(declare-function agent-workspace--activity-pane-header "agent-workspace-activity-pane")
-(declare-function agent-workspace--activity-pane-killed "agent-workspace-activity-pane")
-(declare-function agent-workspace--activity-pane-bring "agent-workspace-activity-pane")
-(declare-function agent-workspace--activity-pane-redraw "agent-workspace-activity-pane")
-(declare-function agent-workspace--activity-pane-toggle "agent-workspace-activity-pane")
+(declare-function agent-workspace--activity-pane-header "agent-workspace-room-pane")
+(declare-function agent-workspace--activity-pane-killed "agent-workspace-room-pane")
+(declare-function agent-workspace--activity-pane-bring "agent-workspace-room-pane")
+(declare-function agent-workspace--activity-pane-redraw "agent-workspace-room-pane")
+(declare-function agent-workspace--activity-pane-toggle "agent-workspace-room-pane")
 
 (declare-function agent-shell-subscribe-to "agent-shell")
 (declare-function agent-workspace--once-left-text "agent-workspace-once")
@@ -218,7 +218,7 @@ draws it first, for its text."
 
 (defun agent-workspace--room-killed-h ()
   "The feed killed (C-x k, any `kill-buffer'): its Activity panel folded.
-As TAB folds it (activity-pane.el), the stage again if it was full size.
+As TAB folds it (room-pane.el), the stage again if it was full size.
 Nothing while its app closes.  In its `kill-buffer-hook'."
   (when-let* (((not agent-workspace--closing))
               (app (agent-workspace--app agent-workspace--room-project))
@@ -760,7 +760,7 @@ end."
 
 (defun agent-workspace--room-header ()
   "The feed's header line: its Activity panel's line, in its window's width.
-Its filter in it (activity-pane.el's `agent-workspace--activity-pane-line').
+Its filter in it (room-pane.el's `agent-workspace--activity-pane-line').
 Made again once it changes (`agent-workspace--room-header-stale')."
   (when-let* ((project agent-workspace--room-project)
               ((fboundp 'agent-workspace--activity-pane-header)))

@@ -87,7 +87,7 @@
   (require 'agent-workspace-monitors)
   (require 'agent-workspace-monitors-pane)
   (require 'agent-workspace-flow-pane)
-  (require 'agent-workspace-activity-pane)
+  (require 'agent-workspace-room-pane)
   (require 'agent-workspace-sidebar)
   (require 'agent-workspace-free)
   (require 'agent-workspace-issues-watch)

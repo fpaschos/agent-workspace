@@ -1,4 +1,4 @@
-;;; agent-workspace-activity-pane.el --- The Activity panel: the crew's chat and what it does  -*- lexical-binding: t; -*-
+;;; agent-workspace-room-pane.el --- The Activity panel: the crew's chat and what it does  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -332,6 +332,6 @@ in its feed."
       (when-let* ((window (get-buffer-window (agent-workspace--room-feed project))))
         (select-window window)))))
 
-(provide 'agent-workspace-activity-pane)
+(provide 'agent-workspace-room-pane)
 
-;;; agent-workspace-activity-pane.el ends here
+;;; agent-workspace-room-pane.el ends here

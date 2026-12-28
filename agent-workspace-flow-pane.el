@@ -92,7 +92,7 @@
 (defvar agent-workspace--roles-checked)
 (defvar agent-workspace--room-entries)
 (defvar agent-workspace--room-filter)
-(declare-function agent-workspace--activity-pane-open "agent-workspace-activity-pane")
+(declare-function agent-workspace--activity-pane-open "agent-workspace-room-pane")
 (declare-function agent-workspace--favourites "agent-workspace-favourites")
 (declare-function agent-workspace--room-feed "agent-workspace-room")
 (declare-function agent-workspace--room-shown-p "agent-workspace-room")

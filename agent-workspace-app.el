@@ -121,10 +121,10 @@
 (declare-function agent-workspace--monitors-redraw "agent-workspace-monitors-pane")
 (declare-function agent-workspace--monitors-toggle "agent-workspace-monitors-pane")
 (declare-function agent-workspace--monitors-any-p "agent-workspace-monitors-pane")
-(declare-function agent-workspace--activity-pane-open "agent-workspace-activity-pane")
-(declare-function agent-workspace--activity-pane-redraw "agent-workspace-activity-pane")
-(declare-function agent-workspace--activity-pane-toggle "agent-workspace-activity-pane")
-(declare-function agent-workspace-activity-pane-full "agent-workspace-activity-pane")
+(declare-function agent-workspace--activity-pane-open "agent-workspace-room-pane")
+(declare-function agent-workspace--activity-pane-redraw "agent-workspace-room-pane")
+(declare-function agent-workspace--activity-pane-toggle "agent-workspace-room-pane")
+(declare-function agent-workspace-activity-pane-full "agent-workspace-room-pane")
 (declare-function agent-workspace--stage-ordered "agent-workspace-favourites")
 (defvar agent-workspace-pulse)
 (defvar agent-workspace-monitors-bar)
@@ -245,10 +245,10 @@ See monitors-pane.el.  Its agents' panes all folded then, the pulse's too.")
 
 (defvar agent-workspace--activity-pane-opened (make-hash-table :test #'eq :weakness 'key)
   "The apps whose Activity panel is open on the stage: an app to t.
-See activity-pane.el.  Every other pane folded then.  Full size too.")
+See room-pane.el.  Every other pane folded then.  Full size too.")
 
 (defvar-local agent-workspace--activity-pane-of nil
-  "In the Activity panel's bar (activity-pane.el): its project's root.")
+  "In the Activity panel's bar (room-pane.el): its project's root.")
 
 (defvar agent-workspace--activity-pane-shown t
   "Non-nil: a crew's app has its Activity panel on its stage, its bar last.
@@ -380,7 +380,7 @@ the project (monitors-pane.el)."
 
 (defun agent-workspace--activity-pane-on-p (project)
   "Non-nil if PROJECT's app has its Activity panel on its stage:
-agents on the stage (activity-pane.el)."
+agents on the stage (room-pane.el)."
   (and agent-workspace--activity-pane-shown
        (agent-workspace-agents project)
        (fboundp 'agent-workspace--activity-pane-open)))
@@ -1117,7 +1117,7 @@ files checked once a second at most (`agent-workspace--roles-checked')."
       ;; Its monitors: their bar, their pane (monitors-pane.el).
       (when (fboundp 'agent-workspace--monitors-redraw)
         (agent-workspace--monitors-redraw app))
-      ;; Its Activity panel: its bar, its header (activity-pane.el).
+      ;; Its Activity panel: its bar, its header (room-pane.el).
       (when (fboundp 'agent-workspace--activity-pane-redraw)
         (agent-workspace--activity-pane-redraw app))
       (agent-workspace--issues-redraw (agent-workspace--app-project app))
