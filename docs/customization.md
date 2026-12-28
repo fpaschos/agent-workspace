@@ -107,7 +107,8 @@ To have you or an agent do it, give the step a role in place of `uses: merge` or
 ## Scaling
 
 How a crew is scaled by its queues, once its `crew.json` turns it on ([Scaling](agents.md#scaling)): agents are added,
-and removed once idle. The options in a project's `crew.json`, yours then the committed one, go over them, key by key
+and removed once idle. These options say when, and how many. The coordinator does the rest: it says what waits, adds and
+removes the agents, and gives the issues out ([Loops](working-together.md#loops)). The options in a project's `crew.json`, yours then the committed one, go over them, key by key
 ([Its options for scaling](agents.md#its-options-for-scaling)).
 `agent-workspace-scaling-max-test-suites` acts with scaling off too ([suite](command-line.md#suite)).
 

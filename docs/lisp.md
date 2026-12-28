@@ -380,6 +380,60 @@ An issue that no agent does is in neither: an epic, or one at a step of yours or
               (message "%s: %s" (plist-get (plist-get waiting :issue) :id) (plist-get waiting :why)))))
 ```
 
+### What waits for each role
+
+`(agent-workspace-coordinator-queue PROJECT &optional NOW)` returns what waits for each role, and who is there for it.
+It uses what Emacs has already: it runs nothing and changes nothing. [Scaling](agents.md#scaling) decides by it alone.
+
+It returns a plist:
+
+- `:unknown`, why the issues aren't known, in words, or nil. Each role is its `:role` alone then.
+- `:agents`, the crew's agents but those gone home, and `:running`, those of them that run.
+- `:roles`, a plist for each role:
+
+| Key | What it is |
+|---|---|
+| `:role`, `:labels`, `:leads`, `:max` | Its name, and what its file says |
+| `:ready` | The issues ready for it that nobody has, as plists. None that no agent does: an epic, or one at a step of yours or one that code does |
+| `:since` | Since when each is ready, `(ID . TIME)`. An issue whose history isn't read yet is left out |
+| `:doing` | The issues in progress with its label, each with its `:assignee` |
+| `:pace` | The seconds an issue takes, or nil |
+| `:agents` | Its agents, without those made for one job |
+| `:free` | Those that would be given an issue now |
+| `:starting` | Those that start |
+| `:startable` | Those that don't run, and would be given an issue once started again |
+| `:idle` | Those that do nothing and hold no issue, `(AGENT . SINCE)`, the one idle the longest first |
+
+`(agent-workspace-coordinator-queue-read PROJECT)` reads the histories that `:since` lacks, in the background.
+
+```elisp
+;; Say how many issues wait for each role.
+(dolist (role (plist-get (agent-workspace-coordinator-queue "~/src/demo/") :roles))
+  (message "%s: %d ready, %d free" (plist-get role :role) (length (plist-get role :ready))
+           (length (plist-get role :free))))
+```
+
+### Agents added, woken and removed
+
+Scaling changes the crew by the first three functions only. `c` and `X` go through them too.
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-coordinator-add PROJECT ROLE &key NAME LOOP ...)` | Adds an agent of ROLE, and returns it. It's in `crew.json` at once. NAME: a free one by default. LOOP: whether the coordinator gives it issues; by default, as `agent-workspace-loop` says. The other keys are `agent-workspace-create`'s. |
+| `(agent-workspace-coordinator-wake AGENT)` | Starts AGENT, which doesn't run, again. If it's being removed, that's called off. |
+| `(agent-workspace-coordinator-remove AGENT &key ASKED WORKTREE WANTED THEN)` | Removes AGENT, nothing of its work lost. Returns nil if it accepts, else why it refuses, in words: AGENT isn't free. From then on AGENT gets no issue. In the background, it asks `bd` for the issues and checks everything again: AGENT goes, or it stays. WANTED, a function, is called last: nil, it stays too. THEN is called with AGENT, STATE and MORE, as below. ASKED: you ask for it, so it's never refused, and WORKTREE is `agent-workspace-forget`'s. |
+| `(agent-workspace-coordinator-stays AGENT &optional NOW)` | Why AGENT would be refused now, in words, or nil. |
+| `(agent-workspace-coordinator-leaving-p AGENT)` | Non-nil while AGENT is being removed. |
+| `(agent-workspace-coordinator-unassign PROJECT ID NAME CALLBACK)` | Issue ID, open and assigned to NAME, made nobody's, in the background. CALLBACK is called with `bd`'s result, `(STATUS . OUTPUT)`: 13, it's no longer so, and nothing changed. The coordinator does it for the issues that wait for an agent that left. |
+
+| STATE | What came of it | MORE |
+|---|---|---|
+| `left` | It left the crew, and its worktrees are gone | Its branches with work that stay, or nil |
+| `busy` | It stays: it does something, or an issue is ready for its role | Why |
+| `work` | It stays: its worktrees hold work | Why |
+| `unknown` | It stays: `bd` didn't say what it holds | Why |
+| `failed` | An error | Its message |
+
 ## The Activity panel
 
 The [Activity panel](the-app.md#the-activity-panel)'s feed is the crew's room: each entry a plist, its `:kind` talk

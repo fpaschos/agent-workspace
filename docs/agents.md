@@ -560,6 +560,13 @@ lost. [Pin](#pinning-one) an agent to keep it.
 
 While [the crew is paused](working-together.md#pausing-the-crew), it adds, wakes and removes nobody.
 
+Two parts do this, each with its own job:
+
+- **Scaling** decides how many agents each role has. It never reads or changes an issue.
+- **The coordinator** knows the issues, and [gives them out](working-together.md#loops). It tells scaling what waits for
+  each role and who is free for it. It also adds, wakes and removes the agents, when scaling asks or when you do. It
+  never decides how many there are.
+
 ### What it adds
 
 - **When it looks:** a moment after the issues or the crew change, and every minute, while the crew runs here with its
@@ -622,8 +629,16 @@ An agent stays while anything of its is unfinished:
 - you're in a conversation with it: the cursor is in its session, text is typed at its prompt, or you wrote to it since
   its last issue, and haven't seen its answer yet or its turn ended less than an hour ago.
 
-The next one of its role goes instead, once its own time is over. Right before one goes, the issues are read again and
-all of it is checked again: an agent given an issue meanwhile stays.
+The next one of its role goes instead, once its own time is over.
+
+The coordinator removes it. From the moment it accepts to, it gives the agent no more issues. It then reads the issues
+again and checks all of the above again. The agent stays, and may get issues as before, if:
+
+- it was given an issue meanwhile, did something, or you woke it;
+- an issue became ready for its role: the coordinator gives that out instead;
+- `bd` doesn't say what it holds, or it's no longer one too many (you turned scaling off, say).
+
+An issue that becomes ready just after that goes to another agent of the role.
 
 Its worktrees and its own `agent/ada` go, in the background: it leaves the crew at once, and is said as removed once
 that's done. Its branches with work that isn't merged stay, and the Activity panel names them:
@@ -634,8 +649,9 @@ ken  removed by scaling: ken has been idle for 1h, and it goes after down_to_zer
      demo-a1b was assigned to ken, who left the crew: any builder takes it
 ```
 
-An issue assigned to an agent that left the crew is unassigned, so any agent of its role takes it: an issue open and ready,
-with a role's label, assigned to a name the crew's log has. An issue of somebody who never was in the crew stays theirs.
+An issue assigned to an agent that left the crew, one sent back to it say, is unassigned, so any agent of its role takes
+it: an issue open and ready, with a role's label, assigned to a name the crew's log has. The coordinator does that with
+scaling off too, and for an agent you removed yourself. An issue of somebody who never was in the crew stays theirs.
 
 ### In the crew's log
 
@@ -770,9 +786,9 @@ agent names those that may go. Which one does is up to [what each has unfinished
 - **The waiting times** are the role's own, where [`roles`](#a-roles-own-options) has them. The reason then says so: `it
   goes after its down_to_one_after_minutes in roles (20)`.
 - **Ready issues** are those a new agent could take: one sent back is, one assigned to somebody (an agent, or
-  you) isn't.
+  you) isn't. Nor is one at a [step](working-together.md#flows) that code does (a merge, a script), or at one of yours.
 - **A free agent** would be given the next issue: its loop on, at rest (nothing typed at its prompt, queued or in
-  the background), and holding no issue. One whose turn ended with its issue still in progress isn't free: it's
+  the background), holding no issue, and not being removed. One whose turn ended with its issue still in progress isn't free: it's
   reminded, then you're asked ([No outcome reported](working-together.md#no-outcome-reported)).
 - **The bottleneck** is the role whose issues have waited longest, of those that may still get an agent. Only it gets
   one more at a time. One whose last agent didn't start leaves its place to the next until its next try.
@@ -794,7 +810,8 @@ agent names those that may go. Which one does is up to [what each has unfinished
   come before those up to a `min`, and those before one more, the longest wait first.
 - The reason names the limit that stops an agent: `4 issues are ready, the oldest for 25m, and none of its agents is
   free, but the crew has 3 reviewers, and max_per_role is 3`.
-- It uses what Emacs has already, and runs no command. Since when an issue waits comes from the histories
+- It goes by the coordinator's queue ([`agent-workspace-coordinator-queue`](lisp.md#what-waits-for-each-role)), which is
+  what Emacs has already: no command is run. Since when an issue waits comes from the histories
   [the pulse](the-app.md#the-pulse) reads while the app is shown; with scaling on, the ready issues' are read while it's
   hidden too. Until an issue's is read, its wait adds nobody. So with the pulse off, a role gets its first agent, never
   one more. With the app not open, or `bd` failing, every role
