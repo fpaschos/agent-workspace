@@ -145,10 +145,11 @@ entry file is loaded for that."
 
 (defun agent-workspace--flows-parsed (directory &rest options)
   "DIRECTORY's flows as `agent-workflow-flows' gives them, with OPTIONS.
-OPTIONS: its keys.  The steps that code does too, this version knowing
-them.  An Agent workflow from before them doesn't know that key: it's let
-through, and the steps are errors, as keys a flow doesn't take."
-  (apply #'agent-workflow-flows directory :code-steps t :allow-other-keys t options))
+OPTIONS: its keys.  The steps that code does too, and a merge's other
+repositories, this version knowing them.  An Agent workflow from before them
+doesn't know those keys: they're let through, and the steps are errors, as
+keys a flow doesn't take."
+  (apply #'agent-workflow-flows directory :code-steps t :merge-repositories t :allow-other-keys t options))
 
 (defun agent-workspace--flow-job-line (file job &optional key)
   "The line of the flow FILE where JOB is, or its KEY (\"role\").
@@ -237,19 +238,29 @@ doesn't say which."
   (file-name-as-directory (file-truename (directory-file-name dir))))
 
 (defun agent-workspace--flows-ambiguous (flows repositories)
-  "The steps of FLOWS that hold a name of several REPOSITORIES: an error each.
-As `agent-workflow-flows' gives its problems.  REPOSITORIES: as the function
+  "The steps of FLOWS that name several REPOSITORIES by one name: an error each.
+In their holds:, or as those a merge merges too.  As `agent-workflow-flows'
+gives its problems.  REPOSITORIES: as the function
 `agent-workspace--flow-repositories' gives them."
   (cl-loop for (_ . flow) in flows
            for file = (plist-get flow :file)
            append (cl-loop for (job . spec) in (plist-get flow :jobs)
-                           append (cl-loop for name in (plist-get spec :holds)
-                                           for dirs = (cdr (assoc name repositories))
-                                           when (and (cdr dirs) (not (equal name "project")))
-                                           collect (agent-workspace--flow-problem
-                                                    'error file (agent-workspace--flow-job-line file job "holds")
-                                                    (format "job %s: holds %s: the roles give several repositories of that name (%s)"
-                                                            job name (mapconcat #'abbreviate-file-name dirs ", ")))))))
+                           append (cl-loop for (key what . names) in
+                                           `(("holds" "holds" ,@(remove "project" (plist-get spec :holds)))
+                                             ("with" "repositories:" ,@(mapcar #'car (plist-get spec :repositories))))
+                                           append (agent-workspace--flows-ambiguous-in
+                                                   file job key what names repositories)))))
+
+(defun agent-workspace--flows-ambiguous-in (file job key what names repositories)
+  "An error for each of NAMES that several of REPOSITORIES have.
+NAMES: those that the KEY of JOB, in the flow FILE, gives; WHAT says so."
+  (cl-loop for name in names
+           for dirs = (cdr (assoc name repositories))
+           when (cdr dirs)
+           collect (agent-workspace--flow-problem
+                    'error file (agent-workspace--flow-job-line file job key)
+                    (format "job %s: %s %s: the roles give several repositories of that name (%s)"
+                            job what name (mapconcat #'abbreviate-file-name dirs ", ")))))
 
 (defun agent-workspace--flows-checked (directory project roles)
   "DIRECTORY's flows, read and checked for PROJECT and its ROLES.

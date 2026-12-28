@@ -107,7 +107,8 @@ jobs:
 
 - End a flow that changes the project in a `uses: merge`, not in a merge of the reviewer's: it needs no agent. The step
   before it reports `approved`, not `merged`.
-- `uses` takes only `merge`, and its `with` only `suite`, the command that tests the merge. Without it, no tests run.
+- `uses` takes only `merge`, and its `with` only `suite`, the command that tests the merge (without it, no tests run), and
+  `repositories`, below.
 - `run` is one command, on one line. Several go in a script of the project's.
 - Its outcomes are `done` and `failed`, no others. Left out, `done` continues, and the user is asked when it fails.
 - It needs a job before it: no issue is filed at one, and `agent-workspace flows` gives its `start` as null.
@@ -117,6 +118,23 @@ jobs:
 - A conflict, or a `suite` that fails, sends the issue where `failed` leads, open and nobody's, why in its notes. Only two
   failures of the step return an issue: at the third, the user is asked. So give `failed` a step that can fix it
   (`rerun build`).
+- **`repositories` in a merge's `with` merges the issue's branch in other repositories too**, nested ones included: a map
+  of each one's name to the command that tests it, or to nothing.
+
+  ```yaml
+  with:
+    suite: make test
+    repositories:
+      lib: make test
+      docs:
+  ```
+
+  - A name is the folder's name of a repository in a role's `repositories`, as in `holds`. `project` isn't one of them.
+  - Merged are the project's branch, and that of each named repository that the issue's labels name too: all of them, or
+    none. A failure's notes say which repository it was in.
+  - A branch in a repository that the labels name and `repositories` doesn't isn't merged: the reason the issue is closed
+    with names it. So name every repository that the flow's issues change, unless a `run` publishes it.
+  - Once the issue is closed, its merged branch is deleted in each.
 - **The coordinator runs a `run` too**, by bash, in the project's main checkout. So a script is the one there, not the
   one on the issue's branch: a new script is merged before a flow names it. Never run it yourself for an issue at that
   step.
@@ -130,7 +148,8 @@ jobs:
 - **`holds` says which repositories the step works on**, so that steps on different ones run at the same time:
   `holds: [project, lib]`, or one name. `project` is the project's own; another is the folder's name of a repository in
   a role's `repositories`. Any other name is an error in `problems`, and so is one that roles give to different folders.
-  - A merge always holds `project`: name what its `suite` reads besides.
+  - A merge always holds `project`: name what its `suite` reads besides. With `repositories`, it holds those where the
+    issue has something to merge instead: name `project` too if a nested one's tests read it.
   - A `run` without `holds` runs alone in the project: no other merge or `run` beside it. Name every repository that the
     script changes or reads. One left out may change under it.
   - Steps that hold the same repository run one after the other, in `bd ready`'s order. One that waits isn't overtaken by

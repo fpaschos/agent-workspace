@@ -12,8 +12,8 @@
 ;; (coordinator-steps.el): its claim, its queue, what comes of each result, its
 ;; questions, one too long or stopped, a restart in the middle, the branch
 ;; removed.  On the stand-in bd and real git; Agent workflow's merge stood in
-;; for by git's own, or by the result a test gives, but in the test that merges
-;; with it.
+;; for by git's own, or by the result a test gives, but in the tests that merge
+;; with it, those of a merge in several repositories among them.
 
 ;;; Code:
 
@@ -1250,6 +1250,18 @@ role has: everything.  A repository by two names is one."
         (should (equal (funcall holds :kind 'merge :holds '("lib" "project")) (list project lib)))
         (should (equal (funcall holds :kind 'run :holds '("alias" "lib")) (list lib)))
         (should (equal (funcall holds :kind 'run :holds '("self")) (list project)))
+        ;; In several repositories: where there's something to merge; not known,
+        ;; each it may merge in, by the issue's labels.
+        (let ((spec '(:kind merge :repositories (("lib" . "make") ("other"))))
+              (issue '(:id "demo-1" :labels ("lib"))))
+          (should (equal (agent-workspace--steps-holds project spec issue) (list project lib)))
+          (should (equal (agent-workspace--steps-holds
+                          project spec issue (list :places (list (list :dir lib :ahead t) (list :dir project))))
+                         (list lib)))
+          (should (equal (agent-workspace--steps-holds
+                          project (append spec '(:holds ("project"))) issue (list :places (list (list :dir lib :ahead t))))
+                         (list lib project)))
+          (should-not (agent-workspace--steps-holds project spec issue '(:places nil :left nil))))
         (should (eq (funcall holds :kind 'run) t))
         (should (eq (funcall holds :kind 'run :holds '("lib" "gone")) t))))))
 
@@ -1369,6 +1381,365 @@ trial worktree left, nothing merged."
           (should (= (length (split-string (cdr (agent-workspace-test-steps--git "worktree" "list")) "\n")) 1))
           (should-not (agent-workspace-test-steps--merged))
           (should (equal (car (agent-workspace-test-steps--now "demo-1")) "in_progress")))))))
+
+;; ====== IN SEVERAL REPOSITORIES ======
+
+(defmacro agent-workspace-test-steps-nested (&rest body)
+  "BODY as in `agent-workspace-test-steps', the merge Agent workflow's own.
+It merges in lib and other too, repositories nested in the project, their
+folders in `lib' and `other', which the labels lib and other name; the label
+extra names the repository extra, which the flow doesn't.  Each one's suite
+notes NAME:ISSUE in ran, waits while there's a file hold-NAME, and fails if
+there's a file fail-NAME, all in the project."
+  (declare (indent 0))
+  `(progn
+     (skip-unless (progn (require 'agent-workflow nil t) (fboundp 'agent-workflow-merge-branches)))
+     (let ((merge (symbol-function 'agent-workflow-merge-branch))
+           (stop (symbol-function 'agent-workflow-merge-stop)))
+       (agent-workspace-test-steps
+         (let ((lib (expand-file-name "lib/" project))
+               (other (expand-file-name "other/" project))
+               (suite (lambda (name)
+                        (format "cd %s; echo %s:${BRANCH#*/} >> ran; while [ -e hold-%s ]; do sleep 0.05; done; [ ! -e fail-%s ]"
+                                project name name name))))
+           (dolist (name '("lib" "other" "extra"))
+             (let ((default-directory (file-name-as-directory (expand-file-name name project))))
+               (make-directory default-directory)
+               (agent-workspace-test--call "git" "init" "-q" "-b" "main")
+               (agent-workspace-test-git-user)
+               (agent-workspace-test-steps--commit "a.el" "one\n")))
+           (agent-workspace-test-steps--several flows (funcall suite "project")
+                                                (mapcar (lambda (name) (cons name (funcall suite name))) '("lib" "other")))
+           (cl-letf (((symbol-function 'agent-workflow-merge-branch) merge)
+                     ((symbol-function 'agent-workflow-merge-stop) stop)
+                     ((symbol-function 'agent-workspace-roles)
+                      (lambda (&optional _)
+                        `(("keeper" :labels ("keep")
+                           :repositories ,(mapcar (lambda (name) (list :label name :name name :path name))
+                                                  '("lib" "other" "extra")))
+                          ,@agent-workspace-test-flows--roles))))
+             (ignore lib other)
+             ,@body))))))
+
+(defun agent-workspace-test-steps--several (flows suite repositories)
+  "The merge of FLOWS tests the project with SUITE, and merges REPOSITORIES."
+  (setcdr (car flows)
+          (plist-put (copy-sequence (cdar flows)) :jobs
+                     (append (seq-take agent-workspace-test-steps--flow 2)
+                             `(("merge" :name "merge" :needs ("review") :kind merge :suite ,suite :repositories ,repositories
+                                :outcomes (("done" . end) ("failed" rerun "build"))))))))
+
+(defun agent-workspace-test-steps--in (labels &rest places)
+  "An issue at the merge, LABELS its others, with a branch that changes PLACES.
+Each a folder: its file a.el there says two.  Always a branch in the
+project, as its agent had.  Its id."
+  (agent-workspace-test-steps--bd "sam" "create" "--title" "Lexer" "--labels" (concat "flow:ship,step:merge," labels))
+  (let* ((id (alist-get 'id (car (agent-workspace-test-steps--json "list"))))
+         (branch (format "task/%s-lexer" id)))
+    (agent-workspace-test--call "git" "branch" branch "main")
+    (dolist (place places)
+      (let ((default-directory place))
+        (when (equal place (agent-workspace--root default-directory))
+          (agent-workspace-test--call "git" "branch" "-q" "-f" branch "main"))
+        (if (eql 0 (car (agent-workspace-test-steps--git "rev-parse" "--verify" "--quiet" (concat "refs/heads/" branch))))
+            (agent-workspace-test--call "git" "checkout" "-q" branch)
+          (agent-workspace-test--call "git" "checkout" "-q" "-b" branch "main"))
+        (agent-workspace-test-steps--commit "a.el" (format "%s\n" id))
+        (agent-workspace-test--call "git" "checkout" "-q" "main")))
+    id))
+
+(defun agent-workspace-test-steps--merges-of (&rest places)
+  "How many merges the main branch of each of PLACES has."
+  (mapcar (lambda (place) (let ((default-directory place)) (length (agent-workspace-test-steps--merged)))) places))
+
+(defun agent-workspace-test-steps--left-in (&rest places)
+  "The branches of each of PLACES, but main."
+  (mapcar (lambda (place) (let ((default-directory place)) (agent-workspace-test-steps--branches))) places))
+
+(defun agent-workspace-test-steps--closed-p (id)
+  "Wait until the issue ID is closed."
+  (agent-workspace-test-wait-for (lambda () (equal (car (agent-workspace-test-steps--now id)) "closed")) 30))
+
+(ert-deftest agent-workspace-coordinator-steps/merged-in-each-repository ()
+  "A branch in the project and one in a repository nested in it: each tested
+by its own command, both merged, the issue closed and both branches gone."
+  (agent-workspace-test-steps-nested
+    (let ((id (agent-workspace-test-steps--in "lib" project lib)))
+      (agent-workspace-test-steps--look project)
+      (should (equal (car (agent-workspace-test-steps--now id)) "closed"))
+      (should (equal (agent-workspace-test-steps--merges-of project lib other) '(1 1 0)))
+      (should (equal (sort (agent-workspace-test-steps--lines "ran") #'string<) '("lib:demo-1-lexer" "project:demo-1-lexer")))
+      (should (string-match-p "\\`Merged task/demo-1-lexer of lib into main ([0-9a-f]\\{10\\}), \
+task/demo-1-lexer of the project into main ([0-9a-f]\\{10\\})\\'"
+                              (agent-workspace-test-steps--get id 'close_reason)))
+      (should (agent-workspace-test-wait-for
+               (lambda () (equal (agent-workspace-test-steps--left-in project lib) '(nil nil))))))))
+
+(ert-deftest agent-workspace-coordinator-steps/merged-in-a-nested-one-alone ()
+  "Changes in the nested repository alone, the project's branch adding none:
+merged there, by its own command, the project not held, both branches gone."
+  (agent-workspace-test-steps-nested
+    (write-region "" nil "hold-lib" nil 'silent)
+    (let ((id (agent-workspace-test-steps--in "lib" lib)))
+      (agent-workspace--steps-soon project)
+      (should (agent-workspace-test-wait-for (lambda () (agent-workspace-test-steps--lines "ran"))))
+      (should (equal (plist-get (agent-workspace--steps-work project id) :holds) (list lib)))
+      (delete-file "hold-lib")
+      (agent-workspace-test-steps--rest project)
+      (should (equal (car (agent-workspace-test-steps--now id)) "closed"))
+      (should (equal (agent-workspace-test-steps--merges-of project lib) '(0 1)))
+      (should (equal (agent-workspace-test-steps--lines "ran") '("lib:demo-1-lexer")))
+      (should (agent-workspace-test-wait-for
+               (lambda () (equal (agent-workspace-test-steps--left-in project lib) '(nil nil))))))))
+
+(ert-deftest agent-workspace-coordinator-steps/nothing-to-merge-anywhere ()
+  "No repository with something to merge: passes, holding none."
+  (agent-workspace-test-steps-nested
+    (let ((id (agent-workspace-test-steps--in "lib")))
+      (let ((default-directory lib)) (agent-workspace-test--call "git" "branch" "task/demo-1-lexer"))
+      (agent-workspace-test-steps--look project)
+      (should (equal (agent-workspace-test-steps--get id 'close_reason)
+                     "main has all of task/demo-1-lexer of lib, main has all of task/demo-1-lexer of the project: \
+nothing to merge"))
+      (should-not (agent-workspace-test-steps--lines "ran"))
+      (should (agent-workspace-test-wait-for
+               (lambda () (equal (agent-workspace-test-steps--left-in project lib) '(nil nil))))))))
+
+(ert-deftest agent-workspace-coordinator-steps/two-nested-ones-at-once ()
+  "Two issues, each in a nested repository of its own: merged side by side.  A
+third in the first one's waits for it, and is said to."
+  (agent-workspace-test-steps-nested
+    (dolist (name '("lib" "other")) (write-region "" nil (concat "hold-" name) nil 'silent))
+    (agent-workspace-test-steps--in "lib" lib)
+    (agent-workspace-test-steps--in "other" other)
+    (agent-workspace-test-steps--in "lib" lib)
+    (let ((agent-workspace-steps-at-once 5))
+      (agent-workspace--steps-soon project)
+      (should (agent-workspace-test-wait-for (lambda () (= (length (agent-workspace-test-steps--lines "ran")) 2)) 20))
+      (should (equal (agent-workspace-test-steps--going project) '("demo-1" "demo-2")))
+      (should (equal (car (agent-workspace-test-steps--now "demo-3")) "open"))
+      (cl-letf (((symbol-function 'agent-workspace-issues-data)
+                 (lambda (_) (list :ready (mapcar #'agent-workspace--issue (agent-workspace-test-steps--json "ready"))))))
+        (should (equal (mapcar (lambda (wait) (list (plist-get (plist-get wait :issue) :id) (plist-get wait :after)))
+                               (agent-workspace-steps-waiting project))
+                       '(("demo-3" ("demo-1"))))))
+      (dolist (name '("lib" "other")) (delete-file (concat "hold-" name)))
+      (dolist (id '("demo-1" "demo-2")) (should (agent-workspace-test-steps--closed-p id)))
+      (agent-workspace-test-steps--rest project)
+      (should (equal (agent-workspace-test-steps--merges-of project other) '(0 1))))))
+
+(ert-deftest agent-workspace-coordinator-steps/one-fails-none-merges ()
+  "The tests of one fail: none is merged, and the issue's notes say whose.  So
+for a conflict."
+  (agent-workspace-test-steps-nested
+    (write-region "" nil "fail-lib" nil 'silent)
+    (let ((id (agent-workspace-test-steps--in "lib" project lib)))
+      (agent-workspace-test-steps--look project)
+      (should (equal (agent-workspace-test-steps--now id) '("open" nil ("build" "flow:ship" "lib"))))
+      (should (equal (agent-workspace-test-steps--merges-of project lib) '(0 0)))
+      (should (string-match-p "\\`task/demo-1-lexer of lib merged with main doesn't pass .*: exit status 1\\. \
+Nothing was merged in any repository\\.\nLog: "
+                              (agent-workspace-test-steps--get id 'notes)))
+      (delete-file "fail-lib")
+      (let ((default-directory lib)) (agent-workspace-test-steps--commit "a.el" "mine\n"))
+      (agent-workspace-test-steps--rebuilt id)
+      (agent-workspace-test-steps--look project)
+      (should (equal (car (agent-workspace-test-steps--now id)) "open"))
+      (should (equal (agent-workspace-test-steps--merges-of project lib) '(0 0)))
+      (should (string-search "task/demo-1-lexer of lib conflicts with main in a.el. Nothing was merged in any repository: \
+merge main into the branch, and mend them there."
+                             (agent-workspace-test-steps--get id 'notes))))))
+
+(ert-deftest agent-workspace-coordinator-steps/your-files-in-the-way-of-one ()
+  "Your changed file in one: the question names it, none is merged, and Try
+again merges all."
+  (agent-workspace-test-steps-nested
+    (let ((id (agent-workspace-test-steps--in "lib" project lib)))
+      (write-region "mine\n" nil (expand-file-name "a.el" lib) nil 'silent)
+      (agent-workspace-test-steps--look project)
+      (should (string-search "task/demo-1-lexer of lib can't be merged into main yet: your checkout has changes in a.el"
+                             (plist-get (agent-workspace-test-steps--question project) :text)))
+      (should (equal (agent-workspace-test-steps--merges-of project lib) '(0 0)))
+      (let ((default-directory lib)) (agent-workspace-test--call "git" "checkout" "-q" "a.el"))
+      (should-not (agent-workspace-test-steps--answer project "Try again"))
+      (should (agent-workspace-test-steps--closed-p id))
+      (agent-workspace-test-steps--rest project)
+      (should (equal (agent-workspace-test-steps--merges-of project lib) '(1 1))))))
+
+(ert-deftest agent-workspace-coordinator-steps/one-landed-one-not ()
+  "One landed, then a file of yours came in the way of the other: the question
+says which did, and Try again merges the rest, both branches gone."
+  (agent-workspace-test-steps-nested
+    (let ((id (agent-workspace-test-steps--in "lib" project lib))
+          (hook (expand-file-name ".git/hooks/post-merge" lib)))
+      ;; As lib's checkout moves: the file of the project is changed.
+      (make-directory (file-name-directory hook) t)
+      (write-region (format "#!/bin/sh\n[ \"$(git rev-parse --show-toplevel)/\" = %s ] && echo mine > %sa.el\nexit 0\n" lib project)
+                    nil hook nil 'silent)
+      (set-file-modes hook #o755)
+      (agent-workspace-test-steps--look project)
+      (let ((text (plist-get (agent-workspace-test-steps--question project) :text)))
+        (should (string-match-p "Merged task/demo-1-lexer of lib into main ([0-9a-f]\\{10\\}), \
+but task/demo-1-lexer of the project couldn't be: your checkout has changes in a\\.el" text)))
+      (should (equal (agent-workspace-test-steps--labels project) '("Try again" "Leave it to me")))
+      (should (equal (agent-workspace-test-steps--merges-of project lib) '(0 1)))
+      (delete-file "a.el")
+      (should-not (agent-workspace-test-steps--answer project "Try again"))
+      (should (agent-workspace-test-steps--closed-p id))
+      (should (equal (agent-workspace-test-steps--merges-of project lib) '(1 1)))
+      (should (agent-workspace-test-wait-for
+               (lambda () (equal (agent-workspace-test-steps--left-in project lib) '(nil nil))))))))
+
+(ert-deftest agent-workspace-coordinator-steps/restarted-between-two ()
+  "Emacs stopped once one was merged: the step runs again, and merges the rest."
+  (agent-workspace-test-steps-nested
+    (write-region "" nil "hold-project" nil 'silent)
+    (let ((id (agent-workspace-test-steps--in "lib" project lib)))
+      (agent-workspace--steps-soon project)
+      (should (agent-workspace-test-wait-for (lambda () (= (length (agent-workspace-test-steps--lines "ran")) 2)) 20))
+      (agent-workspace--steps-closing-h project)
+      (should (equal (car (agent-workspace-test-steps--now id)) "in_progress"))
+      (let ((default-directory lib))
+        (agent-workspace-test--call "git" "merge" "-q" "--no-ff" "--no-edit" "task/demo-1-lexer"))
+      (delete-file "hold-project")
+      (delete-file "ran")
+      (agent-workspace--steps-changed-h ken 'created)
+      (agent-workspace-test-steps--rest project)
+      (should (equal (car (agent-workspace-test-steps--now id)) "closed"))
+      (should (equal (agent-workspace-test-steps--merges-of project lib) '(1 1)))
+      (should (equal (agent-workspace-test-steps--lines "ran") '("project:demo-1-lexer")))
+      (should-not (agent-workspace-questions project))
+      (agent-workspace--beads-unwatch project))))
+
+(ert-deftest agent-workspace-coordinator-steps/untrusted-in-several ()
+  "A flow's file you don't trust: the question shows each one's command."
+  (agent-workspace-test-steps-nested
+    (let ((agent-ui-trust-file (agent-workspace-test-tmp-file "steps-trust-several.eld"))
+          (agent-workspace-test-steps--trusted nil))
+      (when (file-exists-p agent-ui-trust-file) (delete-file agent-ui-trust-file))
+      (agent-workspace-test-steps--several flows "make test" '(("lib" . "make check") ("other")))
+      (agent-workspace-test-steps--in "lib" lib)
+      (agent-workspace-test-steps--look project)
+      (should (string-search "it runs commands that you haven't let run yet, from .agent-workspace/flows/ship.yml:\n\n\
+project: make test\nlib: make check\n\nRun them?"
+                             (plist-get (agent-workspace-test-steps--question project) :text)))
+      (should (equal (agent-workspace-test-steps--merges-of lib) '(0))))))
+
+(ert-deftest agent-workspace-coordinator-steps/your-go-in-one-repository ()
+  "A branch that changes .agent-workflow/ in lib: asked of lib, and your go is
+for lib at that commit, not for the project's."
+  (agent-workspace-test-steps-nested
+    (let ((id (agent-workspace-test-steps--in "lib" project lib)))
+      (dolist (place (list project lib))
+        (let ((default-directory place))
+          (agent-workspace-test--call "git" "checkout" "-q" "task/demo-1-lexer")
+          (make-directory ".agent-workflow")
+          (agent-workspace-test-steps--commit ".agent-workflow/a.yml" "a\n")
+          (agent-workspace-test--call "git" "checkout" "-q" "main")))
+      (let ((asked nil))
+        (agent-workspace-test-steps--look project)
+        (dotimes (_ 2)
+          (push (plist-get (agent-workspace-test-steps--question project) :text) asked)
+          (should (equal (agent-workspace-test-steps--merges-of project lib) '(0 0)))
+          (should-not (agent-workspace-test-steps--answer project "Merge it"))
+          (should (agent-workspace-test-wait-for
+                   (lambda () (or (agent-workspace-questions project)
+                                  (equal (car (agent-workspace-test-steps--now id)) "closed")))
+                   20))
+          (agent-workspace-test-steps--rest project))
+        (dolist (text '("task/demo-1-lexer of lib changes what lib's workflows run (.agent-workflow/a.yml). Merge it?"
+                        "task/demo-1-lexer of the project changes what the project's workflows run (.agent-workflow/a.yml)"))
+          (should (= (seq-count (lambda (one) (string-search text one)) asked) 1))))
+      (should (equal (car (agent-workspace-test-steps--now id)) "closed"))
+      (should (equal (agent-workspace-test-steps--merges-of project lib) '(1 1)))
+      (should-not (agent-workspace--steps-get project :go)))))
+
+(ert-deftest agent-workspace-coordinator-steps/a-repository-the-flow-doesnt-name ()
+  "A branch in a repository that the labels name and the merge doesn't: not
+merged nor deleted, and what the step did names it.  Without repositories:,
+the merge is the project's alone, as before."
+  (agent-workspace-test-steps-nested
+    (let* ((extra (expand-file-name "extra/" project))
+           (id (agent-workspace-test-steps--in "extra,lib" lib extra)))
+      (agent-workspace-test-steps--look project)
+      (should (string-suffix-p ". Not merged, as its flow's step doesn't name the repository: task/demo-1-lexer of extra"
+                               (agent-workspace-test-steps--get id 'close_reason)))
+      (should (equal (agent-workspace-test-steps--merges-of lib extra) '(1 0)))
+      (agent-workspace-test-steps--several flows nil nil)
+      (let ((id (agent-workspace-test-steps--in "lib" project lib)))
+        (agent-workspace-test-steps--look project)
+        (should (string-match-p "\\`Merged task/demo-2-lexer into main ([0-9a-f]\\{10\\})\\'"
+                                (agent-workspace-test-steps--get id 'close_reason)))
+        (should (equal (agent-workspace-test-steps--merges-of project lib) '(1 1))))
+      (should (agent-workspace-test-wait-for
+               (lambda () (equal (agent-workspace-test-steps--left-in project lib extra)
+                                 '(nil ("task/demo-2-lexer") ("task/demo-1-lexer")))))))))
+
+(ert-deftest agent-workspace-coordinator-steps/a-repository-not-there ()
+  "A repository that the step and the labels name, gone: you're asked, and the
+project's branch isn't merged without it."
+  (agent-workspace-test-steps-nested
+    (agent-workspace-test-steps--in "lib" project)
+    (delete-directory lib t)
+    (agent-workspace-test-steps--look project)
+    (should (string-match-p "at merge: its branches can't be looked for: .*lib: no git repository there\\. What now\\?"
+                            (plist-get (agent-workspace-test-steps--question project) :text)))
+    (should (equal (agent-workspace-test-steps--merges-of project) '(0)))))
+
+(ert-deftest agent-workspace-coordinator-steps/a-command-after-several ()
+  "Merged in several, then a command that ends the flow: told the branch, all
+of them gone as the issue is closed."
+  (agent-workspace-test-steps-nested
+    (let ((jobs (plist-get (cdar flows) :jobs)))
+      (setf (plist-get (cdr (assoc "merge" jobs)) :outcomes) '(("done" . continue)))
+      (nconc jobs (list (list "load" :name "load" :needs '("merge") :kind 'run :command "echo load:$AGENT_WORKSPACE_BRANCH >> ran"
+                              :outcomes '(("done" . end)))))
+      (let ((id (agent-workspace-test-steps--in "lib" lib)))
+        (agent-workspace-test-steps--look project)
+        (should (equal (car (agent-workspace-test-steps--now id)) "closed"))
+        (should (member "load:task/demo-1-lexer" (agent-workspace-test-steps--lines "ran")))
+        (should (agent-workspace-test-wait-for
+                 (lambda () (equal (agent-workspace-test-steps--left-in project lib) '(nil nil)))))))))
+
+(ert-deftest agent-workspace-coordinator-steps/a-nested-branch-an-agent-has ()
+  "Merged branches that ken's worktrees are on, the project's and lib's: gone
+once his turn ends, the worktree of lib with them.  One with a commit the
+merge hadn't is kept."
+  (agent-workspace-test-steps-nested
+    (let ((own (expand-file-name ".agent-shell/worktrees/ken/" project))
+          (its (expand-file-name ".agent-shell/repositories/ken/lib/" project)))
+      (cl-flet ((worktree (dir branch)
+                  (make-directory (file-name-directory (directory-file-name dir)) t)
+                  (agent-workspace-test--call "git" "worktree" "add" "-q" "--lock" dir branch)))
+        (let ((id (agent-workspace-test-steps--in "lib" project lib)))
+          (worktree own "task/demo-1-lexer")
+          (let ((default-directory lib)) (worktree its "task/demo-1-lexer"))
+          (setf (agent-workspace-agent-worktree ken) own
+                (agent-workspace-agent-state ken) 'working)
+          (agent-workspace-test-steps--look project)
+          (should (equal (car (agent-workspace-test-steps--now id)) "closed"))
+          (should (agent-workspace-test-wait-for (lambda () (= (length (agent-workspace--steps-get project :left)) 2))))
+          (should (equal (agent-workspace-test-steps--left-in project lib) '(("task/demo-1-lexer") ("task/demo-1-lexer"))))
+          (setf (agent-workspace-agent-state ken) 'done)
+          (agent-workspace--steps-state-h ken 'working 'done)
+          (should (agent-workspace-test-wait-for
+                   (lambda () (equal (agent-workspace-test-steps--left-in project lib) '(("agent/ken") nil)))))
+          (should-not (file-exists-p its))
+          (should-not (agent-workspace--steps-get project :left)))
+        (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace--opening-p ken)))))
+        ;; A commit more in lib, made once it was merged.
+        (write-region "" nil "hold-lib" nil 'silent)
+        (let ((id (agent-workspace-test-steps--in "lib" lib)))
+          (let ((default-directory lib)) (worktree its "task/demo-2-lexer"))
+          (agent-workspace--steps-soon project)
+          (should (agent-workspace-test-wait-for (lambda () (member "lib:demo-2-lexer" (agent-workspace-test-steps--lines "ran"))) 20))
+          (let ((default-directory its)) (agent-workspace-test-steps--commit "b.el" "more\n"))
+          (delete-file "hold-lib")
+          (should (agent-workspace-test-steps--closed-p id))
+          (agent-workspace-test-steps--rest project)
+          (agent-workspace-test-sleep 0.3)
+          (should (equal (agent-workspace-test-steps--left-in lib) '(("task/demo-2-lexer"))))
+          (should (file-exists-p its)))))))
 
 (provide 'agent-workspace-coordinator-steps-tests)
 

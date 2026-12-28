@@ -140,7 +140,8 @@ Change the libraries in your worktrees of them.
   leaves out its `tools` or `deny` entry, with a warning.
 
 - [A step of a flow that code does](working-together.md#steps-that-run-at-the-same-time) names one the same way in its
-  `holds`: by its folder's name. Two roles' folders of one name, different ones, are an error of a flow that holds it.
+  `holds`, and in the `repositories` that [a merge](working-together.md#a-merge-in-several-repositories) merges too: by
+  its folder's name. Two roles' folders of one name, different ones, are an error of a flow that names it.
 
 ### Where roles live
 

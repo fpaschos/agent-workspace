@@ -395,7 +395,10 @@ a worktree of that repository too, as it has its own:
   hasn't`. Merged later, it goes at the next change.
 - Renaming the agent moves them with its worktree. Changing its role doesn't.
 
-Nothing is merged or pushed in those repositories: that's yours, or its role's.
+Nothing is pushed in those repositories, nor merged but by a flow's merge step that names them ([A merge in several
+repositories](working-together.md#a-merge-in-several-repositories)): the rest is yours, or its role's. After such a
+merge closes the issue, its branch goes in each repository, and the worktree of an agent still on it, once that agent
+rests.
 
 ### Merging
 

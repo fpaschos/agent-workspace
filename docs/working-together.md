@@ -336,10 +336,11 @@ this:
    merged, and its branch deleted. An agent whose worktree is on that branch rests first, once its turn is over. A branch
    with commits your branch hasn't is kept.
 
-A merge runs beside [a command](#a-command) on other repositories, never beside another merge ([Steps that run at the
-same time](#steps-that-run-at-the-same-time)). An issue that you move to such a step by hand is done too. One with no
-branch, or whose branch adds nothing, passes: there's nothing to merge. The branches it has in [other
-repositories](agents.md#its-worktrees-of-other-repositories) aren't merged.
+A merge runs beside [a command](#a-command) or a merge on other repositories, never beside another merge in the project
+([Steps that run at the same time](#steps-that-run-at-the-same-time)). An issue that you move to such a step by hand is
+done too. One with no branch, or whose branch adds nothing, passes: there's nothing to merge. The branches it has in
+[other repositories](agents.md#its-worktrees-of-other-repositories) are merged only where the step names them: [A merge
+in several repositories](#a-merge-in-several-repositories).
 
 What it does shows in the Activity panel as it starts and as it ends, on a line of its own under the minimap's lanes,
 under `coordinator` in the issue list, and in [the flow's pane](the-app.md#the-coordinator-in-the-flows-pane), with the
@@ -357,7 +358,7 @@ its output and its log's path.
 | It fails, and the step has no `failed` | `Try again`, `Leave it to me` |
 | Files you changed in your checkout are in the merge's way | `Try again`, `Leave it to me` |
 | The branch changes `.agent-workflow/`, what your project's workflows run | `Merge it`, `Send it back`, `Leave it to me` |
-| The flow's file isn't trusted, so its `suite` doesn't run. The question shows the command | `Run it`, `Leave it to me` |
+| The flow's file isn't trusted, so its `suite` doesn't run. The question shows the command, or each repository's | `Run it`, `Leave it to me` |
 | The merge couldn't be tried at all, or you [stopped it](#a-step-that-takes-too-long) | `Try again`, `Leave it to me` |
 | It has run for an hour. It goes on meanwhile | `Keep waiting`, `Stop it` |
 
@@ -371,6 +372,47 @@ its output and its log's path.
 
 While [the crew is paused](#pausing-the-crew), no step starts, and those going end. Emacs stopped in the middle of some:
 each is done again from its start as the crew starts, and what was merged already isn't merged twice.
+
+### A merge in several repositories
+
+An issue may change other repositories than the project's, ones nested in it included, on a branch in each. A merge step
+merges them too where its `with` names them, each with the command that tests it:
+
+```yaml
+  merge:
+    needs: review
+    uses: merge
+    with:
+      suite: make test        # the project's own
+      repositories:
+        lib: make test
+        docs:                 # no tests
+    outcomes:
+      done: end
+      failed: rerun build
+```
+
+- A name is the folder's name of a repository that one of the roles lists ([Other
+  repositories](roles.md#other-repositories)), as in [`holds`](#steps-that-run-at-the-same-time). One that no role lists,
+  or that the roles give to different folders, is an error of the flow's file.
+- The issue's branch is merged in the project, and in each named repository that the issue's labels name too, if it has
+  a branch there with something to merge.
+- **All are merged, or none.** Each merge is made and tested in a worktree of its own. They land once all pass, the
+  project last. One conflicts, or its tests fail: nothing is merged in any, and the issue's notes say which it was.
+- The questions name the repository they're about. `Merge it`, for a branch that changes `.agent-workflow/`, is for that
+  repository's branch as it is then, no other.
+- Git moves one repository's branch at a time, so something may still come in between: one lands, and the next can't. What
+  landed stays, and you're asked, told which did. `Try again` merges the rest.
+- A branch in a repository that the issue's labels name and the step doesn't isn't merged. What the step says it did, the
+  reason the issue is closed with, names it.
+- Once the issue is closed, its merged branch is deleted in each repository, as in the project. An agent's worktree of the
+  repository goes with it, once the agent rests with nothing uncommitted there. A branch with commits that the
+  repository's own hasn't is kept.
+- A repository that the step and the issue's labels name, and that isn't there any more: you're asked, and nothing is
+  merged.
+
+Agent workflow does the merges
+([`agent-workflow-merge-branches`](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/lisp.md#several-repositories-as-one)).
 
 ### A command
 
@@ -404,7 +446,8 @@ Its exit status says what comes next:
 - Its output goes to `.agent-shell/agent-workspace/steps/ISSUE.STEP.log` once it ends, over that of the step's last run.
 - It gets no input, so a script that asks something fails. One that hangs keeps the steps that need its repositories
   waiting, so [you're asked](#a-step-that-takes-too-long). Closing the crew kills it, with what it started.
-- When it closes the issue, the issue's branch is deleted as after a merge, if your branch has all its commits.
+- When it closes the issue, the issue's branch is deleted as after a merge, if your branch has all its commits. So are
+  those in the other repositories that the flow's merge names.
 
 ### Steps that run at the same time
 
@@ -422,6 +465,9 @@ Each merge and command holds repositories while it runs, and those that hold dif
   lists ([Other repositories](roles.md#other-repositories)): `lib` for `~/dev/lib`. A name that no role lists, or that
   the roles give to different folders, is an error of the flow's file: `M-x agent-workspace-check-roles` lists it.
 - A merge always holds `project`. Give it a `holds` for what its `suite` reads besides, `holds: lib` say.
+- [A merge in several repositories](#a-merge-in-several-repositories) holds those where the issue's branch has something
+  to merge, and those its `holds` adds. So two issues, each with changes in a nested repository of its own alone, are
+  merged at the same time. If its suites there read the project, say `holds: project`.
 - **A command without `holds` runs alone:** nothing else runs beside it, as it could touch anything. Say what it holds,
   and other steps needn't wait for it.
 - Two names of one folder, one a link to the other say, are one repository. A repository nested in another is one of its

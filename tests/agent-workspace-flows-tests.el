@@ -521,6 +521,30 @@ name that two roles give to different folders."
      (should-not (agent-workspace-flows project))
      (should (string-search "its file has errors" (cdr (agent-workspace--flow-of project '("flow:good"))))))))
 
+(ert-deftest agent-workspace-flows/a-merge-in-several-repositories ()
+  "With Agent workflow itself: the other repositories that a merge names are
+read, each with its command; one of a name that two roles give to different
+folders is an error, on the line of its with:."
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")
+                    (progn (require 'agent-workflow nil t) (fboundp 'agent-workflow-merge-branches))))
+  (agent-workspace-test-flows--project
+   (cl-flet ((role (name path)
+               (let ((file (expand-file-name (format ".agent-workspace/roles/%s.md" name) project)))
+                 (make-directory (file-name-directory file) t)
+                 (write-region (format "---\ndescription: %s\nlabels: %s\nrepositories: %s: %s\n---\nWork.\n" name name name path)
+                               nil file nil 'silent))))
+     (role "keeper" "lib")
+     (agent-workspace-test-flows--write
+      project "ship" "description: Ship.\njobs:\n  build:\n    role: builder\n  merge:\n    needs: build\n    uses: merge\n\
+    with:\n      suite: make test\n      repositories:\n        lib: make check\n")
+     (should-not (agent-workspace-check-roles project))
+     (should (equal (plist-get (agent-workspace--flow-job (cdr (assoc "ship" (agent-workspace-flows project))) "merge") :repositories)
+                    '(("lib" . "make check"))))
+     (role "porter" "elsewhere/lib")
+     (should (string-match-p "ship\\.yml:8: job merge: repositories: lib: the roles give several repositories of that name"
+                             (cadr (car (agent-workspace-check-roles project)))))
+     (should-not (agent-workspace-flows project)))))
+
 (ert-deftest agent-workspace-flows/a-problem-is-one-warning ()
   "With Agent workflow itself: a flow file's warning and its error, a line
 each in *Warnings*, none of Emacs's about their levels, which stay as they
@@ -814,8 +838,9 @@ from before them: errors, its flow left out, never a step of nobody's."
   "Agent workflow is told that such steps are known here; one from before
 them, which has no such key, reads the flows all the same."
   (cl-letf (((symbol-function 'agent-workflow-flows)
-             (cl-function (lambda (directory &key roles code-steps) (list directory roles code-steps)))))
-    (should (equal (agent-workspace--flows-parsed "/d/" :roles '("builder")) '("/d/" ("builder") t))))
+             (cl-function (lambda (directory &key roles code-steps merge-repositories)
+                            (list directory roles code-steps merge-repositories)))))
+    (should (equal (agent-workspace--flows-parsed "/d/" :roles '("builder")) '("/d/" ("builder") t t))))
   (cl-letf (((symbol-function 'agent-workflow-flows)
              (cl-function (lambda (directory &key roles) (list directory roles)))))
     (should (equal (agent-workspace--flows-parsed "/d/" :roles '("builder")) '("/d/" ("builder"))))))
