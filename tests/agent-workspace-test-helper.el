@@ -375,6 +375,10 @@ In its own config: its copies too, and git run by the code under test."
   (agent-workspace-test--call "git" "config" "user.name" "T")
   (agent-workspace-test--call "git" "config" "user.email" "t@t"))
 
+(defun agent-workspace-test-worktree-entry (project dir)
+  "PROJECT's worktree DIR as git lists it, or nil."
+  (agent-workspace--git-run (agent-workspace--worktree-entry-steps project dir) project))
+
 (defun agent-workspace-test-bd-init-check ()
   "An error if bd init, just run in `default-directory', left anything
 uncommitted."

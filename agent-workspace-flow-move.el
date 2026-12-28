@@ -57,7 +57,6 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--bd-now "agent-workspace-issues")
-(declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
 (declare-function agent-workspace--issue "agent-workspace-issues")
 (declare-function agent-workspace--issue-agent "agent-workspace-issues")

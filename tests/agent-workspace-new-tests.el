@@ -384,7 +384,8 @@ the columns lined up across the groups."
                            ("builder" . project)
                            ("investigator" . starter) ("scribe" . starter)
                            ("broken" . out) ("local/scribe" . out))))
-          (should (equal (mapcar #'agent-workspace--role-group-title agent-workspace--role-groups)
+          (should (equal (mapcar #'agent-workspace--role-group-title
+                                 '(local project starter worker once crew save out))
                          '("local · .agent-shell/agent-workspace/roles" "project · .agent-workspace/roles"
                            "starters" "any role" "one job" "crews" "the project's crew · .agent-workspace/crew.json" "left out")))
           (should (equal (mapcar (lambda (row) (substring-no-properties (concat (nth 2 row) (nth 1 row) (nth 3 row))))

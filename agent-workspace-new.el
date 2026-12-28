@@ -88,7 +88,6 @@
 (declare-function agent-ui-even-glyphs "agent-ui-core")
 (declare-function vertico--goto "ext:vertico")
 (declare-function vertico--exhibit "ext:vertico")
-(defvar agent-workspace-permission-mode)
 (defvar vertico--candidates)
 
 ;; ====== VARIABLES ======
@@ -204,11 +203,6 @@ outside it)."
                                                       ready)))))
             roles)))
 
-(defconst agent-workspace--role-groups '(local project starter worker once crew save out)
-  "The role picker's groups, in order:
-where roles come from, a worker, an agent for one job, the crews, saving
-the crew as the project's, then the role and crew files left out.")
-
 (defconst agent-workspace--worker-row "Worker"
   "The role picker's row making a worker: an agent with no role of its own.")
 
@@ -229,7 +223,7 @@ local, project, starter, worker, once, crew, save, or out (left out)."
         (t (or (plist-get (plist-get (cdr fact) :spec) :origin) 'starter))))
 
 (defun agent-workspace--role-group-title (group)
-  "The role picker's divider for GROUP (`agent-workspace--role-groups')."
+  "The role picker's divider for GROUP (`agent-workspace--role-group')."
   (pcase group
     ('local (concat "local · " agent-workspace-local-roles-directory))
     ('project (concat "project · " agent-workspace-roles-directory))

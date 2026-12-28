@@ -59,7 +59,6 @@
 
 (declare-function agent-shell--start "agent-shell")
 (declare-function agent-shell-subscribe-to "agent-shell")
-(declare-function agent-shell-interrupt "agent-shell")
 (declare-function agent-shell-insert "agent-shell")
 (declare-function agent-shell-status "agent-shell")
 (declare-function agent-shell-steering-supported-p "agent-shell")

@@ -85,7 +85,6 @@
 (declare-function agent-workspace-event-text "agent-workspace-inbox")
 (declare-function agent-workspace--beads-p "agent-workspace-beads-watch")
 (declare-function agent-workspace--dispatch-get "agent-workspace-dispatch")
-(declare-function agent-workspace--queued-p "agent-workspace-free")
 (declare-function agent-workspace--dispatch-soon "agent-workspace-dispatch")
 (declare-function agent-workspace--typed-p "agent-workspace-free")
 (declare-function agent-workspace--used-p "agent-workspace-free")

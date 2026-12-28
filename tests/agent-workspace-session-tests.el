@@ -1464,7 +1464,7 @@ branch, a session started again; said (doom-pbk.35)."
       (should-not (file-exists-p (expand-file-name ".agent-shell/worktrees/grace/" project)))
       (let ((default-directory dir))
         (should (equal (agent-workspace-test-session--git "branch" "--show-current") "agent/ada")))
-      (should (string-prefix-p "agent ada, " (plist-get (agent-workspace--worktree-entry project dir) :locked)))
+      (should (string-prefix-p "agent ada, " (plist-get (agent-workspace-test-worktree-entry project dir) :locked)))
       (should (agent-workspace-test-session--state ada 'desk))
       (should (equal (buffer-name (agent-workspace-agent-buffer ada)) "ada · builder"))
       (should (= (length (agent-workspace-test-session--logged :start "ada")) 2))

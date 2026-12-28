@@ -67,7 +67,6 @@
 
 (declare-function agent-ui-canvas-buffer-name "agent-ui-canvas")
 (declare-function agent-ui-pane-attach-window "agent-ui-pane")
-(declare-function agent-ui-pane-detach "agent-ui-pane")
 (declare-function agent-ui-pane-cells "agent-ui-pane")
 (declare-function agent-ui-pane-view-name "agent-ui-pane")
 (declare-function agent-ui-pane-window-session "agent-ui-pane")

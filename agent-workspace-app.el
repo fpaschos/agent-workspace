@@ -49,7 +49,6 @@
 (require 'subr-x)
 (require 'agent-workspace)
 (require 'agent-workspace-core)
-(declare-function agent-workspace-app-commands "agent-workspace-keys")
 (declare-function agent-workspace--pause-mark "agent-workspace-pause")
 (declare-function agent-workspace-coordinator-remove "agent-workspace-coordinator-agents")
 (declare-function agent-workspace-crew-pause-state "agent-workspace-pause")

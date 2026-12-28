@@ -83,7 +83,6 @@
 (declare-function agent-ui-update "agent-ui-canvas")
 (declare-function agent-ui-ask-answer-text "agent-ui-ask")
 (declare-function agent-ui-ask-answered-text "agent-ui-ask")
-(declare-function agent-ui-canvas-buffer-name "agent-ui-canvas")
 (declare-function agent-ui-show-question "agent-ui-agent")
 (declare-function agent-shell-jump-to-latest-permission-button-row "agent-shell")
 

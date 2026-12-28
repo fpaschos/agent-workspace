@@ -83,7 +83,7 @@
 (defconst agent-workspace--repositories-directory ".agent-shell/repositories"
   "Where agents' worktrees of other repositories go, in their project.
 \(.agent-shell/ is kept out of its git: see
-`agent-workspace--keep-out-of-git'.)")
+`agent-workspace--keep-out-of-git-steps'.)")
 
 (defvar agent-workspace--repositories-labels (make-hash-table :test #'eq :weakness 'key)
   "Each agent's issue's labels, as bd said them when it was given it.

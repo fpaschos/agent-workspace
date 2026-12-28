@@ -74,7 +74,7 @@
   "Where agents' worktrees go, in their project.
 
 Where agents' worktrees go, in their project (.agent-shell/ is kept out
-of git: see `agent-workspace--keep-out-of-git')."
+of git: see `agent-workspace--keep-out-of-git-steps')."
   :type 'string
   :group 'agent-workspace)
 
@@ -255,11 +255,6 @@ the project nor an agent's branch gets a changed .gitignore."
       (write-region "\n# Agents' worktrees, transcripts (agent-shell)\n/.agent-shell/\n"
                     nil exclude t 'silent))))
 
-(defun agent-workspace--keep-out-of-git (project)
-  "PROJECT's .agent-shell/ kept out of git, if it isn't.
-See `agent-workspace--keep-out-of-git-steps'."
-  (agent-workspace--git-run (agent-workspace--keep-out-of-git-steps project) project))
-
 (defun agent-workspace-no-crew-reason (&optional directory)
   "Why DIRECTORY's project (default: `default-directory''s)
 can have no crew, or nil if it can: every agent needs a worktree,
@@ -309,14 +304,10 @@ As `agent-workspace--worktrees' has them."
     (nreverse worktrees)))
 
 (iter-defun agent-workspace--worktree-entry-steps (project dir)
-  "The steps of `agent-workspace--worktree-entry' for PROJECT's worktree DIR."
+  "The steps finding PROJECT's worktree DIR as git lists it, or nil."
   (let ((dir (file-name-as-directory (file-truename dir))))
     (seq-find (lambda (worktree) (equal (plist-get worktree :dir) dir))
               (iter-yield-from (agent-workspace--worktrees-steps project)))))
-
-(defun agent-workspace--worktree-entry (project dir)
-  "PROJECT's worktree DIR as git lists it, or nil."
-  (agent-workspace--git-run (agent-workspace--worktree-entry-steps project dir) project))
 
 (defun agent-workspace--worktree-lock (agent)
   "AGENT's worktree locked with its reason (`agent-workspace-worktree-reason').

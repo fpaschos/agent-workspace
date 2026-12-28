@@ -98,7 +98,6 @@
 (declare-function agent-ui-render "agent-ui-core")
 (declare-function agent-ui-context "agent-ui-core")
 (declare-function agent-ui-wrap "agent-ui-core")
-(declare-function agent-ui-even-glyphs "agent-ui-core")
 (declare-function magit-show-commit "ext:magit-diff")
 
 ;; ====== VARIABLES ======

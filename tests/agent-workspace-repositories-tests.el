@@ -83,7 +83,7 @@ Its id."
 
 (defun agent-workspace-test-repositories--locked (repository dir)
   "The reason REPOSITORY's worktree DIR is locked with, or nil."
-  (plist-get (agent-workspace--worktree-entry repository dir) :locked))
+  (plist-get (agent-workspace-test-worktree-entry repository dir) :locked))
 
 (defmacro agent-workspace-test-repositories--with (name repositories &rest body)
   "BODY in a project NAME (`project') whose issues the stand-in bd keeps,
@@ -481,7 +481,7 @@ as it ends."
       (should-not (file-exists-p dir))
       (should-not (file-exists-p (agent-workspace--repositories-dir grace)))
       (should (equal (agent-workspace-test-repositories--branches ui) '("main")))
-      (should-not (agent-workspace--worktree-entry ui dir))
+      (should-not (agent-workspace-test-worktree-entry ui dir))
       (should (member (format "grace removed its worktree of %s: task/%s-lexer holds nothing main hasn't" name one)
                       said))
       ;; Work in it: kept, said once.

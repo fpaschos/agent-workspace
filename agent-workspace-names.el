@@ -219,12 +219,6 @@ it (its role's name) doubled, as itself: the mode line's text."
                        (agent-workspace-file-agent))))
     (funcall agent-workspace-select-function agent)))
 
-(defun agent-workspace--show-session (agent)
-  "Show AGENT's session, if it runs."
-  (if (agent-workspace-live-p agent)
-      (pop-to-buffer (agent-workspace-agent-buffer agent))
-    (message "%s is %s" (agent-workspace-agent-name agent) (agent-workspace-state-text agent))))
-
 (defun agent-workspace-tab-prefix (buffer)
   "BUFFER's tab's start if it visits a file of an agent's worktree:
 the agent's avatar (a forgotten one's dimmed), then a space.  Else nil."
