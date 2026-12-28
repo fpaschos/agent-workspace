@@ -401,8 +401,9 @@ It returns a plist:
   each role its `:role` alone.
 - `:agents`, the crew's agents but those gone home, and `:running`, those of them that run.
 - `:workers`, its [workers](agents.md#workers). Of them: `:free`, those that would be given an issue now; `:starting`,
-  those that start; `:startable`, those that don't run, and would be given an issue once started again; `:idle`, those
-  that do nothing and hold no issue, `(AGENT . SINCE)`, the one idle the longest first.
+  those that start; `:ending`, those about to be free, their issue handed on and their turn ending, `(AGENT . UNTIL)`,
+  until when each counts as such, the latest first; `:startable`, those that don't run, and would be given an issue once
+  started again; `:idle`, those that do nothing and hold no issue, `(AGENT . SINCE)`, the one idle the longest first.
 - `:ready`, the ready issues that nobody has, each with its `:role`, in the order they're given out.
 - `:roles`, a plist for each role:
 

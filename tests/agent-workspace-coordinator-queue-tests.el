@@ -6,7 +6,7 @@
 ;; there for it.  The ready issues that a free agent would be given, by their
 ;; step in their flow, not those of nobody's role (an epic, a step of yours, a
 ;; script, a merge); since when, once read; those in progress and whose; the
-;; agents free, starting, to be started again, idle, being removed.  Not known:
+;; agents free, starting, about to be free, to be started again, idle, being removed.  Not known:
 ;; why.  What scaling makes of it is agent-workspace-scaling-decide-tests.el's.
 
 ;;; Code:
@@ -39,7 +39,8 @@ Its :role is by its labels alone."
              ((symbol-function 'make-process) (lambda (&rest args) (error "Run: %S" args)))
              ((symbol-function 'call-process) (lambda (&rest args) (error "Run: %S" args)))
              (agent-workspace--removals (make-hash-table :test #'eq))
-             (agent-workspace--queue-rested (make-hash-table :test #'eq)))
+             (agent-workspace--queue-rested (make-hash-table :test #'eq))
+             (agent-workspace--queue-ending (make-hash-table :test #'eq)))
      ,@body))
 
 (defun agent-workspace-test-queue--role (queue role)
@@ -114,6 +115,82 @@ all roles; not an agent with a role of its own, nor one made for one job."
           (let ((workers (agent-workspace-test-queue--workers (queue))))
             (should (equal (plist-get workers :free) '("bob")))
             (should (member "ivy" (plist-get workers :workers)))))))))
+
+(ert-deftest agent-workspace-coordinator-queue/about-to-be-free ()
+  "A worker whose issue went in the middle of its turn, for a short time: as
+it goes on, and as it's just over, its background looked for.  Free then, it's
+free alone.  Not one holding an issue, its loop off, its hand raised, asleep,
+being removed, or that something waits for; nor one in another turn."
+  (agent-workspace-test-queue nil
+    (let* ((agent-workspace--given (make-hash-table :test #'eq))
+           (time 1000.0)
+           (idle t) (queued nil)
+           (ken nil)
+           (data nil)
+           (begin (lambda ()
+                    ;; At work on b-1, then its issue handed on.
+                    (setq time 1000.0
+                          ken (agent-workspace-test-queue--agent "ken" "builder" 'working "b-1"))
+                    (agent-workspace--note-issue ken nil)))
+           (known (lambda ()
+                    (let ((queue (agent-workspace--queue-of "/p/" data (list ken) nil nil time)))
+                      (list (mapcar #'cdr (plist-get queue :ending)) (length (plist-get queue :free)))))))
+      (cl-letf (((symbol-function 'float-time) (lambda (&optional _) time))
+                ((symbol-function 'agent-workspace--idle-p) (lambda (_) idle))
+                ((symbol-function 'agent-workspace--queued-p) (lambda (_) queued))
+                ((symbol-function 'agent-workspace--issue-left) #'ignore)
+                ((symbol-function 'agent-workspace-once-p) #'ignore)
+                (agent-workspace--state-change-handlers nil)
+                (agent-workspace--change-handlers '(agent-workspace--queue-changed-h)))
+        (setq ken (agent-workspace-test-queue--agent "ken" "builder" 'working "b-1"))
+        (should (equal (funcall known) '(nil 0)))
+        (funcall begin)
+        (should (equal (funcall known) '((1030.0) 0)))
+        ;; Its time doesn't begin again, and ends.
+        (setq time 1029.0)
+        (agent-workspace--note-issue ken nil)
+        (should (equal (funcall known) '((1030.0) 0)))
+        (setq time 1030.0)
+        (should (equal (funcall known) '(nil 0)))
+        ;; Its turn over: what it left in the background looked for, then free.
+        (funcall begin)
+        (setq idle nil)
+        (agent-workspace--set-state ken 'done)
+        (should (equal (funcall known) '((1030.0) 0)))
+        (setq idle t)
+        (should (equal (funcall known) '(nil 1)))
+        ;; Another turn isn't that one's end.
+        (agent-workspace--set-state ken 'working)
+        (should (equal (funcall known) '(nil 0)))
+        ;; The issues fetched before have its issue in progress still, turn
+        ;; over or not; fetched since, it holds that one.
+        (funcall begin)
+        (setq data (list :started 999.0 :doing (list (agent-workspace-test-queue--issue "b-1" '("build") "ken"))))
+        (should (equal (funcall known) '((1030.0) 0)))
+        (agent-workspace--set-state ken 'done)
+        (should (equal (funcall known) '((1030.0) 0)))
+        (plist-put data :started 1001.0)
+        (should (equal (funcall known) '(nil 0)))
+        ;; One assigned to it is on its way to it.
+        (setq data (list :started 999.0 :ready (list (agent-workspace-test-queue--issue "b-2" '("build") "ken"))))
+        (should (equal (funcall known) '(nil 0)))
+        (setq data nil)
+        (dolist (state '(hand waiting stuck asleep))
+          (funcall begin)
+          (agent-workspace--set-state ken state)
+          (should-not (car (funcall known)))
+          (agent-workspace--set-state ken 'working)
+          (should-not (car (funcall known))))
+        (dolist (kept (list (lambda () (setf (agent-workspace-agent-loop ken) nil))
+                            (lambda () (setq queued t))
+                            (lambda () (puthash ken '("b-9" "Given" nil) agent-workspace--given))
+                            (lambda () (puthash ken (list :going nil) agent-workspace--removals))
+                            (lambda () (agent-workspace--note-issue ken "b-3"))))
+          (setq queued nil)
+          (funcall begin)
+          (should (car (funcall known)))
+          (funcall kept)
+          (should-not (car (funcall known))))))))
 
 (ert-deftest agent-workspace-coordinator-queue/what-no-agent-does ()
   "An issue at a step that code does, a script or a merge, or at one of yours,

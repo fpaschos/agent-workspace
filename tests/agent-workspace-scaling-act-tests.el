@@ -5,7 +5,8 @@
 ;; agent-workspace-scaling-act.el: with scaling on, the workers its decisions
 ;; ask for started, nobody asked.  With the lead alone, a ready issue brings
 ;; one agent, which takes it; one issue never brings two, its crew started
-;; again too; one more after the wait; one free takes it, whatever it did before;
+;; again too; one more after the wait; one free takes it, whatever it did before,
+;; one ending its turn too, for a short time;
 ;; an asleep one woken first; the last place kept; what's said, each once; the
 ;; pool brought up to its min and kept there; a start
 ;; that fails tried again later, the same agent; off, nothing; each thing it
@@ -429,6 +430,65 @@ saying why, and adds nobody; a review gets a worker there at once."
           (should (equal (agent-workspace-agent-role worker) "reviewer"))
           (agent-workspace-test-act--look project)
           (should (equal (agent-workspace-test-act--crew project) (list worker))))))))
+
+(defun agent-workspace-test-act--handed-on (project)
+  "A worker of PROJECT, its build handed on to review, its turn going on.
+The issues fetched since: (WORKER . ISSUE)."
+  (let ((id (agent-workspace-test-act--issue project "hold: the lexer" "build")))
+    (agent-workspace-test-act--fetch project)
+    (agent-workspace-test-act--look project)
+    (let ((worker (car (agent-workspace-test-act--crew project))))
+      (agent-workspace-test-act--wait
+       (lambda () (and (equal (agent-workspace-agent-issue worker) id)
+                       (eq (agent-workspace-agent-state worker) 'working))))
+      (agent-workspace-test-act--run "bd" "update" id "--assignee" "" "--status" "open"
+                                     "--remove-label" "build" "--add-label" "review")
+      (agent-workspace-test-act--fetch project)
+      (should-not (agent-workspace-agent-issue worker))
+      (should (eq (agent-workspace-agent-state worker) 'working))
+      (cons worker id))))
+
+(ert-deftest agent-workspace-scaling-act/a-review-to-one-ending-its-turn ()
+  "A worker hands its build on, and scaling looks before its turn ends: nobody
+is added, the status and the flow's pane say why, and it takes the review."
+  (agent-workspace-test-act "ending"
+    (pcase-let ((`(,worker . ,id) (agent-workspace-test-act--handed-on project))
+                (why "1 issue is ready, and a worker is about to be free: its turn is ending"))
+      (agent-workspace-test-act--look project)
+      (should (equal (agent-workspace-test-act--crew project) (list worker)))
+      (let ((reviewer (agent-workspace-test-act--status project "reviewer")))
+        (should (eq (plist-get reviewer :action) 'stay))
+        (should (equal (plist-get reviewer :why) why)))
+      (let ((wait (seq-find (lambda (wait) (equal (plist-get wait :role) "reviewer"))
+                            (agent-workspace--flow-scaling-waits project (float-time)))))
+        (should (equal (plist-get wait :why) why))
+        (should (numberp (plist-get wait :until))))
+      (agent-workspace-interrupt worker)
+      (agent-workspace-test-act--wait (lambda () (equal (agent-workspace-agent-issue worker) id)))
+      (should (equal (agent-workspace-agent-role worker) "reviewer"))
+      (agent-workspace-test-act--look project)
+      (should (equal (agent-workspace-test-act--crew project) (list worker))))))
+
+(ert-deftest agent-workspace-scaling-act/one-whose-turn-goes-on ()
+  "Its issue handed on, its turn goes on past the short time: it no longer
+counts, and the look set for then adds one, nothing else changed."
+  (agent-workspace-test-act "goes-on"
+    (let ((worker (car (agent-workspace-test-act--handed-on project)))
+          ;; The issues fetched meanwhile bring a look that sets it again.
+          (agent-workspace--scaling-moment 0.2)
+          (left (lambda ()
+                  (- (float-time (timer--time (agent-workspace--scaling-get project :timer))) (float-time)))))
+      (agent-workspace-test-act--look project)
+      (should (equal (agent-workspace-test-act--crew project) (list worker)))
+      (should (<= (funcall left) agent-workspace--queue-ending-most))
+      ;; Most of that time gone by: the look set is a moment away.
+      (puthash worker (- (float-time) agent-workspace--queue-ending-most -1) agent-workspace--queue-ending)
+      (agent-workspace-test-act--look project)
+      (should (equal (agent-workspace-test-act--crew project) (list worker)))
+      (should (<= (funcall left) 1))
+      (agent-workspace-test-act--wait (lambda () (= (length (agent-workspace-test-act--crew project)) 2)))
+      (should (eq (agent-workspace-agent-state worker) 'working))
+      (agent-workspace-test-act--made project))))
 
 (ert-deftest agent-workspace-scaling-act/one-asleep-woken-first ()
   "An agent of the role asleep, yours: woken, none added, not marked; one

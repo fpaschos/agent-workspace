@@ -26,8 +26,9 @@
 ;; What waits for each role of a crew, and the workers there for it, as the
 ;; coordinator knows it (`agent-workspace-coordinator-queue'): for each role,
 ;; the ready issues nobody has and since when, those in progress and whose; for
-;; all of them, the workers that are free, that start, that don't run, that are
-;; idle and since when.  Workers are one pool: each takes an issue of any role.
+;; all of them, the workers that are free, that start, that are about to be free,
+;; that don't run, that are idle and since when.  Workers are one pool: each
+;; takes an issue of any role.
 ;;
 ;; It says what is, and decides nothing: how many workers there should be is
 ;; scaling's (scaling-decide.el), which reads this alone, and no issue.
@@ -36,6 +37,11 @@
 ;; issue assigned to someone isn't in it, nor one that no agent does (an epic,
 ;; one at a step of yours, or at one that code does: a script, a merge), nor
 ;; one an agent just took, though the issues were fetched before.
+;;
+;; About to be free: a worker whose issue went (it handed it on with finish)
+;; while its turn goes on, for the few seconds that turn takes to end.  Until
+;; `agent-workspace--queue-ending-most' seconds after, no longer: its turn may
+;; go on to something else.
 ;;
 ;; From what Emacs has already: the issue list as last fetched, the pulse's
 ;; histories (since when each issue is ready) and closed issues (a role's
@@ -58,6 +64,7 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--at-rest-p "agent-workspace-free")
+(declare-function agent-workspace--rests-next-p "agent-workspace-free")
 (declare-function agent-workspace--dispatch-active-p "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--dispatch-get "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace-coordinator-leaving-p "agent-workspace-coordinator-agents")
@@ -72,6 +79,14 @@
 
 (defvar agent-workspace--queue-rested (make-hash-table :test #'eq :weakness 'key)
   "Since when each agent does nothing: an agent to a `float-time'.")
+
+(defconst agent-workspace--queue-ending-most 30
+  "Seconds after its issue went that a worker still in its turn ends it.
+Past them it isn't about to be free any more: it's at work.")
+
+(defvar agent-workspace--queue-ending (make-hash-table :test #'eq :weakness 'key)
+  "When each agent's issue went while its turn went on: to a `float-time'.
+Kept until it has another, or that turn is over and it does something else.")
 
 ;; ====== FREE, AND IDLE SINCE ======
 
@@ -94,6 +109,28 @@ isn't: it waits for you."
        (not (agent-workspace-coordinator-leaving-p agent))
        (not (agent-workspace--giving-id agent))
        (not (agent-workspace--queue-holds-p agent data))))
+
+(defun agent-workspace--queue-ending-until (agent data now)
+  "Until when AGENT, a worker, counts as about to be free by NOW, or nil.
+Its issue went while its turn went on, less than
+`agent-workspace--queue-ending-most' seconds ago, that turn still going on
+or just over, and nothing known keeps it from an issue then: its loop on,
+nothing queued, typed or on its way to it, not being removed, holding none of
+DATA's, the issues as fetched.  Not one that is free already
+\(`agent-workspace--queue-free-p')."
+  (when-let* ((since (gethash agent agent-workspace--queue-ending))
+              (until (+ since agent-workspace--queue-ending-most))
+              ((< now until))
+              ((memq (agent-workspace-agent-state agent) '(working desk done nap)))
+              ((agent-workspace--dispatch-active-p agent))
+              ((agent-workspace--rests-next-p agent))
+              ((not (agent-workspace-coordinator-leaving-p agent)))
+              ;; Fetched before its issue went, DATA has it in progress still.
+              ((not (agent-workspace--queue-holds-p
+                     agent (if (> (or (plist-get data :started) 0) since) data
+                             (list :ready (plist-get data :ready))))))
+              ((not (agent-workspace--queue-free-p agent data))))
+    until))
 
 (defun agent-workspace--queue-startable-p (agent data)
   "Non-nil if AGENT doesn't run, and once started again is given an issue.
@@ -126,16 +163,25 @@ DATA: the issues as fetched."
 
 (defun agent-workspace--queue-changed-h (agent what)
   "Keep since when AGENT does nothing, as WHAT (its state, its issue) changes.
+And since when it's about to be free: its issue gone in the middle of its
+turn, until its hand is raised, it waits on something or another turn starts.
 Its session started again at rest doesn't begin it anew: it did nothing
 before.  An issue taken from it does: until then it held one.  In
 `agent-workspace-change-functions'."
   (let ((state (agent-workspace-agent-state agent)))
     (pcase what
-      ('state (cond ((memq state agent-workspace--queue-rest)
+      ('state (when (or (not (memq state '(working desk done nap)))
+                        ;; From rest: another turn.
+                        (and (eq state 'working) (gethash agent agent-workspace--queue-rested)))
+                (remhash agent agent-workspace--queue-ending))
+              (cond ((memq state agent-workspace--queue-rest)
                      (agent-workspace--queue-rested-since agent (float-time)))
                     ((not (eq state 'waking))
                      (remhash agent agent-workspace--queue-rested))))
-      ('issue (when (memq state agent-workspace--queue-rest)
+      ('issue (cond ((agent-workspace-agent-issue agent) (remhash agent agent-workspace--queue-ending))
+                    ((and (eq state 'working) (not (gethash agent agent-workspace--queue-ending)))
+                     (puthash agent (float-time) agent-workspace--queue-ending)))
+              (when (memq state agent-workspace--queue-rest)
                 (puthash agent (float-time) agent-workspace--queue-rested))))))
 
 (defun agent-workspace--queue-rested-since (agent now)
@@ -211,6 +257,11 @@ nil while either isn't known."
      :workers workers
      :free (seq-filter (lambda (agent) (agent-workspace--queue-free-p agent data)) workers)
      :starting (seq-filter (lambda (agent) (agent-workspace--queue-starting-p agent data)) workers)
+     :ending (seq-sort-by #'cdr #'>
+                          (seq-keep (lambda (agent)
+                                      (when-let* ((until (agent-workspace--queue-ending-until agent data now)))
+                                        (cons agent until)))
+                                    workers))
      :startable (seq-sort-by (lambda (agent) (if (eq (agent-workspace-agent-state agent) 'asleep) 0 1)) #'<
                              (seq-filter (lambda (agent) (agent-workspace--queue-startable-p agent data)) workers))
      :idle (seq-sort-by #'cdr #'<
@@ -239,7 +290,9 @@ NOW: a `float-time', this moment's by default.  Return a plist:
 failed...), or nil; :agents, the crew's but those gone home; :running,
 those of them that run (not asleep, nor stuck and to be started again);
 :workers, its workers; of them, :free, those that would be given an issue now,
-:starting, those that start, and would be then, :startable, those that don't
+:starting, those that start, and would be then, :ending, those about to be
+free, ((AGENT . UNTIL)...), their issue handed on and their turn ending, each
+until when it counts as such, the latest first, :startable, those that don't
 run, and would be once started again, those asleep first, and :idle, those
 that do nothing and hold no issue, ((AGENT . SINCE)...), the one idle the
 longest first; :ready, the ready issues nobody has, each its :role, in the

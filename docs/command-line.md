@@ -319,7 +319,7 @@ The crew as it is. It works from any shell, an agent's too.
 | `action` | A role's: `add` (a new worker), `wake` (`agent`, started again) or `stay`. The pool's: `add` (up to its `min`), `remove` (one of `may_leave`) or `stay`. It's done within a minute, one worker at a time |
 | `why` | The reason, in words |
 | `may_leave` | The pool's: the workers that may go, each by its own idle time, the one idle the longest first: with `remove`, those that may go now; with `stay`, the one that goes at `until`. Never one at work |
-| `until` | When what it waits for is over (seconds since the epoch): its issues have waited long enough, the agent in `may_leave` has been idle long enough, its next try. Null: nothing, or nobody knows |
+| `until` | When what it waits for is over (seconds since the epoch): its issues have waited long enough, the agent in `may_leave` has been idle long enough, its next try, a worker [about to be free](agents.md#what-scaling-decides) no longer counts. Null: nothing, or nobody knows |
 | `limit`, `limit_why` | The [limit](agents.md#the-pools-limits) that stops one more now, whether it needs one or not, and that in words, or null: `max` (its role file's), `roles` (its own `max` in the options), `max_per_role`, `max_agents` or `last_place`. Null with `scales` true and nothing `stopped`: an issue labelled for it brings a worker, if none is free |
 | `min`, `max` | How many workers the pool keeps for it, and the most agents of it at once |
 | `add_after_minutes` | Its [waiting time](agents.md#its-options-for-scaling). Its first worker comes with no wait |

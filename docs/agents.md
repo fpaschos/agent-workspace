@@ -654,6 +654,9 @@ Two parts do this, each with its own job:
 - **When it looks:** a moment after the issues or the crew change, and every minute, while the crew runs here with its
   app open (shown or not). It starts one worker at a time, then looks again.
 - **A free worker first:** an issue that a free worker can take adds nobody, whatever that worker did before.
+- **One about to be free too:** a worker that has handed its issue on is still in its turn for a few seconds. It counts
+  as there to take an issue for up to 30 seconds. If its turn goes on past that, or it isn't free once the turn ends,
+  scaling adds a worker as usual, without waiting for another change.
 - **A new worker** has a name of its own and its loop on, whatever `agent-workspace-loop` says: the
   coordinator gives it the issue. The agent you're looking at stays the one selected. Its worktree is made in the
   background, as [one you make](#making-one)'s is: it's said as added once that's there.
@@ -858,8 +861,8 @@ gets one up to its `min`, or stays, with the reason in a sentence. Lisp can ask 
 ([`agent-workspace status`](command-line.md#status)): asking starts and removes nobody. A pool that loses one names
 those that may go. Which one does is up to [what each has unfinished](#what-it-removes).
 
-The issues that the free and the starting workers can take are left out first, in the order the coordinator gives them,
-within the same limits. What's below is about the others.
+The issues that the free workers, the starting ones and those about to be free can take are left out first, in the order
+the coordinator gives them, within the same limits. What's below is about the others.
 
 | A role | When |
 |---|---|
@@ -881,6 +884,9 @@ within the same limits. What's below is about the others.
 - **A free worker** would be given the next issue: its loop on, at rest (nothing typed at its prompt, queued or in
   the background), holding no issue, and not being removed. One whose turn ended with its issue still in progress isn't
   free: it's reminded, then you're asked ([No outcome reported](working-together.md#no-outcome-reported)).
+- **A worker about to be free** has handed its issue on, and its turn is ending. The reason says so: `1 issue is ready,
+  and a worker is about to be free: its turn is ending`. It counts for 30 seconds at most, and only if it would be given
+  an issue then: its loop on, nothing typed or queued, its hand not raised, and not being removed.
 - **The bottleneck** is the role whose issues have waited longest, of those that may still get a worker. Only it gets
   one more at a time. One whose last worker didn't start leaves its place to the next until its next try.
 - **Work held up further on** comes before that: a role gets no more while a role its work goes on to has issues waiting

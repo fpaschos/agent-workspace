@@ -91,6 +91,15 @@ its session to start again (`agent-workspace--give-fresh')."
        (not (gethash agent agent-workspace--given))
        (agent-workspace--idle-p agent)))
 
+(defun agent-workspace--rests-next-p (agent)
+  "Non-nil if nothing known keeps AGENT from resting once its turn is over.
+Nothing queued for it, nothing typed at its prompt, no issue being given it.
+What it left in the background is looked for only then."
+  (not (or (agent-workspace--queued-p agent)
+           (agent-workspace--typed-p agent)
+           (agent-workspace--giving-id agent)
+           (gethash agent agent-workspace--given))))
+
 (defun agent-workspace--idle-p (agent)
   "Non-nil if AGENT's session would lose nothing, started again now.
 Nothing of it in the background, nothing queued, nothing typed at its

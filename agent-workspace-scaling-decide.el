@@ -33,9 +33,14 @@
 ;; some, and lets go of those idle for long.
 ;;
 ;; FREE ONES FIRST (`agent-workspace--scaling-cover')
-;; An issue that a worker who's free, or starting, can take adds nobody: each
-;; takes one, in the order the coordinator gives them out, within the same
-;; limits.  What's below is about the issues left.
+;; An issue that a worker who's free, starting, or about to be free can take
+;; adds nobody: each takes one, in the order the coordinator gives them out,
+;; within the same limits.  What's below is about the issues left.
+;;
+;; About to be free: it handed its issue on, and its turn is ending (the
+;; queue's :ending).  Only for a short time: its turn going on past it, or
+;; ending with the worker not free, it covers none, and one is added as if it
+;; weren't there.  scaling-act.el looks again as that time is over.
 ;;
 ;; A ROLE'S RULES (`agent-workspace--scaling-judge')
 ;; - Never: a role that leads, one without labels, one of exclude_roles.
@@ -75,7 +80,7 @@
 ;; The coordinator's queue, and nothing else of the issues
 ;; (`agent-workspace-coordinator-queue', coordinator-queue.el): what's ready
 ;; for each role and since when, what's in progress and whose, which workers are
-;; free, start, may be started again or are idle.
+;; free, start, are about to be free, may be started again or are idle.
 ;; `agent-workspace--scaling-facts' makes figures of it, with the flows (where a
 ;; role's work goes on to) and the tries that failed.  No bd command is run or
 ;; waited for.  What isn't known yet adds nobody: a wait counts once its issue's
@@ -188,15 +193,18 @@ oldest of them became ready, a `float-time', nil while no history says;
 (defun agent-workspace--scaling-workers (project queue now)
   "What's to know of PROJECT's workers at NOW, by QUEUE: a plist.
 :count, how many there are, asleep too; :free, how many the coordinator would
-give an issue now, :starting, how many once they've started; :startable, the
-names of those to start again before one is added, those asleep first; :idle,
-how many are idle; :pinned, how many are pinned, and :going, the idle ones
-that aren't, each with since when, the one idle the longest first, the order
-they go in: ((\"linus\" . 1766512800.0)...); :tried-until, when the next try to
-add one up to the min may be, the last one failed, or nil."
+give an issue now, :starting, how many once they've started; :ending, until
+when each of those about to be free counts as such, the latest first;
+:startable, the names of those to start again before one is added, those
+asleep first; :idle, how many are idle; :pinned, how many are pinned, and
+:going, the idle ones that aren't, each with since when, the one idle the
+longest first, the order they go in: ((\"linus\" . 1766512800.0)...);
+:tried-until, when the next try to add one up to the min may be, the last one
+failed, or nil."
   (list :count (length (plist-get queue :workers))
         :free (length (plist-get queue :free))
         :starting (length (plist-get queue :starting))
+        :ending (mapcar #'cdr (plist-get queue :ending))
         :startable (mapcar #'agent-workspace-agent-name (plist-get queue :startable))
         :idle (length (plist-get queue :idle))
         :pinned (seq-count #'agent-workspace-pinned-p (plist-get queue :workers))
@@ -296,28 +304,35 @@ More than its add_after_minutes, no worker about to take one."
 
 (defun agent-workspace--scaling-cover (facts)
   "Who takes which of FACTS' ready issues, nobody added: (ROWS . POOL).
-Each worker that's free takes one, then each that starts, in the order the
-coordinator gives them out, within the pool's limits.  ROWS: FACTS' roles,
-each with :covered, how many of its ready issues are so taken, and :soon,
-non-nil if by one that starts; POOL: FACTS' once they are."
+Each worker that's free takes one, then each that starts, then each about to
+be free, in the order the coordinator gives them out, within the pool's
+limits.  ROWS: FACTS' roles, each with :covered, how many of its ready issues
+are so taken, :soon, non-nil if by one that starts, and :ending, if by one
+about to be free, until when it counts as such; POOL: FACTS' once they are."
   (let* ((pool (plist-get facts :pool))
-         (free (or (plist-get (plist-get facts :workers) :free) 0))
-         (spare (+ free (or (plist-get (plist-get facts :workers) :starting) 0)))
+         (workers (plist-get facts :workers))
+         ;; Those about to be free the latest first: a role's last one is the
+         ;; first that no longer counts.
+         (takers (append (make-list (or (plist-get workers :free) 0) 'free)
+                         (make-list (or (plist-get workers :starting) 0) 'starting)
+                         (plist-get workers :ending)))
          (takeable (cl-loop for row in (plist-get facts :roles)
                             when (and (plist-get row :labels) (not (plist-get row :leads)))
                             collect (plist-get row :role)))
          (covered nil)
-         (soon nil))
+         (soon nil)
+         (ending nil))
     (dolist (role (plist-get facts :ready))
-      (when (and (> spare 0) (member role takeable) (not (agent-workspace--pool-full pool role)))
+      (when (and takers (member role takeable) (not (agent-workspace--pool-full pool role)))
         (cl-incf (alist-get role covered 0 nil #'equal))
-        (when (<= free 0) (push role soon))
-        (setq free (1- free)
-              spare (1- spare)
-              pool (agent-workspace--pool-with pool role))))
+        (pcase (pop takers)
+          ('starting (push role soon))
+          ((and until (pred numberp)) (setf (alist-get role ending nil nil #'equal) until)))
+        (setq pool (agent-workspace--pool-with pool role))))
     (cons (mapcar (lambda (row)
                     (append (list :covered (alist-get (plist-get row :role) covered 0 nil #'equal)
-                                  :soon (and (member (plist-get row :role) soon) t))
+                                  :soon (and (member (plist-get row :role) soon) t)
+                                  :ending (alist-get (plist-get row :role) ending nil nil #'equal))
                             row))
                   (plist-get facts :roles))
           pool)))
@@ -365,12 +380,13 @@ more, one more; stay.  WHY in words, a sentence without its role.  UNTIL, as
          (issues (agent-workspace--scaling-ready-text row)))
     (cond
      ((and (= ready 0) (not (agent-workspace--scaling-out row options))) (list 'stay "no issue is ready for it"))
-     ;; Free, or starting: no role is asked whether it scales.
+     ;; Free, or soon: no role is asked whether it scales.
+     ((plist-get row :ending)
+      (list 'stay (format "%s, and a worker is about to be free: its turn is ending" issues) (plist-get row :ending)))
+     ((plist-get row :soon) (list 'stay (format "%s, and a worker is starting already" issues) t))
      ((> covered 0)
-      (if (plist-get row :soon)
-          (list 'stay (format "%s, and a worker is starting already" issues) t)
-        (list 'stay (format "%s, and %s free to take the next" issues
-                            (if (= covered 1) "1 worker is" (format "%d workers are" covered))))))
+      (list 'stay (format "%s, and %s free to take the next" issues
+                          (if (= covered 1) "1 worker is" (format "%d workers are" covered)))))
      ((agent-workspace--scaling-out row options) (list 'stay (agent-workspace--scaling-out row options)))
      ((= (plist-get row :running) 0)
       (list 'first (concat issues " for it, and no worker is busy with one")))
@@ -576,7 +592,8 @@ max (its role file's), roles (its own in the options), max-per-role,
 max-agents or last-place (`agent-workspace--pool-full'), :held saying it in
 words; :until, while it stays only for now, when what it waits for is over,
 a `float-time' (t: nobody knows): its issues have waited long enough, its
-next try, or a worker has been idle long enough, :agents then that one:
+next try, a worker about to be free no longer counts, or a worker has been
+idle long enough, :agents then that one:
 
   (:role \"reviewer\" :action stay :limit max-per-role
    :held \"3 reviewers run already, and max_per_role is 3\"

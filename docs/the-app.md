@@ -554,7 +554,8 @@ Scaling now has a row for:
 - **the idle workers:** the one that goes next, and when, also while another works: `linus has been
   idle for 6m: it goes after down_to_one_after_minutes (10)`, until `22:46`. Once it's time, that it goes at the next
   look, or why it stays: `but it stays: its hand is raised`;
-- **issues waiting:** when one more worker comes, or why none does: the work is held up further on, say;
+- **issues waiting:** when one more worker comes, or why none does: the work is held up further on, or a worker is about
+  to be free, say;
 - **a limit** that stops a worker the role needs, in the warning colour, the last place too;
 - **a worker that didn't start:** when the next try is.
 

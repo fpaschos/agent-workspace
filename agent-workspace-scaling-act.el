@@ -35,7 +35,8 @@
 ;; WHEN IT LOOKS
 ;; While the crew runs, its app open and its switch on: a moment after its
 ;; issues are fetched, or an agent changes (its state, its issue, its loop,
-;; one made or gone), a burst of them once; and every minute, for the waits.
+;; one made or gone), a burst of them once; and every minute, for the waits;
+;; as one about to be free no longer counts, an issue ready for it.
 ;; Off, no timer runs.  What's asked is what Emacs knows already; the ready
 ;; issues' histories (since when each waits) are read each minute by the
 ;; coordinator, in the background, only those not read yet, its app shown or
@@ -334,7 +335,8 @@ SOON: for a change."
 (defun agent-workspace--scaling-look (project)
   "Look at PROJECT's queues: one worker started if they need it; then again.
 None started: one asked to be removed if they don't.  In a moment
-if one was started, else in a minute.  No longer scaled: stopped.  Its crew
+if one was started, else in a minute, or once a worker about to be free no
+longer counts, issues waiting.  No longer scaled: stopped.  Its crew
 paused: nothing, until a look after Resume.
 Its role files checked once (`agent-workspace--roles-checked')."
   (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
@@ -373,6 +375,10 @@ An issue ready for it calls that off: one more would be one too many."
             (agent-workspace--scaling-next project agent-workspace--scaling-moment t))
         (agent-workspace--scaling-leave project decisions now)
         (when (seq-some (lambda (row) (> (plist-get row :ready) 0)) (plist-get facts :roles))
+          ;; Not in place of a look in a moment, for what this one changed.
+          (when-let* (((not (agent-workspace--scaling-get project :soon)))
+                      (until (car (last (plist-get (plist-get facts :workers) :ending)))))
+            (agent-workspace--scaling-next project (min agent-workspace--scaling-every (max 0 (- until now))) nil))
           (agent-workspace-coordinator-queue-read project))))))
 
 ;; ====== ITS HOOKS ======

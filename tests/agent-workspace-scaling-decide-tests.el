@@ -44,6 +44,7 @@ said."
 (defun agent-workspace-test-decide--facts (rows options)
   "The facts of ROWS, a crew of workers alone, and what OPTIONS say of it.
 Beside the workers busy with ROWS' issues: :free and :starting, how many;
+:ending, in how many minutes each about to be free no longer counts;
 :startable, names; :rests, the idle ones that aren't pinned, the longest
 idle first: \((\"ken\" . 20) (\"ada\" . 4)), in minutes; :pinned, how many
 idle ones are.  :crew and :crew-up, how many agents it has, and that run;
@@ -56,7 +57,8 @@ idle ones are.  :crew and :crew-up, how many agents it has, and that run;
            (rests (funcall get :rests))
            (pinned (or (funcall get :pinned) 0))
            (free (or (funcall get :free) 0))
-           (up (+ busy (max free (- (+ (length rests) pinned) (length startable))) (or (funcall get :starting) 0)))
+           (up (+ busy (max free (- (+ (length rests) pinned) (length startable))) (or (funcall get :starting) 0)
+                  (length (funcall get :ending))))
            (count (or (funcall get :count) (+ up (length startable))))
            (counts (mapcar (lambda (row) (cons (plist-get row :role) (plist-get row :running))) rows)))
       (list :roles rows
@@ -70,6 +72,7 @@ idle ones are.  :crew and :crew-up, how many agents it has, and that run;
                                        rows)
                         :options options)
             :workers (list :count count :free free :starting (or (funcall get :starting) 0) :startable startable
+                           :ending (mapcar #'agent-workspace-test-decide--in (funcall get :ending))
                            :idle (+ (length rests) pinned) :pinned pinned
                            :going (mapcar (pcase-lambda (`(,name . ,minutes))
                                             (cons name (agent-workspace-test-decide--ago minutes)))
@@ -143,6 +146,36 @@ one, in the order they're given out."
   (should (eq (nth 1 (agent-workspace-test-decide--one
                       (agent-workspace-test-decide--row "builder" :running 3 :ready 2 :waited 300 :left 40) :free 1))
               'max-per-role)))
+
+(ert-deftest agent-workspace-scaling-decide/one-about-to-be-free-adds-nobody ()
+  "An issue that a worker whose turn is ending can take adds nobody, until that
+no longer counts; two issues and one such worker add one, within the limits.
+Those free and starting take theirs first."
+  (cl-flet ((roles (&rest options)
+              (apply #'agent-workspace-test-decide--all
+                     (list (agent-workspace-test-decide--row "builder" :running 0 :ready 1 :waited 300)
+                           (agent-workspace-test-decide--row "reviewer" :running 0 :ready 1 :waited 300))
+                     options))
+            (actions (decisions) (mapcar (lambda (one) (plist-get one :action)) decisions)))
+    (let ((decided (roles :ending '(0.4))))
+      (should (equal (actions decided) '(stay add)))
+      (should (equal (agent-workspace-test-decide--said (car decided))
+                     '(stay nil "1 issue is ready, and a worker is about to be free: its turn is ending")))
+      (should (= (plist-get (car decided) :until) (agent-workspace-test-decide--in 0.4))))
+    (should (equal (mapcar (lambda (one) (plist-get one :limit)) (roles :ending '(0.4) :crew 8))
+                   '(nil max-agents)))
+    ;; Each its own; a role's, the first that no longer counts.
+    (should (equal (mapcar (lambda (one) (plist-get one :until)) (roles :ending '(0.4 0.2)))
+                   (list (agent-workspace-test-decide--in 0.4) (agent-workspace-test-decide--in 0.2))))
+    (should (= (plist-get (car (agent-workspace-test-decide--all
+                                (list (agent-workspace-test-decide--row "builder" :running 0 :ready 2))
+                                :ending '(0.4 0.2)))
+                          :until)
+               (agent-workspace-test-decide--in 0.2)))
+    (should (equal (mapcar (lambda (one) (plist-get one :why)) (roles :free 1 :ending '(0.4)))
+                   '("1 issue is ready, and 1 worker is free to take the next"
+                     "1 issue is ready, and a worker is about to be free: its turn is ending")))
+    (should (equal (actions (roles)) '(add add)))))
 
 ;; ====== A ROLE'S RULES ======
 
