@@ -27,7 +27,6 @@
 (require 'agent-workflow-parts nil t)
 
 (defvar agent-ui-trust-file)
-(defvar agent-workspace--flow-pane-of)
 
 (defvar agent-workspace-test-steps--merges nil "The merges asked for, the last first: (BRANCH . KEYS).")
 (defvar agent-workspace-test-steps--results nil

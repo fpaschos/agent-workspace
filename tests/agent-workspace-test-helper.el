@@ -299,12 +299,6 @@ still unread; Emacs reads what's left before it runs the sentinel."
 
 ;; ====== FILES ======
 
-(defun agent-workspace-test-file (name content)
-  "Write CONTENT to NAME in the temp folder; return its path."
-  (let ((file (agent-workspace-test-tmp-file name)))
-    (with-temp-file file (insert content))
-    file))
-
 (defun agent-workspace-test-json-lines (file)
   "FILE's lines, a JSON object each (JSON Lines), as plists.
 Null and false nil, arrays lists; nil if there's no FILE.  Only the

@@ -17,9 +17,6 @@
 (setenv "GIT_CONFIG_GLOBAL" "/dev/null")
 (setenv "GIT_CONFIG_NOSYSTEM" "1")
 
-(defconst agent-workspace-test-session--mock agent-workspace-test-stand-in
-  "The stand-in agent.")
-
 ;; ====== HELPERS ======
 
 (defvar agent-workspace-test-session--log nil "The stand-in's log file, this test's.")

@@ -122,9 +122,8 @@
 ;; agent-workspace.el's; saved.el's, loaded after.
 (defvar agent-workspace-loop)
 (defvar agent-workspace--crew-loading)
-;; give.el's, beads-watch.el's.
+;; give.el's.
 (defvar agent-workspace--given)
-(defvar agent-workspace--beads-watches)
 
 ;; ====== VARIABLES ======
 

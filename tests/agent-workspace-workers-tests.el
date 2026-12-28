@@ -16,7 +16,6 @@
 (require 'agent-workspace-test-helper)
 (require 'agent-workspace-dispatch-helper)
 
-(defvar agent-workspace--request-asker)
 
 ;; ====== HELPERS ======
 

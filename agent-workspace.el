@@ -225,8 +225,9 @@ the starters of the same name."
 ;; gave it first, else the next ready one, of any role with labels that doesn't
 ;; lead, within the pool's limits (agent-workspace-coordinator-pool.el), claimed
 ;; for it (two never get the same one), on its branch (see ITS BRANCHES), its
-;; session fresh for it. None left: it naps (☾ "napping: nothing to do"), said once in the
-;; room and notified, and wakes when one comes (.beads changing; a look every
+;; session fresh for it. None left: it naps (☾ "napping: nothing to do"), said
+;; once in the room and notified, and wakes when one comes (.beads changing; a
+;; look every
 ;; `agent-workspace-loop-check' minutes). A failure (its turn's error, its
 ;; session not started, bd failing, changes not committed in its worktree:
 ;; nothing claimed) is tried again

@@ -101,10 +101,6 @@ after; agents' sessions plain buffers, at the desk; treemacs stood in for
   (agent-workspace--activity-event
    agent `((:event . tool-call-update) (:data . ((:tool-call . ((:kind . ,kind))))))))
 
-(defun agent-workspace-test-sidebar--bar-column (lane)
-  "Where LANE's │ goes: the space before it, aligned."
-  (get-text-property (1- (string-search "│" lane)) 'display lane))
-
 ;; ====== ITS LINES ======
 
 (ert-deftest agent-workspace-sidebar/the-minimap-s-lines ()

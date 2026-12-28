@@ -63,7 +63,6 @@
 (require 'agent-workspace-core)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
-(declare-function agent-workspace--app "agent-workspace-app")
 (declare-function agent-workspace--inbox-button "agent-workspace-inbox")
 (declare-function agent-workspace-issues-data "agent-workspace-issues")
 (declare-function agent-workspace--ordered "agent-workspace-app")
