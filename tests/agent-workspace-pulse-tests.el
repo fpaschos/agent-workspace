@@ -1423,7 +1423,8 @@ look, and by the next fetch."
               (should (= (funcall pass fetch) 1))
               (should (= (funcall pass look) 1))
               (should (= (funcall pass (lambda () (agent-workspace--activity-pane-open app))) 1))
-              (should (< (car (benchmark-run 1 (funcall pass look))) 0.1))
+              ;; The fastest of five: a machine busy with other work slows one at times.
+              (should (< (cl-loop repeat 5 minimize (car (benchmark-run 1 (funcall pass look)))) 0.1))
               (funcall edit "making")
               (funcall pass look)
               (should (equal (funcall kept) "making"))
