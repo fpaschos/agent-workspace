@@ -1985,7 +1985,7 @@ started once its own is there; one that can't be made: stuck, saying why."
     (agent-workspace-close project)
     (dolist (name '("ada" "ken" "liz"))
       (agent-workspace-test-dispatch--run "git" "worktree" "remove" "--force" "--force"
-                                       (concat ".agent-shell/worktrees/builder-" name)))
+                                       (concat ".agent-shell/worktrees/" name)))
     (write-region "" nil (expand-file-name ".agent-shell/worktrees/ken" project) nil 'silent)
     (agent-workspace-test-dispatch--both-slow
       (should (quick (lambda () (agent-workspace--crew-start project))))
