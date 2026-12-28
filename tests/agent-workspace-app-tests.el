@@ -3506,8 +3506,8 @@ issues under it 2 columns further in (their type column, their wrapped
 second row too); epics by their first issue (a P1 brings one up), issues by
 priority; a subtask under its nearest epic; none open, under \"no epic\",
 last; a group with no epic as it was; an epic with nothing ready not shown.
-IN PROGRESS, BLOCKED and DONE TODAY not split so. A narrow list cuts an
-epic's title with …."
+IN PROGRESS and BLOCKED split so too (the-issues-blocked-by-role-and-epic),
+DONE TODAY not.  A narrow list cuts an epic's title with …."
   (agent-workspace-test-app "epics"
     (agent-workspace-test-app--crew '("ada" "builder"))
     (agent-workspace-open t)
@@ -3533,11 +3533,13 @@ epic's title with …."
                        "  for any role  1"
                        "    c a-1 Docs"
                        "")))
-      ;; The rest as it was: no epic's heading, the type at column 4.
-      (should (member " ▌A t w-1 On it" text))
-      (should (member "    t x-1 Waits b-1" text))
+      (should (equal (seq-take text 5)
+                     '(" ▾ IN PROGRESS (1)" "  ⚙ builders  1" "    e e-1 Agent workspace: enhancements 1"
+                       "   ▌A t w-1 On it" "")))
+      (should (equal (seq-take (member " ▾ BLOCKED (1)" text) 5)
+                     '(" ▾ BLOCKED (1)" "  no role  1" "    e e-4 Nothing ready in it 1" "      t x-1 Waits b-1" "")))
+      ;; DONE TODAY as it was: no epic's heading, the type at column 4.
       (should (member " ▌A t d-1 Set up ada" (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
-      (should-not (seq-some (lambda (line) (string-search "e-4" line)) text))
       ;; A heading carries its epic and its role; the type's look, the epic's.
       (let ((heading (seq-find (lambda (line) (string-search "e-1 Agent" line)) lines)))
         (should (equal (get-text-property 0 'agent-workspace-epic heading) '(:id "e-1" :title "Agent workspace: enhancements")))
@@ -3549,6 +3551,130 @@ epic's title with …."
         ;; A column between it and its count (doom-pbk.84).
         (should (member "    e e-1 Agent workspace: e… 3" narrow))
         (should (member "  ⚙ builders  6" narrow))))))
+
+(defconst agent-workspace-test-app--blocked
+  (let ((after (lambda (id) (vector `((type . "blocks") (depends_on_id . ,id))))))
+    (list :all (agent-workspace-test-app--bd-json
+                '(:id "e-1" :title "The parser" :status "open" :issue_type "epic")
+                '(:id "e-2" :title "The lexer" :status "open" :issue_type "epic")
+                '(:id "w-1" :title "Its errors" :status "in_progress" :assignee "rex" :issue_type "task")
+                '(:id "w-2" :title "Its tables" :status "in_progress" :assignee "zoe" :issue_type "task"
+                  :labels ["build"])
+                '(:id "w-3" :title "Its tokens" :status "in_progress" :assignee "ada" :issue_type "task"
+                  :parent "e-1" :labels ["build"])
+                '(:id "r-1" :title "Its tree" :status "open" :issue_type "task" :parent "e-1" :labels ["build"])
+                (list :id "x-1" :title "Release" :status "open" :issue_type "task"
+                      :dependencies (funcall after "r-1"))
+                (list :id "x-2" :title "Read it" :status "open" :issue_type "task" :parent "e-1" :labels ["review"]
+                      :dependencies (funcall after "w-3"))
+                (list :id "x-3" :title "Loose" :status "open" :issue_type "bug" :labels ["build"]
+                      :dependencies (funcall after "w-2"))
+                (list :id "x-4" :title "Its nodes" :status "open" :issue_type "task" :parent "e-1" :labels ["build"]
+                      :dependencies (funcall after "w-3"))
+                (list :id "x-5" :title "Its states" :status "open" :issue_type "task" :parent "e-2" :labels ["build"]
+                      :dependencies (funcall after "x-4"))
+                (list :id "x-6" :title "Its leaves" :status "open" :issue_type "task" :parent "e-1" :labels ["build"]
+                      :dependencies (funcall after "x-4")))
+          :ready (agent-workspace-test-app--bd-json '(:id "r-1"))
+          :done nil))
+  "What bd answers, issues in progress and blocked: of 2 epics and none, for
+2 roles and none (x-1), e-1's in progress, ready and blocked.")
+
+(ert-deftest agent-workspace-app/the-issues-blocked-by-role-and-epic ()
+  "BLOCKED by the role each issue's labels are for, in the roles' order,
+\"no role\" last, none flagged; there and in IN PROGRESS, each role's split
+by epic as in READY, \"no epic\" last, and with no open epic, not.  Under
+an epic, its agent's avatar and what blocks it as before."
+  (agent-workspace-test-app "blocked"
+    (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder") '("rex" "reviewer"))))
+      (let* ((lines (agent-workspace--issues-lines
+                     project (agent-workspace--issues-parse project agent-workspace-test-app--blocked) 49))
+             (text (agent-workspace-test-app--text lines)))
+        (should (equal (mapcar (lambda (line) (replace-regexp-in-string " +zoe\\'" " zoe" line))
+                               (seq-take text 9))
+                       '(" ▾ IN PROGRESS (3)"
+                         "  ⚙ builders  2"
+                         "    e e-1 The parser 1"
+                         "   ▌A t w-3 Its tokens"
+                         "    no epic 1"
+                         "      t w-2 Its tables zoe"
+                         "  ◎ reviewers  1"
+                         " ▌R t w-1 Its errors"
+                         "")))
+        (should (equal (seq-take (member " ▾ BLOCKED (6)" text) 15)
+                       '(" ▾ BLOCKED (6)"
+                         "  ⚙ builders  4"
+                         "    e e-1 The parser 2"
+                         "      t x-4 Its nodes w-3"
+                         "      t x-6 Its leaves x-4"
+                         "    e e-2 The lexer 1"
+                         "      t x-5 Its states x-4"
+                         "    no epic 1"
+                         "      b x-3 Loose w-2"
+                         "  ◎ reviewers  1"
+                         "    e e-1 The parser 1"
+                         "      t x-2 Read it w-3"
+                         "  no role  1"
+                         "    t x-1 Release r-1"
+                         "")))
+        (should (eq (get-text-property 0 'agent-workspace-agent
+                                       (seq-find (lambda (line) (string-search "w-3 Its" line)) lines))
+                    ada))
+        ;; What blocks one: a link reading that issue.
+        (let ((row (seq-find (lambda (line) (string-search "x-4 Its" line)) lines)))
+          (should (equal (get-text-property (string-search "w-3" row) 'agent-workspace-issues-link row)
+                         '(issue . "w-3"))))
+        ;; Folded: its heading alone.
+        (should (equal (seq-filter (lambda (line) (string-search "BLOCKED" line))
+                                   (agent-workspace-test-app--text
+                                    (agent-workspace--issues-lines
+                                     project (agent-workspace--issues-parse project agent-workspace-test-app--blocked)
+                                     49 '(blocked))))
+                       '(" ▸ BLOCKED (6)")))))))
+
+(ert-deftest agent-workspace-app/an-epic-s-heading-in-several-sections ()
+  "An epic with a heading in IN PROGRESS, READY and BLOCKED, and there under
+2 roles: drawn again, the cursor stays on the one it was on; RET opens the
+epic, TAB folds that section.  j goes over the headings; the selected
+agent's issue is found under its epic."
+  (agent-workspace-test-app "several"
+    (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder") '("rex" "reviewer"))))
+      (agent-workspace-open t)
+      (with-current-buffer "*issues · several*"
+        (setq agent-workspace--issues-data
+              (agent-workspace--issues-parse project agent-workspace-test-app--blocked))
+        (agent-workspace--issues-redraw project)
+        (let ((window (get-buffer-window (current-buffer) t))
+              (lines nil)
+              (opened nil))
+          (goto-char (point-min))
+          (while (not (eobp))
+            (when (equal (plist-get (get-text-property (point) 'agent-workspace-epic) :id) "e-1")
+              (push (line-number-at-pos) lines))
+            (forward-line 1))
+          (should (= (length lines) 4))
+          (dolist (line lines)
+            (goto-char (point-min))
+            (forward-line (1- line))
+            (set-window-point window (point))
+            (agent-workspace--issues-redraw project)
+            (should (= (line-number-at-pos) line))
+            (cl-letf (((symbol-function 'agent-workspace--reader-show)
+                       (lambda (_project id &rest _) (push id opened))))
+              (agent-workspace-issue-open)))
+          (should (equal opened '("e-1" "e-1" "e-1" "e-1")))
+          (should (agent-workspace--issues-goto-agent ada))
+          (should (equal (plist-get (get-text-property (point) 'agent-workspace-issue) :id) "w-3"))
+          (agent-workspace--issues-goto-id "x-6")
+          (dolist (id '("x-5" "x-3" "x-2" "x-1"))
+            (agent-workspace-issue-next)
+            (should (equal (plist-get (get-text-property (point) 'agent-workspace-issue) :id) id)))
+          ;; On its last heading, the reviewers' in BLOCKED.
+          (goto-char (point-min))
+          (forward-line (1- (car lines)))
+          (agent-workspace-issue-fold)
+          (should (memq 'blocked agent-workspace--issues-folded))
+          (should (eq (get-text-property (point) 'agent-workspace-section) 'blocked)))))))
 
 (ert-deftest agent-workspace-app/the-issues-section-counts ()
   "A section's heading: its name, then its count in parentheses, open or
@@ -3680,8 +3806,8 @@ title whole (doom-pbk.200)."
                        "      t b-7 its keys"
                        "      t b-8 Lost: its epic not fetched"
                        "")))
-      (should (member " ▌A t w-1 on it" text))
-      (should (member "    t x-1 waits b-1" text))
+      (should (member "   ▌A t w-1 on it" text))
+      (should (member "      t x-1 waits b-1" text))
       (let ((done (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
         (should (member " ▌A t d-1 set up ada" done))
         (should (member " ▌A e e-0 Docs: the app ada" done)))
@@ -3731,7 +3857,7 @@ full. A long title's second row starts under its title, as before."
     (let* ((lines (agent-workspace--issues-lines project (agent-workspace-test-app--prefixed project) 49))
            (text (agent-workspace-test-app--text lines))
            (done (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
-      (should (member " ▌A t pbk.196 on it" text))
+      (should (member "   ▌A t pbk.196 on it" text))
       (should (equal (seq-take (member " ▾ READY (2)" text) 6)
                      '(" ▾ READY (2)"
                        "  ⚙ builders  2"
@@ -3765,7 +3891,7 @@ full. A long title's second row starts under its title, as before."
                                                          49)
                           (agent-workspace--issues-lines project (agent-workspace-test-app--prefixed project "") 49)))
         (let ((text (agent-workspace-test-app--text full)))
-          (should (member " ▌A t doom-pbk.196 on it" text))
+          (should (member "   ▌A t doom-pbk.196 on it" text))
           (should (member "    e doom-pbk Agent workspace: enhancements 1" text))
           (should (member "    t doom-qkl4 Waits doom-pbk.199 other-x1" text)))))
     ;; A second row under its title, the id shorter.

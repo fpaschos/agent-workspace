@@ -50,16 +50,19 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
   <img src="images/issues.png" width="300" alt="The issues: in progress by role with their agents, ready by role and epic, blocked, done today, each section with its count; below the list, an issue read: who holds it, the roles it went through, its acceptance criteria and its story">
 </p>
 
-- **In progress:** grouped by the role of the agent on it, which says the step the issue is at. Each role's heading has
-  its icon and how many of its issues are there, as under Ready, in the same order. Each issue has its agent's avatar on
-  the left; the agent's state is in the [minimap](#the-minimap). An issue of somebody not in the crew has no avatar and
-  their name on the right, under the role its labels are for. One the coordinator [merges](working-together.md#a-merge),
-  or runs [a command](working-together.md#a-command) for, is under `coordinator`. Those of no role come last, under `no
-  role`. With nothing on its right, a title runs to the list's edge, a blank kept there.
+- **In progress:** grouped by the role of the agent on it, which says the step the issue is at, then by epic, as under
+  Ready. Each role's heading has its icon and how many of its issues are there, as under Ready, in the same order. Each
+  issue has its agent's avatar on the left; the agent's state is in the [minimap](#the-minimap). An issue of somebody
+  not in the crew has no avatar and their name on the right, under the role its labels are for. One the coordinator
+  [merges](working-together.md#a-merge), or runs [a command](working-together.md#a-command) for, is under
+  `coordinator`. Those of no role come last, under `no role`. With nothing on its right, a title runs to the list's
+  edge, a blank kept there.
 - **Ready:** grouped by the role they're for (a role whose labels they have), then by epic. A role nobody in the crew
   has is flagged. Each epic's heading says how many of its issues are there, and its issues are under it. A subtask
-  goes under its nearest epic, and issues of no epic come last.
-- **Blocked:** grouped by what blocks them. bd's `blocked` status counts too.
+  goes under its nearest epic, and issues of no epic come last, under `no epic`. A role whose issues have no open epic
+  has no epics' headings.
+- **Blocked:** grouped by the role they're for, then by epic, as under Ready. Those of no role come last, under `no
+  role`. What blocks an issue is on its right, and a click on its id reads it. bd's `blocked` status counts too.
 - **Deferred:** put off with bd's `deferred` status, by priority. Folded when the app opens, and not there with none.
   No agent is given one: opened again (`bd undefer ID`), it's under Ready.
 - **Done today:** who closed each, and when. Folded when the app opens: its heading alone, with its count

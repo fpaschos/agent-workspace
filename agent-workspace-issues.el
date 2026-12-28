@@ -30,10 +30,11 @@
 ;; issue prefix (pbk.196 for doom-pbk.196): in progress (grouped by the role
 ;; of the agent on it, each with its avatar; somebody not in the crew's, by
 ;; the role its labels are for), ready (grouped by the role they're for: a
-;; role whose labels they have; a role nobody in the crew has, flagged; then
-;; by epic, their nearest open ancestor of that type, under its heading),
-;; blocked (by what), deferred (when there are any), done today (who,
-;; when).  A section folds to its heading and count (TAB on it, RET or a
+;; role whose labels they have; a role nobody in the crew has, flagged),
+;; blocked (by what; grouped by the role they're for too), deferred (when
+;; there are any), done today (who, when).  In the first three, each role's
+;; are split by epic, their nearest open ancestor of that type, under its
+;; heading.  A section folds to its heading and count (TAB on it, RET or a
 ;; click on its ▾ too; DEFERRED and DONE TODAY folded as the app opens,
 ;; `agent-workspace-issues-folded'), kept so while the app is open; j and k
 ;; stop on a folded one's heading.  A title on rows of its own when long,
@@ -514,8 +515,8 @@ issue list\", of the epic \"Agent workspace: enhancements\"."
   "ANSWERS (bd's: :all, :ready, :done) as PROJECT's list's sections.
 Each issue knows its epic (:epic, see `agent-workspace--issue-epic') and
 the lead its title shares with it (:lead, `agent-workspace--issue-lead'),
-one in progress or ready the role its labels are for (:role); an open
-one in no flow of a project with some, why (:no-flow,
+one in progress, ready or blocked the role its labels are for (:role); an
+open one in no flow of a project with some, why (:no-flow,
 `agent-workspace--flow-missing').  Its role files checked once a second
 at most for them all
 \(`agent-workspace--roles-checked')."
@@ -563,7 +564,7 @@ at most for them all
                                                                      (eq (plist-get issue :status) 'open)))
                                                 all)))
             :blocked (mapcar (lambda (issue)
-                               (plist-put (plist-put (funcall listed issue) :status 'blocked)
+                               (plist-put (plist-put (funcall for-role (funcall listed issue)) :status 'blocked)
                                           :blocked-by (seq-filter (lambda (id) (member id open-ids))
                                                                   (plist-get issue :blocks))))
                              ;; Open but not ready (blocked by another), or
@@ -708,7 +709,7 @@ out of its id and its blockers' (`agent-workspace--short-id')."
                   (cdr titles)))))
 
 (defun agent-workspace--by-epic (issues)
-  "ISSUES (a role group's, ready, by priority) by their epic (:epic):
+  "ISSUES (a role group's, in their section's order) by their epic (:epic):
 \((EPIC . ITS-ISSUES)...), the epics in the order of their first issue (a P1
 brings its epic up), those of none (EPIC nil) last; each epic's issues in
 their order."
@@ -724,13 +725,13 @@ their order."
 
 (defun agent-workspace--issues-lines (project data width &optional folded)
   "PROJECT's issue list's lines from DATA, WIDTH wide:
-each carrying its issue (and its agent).  IN PROGRESS and READY are
-grouped by role, in the roles' order, each group under its heading
-\(carrying its role): \"⚙ builders  2\"; in progress, the role of the agent
-on the issue, or with nobody of the crew on it, the one its labels are
-for (:role), the coordinator's own under its name; those of no role last.
-In READY, each role group's split by epic (`agent-workspace--by-epic'),
-under their headings (each carrying its epic), when it has one.  Ids
+each carrying its issue (and its agent).  IN PROGRESS, READY and BLOCKED
+are grouped by role, in the roles' order, each group under its heading
+\(carrying its role): \"⚙ builders  2\"; the role the issue's labels are
+for (:role), but in progress, first the role of the agent on it, the
+coordinator's own under its name; those of no role last.  Each role
+group's split by epic (`agent-workspace--by-epic'), under their headings
+\(each carrying its epic and its role), when it has one.  Ids
 without DATA's :prefix, the project's issue prefix
 \(`agent-workspace--short-id'), each a link reading its issue.
 Each section's heading carries its section (`doing',
@@ -800,6 +801,15 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
                          width)
                         'agent-workspace-epic epic 'agent-workspace-role role)
                        lines))
+               ;; ROLE's group's ISSUES under their epics, 2 columns
+               ;; further in; with no epic at all, as they are.
+               (add-by-epic (issues role)
+                 (let ((groups (agent-workspace--by-epic issues)))
+                   (if (not (caar groups))
+                       (mapc #'add issues)
+                     (pcase-dolist (`(,epic . ,its) groups)
+                       (epic-head epic (length its) role)
+                       (dolist (issue its) (add issue 2))))))
                (note (text) (push (propertize (concat "   " text) 'face 'shadow) lines)))
       (if-let* ((error (plist-get data :error)))
           (note error)
@@ -815,7 +825,7 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
                                               agent-workspace-coordinator-name)
                                              (t (plist-get issue :role))))))
               (role-head role (length issues) "no role")
-              (mapc #'add issues))
+              (add-by-epic issues role))
             (unless doing (note "nobody on an issue")))
           (push "" lines))
         (let* ((ready (plist-get data :ready))
@@ -825,18 +835,14 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
               (role-head role (length issues) "for any role"
                          (and role (not (member role crew-roles)) (not (agent-workspace--crew-worker-p project role))
                               "nobody in the crew takes these"))
-              ;; Under their epics, 2 columns further in; with none at
-              ;; all, as they are.
-              (let ((groups (agent-workspace--by-epic issues)))
-                (if (not (caar groups))
-                    (mapc #'add issues)
-                  (pcase-dolist (`(,epic . ,its) groups)
-                    (epic-head epic (length its) role)
-                    (dolist (issue its) (add issue 2)))))))
+              (add-by-epic issues role)))
           (push "" lines))
         (when-let* ((blocked (plist-get data :blocked)))
           (when (head 'blocked "BLOCKED" (length blocked))
-            (mapc #'add blocked))
+            ;; None of READY's flag: nobody could take these yet anyway.
+            (pcase-dolist (`(,role . ,issues) (by-role blocked (lambda (issue) (plist-get issue :role))))
+              (role-head role (length issues) "no role")
+              (add-by-epic issues role)))
           (push "" lines))
         (when-let* ((deferred (plist-get data :deferred)))
           (when (head 'deferred "DEFERRED" (length deferred))
@@ -908,8 +914,9 @@ not for nobody now, as bd's writes and the crew's changes come."
                  (deactivate-mark nil)
                  (issue (plist-get (get-text-property pos 'agent-workspace-issue) :id))
                  (epic (and (not issue) (get-text-property pos 'agent-workspace-epic)
-                            (cons (plist-get (get-text-property pos 'agent-workspace-epic) :id)
-                                  (get-text-property pos 'agent-workspace-role))))
+                            (list (plist-get (get-text-property pos 'agent-workspace-epic) :id)
+                                  (get-text-property pos 'agent-workspace-role)
+                                  (agent-workspace--issues-section-at pos))))
                  (section (get-text-property pos 'agent-workspace-section))
                  (start (and window (line-number-at-pos (window-start window))))
                  (width (if window (max 20 (1- (window-body-width window))) (1- agent-workspace-issues-width)))
@@ -968,17 +975,30 @@ Buffer-local in `window-buffer-change-functions', added as it went stale
     (goto-char (prop-match-beginning match))))
 
 (defun agent-workspace--issues-goto-epic (epic)
-  "The cursor on EPIC's heading, (ID . ROLE): its id's, in its role's group;
-non-nil if it's there."
+  "The cursor on EPIC's heading, (ID ROLE SECTION); non-nil if it's there.
+Its id's, in its role's group, in its section, as an epic can have a
+heading in several: (\"p-1\" \"builder\" blocked)."
   (goto-char (point-min))
   (let ((found nil))
     (while (and (not found) (not (eobp)))
       (let ((heading (get-text-property (point) 'agent-workspace-epic)))
-        (if (and heading (equal (plist-get heading :id) (car epic))
-                 (equal (get-text-property (point) 'agent-workspace-role) (cdr epic)))
+        (if (and heading (equal (list (plist-get heading :id)
+                                      (get-text-property (point) 'agent-workspace-role)
+                                      (agent-workspace--issues-section-at (point)))
+                                epic))
             (setq found t)
           (forward-line 1))))
     found))
+
+(defun agent-workspace--issues-section-at (pos)
+  "The section POS is in, in the issue list: `blocked' and the like, or nil.
+That of the nearest section's heading, on its line or above."
+  (save-excursion
+    (goto-char pos)
+    (forward-line 0)
+    (while (and (not (get-text-property (point) 'agent-workspace-section))
+                (= (forward-line -1) 0)))
+    (get-text-property (point) 'agent-workspace-section)))
 
 (defun agent-workspace--issues-goto-section (section)
   "The cursor on SECTION's heading; non-nil if it's there.
@@ -1127,11 +1147,7 @@ again, ▾.  In a section (on an issue): that section folded, the cursor
 on its heading.  Kept so while the app is open, through each fetch;
 `agent-workspace-issues-folded' says which are folded as it opens."
   (interactive)
-  (let ((section (save-excursion
-                   (forward-line 0)
-                   (while (and (not (get-text-property (point) 'agent-workspace-section))
-                               (= (forward-line -1) 0)))
-                   (get-text-property (point) 'agent-workspace-section))))
+  (let ((section (agent-workspace--issues-section-at (point))))
     (unless section (user-error "Not in a section of the issue list: TAB on its heading folds it"))
     (setq agent-workspace--issues-folded
           (if (memq section agent-workspace--issues-folded)
