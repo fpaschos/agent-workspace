@@ -42,9 +42,9 @@ issues tracked by bd): its folder."
 
 (defmacro agent-workspace-test-request (name beads agents &rest body)
   "BODY in a new project NAME (`project'; BEADS: its issues tracked by bd,
-skipped without it) whose AGENTS ((NAME ROLE)...; no ROLE: a worker), stand-ins, are at the
-desk, their loop off, each bound to its name; no crew, inbox or app
-before or after."
+skipped without it) whose AGENTS ((NAME ROLE)...; no ROLE: a worker),
+stand-ins, are at the desk, their loop off, each bound to its name; no crew,
+inbox or app before or after."
   (declare (indent 3))
   `(progn
      ,@(when beads '((skip-unless (executable-find "bd"))))

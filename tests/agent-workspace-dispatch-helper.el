@@ -88,9 +88,9 @@ folder."
 \(BODY starting with :real-bd: the real bd's, end to end; skipped without
 it), its crew closed after, the stand-in's log fresh; a failure tried again
 at once; no look every few minutes; a look 0.2 s after .beads changed. A
-new worker, of the kind mock, doesn't loop: L (its `agent-workspace-loop-set')
-turns it on, as each test says; the default, looping from the start, has its own tests
-\(`agent-workspace-loop' t)."
+new worker, of the kind mock, doesn't loop: L (its
+`agent-workspace-loop-set') turns it on, as each test says; the default,
+looping from the start, has its own tests (`agent-workspace-loop' t)."
   (declare (indent 1))
   (let ((real (eq (car body) :real-bd)))
     `(,@(if real '(progn (skip-unless (executable-find "bd"))) '(agent-workspace-test-with-stand-in-bd))
