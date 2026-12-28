@@ -53,10 +53,7 @@
 ;; give.el's.
 (defvar agent-workspace--given)
 
-;; Loaded over a version that named it otherwise (a crew at work): the same
-;; table, so no session that had a turn is taken for a fresh one.
-(defvar agent-workspace--turned (or (bound-and-true-p agent-workspace--loop-turned)
-                                    (make-hash-table :test #'eq :weakness 'key))
+(defvar agent-workspace--turned (make-hash-table :test #'eq :weakness 'key)
   "An agent to its session that had a turn, and the issues it had one on.
 \(BUFFER ID...): its next issue needs a fresh session, unless it's one of
 those (given back to the session that worked on it).")

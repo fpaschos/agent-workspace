@@ -807,64 +807,6 @@ parts (the inbox).  Non-nil if it was napping."
     (agent-workspace--dispatch-look (agent-workspace-agent-project agent))
     t))
 
-;; ====== LOADED OVER THE AGENTS' OWN LOOPS ======
-;; A crew at work as this is loaded, each agent looking for its issues itself
-;; until then: what those looks left is ended, and the coordinator goes on.
-
-(defconst agent-workspace--dispatch-older
-  '(agent-workspace--loop-active-p agent-workspace--loop-answered agent-workspace--loop-bd
-    agent-workspace--loop-cancel agent-workspace--loop-changed-h agent-workspace--loop-claim
-    agent-workspace--loop-claim-next agent-workspace--loop-closing-h agent-workspace--loop-created-h
-    agent-workspace--loop-failed agent-workspace--loop-get agent-workspace--loop-held-then
-    agent-workspace--loop-look agent-workspace--loop-look-all agent-workspace--loop-nap
-    agent-workspace--loop-next agent-workspace--loop-pause agent-workspace--loop-put
-    agent-workspace--loop-reset agent-workspace--loop-retry agent-workspace--loop-retry-stuck
-    agent-workspace--loop-soon agent-workspace--loop-start-again agent-workspace--loop-state-h
-    agent-workspace--loop-stop agent-workspace--loop-stuck)
-  "The functions of the agents' own loops: a timer, a hook or bd may call them.")
-
-(defun agent-workspace--dispatch-take-over ()
-  "The agents' own loops ended, each agent keeping the issue it holds.
-Their timers cancelled, their functions doing nothing from then on: a claim
-bd is still making for one is given back, as for an agent no longer looping
-\(`agent-workspace--loop-active-p').  One stopped by failures stays so, one
-to be tried again is."
-  (when (boundp 'agent-workspace--loop-runs)
-    (dolist (function agent-workspace--dispatch-older)
-      (when (fboundp function) (defalias function #'ignore)))
-    (when (fboundp 'agent-workspace--loop-safely)
-      (defalias 'agent-workspace--loop-safely (lambda (_agent function) (funcall function))))
-    (dolist (timer (append timer-list nil))
-      (when (memq (timer--function timer) agent-workspace--dispatch-older)
-        (cancel-timer timer)))
-    (maphash (lambda (agent run)
-               (dolist (key '(:failures :stopped :napped :paused))
-                 (agent-workspace--dispatch-put agent key (plist-get run key)))
-               (when (or (plist-get run :timer) (plist-get run :asking))
-                 (agent-workspace--bd-wait-put agent nil)
-                 (agent-workspace--dispatch-put
-                  agent :timer (run-at-time agent-workspace-loop-retry nil #'agent-workspace--dispatch-retry agent))))
-             (symbol-value 'agent-workspace--loop-runs))
-    (makunbound 'agent-workspace--loop-runs)
-    ;; Their watches of .beads stay, each look of theirs to come made anew.
-    (maphash (lambda (_project watch)
-               (plist-put watch :timer nil)
-               (plist-put watch :soon nil))
-             agent-workspace--beads-watches)
-    (dolist (project (hash-table-keys agent-workspace--crews))
-      (agent-workspace--beads-watch-update project)
-      (agent-workspace--dispatch-soon project))))
-
-(agent-workspace--dispatch-take-over)
-
-;; ====== LOADED OVER A CREW WITHOUT WORKERS ======
-;; A crew at work as this is loaded, from before its roles were one pool's: its
-;; agents that loop are workers from now on (workers.el).  None is left to move
-;; the next time.
-
-(dolist (project (hash-table-keys agent-workspace--crews))
-  (agent-workspace--workers-move project))
-
 (provide 'agent-workspace-dispatch)
 
 ;;; agent-workspace-dispatch.el ends here

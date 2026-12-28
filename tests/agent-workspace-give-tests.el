@@ -326,44 +326,6 @@ refused, the room says why.  Its session starts again for it meanwhile."
             (should (member (cons "note" (format "%s not given to ada: issue already claimed by zoe" two))
                             (agent-workspace-test-dispatch--room project "ada")))))))))
 
-(ert-deftest agent-workspace-give/loaded-over-an-older-version ()
-  "Loaded into an Emacs whose crew is at work, an older version having the issues
-given to agents not at rest: ada still has hers, and the look to come, set
-by the older version, runs this one's: she gets it once she rests."
-  (agent-workspace-test-with-reset
-    (let* ((agent-workspace--crews (make-hash-table :test #'equal))
-           (project (agent-workspace--root agent-workspace-test-tmp))
-           (buffer (generate-new-buffer "ada · builder"))
-           (ada (agent-workspace--make-agent :name "ada" :role "builder" :state 'working :project project
-                                             :buffer buffer :issue "demo-1"))
-           (given (make-hash-table :test #'eq :weakness 'key))
-           (timer (run-at-time 0 nil 'agent-workspace--loop-give-due ada))
-           (started nil))
-      (puthash project (list ada) agent-workspace--crews)
-      (puthash ada (list "demo-1" "the lexer" timer nil nil) given)
-      (unwind-protect
-          (let ((agent-workspace--given (agent-workspace-test-dispatch--load-over
-                                         "agent-workspace-give" 'agent-workspace--given
-                                         'agent-workspace--loop-given given 'agent-workspace--loop-give-due)))
-            (should (eq agent-workspace--given given))
-            (should (equal (agent-workspace--given-id ada) "demo-1"))
-            (cl-letf (((symbol-function 'agent-workspace--up-p) (lambda (_agent) t))
-                      ((symbol-function 'agent-workspace-live-p) (lambda (_agent) t))
-                      ((symbol-function 'agent-workspace--issue-know) (lambda (_agent _id _issue then) (funcall then nil)))
-                      ((symbol-function 'agent-workspace--give-start)
-                       (lambda (_agent id title &rest _) (push (list id title) started))))
-              ;; At work still: it waits.
-              (agent-workspace-test-due-timers)
-              (should (equal (agent-workspace--given-id ada) "demo-1"))
-              (should-not started)
-              (setf (agent-workspace-agent-state ada) 'done)
-              (funcall 'agent-workspace--loop-give-due ada)
-              (should (equal started '(("demo-1" "the lexer"))))
-              (should-not (agent-workspace--given-id ada))))
-        (cancel-timer timer)
-        (agent-workspace-test-dispatch--forget 'agent-workspace--loop-give-due)
-        (kill-buffer buffer)))))
-
 (provide 'agent-workspace-give-tests)
 
 ;;; agent-workspace-give-tests.el ends here

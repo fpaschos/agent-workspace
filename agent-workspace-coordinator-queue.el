@@ -70,10 +70,7 @@
 (defconst agent-workspace--queue-rest '(desk done nap asleep)
   "An agent's states in which it does nothing: it may be idle.")
 
-;; Loaded over a version that named it otherwise (a crew at work): the same
-;; table, so no agent's idle time begins anew.
-(defvar agent-workspace--queue-rested (or (bound-and-true-p agent-workspace--scaling-rested)
-                                          (make-hash-table :test #'eq :weakness 'key))
+(defvar agent-workspace--queue-rested (make-hash-table :test #'eq :weakness 'key)
   "Since when each agent does nothing: an agent to a `float-time'.")
 
 ;; ====== FREE, AND IDLE SINCE ======

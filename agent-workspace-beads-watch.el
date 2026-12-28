@@ -52,11 +52,7 @@
   "Seconds after the last change to a project's .beads:
 when the coordinator looks (a burst of changes: one look).")
 
-;; Loaded over a version that named it otherwise (a crew at work): the same
-;; table, its watches going on, none made twice; their events are this file's
-;; from then on.
-(defvar agent-workspace--beads-watches (or (bound-and-true-p agent-workspace--loop-watches)
-                                           (make-hash-table :test #'equal))
+(defvar agent-workspace--beads-watches (make-hash-table :test #'equal)
   "A project to its watch, while its app is open or an agent of it loops:
 a plist, :notify (file-notify's descriptors and their files), :timer
 \(its look every few minutes, while one loops), :soon (a look to come,
@@ -157,10 +153,6 @@ watched."
       (when-let* ((timer (plist-get watch key)))
         (cancel-timer timer)))
     (remhash project agent-workspace--beads-watches)))
-
-(when (fboundp 'agent-workspace--loop-notify-event)
-  (defalias 'agent-workspace--loop-notify-event #'agent-workspace--beads-notify-event)
-  (defalias 'agent-workspace--loop-changed #'agent-workspace--beads-changed))
 
 (provide 'agent-workspace-beads-watch)
 

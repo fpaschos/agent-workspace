@@ -134,10 +134,7 @@
 (defconst agent-workspace--left-reading 5
   "Seconds before the crew's log, still being read, is asked again who left.")
 
-;; Loaded over a version that named it otherwise (a crew at work): the same
-;; table, so no conversation of yours is forgotten.
-(defvar agent-workspace--removal-talked (or (bound-and-true-p agent-workspace--scaling-talked)
-                                            (make-hash-table :test #'eq :weakness 'key))
+(defvar agent-workspace--removal-talked (make-hash-table :test #'eq :weakness 'key)
   "The agents you wrote to since they last took an issue or started.
 An agent to t.")
 

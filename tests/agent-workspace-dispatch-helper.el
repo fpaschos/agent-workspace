@@ -313,27 +313,6 @@ A function: its outcome, (HOW WHY), waited for."
       (should-not (agent-workspace--giving-id agent))
       (car outcome))))
 
-(defun agent-workspace-test-dispatch--load-over (part table old kept &rest functions)
-  "Load PART, a file, as over a version that named what it has otherwise.
-Its TABLE, a variable, was OLD there, KEPT in it; its functions were
-FUNCTIONS, gone wrong here: what's called by those names is PART's from
-then on.  What TABLE is once PART is loaded, put back as it was; FUNCTIONS
-stay, for the test to call (`agent-workspace-test-dispatch--forget')."
-  (let ((was (symbol-value table)))
-    (dolist (function functions)
-      (defalias function (lambda (&rest _) (error "%s: the older version's" function))))
-    (unwind-protect
-        (progn (makunbound table)
-               (set old kept)
-               (load part nil t)
-               (symbol-value table))
-      (makunbound old)
-      (set table was))))
-
-(defun agent-workspace-test-dispatch--forget (&rest functions)
-  "FUNCTIONS, an older version's names, unknown again."
-  (mapc #'fmakunbound functions))
-
 (provide 'agent-workspace-dispatch-helper)
 
 ;;; agent-workspace-dispatch-helper.el ends here

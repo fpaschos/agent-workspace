@@ -25,24 +25,6 @@ hung on it)."
           (should-not asked))
       (kill-buffer buffer))))
 
-(ert-deftest agent-workspace-free/loaded-over-an-older-version ()
-  "Loaded into an Emacs whose crew is at work, an older version having had its table
-of the sessions that had a turn: the same table, ada's session still used."
-  (let* ((buffer (generate-new-buffer "ada · builder"))
-         (ada (agent-workspace--make-agent :name "ada" :role "builder" :state 'done :buffer buffer))
-         (turned (make-hash-table :test #'eq :weakness 'key)))
-    (unwind-protect
-        (progn
-          (puthash ada (list buffer "demo-1") turned)
-          (let ((agent-workspace--turned (agent-workspace-test-dispatch--load-over
-                                          "agent-workspace-free" 'agent-workspace--turned
-                                          'agent-workspace--loop-turned turned)))
-            (should (eq agent-workspace--turned turned))
-            (should (agent-workspace--used-p ada))
-            (should-not (agent-workspace--needs-fresh-p ada "demo-1"))
-            (should (agent-workspace--needs-fresh-p ada "demo-2"))))
-      (kill-buffer buffer))))
-
 (provide 'agent-workspace-free-tests)
 
 ;;; agent-workspace-free-tests.el ends here

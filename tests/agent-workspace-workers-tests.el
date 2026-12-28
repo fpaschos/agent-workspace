@@ -316,40 +316,10 @@ sue, a scribe, and max, a lead.  ada's issue."
                       (agent-workspace-test-json-lines
                        (expand-file-name ".agent-shell/agent-workspace/room.jsonl" project)))))
 
-(ert-deftest agent-workspace-workers/an-older-crew-at-work ()
-  "The code loaded over a crew at work: those that looped are workers, one
-holding an issue in its role until it's done, each in the session it has;
-the others as they were.  Said once, what one had of its own too; loaded
-again, nothing."
-  (agent-workspace-test-workers "workers-older-at-work"
-    (let* ((id (agent-workspace-test-workers--older project))
-           (kept (agent-workspace-test-workers--kept project))
-           (sessions (lambda () (mapcar #'agent-workspace-agent-buffer (agent-workspace-agents project))))
-           (before (funcall sessions))
-           (now `(("ada" t "builder" ,id t nil nil) ("bea" t nil nil t nil nil) ("cid" t nil nil t nil nil)
-                  ("dan" t nil nil t t nil) ("eve" nil "builder" nil nil nil nil) ("max" nil "chief" nil nil nil nil)
-                  ("sue" nil "scribe" nil nil nil nil))))
-      (dotimes (_ 2)
-        (load "agent-workspace-dispatch" nil t)
-        (should (equal (agent-workspace-test-workers--crew-now project) now)))
-      (should (equal (agent-workspace-test-workers--kept project) kept))
-      (should (equal (funcall sessions) before))
-      (should (eq (agent-workspace-agent-state (agent-workspace-agent "cid" project)) 'asleep))
-      (agent-workspace-test-workers--nothing-lost project id)
-      (should (equal (agent-workspace-test-workers--said-moved project)
-                     '("ada, bea, cid, dan are now workers: once free, each is given the next ready issue, of any role. \
-A worker has its issue's role's kind, model and mode, so bea's model opus went")))
-      ;; Its issue handed on: no role.
-      (let ((ada (agent-workspace-agent "ada" project)))
-        (agent-workspace-loop-set ada nil)
-        (delete-file (expand-file-name "draft" (agent-workspace-agent-worktree ada)))
-        (should (equal (plist-get (agent-workspace-test-workers--finish ada "done") :role) "reviewer"))
-        (should-not (agent-workspace-agent-role ada))))))
-
 (ert-deftest agent-workspace-workers/an-older-crew-started-again ()
-  "A crew.json from before workers: started, the same crew as the code loaded
-over one at work gives, its sessions its own, said once; crew.json has it so,
-and started again nothing more is said."
+  "A crew.json from before workers: started, those that looped with a role a
+worker can take are workers, each with what it had, said once; crew.json has
+it so, and started again nothing more is said."
   (agent-workspace-test-workers "workers-older-file"
     (let* ((id (agent-workspace-test-workers--older project))
            (kept (agent-workspace-test-workers--kept project))

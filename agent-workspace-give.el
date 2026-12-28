@@ -47,11 +47,7 @@
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace-send "agent-workspace-session")
 
-;; Loaded over a version that named it otherwise (a crew at work): the same
-;; table, so no agent loses the issue it was given; a look to come, set by
-;; then, runs this file's (below).
-(defvar agent-workspace--given (or (bound-and-true-p agent-workspace--loop-given)
-                                   (make-hash-table :test #'eq :weakness 'key))
+(defvar agent-workspace--given (make-hash-table :test #'eq :weakness 'key)
   "An agent given an issue by you while it wasn't at rest, its session used.
 \(ID TITLE TIMER ASKING KEEP): its session starts again, fresh, and gets the
 issue once it rests (TIMER: its next look, while what it would lose holds
@@ -162,9 +158,6 @@ its prompt says of the issue is asked of bd first, in the background."
                            nil keep)
                agent-workspace--given))
      (t (puthash agent (list id title nil nil keep) agent-workspace--given)))))
-
-(when (fboundp 'agent-workspace--loop-give-due)
-  (defalias 'agent-workspace--loop-give-due #'agent-workspace--give-due))
 
 (provide 'agent-workspace-give)
 

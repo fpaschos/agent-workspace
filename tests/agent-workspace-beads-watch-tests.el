@@ -12,9 +12,6 @@
 (require 'agent-workspace-test-helper)
 (require 'agent-workspace-dispatch-helper)
 
-;; An older version's, as its test has it.
-(declare-function agent-workspace--loop-notify-event "agent-workspace-dispatch")
-
 (ert-deftest agent-workspace-beads-watch/one-watch-for-the-app-and-the-loops ()
   "A project's .beads watched while its app is open or an agent of it loops,
 one watch for both; its look every few minutes only while one loops; not
@@ -160,56 +157,6 @@ empty): not watched, its file watches removed."
         (should-not (gethash root agent-workspace--beads-watches))
         (should made)
         (should (seq-set-equal-p removed (number-sequence 1 (length made))))))))
-
-(ert-deftest agent-workspace-beads-watch/loaded-over-an-older-version ()
-  "Loaded into an Emacs whose crew is at work, an older version having watched its
-project: the same watch, none made beside it.  Its events, the older
-version's function called, are this one's: a look to come, its file
-replaced watched again, once.  Its app closed: nothing watched."
-  (agent-workspace-test-with-watches
-    (let* ((root (agent-workspace--root
-                  (file-name-directory (agent-workspace-test-tmp-file "beads-older/project"))))
-           (beads (expand-file-name ".beads" root))
-           (file (expand-file-name "last-touched" beads))
-           (watches (make-hash-table :test #'equal))
-           (open t))
-      (make-directory beads t)
-      (write-region "" nil file nil 'silent)
-      ;; As the older version made them.
-      (puthash root
-               (list :timer nil
-                     :notify (mapcar (lambda (file)
-                                       (let ((entry (cons nil file)))
-                                         (setcar entry (file-notify-add-watch
-                                                        file '(change)
-                                                        (lambda (event)
-                                                          (funcall 'agent-workspace--loop-notify-event root entry event))))
-                                         entry))
-                                     (list beads file)))
-               watches)
-      (cl-letf (((symbol-function 'agent-workspace--app) (lambda (_project) open))
-                ((symbol-function 'agent-workspace--issues-refresh-soon) #'ignore))
-        (unwind-protect
-            (let ((agent-workspace--beads-watches
-                   (agent-workspace-test-dispatch--load-over
-                    "agent-workspace-beads-watch" 'agent-workspace--beads-watches 'agent-workspace--loop-watches watches
-                    'agent-workspace--loop-notify-event 'agent-workspace--loop-changed)))
-              (should (eq agent-workspace--beads-watches watches))
-              (agent-workspace--beads-watch-update root)
-              (should (= (length live) 2))
-              (let ((ended (agent-workspace-test-watches live file)))
-                (agent-workspace-test-watches-tell ended 'changed)
-                (should (plist-get (gethash root watches) :soon))
-                (setq live (seq-difference live ended))
-                (agent-workspace-test-watches-tell ended 'stopped))
-              (agent-workspace-test-due-timers)
-              (should (= (length live) 2))
-              (should (= (length (agent-workspace-test-watches live file)) 1))
-              (setq open nil)
-              (agent-workspace--beads-watch-update root)
-              (should-not live)
-              (should-not (gethash root watches)))
-          (agent-workspace-test-dispatch--forget 'agent-workspace--loop-notify-event 'agent-workspace--loop-changed))))))
 
 (provide 'agent-workspace-beads-watch-tests)
 
