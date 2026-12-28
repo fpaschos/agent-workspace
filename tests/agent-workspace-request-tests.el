@@ -58,6 +58,8 @@ inbox or app before or after."
               (agent-workspace--roles-cache (make-hash-table :test #'equal))
               (agent-workspace--inboxes (make-hash-table :test #'equal))
               (agent-workspace--inbox-sent (make-hash-table :test #'equal))
+              ;; A worker's: it has no role to say it.
+              (agent-workspace-kind 'mock)
               ;; Its agents start with their loop off, each test turning it
               ;; on as it says: a new one looping from the start has its
               ;; own tests (agent-workspace-coordinator-dispatch-tests.el).
