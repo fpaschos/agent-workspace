@@ -109,6 +109,7 @@ an agent's session too (M-], M-[, M-\\=`, M-*)."
      ("l" . agent-workspace-issue-open) ("o" . agent-workspace-issue-open)
      ("TAB" . agent-workspace-issue-fold) ("<tab>" . agent-workspace-issue-fold)
      ("t" . agent-workspace-issue-give) ("x" . agent-workspace-flow-follow)
+     ("S" . agent-workspace-flow-stop)
      ("gr" . agent-workspace-issues-refresh))
     ;; An issue read below the list or in the stage's place (RET on one): o
     ;; moves it to the other place, q closes it.
@@ -120,6 +121,7 @@ an agent's session too (M-], M-[, M-\\=`, M-*)."
      ("c" . agent-workspace-reader-comment) ("t" . agent-workspace-reader-give)
      ("#" . agent-workspace-reader-ask) ("e" . agent-workspace-reader-edit)
      ("x" . agent-workspace-flow-follow)
+     ("S" . agent-workspace-flow-stop)
      ("d" . agent-workspace-reader-review) ("gr" . agent-workspace-reader-refresh)
      ("o" . agent-workspace-reader-move) ("q" . agent-workspace-reader-quit))
     ;; The minimap, under the issues: RET its agent, o the file it's in, d
@@ -141,12 +143,13 @@ an agent's session too (M-], M-[, M-\\=`, M-*)."
     ;; The project's flow, its pane open on the stage: TAB folds it; RET
     ;; reads the issue at point, or unfolds or folds the box; o the issues
     ;; its work came from and led to; x moves the issue on from a step of
-    ;; yours.
+    ;; yours; S stops its merge or its command.
     (agent-workspace-flow-mode-map
      app ("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle)
      ("RET" . agent-workspace-flow-visit) ("<return>" . agent-workspace-flow-visit)
      ("o" . agent-workspace-flow-chain)
-     ("x" . agent-workspace-flow-follow) ("gr" . agent-workspace-flow-refresh))
+     ("x" . agent-workspace-flow-follow) ("S" . agent-workspace-flow-stop)
+     ("gr" . agent-workspace-flow-refresh))
     ;; The crew's monitors, their pane open on the stage: TAB folds it; on
     ;; a monitor's row (else one picked), RET its file, x fires it, p
     ;; pauses or resumes it.

@@ -2100,6 +2100,7 @@ its agent selected, the cursor on what it asks."
      (agent-workspace-flow-visit . "read the issue / unfold or fold the box / the row's agent")
      (agent-workspace-flow-chain . "the issues its work came from and led to")
      (agent-workspace-flow-follow . "move it on from a step of yours")
+     (agent-workspace-flow-stop . "stop its merge or its command")
      (agent-workspace-flow-refresh . "read it again")
      (agent-workspace-monitors-visit . "the monitor's file")
      (agent-workspace-monitors-fire . "fire it now")

@@ -9,8 +9,8 @@
 ;;; Commentary:
 
 ;; A flow's merge and its command done by the coordinator (steps.el): its
-;; claim, its queue, what comes of each result, its questions, a restart in
-;; the middle, the branch removed.  On the stand-in bd and real git; Agent workflow's merge
+;; claim, its queue, what comes of each result, its questions, one too long or
+;; stopped, a restart in the middle, the branch removed.  On the stand-in bd and real git; Agent workflow's merge
 ;; stood in for by git's own, or by the result a test gives, but in the test
 ;; that merges with it.
 
@@ -27,6 +27,7 @@
 (require 'agent-workflow-parts nil t)
 
 (defvar agent-ui-trust-file)
+(defvar agent-workspace--flow-pane-of)
 
 (defvar agent-workspace-test-steps--merges nil "The merges asked for, the last first: (BRANCH . KEYS).")
 (defvar agent-workspace-test-steps--results nil
@@ -855,6 +856,141 @@ scripts/publish.sh\n\nRun it?" (plist-get (agent-workspace-test-steps--question 
       (agent-workspace-test-steps--rest project)
       (should (= (length (agent-workspace-test-steps--lines "ran")) 1)))))
 
+;; ====== TOO LONG, OR STOPPED ======
+
+(defun agent-workspace-test-steps--gone (&rest files)
+  "Wait until no process whose id is a line of FILES runs."
+  (dolist (pid (seq-mapcat #'agent-workspace-test-steps--lines files))
+    (should (agent-workspace-test-wait-for
+             (lambda () (member (alist-get 'state (process-attributes (string-to-number pid))) '(nil "Z")))))))
+
+(defun agent-workspace-test-steps--asked (project)
+  "Wait until PROJECT's crew asks something: the question's text."
+  (should (agent-workspace-test-wait-for (lambda () (agent-workspace-questions project))))
+  (plist-get (agent-workspace-test-steps--question project) :text))
+
+(ert-deftest agent-workspace-steps/a-long-merge-asks ()
+  "A merge longer than the limit asks, and goes on; you keep waiting: asked
+again.  It ends by itself: the question closes, no failure, done as ever."
+  (agent-workspace-test-steps
+    (let ((agent-workspace-step-limit 0.003)
+          (id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")))
+      (setq agent-workspace-test-steps--results '(hold))
+      (agent-workspace--steps-soon project)
+      (dotimes (_ 2)
+        (should (equal (agent-workspace-test-steps--asked project)
+                       "demo-1 (Lexer), at merge: it has run for <1m, and the steps after it wait. Keep waiting, or stop it?"))
+        (should (equal (agent-workspace-test-steps--labels project) '("Keep waiting" "Stop it")))
+        (should (agent-workspace-steps-going project))
+        (should-not (agent-workspace-test-steps--answer project "Keep waiting"))
+        (should-not (agent-workspace-questions project)))
+      (agent-workspace-test-steps--asked project)
+      (should-not agent-workspace-test-steps--stopped)
+      ;; Its suite isn't ended by Agent workflow's own limit before.
+      (should (>= (plist-get (cdar agent-workspace-test-steps--merges) :timeout) (* 30 24 60 60)))
+      (funcall (car agent-workspace-test-steps--held) '(:branch "task/demo-1-lexer" :into "main" :result nothing))
+      (agent-workspace-test-steps--rest project)
+      (should (equal (car (agent-workspace-test-steps--now id)) "closed"))
+      (agent-workspace-test-sleep 0.4)
+      (should-not (agent-workspace-questions project)))))
+
+(ert-deftest agent-workspace-steps/no-limit ()
+  "The limit nil, or not reached: nothing is asked."
+  (agent-workspace-test-steps
+    (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")
+    (dolist (limit '(nil 60))
+      (let ((agent-workspace-step-limit limit))
+        (setq agent-workspace-test-steps--results '(hold) agent-workspace-test-steps--held nil)
+        (agent-workspace--steps-soon project)
+        (should (agent-workspace-test-wait-for (lambda () agent-workspace-test-steps--held)))
+        (agent-workspace-test-sleep 0.2)
+        (should-not (agent-workspace-questions project))
+        (should (eq (and (plist-get (agent-workspace--steps-get project :work) :timer) t) (and limit t)))
+        (agent-workspace--steps-closing-h project)))))
+
+(ert-deftest agent-workspace-steps/a-merge-stopped ()
+  "A long merge stopped from its question: its issue waits with another, no
+failure counted, and the next one's merge begins."
+  (agent-workspace-test-steps
+    (let ((agent-workspace-step-limit 0.003)
+          (id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n"))
+          (other (agent-workspace-test-steps--approved "Parser" "parser.el" "one\n")))
+      (setq agent-workspace-test-steps--results '(hold))
+      (agent-workspace--steps-soon project)
+      (agent-workspace-test-steps--asked project)
+      (should-not (agent-workspace-test-steps--answer project "Stop it"))
+      (should (equal agent-workspace-test-steps--stopped '((merging "task/demo-1-lexer"))))
+      (should-not (agent-workspace-questions project))
+      (setq agent-workspace-step-limit nil)
+      (funcall (car agent-workspace-test-steps--held)
+               '(:branch "task/demo-1-lexer" :into "main" :result stopped :why "stopped"))
+      (agent-workspace-test-steps--rest project)
+      (should (equal (plist-get (agent-workspace-test-steps--question project) :text)
+                     "demo-1 (Lexer), at merge: stopped after <1m, nothing was merged. What now?"))
+      (should (equal (agent-workspace-test-steps--labels project) '("Try again" "Leave it to me")))
+      (should (equal (agent-workspace-test-steps--now id) '("in_progress" "coordinator" ("flow:ship" "step:merge"))))
+      (should (equal (car (agent-workspace-test-steps--now other)) "closed"))
+      (should-not (seq-some (lambda (entry) (equal (plist-get entry :state) "failed")) agent-workspace-test-steps--logged))
+      (should-not (agent-workspace-test-steps--answer project "Try again"))
+      (should (agent-workspace-test-wait-for (lambda () (equal (car (agent-workspace-test-steps--now id)) "closed"))))
+      (agent-workspace-test-steps--rest project))))
+
+(ert-deftest agent-workspace-steps/too-late-to-stop ()
+  "A merge that's moving the main branch isn't stopped: it's done."
+  (agent-workspace-test-steps
+    (let ((agent-workspace-step-limit 0.003)
+          (id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")))
+      (setq agent-workspace-test-steps--results '(hold))
+      (cl-letf (((symbol-function 'agent-workflow-merge-stop) #'ignore))
+        (agent-workspace--steps-soon project)
+        (agent-workspace-test-steps--asked project)
+        (should (string-search "too late" (agent-workspace-test-steps--answer project "Stop it")))
+        (should (equal (agent-workspace-test-steps--labels project) '("Keep waiting" "Stop it"))))
+      (funcall (car agent-workspace-test-steps--held) '(:branch "task/demo-1-lexer" :into "main" :result merged :commit "0123"))
+      (agent-workspace-test-steps--rest project)
+      (should (equal (car (agent-workspace-test-steps--now id)) "closed"))
+      (should-not (agent-workspace-questions project)))))
+
+(ert-deftest agent-workspace-steps/a-command-stopped-from-the-flow ()
+  "S on its issue in the flow's pane, confirmed: the command ends, with what
+it started, its issue waits with a question, and the next one's begins."
+  (agent-workspace-test-steps
+    (setq flows (agent-workspace-test-steps--runs
+                 project file "[ $AGENT_WORKSPACE_ISSUE = demo-2 ] && exit 0; echo $$ > pids; echo begun; sleep 60 & echo $! >> pids; wait"))
+    (agent-workspace-test-steps--publish "Lexer")
+    (agent-workspace-test-steps--publish "Parser")
+    (cl-flet ((stop (id answer)
+                (with-temp-buffer
+                  (agent-workspace-flow-mode)
+                  (setq agent-workspace--flow-pane-of project)
+                  (let ((inhibit-read-only t))
+                    (insert (propertize id 'agent-workspace-flow-spot (list 'issue id))))
+                  (goto-char (point-min))
+                  (cl-letf (((symbol-function 'y-or-n-p) (lambda (_) answer)))
+                    (agent-workspace-flow-stop)))))
+      (should-error (stop "demo-1" t) :type 'user-error)
+      (agent-workspace--steps-soon project)
+      (should (agent-workspace-test-wait-for (lambda () (= (length (agent-workspace-test-steps--lines "pids")) 2))))
+      (should-error (stop "demo-2" t) :type 'user-error)
+      (stop "demo-1" nil)
+      (should (plist-get (agent-workspace--steps-get project :work) :stop))
+      (stop "demo-1" t))
+    (agent-workspace-test-steps--gone "pids")
+    (should (string-match-p "\\`demo-1 (Lexer), at publish: scripts/publish.sh was stopped after <1m\\.\nLog: .*\n.*\n\nbegun\n\nWhat now\\?\\'"
+                            (agent-workspace-test-steps--asked project)))
+    (agent-workspace-test-steps--rest project)
+    (should (equal (agent-workspace-test-steps--labels project) '("Try again" "Leave it to me")))
+    (should (equal (agent-workspace-test-steps--now "demo-1") '("in_progress" "coordinator" ("flow:ship" "step:publish"))))
+    (should (equal (car (agent-workspace-test-steps--now "demo-2")) "closed"))
+    (should-not (seq-some (lambda (entry) (equal (plist-get entry :state) "failed")) agent-workspace-test-steps--logged))))
+
+(ert-deftest agent-workspace-steps/its-stop-key ()
+  "S in the flow's pane, the issue list and the reader, and in their ? menu."
+  (dolist (map (list agent-workspace-flow-mode-map agent-workspace-issues-mode-map agent-workspace-reader-mode-map))
+    (should (eq (lookup-key map "S") 'agent-workspace-flow-stop))
+    (should (member '((("S" . agent-workspace-flow-stop)) "stop its merge or its command")
+                    (cdr (assoc "Here" (agent-workspace--help-groups map)))))))
+
 ;; ====== ITS BRANCH ======
 
 (ert-deftest agent-workspace-steps/its-branch-an-agent-has ()
@@ -921,6 +1057,31 @@ one that passes, merged, closed and removed, your checkout forward."
                    (lambda () (equal (agent-workspace-test-steps--branches) '("task/demo-1-bad")))))
           (should (equal (agent-workspace-test-steps--merged) '("Merge task/demo-2-good (demo-2)")))
           (should (equal (with-temp-buffer (insert-file-contents "lexer.el") (buffer-string)) "good\n")))))))
+
+(ert-deftest agent-workspace-steps/with-agent-workflow-stopped ()
+  "Agent workflow's own merge stopped in its suite: no process of it and no
+trial worktree left, nothing merged."
+  (skip-unless (fboundp 'agent-workflow-merge-branch))
+  (let ((merge (symbol-function 'agent-workflow-merge-branch))
+        (stop (symbol-function 'agent-workflow-merge-stop)))
+    (agent-workspace-test-steps
+      (let* ((agent-workspace-step-limit 0.003)
+             (pids (expand-file-name "pids" project))
+             (suite (format "echo $$ > %s; sleep 60 & echo $! >> %s; wait" pids pids)))
+        (cl-letf (((symbol-function 'agent-workflow-merge-branch) merge)
+                  ((symbol-function 'agent-workflow-merge-stop) stop)
+                  ((plist-get (cdr (assoc "merge" (plist-get (cdar flows) :jobs))) :suite) suite))
+          (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")
+          (agent-workspace--steps-soon project)
+          (should (agent-workspace-test-wait-for (lambda () (= (length (agent-workspace-test-steps--lines pids)) 2)) 30))
+          (should (= (length (split-string (cdr (agent-workspace-test-steps--git "worktree" "list")) "\n")) 2))
+          (agent-workspace-test-steps--asked project)
+          (should-not (agent-workspace-test-steps--answer project "Stop it"))
+          (should (string-search "nothing was merged. What now?" (agent-workspace-test-steps--asked project)))
+          (agent-workspace-test-steps--gone pids)
+          (should (= (length (split-string (cdr (agent-workspace-test-steps--git "worktree" "list")) "\n")) 1))
+          (should-not (agent-workspace-test-steps--merged))
+          (should (equal (car (agent-workspace-test-steps--now "demo-1")) "in_progress")))))))
 
 (provide 'agent-workspace-steps-tests)
 

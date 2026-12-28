@@ -52,6 +52,12 @@
 ;; the issue stays the coordinator's, and the next one's step goes on.  A
 ;; question isn't kept: after a restart the step runs again, and asks again.
 ;;
+;; A step that takes long isn't stopped by itself, but holds back the others:
+;; after `agent-workspace-step-limit' you're asked, as it goes on, whether to
+;; wait or stop it.  You stop one at any time too, from the flow's pane (S:
+;; `agent-workspace-flow-stop').  Stopped, it's no failure: you're asked what
+;; now, and the next one's step begins.
+;;
 ;; "Leave it to me" makes the issue blocked and nobody's: the coordinator
 ;; doesn't look at it until you set it open again.
 ;;
@@ -79,6 +85,7 @@
 (declare-function agent-workspace--flow-bd-read "agent-workspace-flow-prompt")
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-move-choices "agent-workspace-flow-move")
+(declare-function agent-workspace--flow-move-here "agent-workspace-flow-move")
 (declare-function agent-workspace--flow-of "agent-workspace-flows")
 (declare-function agent-workspace--flow-place "agent-workspace-flows")
 (declare-function agent-workspace--issue "agent-workspace-issues")
@@ -86,6 +93,7 @@
 (declare-function agent-workspace--log-write "agent-workspace-log")
 (declare-function agent-workspace--beads-watch-update "agent-workspace-beads-watch")
 (declare-function agent-workspace--minimap-soon "agent-workspace-minimap")
+(declare-function agent-workspace--pulse-duration "agent-workspace-pulse")
 (declare-function agent-workspace--unfinished-title "agent-workspace-unfinished")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
@@ -99,6 +107,18 @@
 (declare-function agent-ui-dashboard-trusted-p "agent-ui-dashboards" (file &optional hash))
 (declare-function agent-workflow-merge-branch "ext:agent-workflow-merge" (project branch callback &rest keys))
 (declare-function agent-workflow-merge-stop "ext:agent-workflow-merge" (merging))
+
+(defcustom agent-workspace-step-limit 60
+  "Minutes a merge or a command of a flow runs before you're asked about it.
+You keep waiting, and are asked again after as many, or stop it.  It's never
+stopped by itself.  Well above what your whole test suite takes.  nil: you
+aren't asked."
+  :type '(choice (const :tag "Never asked" nil) number)
+  :group 'agent-workspace)
+
+(defconst agent-workspace--steps-timeout (* 365 24 60 60)
+  "Seconds Agent workflow lets a merge's suite run: a year, so never its end.
+Its own limit would end it, failed, before you're asked.")
 
 (defconst agent-workspace--steps-returns 2
   "How many failures of one step return its issue: at the next, you're asked.")
@@ -122,8 +142,10 @@
   "What the coordinator does in each project, by its root: a plist.
 :timer and :due, its next look; :work, what it does now, or nil: a plist,
 with :project, then, once it has an issue, :id, :job, :title and :since, and
-:stop, a function that stops it; :again, non-nil if something changed
-meanwhile: it looks again after;
+:stop, while its merge or its command runs, a function that stops it, nil if
+it's too late, :timer, which asks you once it's long, :question, that
+question, open, and :stopped, non-nil once you stopped it; :again, non-nil
+if something changed meanwhile: it looks again after;
 :go, the branches you agreed to merge though they change .agent-workflow/:
 \(ID . COMMIT) each; :trust, the questions about a flow's file not trusted:
 \(QUESTION FILE HASH) each; :left, merged branches an agent still has.")
@@ -220,7 +242,9 @@ Its issue stays the coordinator's, in progress: done again as the crew
 starts.  In `agent-workspace-closing-functions'."
   (when-let* ((timer (agent-workspace--steps-get project :timer)))
     (cancel-timer timer))
-  (let ((stop (plist-get (agent-workspace--steps-get project :work) :stop)))
+  (let* ((work (agent-workspace--steps-get project :work))
+         (stop (plist-get work :stop)))
+    (agent-workspace--steps-ran work)
     ;; Forgotten first: what stopping it says is of no work any more.
     (remhash (agent-workspace--root project) agent-workspace--steps)
     (when stop (funcall stop)))
@@ -256,6 +280,7 @@ THEN called with its result (`agent-workspace--bd-ask')."
 SECONDS `none': once something changes."
   (let ((project (plist-get work :project)))
     (when (eq work (agent-workspace--steps-get project :work))
+      (agent-workspace--steps-ran work)
       (let ((again (agent-workspace--steps-get project :again)))
         (agent-workspace--steps-put project :work nil)
         (agent-workspace--steps-put project :again nil)
@@ -604,6 +629,93 @@ Blocked, nobody's, WHY in its notes."
      (list (agent-workspace--steps-again-answer project)
            (agent-workspace--steps-leave-answer project id job why)))))
 
+;; ====== TOO LONG, OR STOPPED ======
+
+(defun agent-workspace--steps-running (work stop)
+  "WORK's merge or command runs: STOP, a function, stops it.
+STOP returns nil if it's too late to.  You're asked once it's long
+\(`agent-workspace-step-limit')."
+  (plist-put work :stop stop)
+  (agent-workspace--steps-wait work))
+
+(defun agent-workspace--steps-wait (work)
+  "Ask you about WORK's step in `agent-workspace-step-limit', if it still runs."
+  (when agent-workspace-step-limit
+    (plist-put work :timer (run-at-time (* 60 agent-workspace-step-limit) nil #'agent-workspace--steps-long work))))
+
+(defun agent-workspace--steps-ran (work)
+  "WORK's step runs no more: it can't be stopped, nor are you asked to.
+Nothing if it didn't run, or WORK is nil."
+  (when-let* ((timer (plist-get work :timer)))
+    (cancel-timer timer)
+    (plist-put work :timer nil))
+  (when (plist-get work :stop)
+    (plist-put work :stop nil))
+  (when-let* ((question (plist-get work :question)))
+    (plist-put work :question nil)
+    (agent-workspace--question-close question)))
+
+(defun agent-workspace--steps-took (work)
+  "How long WORK's step has run: \"1h 4m\"."
+  (agent-workspace--pulse-duration (- (float-time) (plist-get work :since))))
+
+(defun agent-workspace--steps-long (work)
+  "WORK's step has run for long: you're asked whether to stop it.
+It goes on meanwhile, and the question closes once it ends."
+  (plist-put work :timer nil)
+  (when (and (eq work (agent-workspace--steps-get (plist-get work :project) :work)) (plist-get work :stop))
+    (pcase-let* (((map :project :id :job :title) work)
+                 (text (format "%s, at %s: it has run for %s, and the steps after it wait. Keep waiting, or stop it?"
+                               title job (agent-workspace--steps-took work))))
+      (agent-workspace--steps-say project id job "asked" text)
+      (plist-put
+       work :question
+       (agent-workspace-question-open
+        project text
+        (list (list :label "Keep waiting"
+                    :help (if agent-workspace-step-limit
+                              (format "You're asked again in %s"
+                                      (agent-workspace--pulse-duration (* 60 agent-workspace-step-limit)))
+                            "It goes on, and you aren't asked again")
+                    :do (lambda (end)
+                          (plist-put work :question nil)
+                          (agent-workspace--steps-wait work)
+                          (funcall end nil)))
+              (list :label "Stop it" :help "It ends, no failure counted, and you're asked what now"
+                    :do (lambda (end) (funcall end (agent-workspace--steps-stop work)))))
+        :issue id :agent agent-workspace-coordinator-name
+        ;; Its issue moved by hand, it runs all the same, the others waiting.
+        :stands (lambda (_) (eq work (agent-workspace--steps-get project :work))))))))
+
+(defun agent-workspace--steps-stop (work)
+  "Stop WORK's merge or command: nil, or why it can't be, a string.
+Once it has ended, you're asked what now."
+  (let ((stop (plist-get work :stop)))
+    (cond
+     ((not (and stop (eq work (agent-workspace--steps-get (plist-get work :project) :work))))
+      (format "%s's step isn't running" (plist-get work :id)))
+     ((funcall stop)
+      (plist-put work :stopped t)
+      (agent-workspace--steps-ran work)
+      nil)
+     (t "it's too late: it's ending by itself"))))
+
+(defun agent-workspace-flow-stop ()
+  "Stop the merge or the command that runs for the issue here (S).
+In the flow's pane, the issue list and the reader.  You confirm it.  It's no
+failure: the issue stays at its step, and you're asked what now.  A user
+error, nothing stopped: none runs for it, or it's too late, its merge being
+made."
+  (interactive)
+  (pcase-let* ((`(,project . ,id) (agent-workspace--flow-move-here))
+               (work (agent-workspace--steps-get project :work)))
+    (unless (and (equal id (plist-get work :id)) (plist-get work :stop))
+      (user-error "No merge or command runs for %s" id))
+    (when (y-or-n-p (format "Stop %s at %s, running for %s? " id (plist-get work :job) (agent-workspace--steps-took work)))
+      (when-let* ((why (agent-workspace--steps-stop work)))
+        (user-error "%s not stopped: %s" id why))
+      (message "%s stopped at %s: the Activity panel asks what now" id (plist-get work :job)))))
+
 ;; ====== WHAT IT RUNS, TRUSTED ======
 
 (defun agent-workspace--steps-hash (file)
@@ -685,22 +797,22 @@ to merge, done."
   "Merge BRANCH, at COMMIT, for WORK: SUITE, or nil, run on the merge first.
 Your go to what it changes of .agent-workflow/ is of that COMMIT alone."
   (pcase-let* (((map :project :id :job) work)
-               (go (equal commit (cdr (assoc id (agent-workspace--steps-get project :go)))))
-               (merging nil))
+               (go (equal commit (cdr (assoc id (agent-workspace--steps-get project :go))))))
     (agent-workspace--steps-say project id job "started"
                                 (format "merging %s, for %s%s" branch id
                                         (if suite (format ", once this passes: %s" (agent-workspace--steps-line suite)) "")))
-    (plist-put work :stop (lambda () (when merging (agent-workflow-merge-stop merging))))
-    (setq merging (agent-workflow-merge-branch
-                   project branch
-                   (lambda (result)
-                     (agent-workspace--steps-call work #'agent-workspace--steps-merge-over work commit suite
-                                                  (append result (list :branch branch))))
-                   :suite suite :name id :go go))))
+    (let ((merging (agent-workflow-merge-branch
+                    project branch
+                    (lambda (result)
+                      (agent-workspace--steps-call work #'agent-workspace--steps-merge-over work commit suite
+                                                   (append result (list :branch branch))))
+                    :suite suite :name id :go go :timeout agent-workspace--steps-timeout)))
+      (agent-workspace--steps-running work (lambda () (agent-workflow-merge-stop merging))))))
 
 (defun agent-workspace--steps-merge-over (work commit suite over)
   "WORK's merge is OVER: its result, as `agent-workflow-merge-branch' has it.
 COMMIT: its branch's; SUITE: its suite, or nil."
+  (agent-workspace--steps-ran work)
   (pcase-let* (((map :project :id :job :title) work)
                ((map :result :branch :into :files :why) over)
                (into (or into "the main branch"))
@@ -728,6 +840,8 @@ COMMIT: its branch's; SUITE: its suite, or nil."
         (list (agent-workspace--steps-again-answer project)
               (agent-workspace--steps-leave-answer project id job (format "%s waits: %s" branch (or why files))))))
       ('needs-go (agent-workspace--steps-go-ask work branch commit files))
+      ('stopped (agent-workspace--steps-broken work (format "stopped after %s, nothing was merged"
+                                                            (agent-workspace--steps-took work))))
       (_ (agent-workspace--steps-broken work (format "%s wasn't merged: %s" branch (or why "no reason given")))))))
 
 (defun agent-workspace--steps-go-ask (work branch commit files)
@@ -844,7 +958,7 @@ Its flow's file not trusted yet: you're asked first."
 (defun agent-workspace--steps-run-go (work command branch)
   "Run COMMAND for WORK, whose issue has BRANCH, or none: nil.
 What it's told of the issue is in its environment alone: a branch's name is
-data, never a part of a command.  No time limit."
+data, never a part of a command."
   (pcase-let (((map :project :id :job) work))
     (agent-workspace--steps-say project id job "started"
                                 (format "running %s, for %s" (agent-workspace--steps-line command) id))
@@ -857,7 +971,11 @@ data, never a part of a command.  No time limit."
                     (lambda (status output)
                       (agent-workspace--steps-call work #'agent-workspace--steps-run-over
                                                    work command branch status output)))))
-      (plist-put work :stop (lambda () (delete-process process))))))
+      (agent-workspace--steps-running
+       work (lambda ()
+              (when (process-live-p process)
+                (delete-process process)
+                t))))))
 
 (defun agent-workspace--steps-process (project command environment then)
   "COMMAND run by bash in PROJECT, in the background: its process.
@@ -904,8 +1022,9 @@ did counts all the same."
 
 (defun agent-workspace--steps-run-over (work command branch status output)
   "WORK's COMMAND ended with STATUS and OUTPUT: 0 is done, and 1 failed.
-Any other, or a signal, is a command that broke: you're asked, no failure
-counted.  BRANCH: its issue's, or nil."
+Any other, or a signal, is a command that broke, or that you stopped:
+you're asked, no failure counted.  BRANCH: its issue's, or nil."
+  (agent-workspace--steps-ran work)
   (pcase-let* (((map :project :id :job :title) work)
                (told (agent-workspace--steps-output-told (agent-workspace--steps-log project id job output) output))
                (how (if (stringp status) status (format "exit status %d" status))))
@@ -913,7 +1032,12 @@ counted.  BRANCH: its issue's, or nil."
       (0 (agent-workspace--steps-done work (format "Ran %s: it passed" command) branch))
       (1 (agent-workspace--steps-failed work (format "%s: %s" (agent-workspace--steps-line command) how)
                                         (format "%s failed: %s.%s" command how told)))
-      (_ (let ((why (format "%s broke: %s.%s" command how told)))
+      (_ (let ((why (format "%s %s.%s" command
+                            ;; Ended by itself just before: as it ended.
+                            (if (and (plist-get work :stopped) (stringp status))
+                                (format "was stopped after %s" (agent-workspace--steps-took work))
+                              (concat "broke: " how))
+                            told)))
            (agent-workspace--steps-ask
             work (format "%s, at %s: %s\n\nWhat now?" title job why)
             (list (agent-workspace--steps-again-answer project)
