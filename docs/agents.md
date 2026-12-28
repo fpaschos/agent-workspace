@@ -129,11 +129,12 @@ Each agent has its own session, permission mode, worktree, colour and name.
   denied something its kind doesn't hold itself (every role but a lead's is), in its mode that asks
   ([What holds](roles.md#what-holds-kind-by-kind)). The
   agent's line shows its mode.
-- **Its worktree** is `.agent-shell/worktrees/builder-ada`: its role, then its name. It's made with the agent on the
-  branch `agent/ada`, from your checkout's HEAD. Each piece of its work gets a [branch](#its-branches) there. The
-  worktree is kept when the agent stops, so the next start finds its work, on the branch it was on. Renaming the agent
-  or changing its role moves it. It's locked, with the agent's name as the reason (`git worktree list -v`).
-  `.agent-shell/` stays out of git: a crew adds it to the repository's `.git/info/exclude` if no `.gitignore` does.
+- **Its worktree** is `.agent-shell/worktrees/ada`, named after the agent. It's made with the agent on the branch
+  `agent/ada`, from your checkout's HEAD. Each piece of its work gets a [branch](#its-branches) there. The worktree is
+  kept when the agent stops, so the next start finds its work, on the branch it was on. Renaming the agent moves it;
+  changing its role doesn't. It's locked, with the agent's name as the reason (`git worktree list -v`). One named
+  after its role too (`builder-ada`, as they were before) is moved as the agent's session next starts, with all it
+  holds; if it can't be, it stays there, and the room says why. `.agent-shell/` stays out of git: a crew adds it to the repository's `.git/info/exclude` if no `.gitignore` does.
 - **Its colour** is one of `agent-workspace-colours`: 21, as many as the names it's given, so a crew of 21 has no
   colour twice. The first 8 are the theme's ANSI colours, the 13 after them the agent workspace's own, each with a
   colour for a dark theme and one for a light one. By default it's its role's, if that's free, else a free one: none of
@@ -269,7 +270,7 @@ A role whose work changes repositories besides the project lists them, each with
 ([Other repositories](roles.md#other-repositories)). An agent of that role given an issue with one of those labels gets
 a worktree of that repository too, as it has its own:
 
-- It's `.agent-shell/repositories/maintainer-grace/agent-ui` in the project: its role and name, then the repository's
+- It's `.agent-shell/repositories/grace/agent-ui` in the project: the agent's name, then the repository's
   folder name. `.agent-shell/` stays out of git, so it's outside every repository's files.
 - It's on the issue's branch, named as its own (`feat/demo-a1b-lexer-string-escapes`): made from the branch the
   repository's checkout is on (`main`), or found again with its work. It's locked, with the agent's name as the reason.
@@ -282,7 +283,7 @@ a worktree of that repository too, as it has its own:
   Work on demo-a1b: Lexer: string escapes
 
   Its changes to other repositories go in your worktrees of them, each on its branch:
-  ~/dev/agent-ui's at ~/src/demo/.agent-shell/repositories/maintainer-grace/agent-ui.
+  ~/dev/agent-ui's at ~/src/demo/.agent-shell/repositories/grace/agent-ui.
   ```
 
   `agent-workspace status` lists them with its own worktree ([status](command-line.md#status)).
@@ -302,7 +303,7 @@ a worktree of that repository too, as it has its own:
 
   ```
   Your issue demo-a1b got the label agent-workflow. Its changes to other repositories go in your worktrees of them,
-  each on its branch: ~/dev/agent-workflow's at ~/src/demo/.agent-shell/repositories/maintainer-grace/agent-workflow.
+  each on its branch: ~/dev/agent-workflow's at ~/src/demo/.agent-shell/repositories/grace/agent-workflow.
   ```
 
   One that can't be had, for the reasons above, changes nothing: the agent is told why, once, and gets it at a fetch
@@ -312,7 +313,7 @@ a worktree of that repository too, as it has its own:
   deleted: `grace removed its worktree of agent-ui: feat/demo-a1b-… holds nothing main hasn't`. One holding work stays,
   and the Activity panel says so once: `grace keeps its worktree of agent-ui, ~/…: feat/demo-a1b-… holds commits main
   hasn't`. Merged later, it goes at the next change.
-- Renaming the agent or changing its role moves them with its worktree.
+- Renaming the agent moves them with its worktree. Changing its role doesn't.
 
 Nothing is merged or pushed in those repositories: that's yours, or its role's.
 
@@ -352,8 +353,8 @@ it. Forgetting it takes it out of the crew.
 
 - Renaming it moves its worktree and `agent/ada` too. The branches of its work keep their names. It can't take the name
   of a forgotten agent whose worktree or branch is still there.
-- Renaming it or changing its role can't happen while it works. Its running session starts again, fresh, in its moved
-  worktree.
+- Renaming it or changing its role can't happen while it works. Its running session starts again, fresh: renamed, in
+  its moved worktree; its role changed, in the same one.
 - Restarted, or put to sleep and woken, it keeps its issue. If that's in a flow, its new session is told
   [the issue's step](working-together.md#flows), and waits for your word to go on.
 - Restarted or woken while it holds an issue in a [flow](working-together.md#flows), `bd` is asked about the issue

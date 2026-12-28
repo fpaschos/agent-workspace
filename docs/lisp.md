@@ -94,7 +94,7 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-recolour AGENT COLOUR)` | Gives it COLOUR, one of `agent-workspace-colours`. |
 | `(agent-workspace-colour-face COLOUR)` | COLOUR's face, its foreground the colour: `agent-workspace-colour-orange` for one of the agent workspace's own, else the theme's ANSI face (`ansi-color-blue`). `(agent-workspace-agent-face AGENT)`: an agent's. |
 | `(agent-workspace-rename AGENT NAME)` | Renames it: its session, its worktree and its rest branch too. Not while it works. |
-| `(agent-workspace-set-role AGENT ROLE)` | Gives it ROLE: its worktree moved after it. Not while it works. |
+| `(agent-workspace-set-role AGENT ROLE)` | Gives it ROLE: its worktrees stay as they are, and a running session starts again, fresh. Not while it works. |
 | `(agent-workspace-loop-set AGENT ON &optional WHY)` | Turns its [loop](working-together.md#loops) ON (non-nil: the coordinator gives it issues) or off. ON for a stuck one starts it again, its loop on already or not. WHY is said in the Activity panel. |
 | `(agent-workspace-loop-p AGENT)` | Non-nil if its loop is on. |
 | `(agent-workspace-loop-wake AGENT)` | The coordinator looks for an issue for it now, if it naps. Non-nil if it was napping. |
@@ -192,10 +192,10 @@ show it elsewhere. They aren't saved: after a restart, those that still hold are
 | `(agent-workspace-issue-branch ISSUE &optional TYPE TITLE)` | The branch made for ISSUE: `"fix/demo-a1b-lexer-escapes"`. |
 | `(agent-workspace-branch NAME)` | The branch the agent NAME rests on: `"agent/NAME"`. |
 | `(agent-workspace-main-branch PROJECT)` | The branch PROJECT's main checkout is on, or its commit. |
-| `(agent-workspace-worktree-directory PROJECT NAME ROLE)` | The worktree of the agent NAME of ROLE: `.agent-shell/worktrees/ROLE-NAME`. |
+| `(agent-workspace-worktree-directory PROJECT NAME)` | Where the worktree of the agent NAME is made: `.agent-shell/worktrees/NAME`. Where an agent's is now: `agent-workspace-agent-worktree`. |
 | `(agent-workspace-agent-repositories AGENT)` | Its worktrees of other repositories, there now: a plist each, `:name` (its repository's folder's), `:repository`, `:worktree`, `:branch`. |
 | `(agent-workspace-repository-worktree AGENT NAME)` | Its worktree of its role's repository NAME, where it is or will be; nil if its role lists none so named. |
-| `(agent-workspace-repositories-directory PROJECT NAME ROLE)` | Where the agent NAME of ROLE has its worktrees of other repositories: `.agent-shell/repositories/ROLE-NAME`. |
+| `(agent-workspace-repositories-directory PROJECT NAME)` | Where the worktrees of other repositories of the agent NAME are made: `.agent-shell/repositories/NAME`. |
 | `(agent-workspace-no-crew-reason &optional DIRECTORY)` | Why DIRECTORY's project can have no crew (no such folder, not a git repository, no commit yet), or nil if it can. |
 | `(agent-workspace-conflicts &optional PROJECT)` | The files of PROJECT's crew changed on two branches or more, neither containing the other's commits: `((FILE AGENT...)...)`, the minimap's [`⚠`](the-app.md#the-minimap). Runs no git. |
 
@@ -592,14 +592,14 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 
 | Hook | Called |
 |---|---|
-| `agent-workspace-change-functions` | With an agent and what changed, a symbol: `created`, `state`, `renamed`, `role`, `unmoved` (a rename or role change failed), `colour`, `settings` (its model or mode), `mode` (its session's changed, for that session), `issue`, `giving` (an issue is being given to it, `bd` asked, or no longer), `making` (its worktree is long to make), `branch`, `held` (resting behind the main branch, unable to follow it, or no longer), `panels`, `canvas` (one closed or emptied), `loop`, `session` (a new one started), `usage`, `activity`, `part` (a command of its [that's a part of its step](working-together.md#whats-inside-a-step) began or ended), `favourite` (marked or unmarked), `pinned` (or unpinned), `forgotten`, `closed` (its crew closed). |
+| `agent-workspace-change-functions` | With an agent and what changed, a symbol: `created`, `state`, `renamed`, `role`, `moved` (its worktree, to the folder of its name, as its session starts), `unmoved` (a move failed), `colour`, `settings` (its model or mode), `mode` (its session's changed, for that session), `issue`, `giving` (an issue is being given to it, `bd` asked, or no longer), `making` (its worktree is long to make), `branch`, `held` (resting behind the main branch, unable to follow it, or no longer), `panels`, `canvas` (one closed or emptied), `loop`, `session` (a new one started), `usage`, `activity`, `part` (a command of its [that's a part of its step](working-together.md#whats-inside-a-step) began or ended), `favourite` (marked or unmarked), `pinned` (or unpinned), `forgotten`, `closed` (its crew closed). |
 | `agent-workspace-state-change-functions` | With an agent, its old state and its new one, when its state changes (before `agent-workspace-change-functions`). |
 | `agent-workspace-hand-functions` | With an agent that raised its hand, its `ask` set: for each request, a second one while the first still waits too. |
 | `agent-workspace-question-functions` | With one of [the crew's questions to you](#the-crews-questions-to-you) and what became of it, a symbol: `opened` or `closed`. Closed, its `:answered` is the answer's label, nil if it closed by itself. |
 | `agent-workspace-session-functions` | With an agent and its session's buffer, once its session started. |
 | `agent-workspace-nap-functions` | With a looping agent that found no issue left for it: it naps. Once, until it takes an issue again. |
 | `agent-workspace-renamed-functions` | With an agent just renamed and its name before. |
-| `agent-workspace-moving-functions` | With an agent whose worktree is about to move (renamed, or given a role), its session stopped: close what's open there, to open again once it's `renamed` (or given a `role`), or where it was if it's `unmoved`. |
+| `agent-workspace-moving-functions` | With an agent whose worktree is about to move (renamed, or its folder named as before, ROLE-NAME, as its session starts), its session stopped: close what's open there, to open again once it's `renamed` or `moved`, or where it was if it's `unmoved`. |
 | `agent-workspace-closing-functions` | With a project as its crew closes, before any agent stops. |
 | `agent-workspace-open-functions` | With a project as its app opens anew, until one returns non-nil. |
 | `agent-workspace-layout-functions` | With a project when its app's layout changes: an agent selected, a pane opened or folded. |

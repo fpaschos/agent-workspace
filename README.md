@@ -263,7 +263,7 @@ Every reply is JSON: `{"ok":true,...}`, or `{"ok":false,"error":"..."}` saying w
 
 ## How it works
 
-Emacs runs each agent as an agent-shell session in its own worktree, `.agent-shell/worktrees/ROLE-NAME`, and follows
+Emacs runs each agent as an agent-shell session in its own worktree, `.agent-shell/worktrees/NAME`, and follows
 its session's events: its state is never polled. The issues come from `bd`, in the background, again after each
 agent's `bd` command and at the end of each turn. An agent works on the branch made for its issue, one issue at a time, moves
 issues with `bin/agent-workspace` alone (`bd`'s own commands for it are denied it), and sees its crew and messages another with `bin/agent-workspace`. Emacs tells which agent

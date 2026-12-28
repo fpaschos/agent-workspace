@@ -11,7 +11,7 @@ where the crew talks to you. From a shell, one command does the same: `bin/agent
 
 - A **crew** is a project's agents. A project has one crew, run in one Emacs at a time.
 - An **agent** has a name (`ada`), a role (`builder`), a colour and a state (at the desk, working, hand raised...). Its
-  session runs in its own worktree, `.agent-shell/worktrees/builder-ada`, in the buffer `ada · builder`. Each piece
+  session runs in its own worktree, `.agent-shell/worktrees/ada`, in the buffer `ada · builder`. Each piece
   of its work gets a branch of its own there: `feat/demo-a1b-lexer-string-escapes` for an issue.
 - A **role** is a Markdown file, `NAME.md`: its front matter says what its agents may do (their tools, what they're
   denied, their model and permission mode), which issues they take (`labels`), and where they hand them when done
@@ -205,7 +205,7 @@ agent-workspace loop grace off           # as L
 `crew full`'s reply lists the agents it made:
 
 ```json
-{"ok":true,"made":[{"name":"ada","role":"scribe","worktree":"/home/you/src/demo/.agent-shell/worktrees/scribe-ada","branch":"agent/ada","state":"waking"},
+{"ok":true,"made":[{"name":"ada","role":"scribe","worktree":"/home/you/src/demo/.agent-shell/worktrees/ada","branch":"agent/ada","state":"waking"},
                    {"name":"grace","role":"builder","worktree":"...","branch":"agent/grace","state":"waking"},
                    {"name":"linus","role":"reviewer","worktree":"...","branch":"agent/linus","state":"waking"}]}
 ```

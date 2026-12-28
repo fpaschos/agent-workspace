@@ -107,7 +107,7 @@ job or a CI relay that doesn't run in the project:
 
 ```sh
 agent-workspace send --project ~/src/demo --to ada --from ci "The build broke on main"
-agent-workspace status --project ~/src/demo/.agent-shell/worktrees/builder-ada   # demo's crew
+agent-workspace status --project ~/src/demo/.agent-shell/worktrees/ada   # demo's crew
 ```
 
 - DIR is any folder of the project, an agent's worktree too. A relative one is from the folder it's run in.
@@ -129,7 +129,7 @@ out, one is made for it from `agent-workspace-names`. TEXT, if given, is its fir
 
 ```json
 {"ok": true, "name": "ada", "role": "builder",
- "worktree": "/home/you/src/demo/.agent-shell/worktrees/builder-ada", "branch": "agent/ada", "state": "waking"}
+ "worktree": "/home/you/src/demo/.agent-shell/worktrees/ada", "branch": "agent/ada", "state": "waking"}
 ```
 
 Emacs makes the worktree in the background, and the command waits: it prints its reply once it's made, or why it wasn't.
@@ -257,9 +257,9 @@ The crew as it is. It works from any shell, an agent's too.
              "loop": true, "once": false, "made_by": null, "scaled": false, "pinned": false,
              "issue": "demo-a1b", "issue_title": "Lexer: string escapes",
              "branch": "feat/demo-a1b-lexer-string-escapes", "held": null,
-             "worktree": "/home/you/src/demo/.agent-shell/worktrees/builder-ada",
+             "worktree": "/home/you/src/demo/.agent-shell/worktrees/ada",
              "repositories": [{"name": "agent-ui", "repository": "/home/you/dev/agent-ui",
-                               "worktree": "/home/you/src/demo/.agent-shell/repositories/builder-ada/agent-ui",
+                               "worktree": "/home/you/src/demo/.agent-shell/repositories/ada/agent-ui",
                                "branch": "feat/demo-a1b-lexer-string-escapes"}],
              "changed": ["src/lexer.el", "tests/lexer-test.el"], "asking": null, "events": 0},
             {"name": "sam", "role": "investigator", "state": "hand", "words": "wants to run npm install", ...,
@@ -618,7 +618,7 @@ label is added to the issue, which stays the agent's. If the agent's own role li
 
 ```json
 {"ok": true, "issue": "demo-a1b", "repository": "agent-ui", "label": "agent-ui",
- "worktree": "/home/you/src/demo/.agent-shell/repositories/builder-ada/agent-ui", "branch": "feat/demo-a1b-lexer",
+ "worktree": "/home/you/src/demo/.agent-shell/repositories/ada/agent-ui", "branch": "feat/demo-a1b-lexer",
  "why": null, "next": "Its changes go in your worktree of it, on its branch: ..."}
 ```
 
