@@ -258,7 +258,7 @@ click does."
 (defun agent-workspace--bd-command (args)
   "The command running bd with ARGS: (\"bd\" \"list\" \"--json\").
 bd show read-only, (\"bd\" \"show\" \"demo-1\" \"--readonly\"): else it writes
-the .beads/last-touched that's watched (agent-workspace-beads-watch.el),
+the .beads/last-touched that's watched (agent-workspace-issues-watch.el),
 and the issue the reader shows was fetched again for its own fetch,
 without end."
   (append '("bd") args (when (equal (car args) "show") '("--readonly"))))
