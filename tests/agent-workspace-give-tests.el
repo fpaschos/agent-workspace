@@ -11,9 +11,6 @@
 (require 'agent-workspace-test-helper)
 (require 'agent-workspace-dispatch-helper)
 
-;; An older version's, as its test has it.
-(declare-function agent-workspace--loop-give-due "agent-workspace-dispatch")
-
 (ert-deftest agent-workspace-give/an-issue-you-give-is-never-taken ()
   "An issue you give a busy agent (t, an offer) is claimed for it in bd at
 once, its prompt queued: a looping agent waking doesn't take it, it naps.
