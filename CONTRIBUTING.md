@@ -320,8 +320,9 @@ make test TEST_FILES="tests/agent-workspace-test-helper.el tests/agent-workspace
 ```
 
 `make test` runs `scripts/test.sh`: `JOBS` Emacs at a time (default: the number of CPUs), a test file each, with a
-temp folder of its own, the slowest first (their times, and their tests', kept from the last run in `.test-times`). A
-file slower than its share of the run (all the files' times over `JOBS`) runs in parts, its tests shared out by their
+temp folder of its own, the slowest first (their times, and their tests', kept from the last run in `.test-times`, or in
+the file `TEST_TIMES` names: give several checkouts the same one, and a new one starts with the others' times). A file
+slower than its share of the run (all the files' times over `JOBS`) runs in parts, its tests shared out by their
 times. It says each file's result as it ends, then one summary of all: each unexpected result named with its file,
 after that file's log.
 
