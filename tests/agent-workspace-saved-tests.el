@@ -670,6 +670,40 @@ asleep ones asleep, its layout applied; crew.json then as the app has it
             (should (string-search (format "{\"name\": \"%s\"" name) text)))
           (should (string-search "\"selected\": \"ken\", \"open\": false" text)))))))
 
+(ert-deftest agent-workspace-saved/its-worktrees-made-one-after-another ()
+  "A crew whose worktrees are gone, started again: each made, then each
+removed, by a git that refuses a second `worktree' command while one runs, as
+git can fail on what another has half written."
+  (agent-workspace-test-saved "one-after-another"
+    (agent-workspace-test-saved--write project "{\"version\": 2, \"agents\": [
+  {\"name\": \"ada\", \"role\": \"builder\"},
+  {\"name\": \"ken\", \"role\": \"builder\"},
+  {\"name\": \"tim\", \"role\": \"builder\"}
+ ]}
+")
+    (let* ((bin (make-temp-file (agent-workspace-test-tmp-file "one-git-") t))
+           (refused (expand-file-name "refused" bin))
+           (git (expand-file-name "git" bin))
+           (failed nil))
+      (write-region (format "#!/bin/sh
+[ \"$1\" = worktree ] || exec '%1$s' \"$@\"
+mkdir '%2$s/busy' 2>/dev/null || { echo \"$*\" >>'%3$s'; echo 'two at once' >&2; exit 1; }
+'%1$s' \"$@\"; status=$?
+sleep 0.1; rmdir '%2$s/busy'; exit $status
+" (executable-find "git") bin refused)
+                    nil git nil 'silent)
+      (set-file-modes git #o755)
+      (let ((exec-path (cons bin exec-path)))
+        (agent-workspace-open t)
+        (should-not (file-exists-p refused))
+        (should (equal (sort (copy-sequence started) #'string<) '("ada" "ken" "tim")))
+        (dolist (agent (agent-workspace-agents project))
+          (agent-workspace-forget agent 'remove (lambda (_agent why _stay) (when why (push why failed)))))
+        (agent-workspace-test-settled)
+        (should-not failed)
+        (should-not (file-exists-p refused))
+        (should-not (file-expand-wildcards (expand-file-name ".agent-shell/worktrees/*" project)))))))
+
 (ert-deftest agent-workspace-saved/a-crew-picked-while-it-doesn-t-run ()
   "A crew picked with no crew running (M-x, cmd: no app open): the agents
 crew.json keeps are the crew's, counted as its running ones are, their names

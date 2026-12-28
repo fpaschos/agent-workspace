@@ -42,7 +42,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--worktree-tidy "agent-workspace-worktree")
 (declare-function agent-workspace--branch-say "agent-workspace-worktree")
-(declare-function agent-workspace--git-go "agent-workspace-worktree")
+(declare-function agent-workspace--worktrees-go "agent-workspace-worktree")
 ;; Steps (iter-defun), no defun to find.
 (declare-function agent-workspace--worktree-leave-steps "agent-workspace-worktree" t t)
 (declare-function agent-workspace--worktree-live "agent-workspace-worktree")
@@ -1848,7 +1848,7 @@ waits for it.  THEN: as `agent-workspace-forget' calls it."
   (let* ((project (agent-workspace-agent-project agent))
          (known (list :project (file-name-as-directory project))))
     (puthash agent (or (agent-workspace-agent-worktree agent) t) agent-workspace--removing)
-    (agent-workspace--git-go
+    (agent-workspace--worktrees-go
      (agent-workspace--worktree-leave-steps agent how shown) project
      (lambda (why result)
        (remhash agent agent-workspace--removing)

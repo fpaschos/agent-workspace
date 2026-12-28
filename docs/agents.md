@@ -75,6 +75,7 @@ fixed agent waits for you, and a worker is given an issue if its [loop](working-
 - A crew picked asks nothing more: see [Crews](roles.md#crews).
 - Its worktree is made in the background: Emacs goes on meanwhile, and the agent is in the crew at once, waking up. After
   a few seconds its line says `waking up: making its worktree`. Your cursor stays where it is once it's made.
+  Several, a crew's, are made one after another.
   - Made for an issue (`c` on one), the issue is claimed for it first: its line says `waking up: waiting for bd` when
     that's slow. If another agent has the issue, the agent goes again, saying so.
   - Until then, giving it an issue, writing to it, renaming it and changing its role are refused, saying why.

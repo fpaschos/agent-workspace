@@ -242,6 +242,29 @@ tells them added (`agent-workspace--git-known')."
     ;; Never THEN before this returns.
     (run-at-time 0 nil #'on nil)))
 
+(defvar agent-workspace--worktrees-turns (make-hash-table :test #'equal)
+  "A project to what makes or removes its worktrees in the background.
+Functions of no argument: the first goes, the others wait for it, in order.")
+
+(defun agent-workspace--worktrees-go (steps project then &optional known)
+  "`agent-workspace--git-go' for STEPS that make or remove a worktree.
+One after another in PROJECT: git reads what it keeps of every worktree, and
+fails on another's half written.  THEN and KNOWN: as that has them."
+  (let* ((key (file-name-as-directory project))
+         (others (gethash key agent-workspace--worktrees-turns))
+         (turn (lambda ()
+                 (agent-workspace--git-go
+                  steps project
+                  (lambda (why result)
+                    (if-let* ((left (cdr (gethash key agent-workspace--worktrees-turns))))
+                        (progn (puthash key left agent-workspace--worktrees-turns)
+                               (funcall (car left)))
+                      (remhash key agent-workspace--worktrees-turns))
+                    (funcall then why result))
+                  known))))
+    (puthash key (append others (list turn)) agent-workspace--worktrees-turns)
+    (unless others (funcall turn))))
+
 (iter-defun agent-workspace--keep-out-of-git-steps (project)
   "The steps keeping PROJECT's .agent-shell/ out of git, if it isn't.
 In the repository's info/exclude (every worktree shares it), so neither
@@ -352,7 +375,9 @@ agent/NAME, or locked with its name.  Their folders.  WORKTREES: PROJECT's
 ;; One made while Emacs waits (`agent-workspace-worktree-ensure'), or in the
 ;; background (`agent-workspace--worktree-make': an agent scaling adds, or
 ;; c), a checkout taking a second or more in a big repository. Meanwhile its
-;; agent has none (its slot nil), waking.
+;; agent has none (its slot nil), waking.  Several (a crew's) are made one
+;; after another, and those removed in the background with them
+;; (`agent-workspace--worktrees-go').
 
 ;; Its folder is NAME.  Before, it was ROLE-NAME (builder-ada): one there still
 ;; is moved with all it holds, its worktrees of other repositories with it, as
@@ -510,9 +535,9 @@ the project (`agent-workspace--git-known').  AGENT's is noted as being made
 \(`agent-workspace--making-put'), until THEN says it no longer is."
   (let* ((project (agent-workspace-agent-project agent))
          (known (list :project (file-name-as-directory project))))
-    (agent-workspace--git-go (agent-workspace--worktree-steps agent) project
-                             (lambda (why _) (funcall then why known))
-                             known)))
+    (agent-workspace--worktrees-go (agent-workspace--worktree-steps agent) project
+                                   (lambda (why _) (funcall then why known))
+                                   known)))
 
 (iter-defun agent-workspace--branch-p-steps (dir branch)
   "The steps saying whether BRANCH is a branch of DIR's repository."
