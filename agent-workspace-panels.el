@@ -169,7 +169,7 @@ its panels closed (NEW: its state).  A restart keeps them.  In
 its panels, as crew.json keeps them, to open again once it has.")
 
 (defun agent-workspace--panels-moving-h (agent)
-  "AGENT's worktree about to move (a rename, a role changed):
+  "AGENT's worktree about to move (a rename, its session starting):
 its panels closed, kept to open again.  In
 `agent-workspace-moving-functions'."
   (when-let* ((names (agent-workspace-agent-panel-names agent)))
@@ -177,10 +177,10 @@ its panels closed, kept to open again.  In
     (agent-workspace--close-panels agent)))
 
 (defun agent-workspace--panels-moved-h (agent what)
-  "AGENT renamed or given a role, its worktree moved:
+  "AGENT's worktree moved (WHAT: `renamed', `moved'):
 its panels opened again there, named after it; not moved after all
-\(WHAT: `unmoved'), where they were.  In `agent-workspace-change-functions'."
-  (when-let* (((memq what '(renamed role unmoved)))
+\(`unmoved'), where they were.  In `agent-workspace-change-functions'."
+  (when-let* (((memq what '(renamed moved unmoved)))
               (names (gethash agent agent-workspace--panels-moving)))
     (remhash agent agent-workspace--panels-moving)
     (agent-workspace-open-panels agent names)))

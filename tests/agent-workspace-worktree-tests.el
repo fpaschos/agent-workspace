@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; agent-workspace-worktree.el and names.el: every agent's own git
-;; worktree, named after it (.agent-shell/worktrees/ROLE-NAME, agent/NAME, its lock's
+;; worktree, named after it (.agent-shell/worktrees/NAME, agent/NAME, its lock's
 ;; reason), in throwaway git repositories; a branch there for each piece of
 ;; its work (an issue's, TYPE/ID from the main branch, renamed by its agent
 ;; once; a prompt's at rest;
@@ -60,6 +60,17 @@
 (defun agent-workspace-test-worktree--agent (project name)
   "An agent NAME of PROJECT's crew (a record: no session)."
   (agent-workspace--make-agent :name name :role "builder" :colour "blue" :project project))
+
+(defun agent-workspace-test-worktree--before (project name role)
+  "NAME's worktree in PROJECT as it was made before: ROLE-NAME, its lock too.
+Its folder."
+  (let ((dir (expand-file-name (format ".agent-shell/worktrees/%s-%s/" role name) project))
+        (default-directory project))
+    (make-directory (file-name-directory (directory-file-name dir)) t)
+    (agent-workspace-test-worktree--git "worktree" "add" "-q" "-b" (concat "agent/" name) (directory-file-name dir) "HEAD")
+    (agent-workspace-test-worktree--git "worktree" "lock" "--reason" (format "agent %s (%s), crew of before" name role)
+                                        (directory-file-name dir))
+    dir))
 
 (defun agent-workspace-test-worktree--exclude (project)
   "PROJECT's info/exclude."
@@ -141,12 +152,12 @@ the turn before it over (working still, it would be a steer into it)."
      ,@body))
 
 (ert-deftest agent-workspace-worktree/made-named-after-it ()
-  "Its worktree: .agent-shell/worktrees/ROLE-NAME, on a new branch agent/NAME
+  "Its worktree: .agent-shell/worktrees/NAME, on a new branch agent/NAME
 from the project's HEAD; the project's checkout untouched."
   (let* ((project (agent-workspace-test-worktree--project "made"))
          (agent (agent-workspace-test-worktree--agent project "ada"))
          (dir (agent-workspace-worktree-ensure agent)))
-    (should (equal dir (expand-file-name ".agent-shell/worktrees/builder-ada/" project)))
+    (should (equal dir (expand-file-name ".agent-shell/worktrees/ada/" project)))
     (should (equal (agent-workspace-agent-worktree agent) dir))
     (should (equal (agent-workspace-agent-branch agent) "agent/ada"))
     (should (file-exists-p (expand-file-name "README" dir)))
@@ -184,7 +195,7 @@ keeps from then is the branch's name alone; none checked out, its commit."
     (agent-workspace-worktree-ensure (agent-workspace-test-worktree--agent project "grace"))
     (should (= (cl-count "/.agent-shell/" (split-string (agent-workspace-test-worktree--exclude project) "\n") :test #'equal) 1))
     ;; In the agent's worktree too (it shares info/exclude).
-    (let ((default-directory (expand-file-name ".agent-shell/worktrees/builder-ada/" project)))
+    (let ((default-directory (expand-file-name ".agent-shell/worktrees/ada/" project)))
       (make-directory ".agent-shell/transcripts" t)
       (write-region "x" nil ".agent-shell/transcripts/a.md")
       (should (equal (agent-workspace-test-worktree--git "status" "--porcelain") ""))))
@@ -225,60 +236,40 @@ again, with its commits."
          (agent (agent-workspace-test-worktree--agent project "ada")))
     ;; A file where its folder goes.
     (make-directory (expand-file-name ".agent-shell/worktrees/" project) t)
-    (write-region "" nil (expand-file-name ".agent-shell/worktrees/builder-ada" project))
+    (write-region "" nil (expand-file-name ".agent-shell/worktrees/ada" project))
     (should-error (agent-workspace-worktree-ensure agent) :type 'user-error)))
 
 (ert-deftest agent-workspace-worktree/renamed ()
-  "Renamed: its worktree moved and its branch renamed, its work kept; its
-role changed: moved, its branch as it was."
+  "Renamed: its worktree moved and its branch renamed, its work kept."
   (let* ((project (agent-workspace-test-worktree--project "renamed"))
          (agent (agent-workspace-test-worktree--agent project "ada"))
          (dir (agent-workspace-worktree-ensure agent)))
     (write-region "wip\n" nil (expand-file-name "wip" dir))
-    (agent-workspace-worktree-move agent "grace" "builder")
-    (let ((new (expand-file-name ".agent-shell/worktrees/builder-grace/" project)))
+    (agent-workspace-worktree-move agent "grace")
+    (let ((new (expand-file-name ".agent-shell/worktrees/grace/" project)))
       (should (equal (agent-workspace-agent-worktree agent) new))
       (should (equal (agent-workspace-agent-branch agent) "agent/grace"))
       (should-not (file-exists-p dir))
       (should (file-exists-p (expand-file-name "wip" new)))
-      (let ((default-directory new))
-        (should (equal (agent-workspace-test-worktree--git "branch" "--show-current") "agent/grace")))
+      (should (equal (agent-workspace-test-worktree--head new) "agent/grace"))
       (let ((default-directory project))
-        (should-not (string-search "agent/ada" (agent-workspace-test-worktree--git "branch" "--list"))))
-      ;; A reviewer now.
-      (agent-workspace-worktree-move agent "grace" "reviewer")
-      (let ((moved (expand-file-name ".agent-shell/worktrees/reviewer-grace/" project)))
-        (should (equal (agent-workspace-agent-worktree agent) moved))
-        (should (equal (agent-workspace-agent-role agent) "reviewer"))
-        (should (equal (agent-workspace-agent-branch agent) "agent/grace"))
-        (should-not (file-exists-p new))
-        (should (file-exists-p (expand-file-name "wip" moved)))
-        (should (string-search "locked agent grace (reviewer)" (agent-workspace-test-worktree--porcelain project)))))))
+        (should-not (string-search "agent/ada" (agent-workspace-test-worktree--git "branch" "--list")))))))
 
 (ert-deftest agent-workspace-worktree/named-otherwise-moved ()
-  "A worktree on its branch named as before (worktrees/NAME), or for its
-role before (crew.json edited): moved to ROLE-NAME as its agent starts, its
-work kept, locked as it. Its branch checked out outside the agents' folder
-\(yours): never moved, git's refusal said."
+  "A worktree named as before (ROLE-NAME): moved to NAME as its agent
+starts, its work kept, locked as it is now.  Its branch checked out outside
+the agents' folder (yours): never moved, git's refusal said."
   (let* ((project (agent-workspace-test-worktree--project "before"))
-         (old (expand-file-name ".agent-shell/worktrees/ada/" project)))
-    (let ((default-directory project))
-      (make-directory (expand-file-name ".agent-shell/worktrees/" project) t)
-      (agent-workspace-test-worktree--git "worktree" "add" "-q" "-b" "agent/ada" (directory-file-name old) "HEAD")
-      (agent-workspace-test-worktree--git "worktree" "lock" "--reason" "agent ada (builder), crew of before" (directory-file-name old)))
+         (old (agent-workspace-test-worktree--before project "ada" "builder")))
     (write-region "wip\n" nil (expand-file-name "wip" old))
-    (let* ((agent (agent-workspace-test-worktree--agent project "ada"))
+    ;; Its role changed in crew.json since.
+    (let* ((agent (agent-workspace--make-agent :name "ada" :role "reviewer" :colour "blue" :project project))
            (dir (agent-workspace-worktree-ensure agent)))
-      (should (equal dir (expand-file-name ".agent-shell/worktrees/builder-ada/" project)))
+      (should (equal dir (expand-file-name ".agent-shell/worktrees/ada/" project)))
+      (should (equal (agent-workspace-agent-worktree agent) dir))
       (should-not (file-exists-p old))
       (should (file-exists-p (expand-file-name "wip" dir)))
-      (should (string-search "locked agent ada (builder)" (agent-workspace-test-worktree--porcelain project)))
-      ;; Its role changed in crew.json meanwhile.
-      (setf (agent-workspace-agent-role agent) "reviewer")
-      (let ((moved (agent-workspace-worktree-ensure agent)))
-        (should (equal moved (expand-file-name ".agent-shell/worktrees/reviewer-ada/" project)))
-        (should (file-exists-p (expand-file-name "wip" moved)))
-        (should-not (file-exists-p dir))))
+      (should (string-search "locked agent ada, crew of before" (agent-workspace-test-worktree--porcelain project))))
     ;; Its branch checked out outside the agents' folder.
     (let ((yours (expand-file-name "aww/yours/" agent-workspace-test-tmp)))
       (when (file-exists-p yours) (delete-directory yours t))
@@ -286,6 +277,65 @@ work kept, locked as it. Its branch checked out outside the agents' folder
         (agent-workspace-test-worktree--git "worktree" "add" "-q" "-b" "agent/ken" (directory-file-name yours) "HEAD"))
       (should-error (agent-workspace-worktree-ensure (agent-workspace-test-worktree--agent project "ken")) :type 'user-error)
       (should (file-exists-p (expand-file-name "README" yours))))))
+
+(ert-deftest agent-workspace-worktree/named-otherwise-stays ()
+  "Named as before (ROLE-NAME), its folder taken: its worktree stays, locked,
+its work there, said once; the other folder as it was.  Moved once that's
+gone."
+  (let* ((project (agent-workspace-test-worktree--project "stays"))
+         (old (agent-workspace-test-worktree--before project "ada" "builder"))
+         (taken (expand-file-name ".agent-shell/worktrees/ada/" project))
+         (agent (agent-workspace-test-worktree--agent project "ada"))
+         (said nil)
+         (saying (lambda () (seq-filter (lambda (text) (string-search "keeps its worktree" text)) said))))
+    (write-region "wip\n" nil (expand-file-name "wip" old))
+    (make-directory taken)
+    (write-region "yours\n" nil (expand-file-name "notes" taken))
+    (agent-workspace-test-worktree--saying said
+      (should (equal (agent-workspace-worktree-ensure agent) old))
+      (should (equal (agent-workspace-worktree-ensure agent) old))
+      (should (equal (agent-workspace-agent-worktree agent) old))
+      (should (equal (funcall saying)
+                     '("ada keeps its worktree .agent-shell/worktrees/builder-ada: .agent-shell/worktrees/ada is there already")))
+      (should (file-exists-p (expand-file-name "wip" old)))
+      (should (equal (directory-files taken nil directory-files-no-dot-files-regexp) '("notes")))
+      (should (string-search "locked agent ada" (agent-workspace-test-worktree--porcelain project)))
+      (delete-directory taken t)
+      (should (equal (agent-workspace-worktree-ensure agent) taken))
+      (should (file-exists-p (expand-file-name "wip" taken))))))
+
+(ert-deftest agent-workspace-worktree/another-s-folder-before ()
+  "An agent builder-ada, ada's worktree still in builder-ada: never given
+it, said; its own once ada's has moved."
+  (let* ((project (agent-workspace-test-worktree--project "another"))
+         (old (agent-workspace-test-worktree--before project "ada" "builder"))
+         (other (agent-workspace-test-worktree--agent project "builder-ada")))
+    (should (equal (cadr (should-error (agent-workspace-worktree-ensure other) :type 'user-error))
+                   ".agent-shell/worktrees/builder-ada is there already: the worktree of ada"))
+    (should (equal (agent-workspace-test-worktree--head old) "agent/ada"))
+    (agent-workspace-worktree-ensure (agent-workspace-test-worktree--agent project "ada"))
+    (should (equal (agent-workspace-worktree-ensure other) old))
+    (should (equal (agent-workspace-test-worktree--head old) "agent/builder-ada"))))
+
+(ert-deftest agent-workspace-worktree/a-forgotten-agent-s-folder-before ()
+  "A forgotten agent's ROLE-NAME folder, from before: known as its by its
+lock's reason, or its branch; its name not used again."
+  (let* ((project (agent-workspace-test-worktree--project "left-before"))
+         (old (agent-workspace-test-worktree--before project "ada" "builder"))
+         (file (expand-file-name "README" old))
+         (agent-workspace--crews (make-hash-table :test #'equal)))
+    ;; Its lock alone says it.
+    (let ((default-directory old))
+      (agent-workspace-test-worktree--git "switch" "-q" "-c" "task/demo-1")
+      (agent-workspace-test-worktree--git "branch" "-D" "agent/ada"))
+    (should (equal (agent-workspace-worktree-of file) (list project "ada")))
+    (should (agent-workspace--name-left-p project "ada"))
+    ;; Its branch alone.
+    (let ((default-directory old))
+      (agent-workspace-test-worktree--git "worktree" "unlock" (directory-file-name old))
+      (agent-workspace-test-worktree--git "switch" "-q" "-c" "agent/ada"))
+    (should (equal (agent-workspace-worktree-of file) (list project "ada")))
+    (should (agent-workspace--name-left-p project "ada"))))
 
 ;; ====== A BRANCH FOR EACH PIECE OF WORK ======
 
@@ -737,8 +787,9 @@ checked out somewhere else, refused saying where."
 
 (ert-deftest agent-workspace-worktree/started-again-on-its-branch ()
   "Started again (restarted, its crew opened again), its worktree stays on
-the branch it was on, its slot says it; moved from elsewhere (its role
-changed in crew.json), found by its lock's reason, on its branch still."
+the branch it was on, its slot says it; its role changed in crew.json
+meanwhile, where it was; in another folder (ROLE-NAME, as before), moved,
+found by its lock's reason, on its branch still."
   (let* ((project (agent-workspace-test-worktree--project "again"))
          (agent (agent-workspace-test-worktree--agent project "ada"))
          (dir (agent-workspace-worktree-ensure agent)))
@@ -747,11 +798,19 @@ changed in crew.json), found by its lock's reason, on its branch still."
       (should (equal (agent-workspace-worktree-ensure again) dir))
       (should (equal (agent-workspace-agent-branch again) "task/demo-1"))
       (setf (agent-workspace-agent-role again) "reviewer")
-      (let ((moved (agent-workspace-worktree-ensure again)))
-        (should (equal moved (expand-file-name ".agent-shell/worktrees/reviewer-ada/" project)))
-        (should (equal (agent-workspace-test-worktree--head moved) "task/demo-1"))
+      (should (equal (agent-workspace-worktree-ensure again) dir)))
+    ;; As it was made before.
+    (let ((old (expand-file-name ".agent-shell/worktrees/builder-ada/" project))
+          (default-directory project))
+      (agent-workspace-test-worktree--git "worktree" "unlock" (directory-file-name dir))
+      (agent-workspace-test-worktree--git "worktree" "move" (directory-file-name dir) (directory-file-name old))
+      (agent-workspace-test-worktree--git "worktree" "lock" "--reason" "agent ada (builder), crew of again"
+                                          (directory-file-name old))
+      (let ((again (agent-workspace-test-worktree--agent project "ada")))
+        (should (equal (agent-workspace-worktree-ensure again) dir))
+        (should (equal (agent-workspace-test-worktree--head dir) "task/demo-1"))
         (should (equal (agent-workspace-agent-branch again) "task/demo-1"))
-        (should-not (file-exists-p dir))))))
+        (should-not (file-exists-p old))))))
 
 (ert-deftest agent-workspace-worktree/renamed-on-an-issue-s-branch ()
   "Renamed while on an issue's branch: that branch kept, its name too, now
@@ -760,8 +819,8 @@ the new name's; agent/NAME, where it rests, renamed."
          (agent (agent-workspace-test-worktree--agent project "ada")))
     (agent-workspace-worktree-ensure agent)
     (agent-workspace-give agent "demo-1" "One")
-    (agent-workspace-worktree-move agent "grace" "builder")
-    (should (equal (agent-workspace-test-worktree--head (expand-file-name ".agent-shell/worktrees/builder-grace/" project))
+    (agent-workspace-worktree-move agent "grace")
+    (should (equal (agent-workspace-test-worktree--head (expand-file-name ".agent-shell/worktrees/grace/" project))
                    "task/demo-1"))
     (should (equal (agent-workspace-agent-branch agent) "task/demo-1"))
     (should (equal (agent-workspace-test-worktree--branches project) '("agent/grace" "main" "task/demo-1")))
@@ -797,17 +856,17 @@ renamed, its reason too."
          (agent (agent-workspace-test-worktree--agent project "ada"))
          (dir (agent-workspace-worktree-ensure agent)))
     (should (string-search (concat "worktree " (directory-file-name dir)) (agent-workspace-test-worktree--porcelain project)))
-    (should (string-search "locked agent ada (builder), crew of locked" (agent-workspace-test-worktree--porcelain project)))
-    (should (file-directory-p (expand-file-name ".git/worktrees/builder-ada" project)))
+    (should (string-search "locked agent ada, crew of locked" (agent-workspace-test-worktree--porcelain project)))
+    (should (file-directory-p (expand-file-name ".git/worktrees/ada" project)))
     (let ((default-directory project))
       (agent-workspace-test-worktree--git "worktree" "prune")
       (should (file-directory-p dir))
       (agent-workspace-test-worktree--git "worktree" "unlock" (directory-file-name dir)))
     (should-not (string-search "\nlocked" (agent-workspace-test-worktree--porcelain project)))
     (agent-workspace-worktree-ensure agent)
-    (should (string-search "locked agent ada (builder)" (agent-workspace-test-worktree--porcelain project)))
-    (agent-workspace-worktree-move agent "grace" "builder")
-    (should (string-search "locked agent grace (builder), crew of locked" (agent-workspace-test-worktree--porcelain project)))
+    (should (string-search "locked agent ada, crew of locked" (agent-workspace-test-worktree--porcelain project)))
+    (agent-workspace-worktree-move agent "grace")
+    (should (string-search "locked agent grace, crew of locked" (agent-workspace-test-worktree--porcelain project)))
     (should-not (string-search "agent ada" (agent-workspace-test-worktree--porcelain project)))))
 
 (ert-deftest agent-workspace-worktree/no-crew-without-a-commit ()
@@ -822,7 +881,7 @@ outside git."
     (let ((default-directory empty)) (agent-workspace-test-worktree--git "init" "-q" "-b" "main"))
     (should (string-prefix-p "no commit yet" (agent-workspace-no-crew-reason empty)))
     (should-error (agent-workspace-worktree-ensure (agent-workspace-test-worktree--agent empty "ada")) :type 'user-error)
-    (should-not (file-exists-p (expand-file-name ".agent-shell/worktrees/builder-ada" empty))))
+    (should-not (file-exists-p (expand-file-name ".agent-shell/worktrees/ada" empty))))
   (should-not (agent-workspace-no-crew-reason (agent-workspace-test-worktree--project "fine"))))
 
 (ert-deftest agent-workspace-worktree/two-agents-at-once ()
@@ -1079,22 +1138,22 @@ branch reset to it, nothing ahead after."
 ;; ====== IN EMACS ======
 
 (ert-deftest agent-workspace-worktree/a-file-s-agent ()
-  "A file of an agent's worktree (ROLE-NAME): its project and agent, found
+  "A file of an agent's worktree (NAME): its project and agent, found
 through the crew (the outermost worktree); a folder nobody's and unreadable,
 its own name; none for the main checkout's files."
   (agent-workspace-test-worktree--with-crew "/p/doom/" (list (agent-workspace--make-agent :name "ada" :role "builder"
                                                                       :project "/p/doom/"))
-    (should (equal (agent-workspace-worktree-of "/p/doom/.agent-shell/worktrees/builder-ada/src/a.el")
+    (should (equal (agent-workspace-worktree-of "/p/doom/.agent-shell/worktrees/ada/src/a.el")
                    '("/p/doom/" "ada")))
-    (should (equal (agent-workspace-worktree-of "/p/doom/.agent-shell/worktrees/builder-ada")
+    (should (equal (agent-workspace-worktree-of "/p/doom/.agent-shell/worktrees/ada")
                    '("/p/doom/" "ada")))
     (should (equal (agent-workspace-worktree-of
-                    "/p/doom/.agent-shell/worktrees/builder-ada/.agent-shell/worktrees/x/a.el")
+                    "/p/doom/.agent-shell/worktrees/ada/.agent-shell/worktrees/x/a.el")
                    '("/p/doom/" "ada")))
-    (should (equal (agent-workspace-worktree-of "/p/doom/.agent-shell/worktrees/scribe-bob/a.el")
-                   '("/p/doom/" "scribe-bob")))
+    (should (equal (agent-workspace-worktree-of "/p/doom/.agent-shell/worktrees/bob/a.el")
+                   '("/p/doom/" "bob")))
     (should-not (agent-workspace-worktree-of "/p/doom/src/a.el"))
-    (should (equal (agent-workspace-project-name "/p/doom/.agent-shell/worktrees/builder-ada/") "doom · ada"))
+    (should (equal (agent-workspace-project-name "/p/doom/.agent-shell/worktrees/ada/") "doom · ada"))
     (should-not (agent-workspace-project-name "/p/doom/"))))
 
 (ert-deftest agent-workspace-worktree/its-project-s-name ()
@@ -1146,8 +1205,7 @@ worktree: its name dimmed."
   "Its files' mode line and tab, asked at each redisplay: a forgotten agent's
 name (its git files) and its project's true name (its crew not open) read
 once, then kept until the crew changes (opened, closed, an agent made or
-forgotten), an agent is renamed or given a role, or the buffer's file
-changes."
+forgotten), an agent's worktree moves, or the buffer's file changes."
   (let* ((project (agent-workspace-test-worktree--project "worked-out-once"))
          (agent (agent-workspace-test-worktree--agent project "ada"))
          (dir (agent-workspace-worktree-ensure agent))
@@ -1173,16 +1231,16 @@ changes."
           (setq reads 0)
           (dotimes (_ 3) (agent-workspace-mode-line) (agent-workspace-tab-prefix (current-buffer)))
           (should (= reads 0))
-          ;; Given a role: its worktree moved, this file's no longer its.
-          (agent-workspace-worktree-move agent "ada" "reviewer")
+          ;; Renamed: its worktree moved, this file's no longer its.
+          (agent-workspace-worktree-move agent "grace")
           (let ((agent-workspace--crew-loading t)) ; crew.json not written
-            (agent-workspace--changed agent 'role))
-          (should (equal (substring-no-properties (agent-workspace-mode-line)) " ▌B builder-ada "))
+            (agent-workspace--changed agent 'renamed))
+          (should (equal (substring-no-properties (agent-workspace-mode-line)) " ▌A ada "))
           ;; Its crew closed: its file there now, a forgotten agent's name.
           (find-file (expand-file-name "README" (agent-workspace-agent-worktree agent)))
-          (should (equal (substring-no-properties (agent-workspace-mode-line)) " ▌A ada · reviewer "))
+          (should (equal (substring-no-properties (agent-workspace-mode-line)) " ▌G grace · builder "))
           (remhash project agent-workspace--crews)
-          (should (equal (substring-no-properties (agent-workspace-mode-line)) " ▌A ada "))
+          (should (equal (substring-no-properties (agent-workspace-mode-line)) " ▌G grace "))
           (should (eq (get-text-property 0 'face (agent-workspace-tab-prefix (current-buffer))) 'shadow)))))))
 
 (ert-deftest agent-workspace-worktree/a-forgotten-agent-s-name-on-an-issue-s-branch ()
@@ -1198,7 +1256,7 @@ folder's."
       (should (equal (agent-workspace-worktree-of file) (list project "ada")))
       (let ((default-directory project))
         (agent-workspace-test-worktree--git "worktree" "unlock" (directory-file-name dir)))
-      (should (equal (agent-workspace-worktree-of file) (list project "builder-ada")))
+      (should (equal (agent-workspace-worktree-of file) (list project "ada")))
       (let ((default-directory dir))
         (agent-workspace-test-worktree--git "switch" "-q" "agent/ada"))
       (should (equal (agent-workspace-worktree-of file) (list project "ada"))))))

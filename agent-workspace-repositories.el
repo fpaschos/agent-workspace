@@ -31,9 +31,9 @@
 ;; issue's branch (worktree.el's `agent-workspace--issue-branch-go-steps':
 ;; now, or as its next turn starts):
 ;;
-;; - in .agent-shell/repositories/ROLE-NAME/NAME of its project, NAME its
-;;   repository's folder's (agent-ui): out of every repository's files
-;;   (.agent-shell/ is kept out of the project's git);
+;; - in .agent-shell/repositories/AGENT/NAME of its project, AGENT its name,
+;;   NAME its repository's folder's (ada/agent-ui): out of every
+;;   repository's files (.agent-shell/ is kept out of the project's git);
 ;; - on the issue's branch there, named as in the project (TYPE/ID-WORDS):
 ;;   one of the issue's there already, whatever its words, else made from
 ;;   the branch the repository's checkout is on (main);
@@ -62,7 +62,8 @@
 ;; turn ends, if it's in one), and when it's forgotten: each worktree not on
 ;; its issue's branch that holds nothing its repository's main branch hasn't
 ;; and nothing uncommitted is removed, its branch deleted, said.  Another
-;; is kept, said once.  Renamed, or given another role: moved with it.
+;; is kept, said once.  Renamed: moved with it.  In a folder ROLE-NAME, as they
+;; were named before: moved with its own worktree, as its session starts.
 
 ;;; Code:
 
@@ -112,24 +113,30 @@ relative one from AGENT's project's main checkout): (:label \"agent-ui\"
                          (file-name-as-directory (expand-file-name (plist-get repository :path) project))))
             (plist-get (agent-workspace-role agent) :repositories))))
 
-(defun agent-workspace-repositories-directory (project name role)
-  "Where the agent NAME, of ROLE, of PROJECT's crew has its other worktrees.
+(defun agent-workspace-repositories-directory (project name)
+  "Where the agent NAME of PROJECT's crew has its other worktrees.
 Its worktrees of its role's other repositories, each in a folder named as
-its repository's: .agent-shell/repositories/ROLE-NAME/."
+its repository's: .agent-shell/repositories/NAME/.  Those made before may
+be in another until its session next starts."
   (file-name-as-directory
-   (expand-file-name (concat role "-" name)
+   (expand-file-name name
                      (expand-file-name agent-workspace--repositories-directory project))))
 
 (defun agent-workspace--repositories-dir (agent)
-  "AGENT's folder of worktrees of other repositories."
-  (agent-workspace-repositories-directory (agent-workspace-agent-project agent)
-                                          (agent-workspace-agent-name agent)
-                                          (agent-workspace-agent-role agent)))
+  "AGENT's folder of worktrees of other repositories, as it has it now.
+Named as its own worktree's: that one still in ROLE-NAME, as they were
+named before, so is this (they move together)."
+  (let* ((name (agent-workspace-agent-name agent))
+         (worktree (agent-workspace-agent-worktree agent))
+         (folder (and worktree (file-name-nondirectory (directory-file-name worktree)))))
+    (agent-workspace-repositories-directory
+     (agent-workspace-agent-project agent)
+     (if (and folder (string-suffix-p (concat "-" name) folder)) folder name))))
 
 (defun agent-workspace-repository-worktree (agent name)
   "AGENT's worktree of its role's repository NAME, there or to come.
 NAME is its folder's name (\"agent-ui\"); nil if its role lists none so
-named: \"/p/.agent-shell/repositories/maintainer-grace/agent-ui/\"."
+named: \"/p/.agent-shell/repositories/grace/agent-ui/\"."
   (when (seq-find (lambda (repository) (equal (plist-get repository :name) name))
                   (plist-get (agent-workspace-role agent) :repositories))
     (file-name-as-directory (expand-file-name name (agent-workspace--repositories-dir agent)))))
@@ -245,7 +252,7 @@ the issue's branch is there already."
 (defun agent-workspace--repositories-where (plan)
   "Where PLAN's worktrees are, as an agent is told: their repository's, at.
 PLAN: `agent-workspace--repositories-plan''s.  \"~/dev/agent-ui's at
-~/p/.agent-shell/repositories/maintainer-grace/agent-ui\", joined by
+~/p/.agent-shell/repositories/grace/agent-ui\", joined by
 \"; \"."
   (mapconcat (lambda (item)
                (format "%s's at %s"
@@ -754,7 +761,7 @@ worktree counts whatever its branch, as those of others on none."
 
 (defun agent-workspace--issue-changes-text (changes)
   "CHANGES, `agent-workspace--issue-changes-steps's, in words.
-\"lexer.el, notes/ in ~/p/.agent-shell/worktrees/builder-ada\"."
+\"lexer.el, notes/ in ~/p/.agent-shell/worktrees/ada\"."
   (mapconcat (pcase-lambda (`(,dir . ,files))
                (format "%s%s in %s" (string-join (seq-take files 10) ", ")
                        (if (nthcdr 10 files) (format " and %d more" (- (length files) 10)) "")
@@ -803,26 +810,26 @@ In the background; if so, that's said, once: nobody else gets that issue."
            agent (format "left %s with changes not committed (%s): no other agent gets it until they're committed there, \
 or dropped" issue (agent-workspace--issue-changes-text changes)))))))))
 
-;; ====== RENAMED, ANOTHER ROLE ======
+;; ====== RENAMED ======
 
-(defun agent-workspace--repositories-move-blocker (agent name role)
-  "Why AGENT's worktrees of other repositories can't go to NAME and ROLE's.
+(defun agent-workspace--repositories-move-blocker (agent name)
+  "Why AGENT's worktrees of other repositories can't go to NAME's folder.
 nil if they can: a folder there already (a forgotten agent's, kept)."
   (let* ((project (agent-workspace-agent-project agent))
-         (to (agent-workspace-repositories-directory project name role)))
+         (to (agent-workspace-repositories-directory project name)))
     (when (and (file-exists-p to)
                (not (agent-workspace--same-dir-p to (agent-workspace--repositories-dir agent))))
       (format "%s is there already" (file-relative-name (directory-file-name to) project)))))
 
-(defun agent-workspace--repositories-move (agent name role)
-  "AGENT's worktrees of other repositories moved to NAME and ROLE's folder.
-Each locked again, naming NAME and ROLE.  git failing midway: those
+(defun agent-workspace--repositories-move (agent name)
+  "AGENT's worktrees of other repositories moved to NAME's folder.
+Each locked again, naming NAME.  Where its issue's are, planned before, is
+worked out again.  git failing midway: those
 moved put back, the error signalled."
   (let* ((project (agent-workspace-agent-project agent))
          (from (agent-workspace--repositories-dir agent))
-         (to (agent-workspace-repositories-directory project name role))
-         (reason (format "agent %s (%s), crew of %s" name role
-                         (file-name-nondirectory (directory-file-name project))))
+         (to (agent-workspace-repositories-directory project name))
+         (reason (agent-workspace-worktree-reason agent name))
          (old-reason (agent-workspace-worktree-reason agent))
          moved)
     (unless (agent-workspace--same-dir-p from to)
@@ -846,9 +853,16 @@ moved put back, the error signalled."
                  (agent-workspace--git "worktree" "move" dir (directory-file-name old))
                  (agent-workspace--repository-lock repository old old-reason))
              (error nil)))
+         ;; The one git refused to move, unlocked for it.
+         (dolist (worktree (agent-workspace-agent-repositories agent))
+           (condition-case nil
+               (agent-workspace--repository-lock (plist-get worktree :repository) (plist-get worktree :worktree)
+                                                 old-reason)
+             (error nil)))
          (agent-workspace--repositories-dir-drop to)
          (signal (car err) (cdr err))))
-      (agent-workspace--repositories-dir-drop from))))
+      (agent-workspace--repositories-dir-drop from)
+      (remhash agent agent-workspace--repositories-planned))))
 
 (provide 'agent-workspace-repositories)
 

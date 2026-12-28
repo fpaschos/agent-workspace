@@ -193,8 +193,9 @@ or mode), `mode' (its session's changed, for that session), `issue',
 rest, held behind the main branch, or no longer), `panels' (one opened
 or closed), `canvas' (one of its Agent UI canvases closed or emptied),
 `loop' (turned on or off), `session' (a new one started), `favourite'
-\(marked or unmarked), `pinned' (or unpinned), `forgotten', `closed' (its
-crew closed).")
+\(marked or unmarked), `pinned' (or unpinned), `moved' (its worktree, to
+its folder, as its session starts), `unmoved' (a move failed),
+`forgotten', `closed' (its crew closed).")
 
 (defvar agent-workspace-closing-functions nil
   "Called with a project as its crew closes, before any agent stops.")
@@ -202,10 +203,10 @@ crew closed).")
 (defvar agent-workspace-moving-functions nil
   "Called with an agent whose worktree is about to move (it's renamed).
 
-Called with an agent whose worktree is about to move (it's renamed),
-its session stopped: what's open there closed, to open again in the new one
-once it's `renamed' (or given a `role'), or where it was if it's `unmoved'
-\(the move failed).")
+Called with an agent whose worktree is about to move (it's renamed, or its
+session starts and its folder is named as before, ROLE-NAME), its session
+stopped: what's open there closed, to open again in the new one once it's
+`renamed' or `moved', or where it was if it's `unmoved' (the move failed).")
 
 (defvar agent-workspace-state-change-functions nil
   "Called with an agent, its old state and its new one.
@@ -1564,11 +1565,11 @@ session not started, it's stuck saying why, in the crew."
     (agent-workspace--check-role project role)
     (agent-workspace--check-name name project)
     (when (and then (agent-workspace--making-in
-                     (agent-workspace-worktree-directory (agent-workspace--root project) name role)))
+                     (agent-workspace-worktree-directory (agent-workspace--root project) name)))
       (user-error "%s's worktree is being made for one that left: try again in a moment" name))
     (when (and then (agent-workspace--removing-p
                      project name
-                     (agent-workspace-worktree-directory (agent-workspace--root project) name role)))
+                     (agent-workspace-worktree-directory (agent-workspace--root project) name)))
       (user-error "%s's worktree is still being removed, for one that left: try again in a moment" name))
     (when-let* (((and then issue))
                 (other (seq-find (lambda (other) (equal (agent-workspace--giving-id other) issue))
@@ -1641,8 +1642,7 @@ MAKER: `agent-workspace-create''s."
   (agent-workspace--create-join agent once maker prompt)
   ;; Its handlers find it being made.
   (agent-workspace--making-put
-   agent (agent-workspace-worktree-directory (agent-workspace-agent-project agent) (agent-workspace-agent-name agent)
-                                             (agent-workspace-agent-role agent)))
+   agent (agent-workspace-worktree-directory (agent-workspace-agent-project agent) (agent-workspace-agent-name agent)))
   (let ((end (lambda (why known)
                (agent-workspace--create-end agent why known then prompt issue title))))
     (cl-flet ((make (known-issue)
@@ -1976,29 +1976,40 @@ worktree moved)."
     (when (and (not (equal name (agent-workspace-agent-name agent)))
                (agent-workspace--name-left-p project name))
       (user-error "%s is the name of a forgotten agent: its worktree or branch is still there" name))
-    (agent-workspace--move agent name (agent-workspace-agent-role agent) 'renamed)))
+    (agent-workspace--move agent name)))
 
 (defun agent-workspace-set-role (agent role)
-  "Give AGENT ROLE: its worktree moved after it (ROLE-NAME).
+  "Give AGENT ROLE: its worktrees, their branches and locks stay as they are.
 Not while it works; a running session starts again, fresh, as ROLE says."
   (unless (equal role (agent-workspace-agent-role agent))
     (when (memq (agent-workspace-agent-state agent) '(working hand))
       (user-error "%s is working: change its role once it's done" (agent-workspace-agent-name agent)))
-    (agent-workspace--move agent (agent-workspace-agent-name agent) role 'role)))
+    (agent-workspace--check-worktree-still agent)
+    (let ((live (agent-workspace-live-p agent)))
+      (when live (agent-workspace--stop agent 'waking))
+      (setf (agent-workspace-agent-role agent) role)
+      ;; Its new role's kind, unless one was given it.
+      (agent-workspace--follow-role-kind agent)
+      (agent-workspace--changed agent 'role)
+      (when live (agent-workspace--start agent)))))
 
-(defun agent-workspace--move (agent name role what)
-  "AGENT renamed NAME or given ROLE (WHAT: `renamed', `role'):
-its worktree moved after them, its session stopped meanwhile and started
+(defun agent-workspace--check-worktree-still (agent)
+  "A user error if AGENT's worktree is being made, or changing branch."
+  (when (agent-workspace--making-p agent)
+    (user-error "%s's worktree is being made: try again in a moment" (agent-workspace-agent-name agent)))
+  (when (agent-workspace--opening-p agent)
+    (user-error "%s's worktree is changing branch: try again in a moment" (agent-workspace-agent-name agent))))
+
+(defun agent-workspace--move (agent name)
+  "AGENT renamed NAME:
+its worktree moved after it, its session stopped meanwhile and started
 again.  Refused before anything changes if its worktree can't move
 \(`agent-workspace-worktree-move-blocker'); failing midway, AGENT as it
 was (its name, its worktree, locked, its branch; its session started
 again, what was open there opened again: changed `unmoved'), a user
 error saying why."
-  (when (agent-workspace--making-p agent)
-    (user-error "%s's worktree is being made: try again in a moment" (agent-workspace-agent-name agent)))
-  (when (agent-workspace--opening-p agent)
-    (user-error "%s's worktree is changing branch: try again in a moment" (agent-workspace-agent-name agent)))
-  (when-let* ((why (agent-workspace-worktree-move-blocker agent name role)))
+  (agent-workspace--check-worktree-still agent)
+  (when-let* ((why (agent-workspace-worktree-move-blocker agent name)))
     (user-error "%s" why))
   (let ((live (agent-workspace-live-p agent))
         (state (agent-workspace-agent-state agent))
@@ -2006,19 +2017,16 @@ error saying why."
     (when live (agent-workspace--stop agent 'waking))
     (agent-workspace--run-hook agent-workspace--moving-handlers 'agent-workspace-moving-functions agent)
     (let ((failed (condition-case err
-                      (progn (agent-workspace-worktree-move agent name role) nil)
+                      (progn (agent-workspace-worktree-move agent name) nil)
                     (error (error-message-string err)))))
-      (when (and (not failed) (eq what 'renamed) (not (equal was name)))
+      (when (and (not failed) (not (equal was name)))
         (agent-workspace--run-hook agent-workspace--renamed-handlers 'agent-workspace-renamed-functions agent was))
-      ;; Its new role's kind, unless one was given it.
-      (when (and (not failed) (eq what 'role))
-        (agent-workspace--follow-role-kind agent))
-      (agent-workspace--changed agent (if failed 'unmoved what))
+      (agent-workspace--changed agent (if failed 'unmoved 'renamed))
       (if live
           (agent-workspace--start agent)
         (agent-workspace--set-state agent state))
       (when failed
-        (user-error "%s %s: %s" was (if (eq what 'renamed) "isn't renamed" "keeps its role") failed)))))
+        (user-error "%s %s: %s" was "isn't renamed" failed)))))
 
 (defun agent-workspace-give (agent issue &optional title type)
   "Give AGENT ISSUE (its TITLE, its TYPE: bd's issue_type)

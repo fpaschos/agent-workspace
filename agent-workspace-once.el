@@ -518,8 +518,8 @@ kept in once.json as it was.  In `agent-workspace-change-functions'."
           (remhash agent agent-workspace--once)
           (agent-workspace--once-save project))
         (remhash agent agent-workspace--once)))
-    ;; Its own name, or its maker's.
-    (when (and (memq what '(renamed role))
+    ;; Its own name, or its maker's; where its worktree is.
+    (when (and (memq what '(renamed role moved))
                (seq-some #'agent-workspace-once-p (agent-workspace-agents project)))
       (agent-workspace--once-save project))))
 

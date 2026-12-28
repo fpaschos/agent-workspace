@@ -808,7 +808,7 @@ Made again once it changes (`agent-workspace--room-header-stale')."
                                                     ;; Being made still: where it will be.
                                                     (or (agent-workspace-agent-worktree agent)
                                                         (agent-workspace-worktree-directory
-                                                         project name (agent-workspace-agent-role agent)))
+                                                         project name))
                                                     project))
                                                   (or (agent-workspace-agent-branch agent)
                                                       (if (agent-workspace--making-p agent)

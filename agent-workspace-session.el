@@ -43,7 +43,7 @@
 (declare-function agent-workspace--model-p "agent-workspace-roles")
 (declare-function agent-workspace-branch-quiet "agent-workspace-worktree")
 (declare-function agent-workspace--branch-quiet-p "agent-workspace-worktree")
-(declare-function agent-workspace-worktree-ensure "agent-workspace-worktree")
+(declare-function agent-workspace--worktree-for-session "agent-workspace-worktree")
 (declare-function agent-workspace--rest-follow "agent-workspace-worktree")
 (declare-function agent-workspace--pause-rouse "agent-workspace-pause")
 (declare-function agent-workspace-flows "agent-workspace-flows")
@@ -310,7 +310,7 @@ In order.  TAKE: no longer sent by what waits, but by who takes them."
   (condition-case nil (agent-workspace--follow-role-kind agent) (error nil))
   (let ((made nil))
     (condition-case err
-        (let* ((dir (agent-workspace-worktree-ensure agent))
+        (let* ((dir (agent-workspace--worktree-for-session agent))
                ;; At rest, at the main branch's tip before its session
                ;; reads its files there (CLAUDE.md, skills, settings), kept
                ;; for the whole session: see AT REST, AT MAIN'S TIP.

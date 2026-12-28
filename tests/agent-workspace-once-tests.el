@@ -388,7 +388,7 @@ said in the Activity panel."
         (agent-workspace-test-settled))
       (should (file-exists-p (expand-file-name "two" worktree)))
       (should (agent-workspace-test-once--branch-p branch))
-      (should (member (format "its worktree is kept, .agent-shell/worktrees/builder-bob: 1 file not committed; %s holds 1 commit main hasn't"
+      (should (member (format "its worktree is kept, .agent-shell/worktrees/bob: 1 file not committed; %s holds 1 commit main hasn't"
                               branch)
                       (agent-workspace-test-once--room project "note"))))))
 
@@ -568,7 +568,7 @@ work, said.  One whose result was given: nothing told."
       (should-not (agent-workspace-test-once--branch-p "agent/sue"))
       (let ((notes (agent-workspace-test-once--room project "note")))
         (should (member "sue's job ended without a result: its crew closed" notes))
-        (should (member "its worktree is kept, .agent-shell/worktrees/builder-bob: 1 file not committed" notes)))
+        (should (member "its worktree is kept, .agent-shell/worktrees/bob: 1 file not committed" notes)))
       (should-not (file-exists-p (agent-workspace--once-path project)))
       ;; Opened again: nothing more.
       (let ((notes (length (agent-workspace-test-once--room project "note"))))

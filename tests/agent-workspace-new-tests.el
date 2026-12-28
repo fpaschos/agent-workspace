@@ -107,7 +107,7 @@ a forgotten agent; none left, its role and a number."
     (should (equal (agent-workspace-pool-name project "builder") "linus"))
     ;; Left by a forgotten agent: its branch, or its worktree.
     (agent-workspace-test-new--git "branch" "agent/linus")
-    (make-directory (expand-file-name ".agent-shell/worktrees/builder-ken" project) t)
+    (make-directory (expand-file-name ".agent-shell/worktrees/ken" project) t)
     (should (equal (agent-workspace-pool-name project "builder") "ivan"))
     ;; The pool run out.
     (let ((agent-workspace-names '("ada" "grace")))
@@ -730,7 +730,7 @@ with C-u its model, mode and colour asked too (its role's by default)."
         (should (equal (agent-workspace-agent-role agent) "investigator"))
         (should (equal (agent-workspace-agent-colour agent) "magenta"))
         (should (equal started '("ada")))
-        (should (file-directory-p (expand-file-name ".agent-shell/worktrees/investigator-ada" project)))
+        (should (file-directory-p (expand-file-name ".agent-shell/worktrees/ada" project)))
         (should (equal (agent-workspace-agents project) (list agent)))
         (should-not sent)))
     (agent-workspace-test-new--answering '("builder" "ken" "haiku" "plan" "yellow")
@@ -814,7 +814,7 @@ it's in the crew, stuck, saying why."
   (agent-workspace-test-new "failing"
     ;; A file where its worktree goes.
     (make-directory (expand-file-name ".agent-shell/worktrees" project) t)
-    (write-region "" nil (expand-file-name ".agent-shell/worktrees/builder-ada" project))
+    (write-region "" nil (expand-file-name ".agent-shell/worktrees/ada" project))
     (should (string-match-p "\\`ada.s worktree: git worktree"
                              (cadr (should-error (agent-workspace-create :role "builder" :name "ada")
                                                  :type 'user-error))))
@@ -855,7 +855,7 @@ if not given, the reply saying where it works; a wrong request said."
       (let ((reply (agent-workspace-test-new--request "new" "{\"role\":\"builder\",\"name\":\"\",\"prompt\":\"\"}"
                                        (expand-file-name ".git/../" project))))
         (should (equal reply (list :ok t :name "ada" :role "builder"
-                                   :worktree (expand-file-name ".agent-shell/worktrees/builder-ada" project)
+                                   :worktree (expand-file-name ".agent-shell/worktrees/ada" project)
                                    :branch "agent/ada" :state "desk")))
         (should-not sent))
       (should (equal (plist-get (agent-workspace-test-new--request "new" "{\"role\":\"investigator\",\"name\":\"sam\",\"prompt\":\"Look\"}")
@@ -880,10 +880,10 @@ again, none; an unknown crew refused, naming the crews there are."
         (should (equal reply
                        (list :ok t
                              :made (vector (list :name "ada" :role "scribe"
-                                                 :worktree (expand-file-name ".agent-shell/worktrees/scribe-ada" project)
+                                                 :worktree (expand-file-name ".agent-shell/worktrees/ada" project)
                                                  :branch "agent/ada" :state "desk")
                                            (list :name "grace" :role "builder"
-                                                 :worktree (expand-file-name ".agent-shell/worktrees/builder-grace" project)
+                                                 :worktree (expand-file-name ".agent-shell/worktrees/grace" project)
                                                  :branch "agent/grace" :state "desk"))))))
       (should (equal (agent-workspace-test-new--request "crew" "{\"name\":\"pair\"}") (list :ok t :made [])))
       (dolist (case '(("{\"name\":\"nope\"}" "No crew nope: pair, review")

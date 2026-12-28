@@ -1186,7 +1186,7 @@ lead); stuck, saying why, if it can't start."
                  :loop (and (plist-get entry :loop) t)
                  :state (if (or asleep full) 'asleep 'waking)))
          (key (agent-workspace--root project))
-         (dir (agent-workspace-worktree-directory key name role)))
+         (dir (agent-workspace-worktree-directory key name)))
     (agent-workspace--scaled-set agent (plist-get entry :scaled))
     (agent-workspace--pinned-set agent (plist-get entry :pinned))
     (puthash key (append (gethash key agent-workspace--crews) (list agent)) agent-workspace--crews)

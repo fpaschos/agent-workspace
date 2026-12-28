@@ -125,7 +125,7 @@ checked against; \"inherit\": your default. Another agent's: its kind's
                               (not (memq agent (agent-workspace-agents project)))))
         (agent-workspace--removing-p project name)
         (agent-workspace--branch-p (agent-workspace-branch name))
-        ;; Its folder: NAME, as they were named before, or ROLE-NAME (one
+        ;; Its folder: NAME, or ROLE-NAME, as they were named before (one
         ;; whose lock or branch says another name isn't its: ROLE-mary-NAME).
         (seq-some (lambda (folder)
                     (or (equal folder name)

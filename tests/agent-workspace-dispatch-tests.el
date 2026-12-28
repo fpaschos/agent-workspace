@@ -896,7 +896,7 @@ where; the issue closed with nothing committed there, it's removed, said."
         (write-region (format "---\nname: tester\ndescription: tests\nlabels: test\nrepositories: lib: %s\n---\nTest.\n" lib)
                       nil file)
         (let* ((one (agent-workspace-test-dispatch--issue project "close: the lexer" "test,lib" 2))
-               (dir (expand-file-name ".agent-shell/repositories/tester-tia/other-repository-lib" project))
+               (dir (expand-file-name ".agent-shell/repositories/tia/other-repository-lib" project))
                (tia (agent-workspace-create :role "tester" :name "tia" :kind 'mock)))
           (should (agent-workspace-test-dispatch--wait (lambda () (eq (agent-workspace-agent-state tia) 'desk)) 20))
           (agent-workspace-loop-set tia t)
@@ -1938,7 +1938,7 @@ sent; its worktree there, on its own branch, or nothing of it, forgotten."
     ;; What's his goes in the background: git may still be at it once bd has
     ;; given his issue back (a busy machine).
     (should (agent-workspace-test-dispatch--wait (lambda () (not (agent-workspace--name-left-p project "bob"))) 20))
-    (should (equal (agent-workspace-test-dispatch--worktrees project) '("builder-ada" "builder-ken" "builder-liz")))))
+    (should (equal (agent-workspace-test-dispatch--worktrees project) '("ada" "ken" "liz")))))
 
 (ert-deftest agent-workspace-dispatch/unblocked-a-crew ()
   "A crew file's agents: all in the crew at once, in order, each started once
@@ -1967,7 +1967,7 @@ its worktree is there; what was made said once, at the end."
           (agent-workspace-forget agent 'remove))
         (setq result nil)
         (let ((names '("max" "eve")))
-          (write-region "" nil (expand-file-name ".agent-shell/worktrees/builder-max" project) nil 'silent)
+          (write-region "" nil (expand-file-name ".agent-shell/worktrees/max" project) nil 'silent)
           (cl-letf (((symbol-function 'agent-workspace-pool-name) (lambda (&rest _) (pop names))))
             (agent-workspace-crew-make project "trio" (lambda (made) (setq result made))))
           (should (agent-workspace-test-dispatch--wait (lambda () result) 20))
@@ -1986,7 +1986,7 @@ started once its own is there; one that can't be made: stuck, saying why."
     (dolist (name '("ada" "ken" "liz"))
       (agent-workspace-test-dispatch--run "git" "worktree" "remove" "--force" "--force"
                                        (concat ".agent-shell/worktrees/builder-" name)))
-    (write-region "" nil (expand-file-name ".agent-shell/worktrees/builder-ken" project) nil 'silent)
+    (write-region "" nil (expand-file-name ".agent-shell/worktrees/ken" project) nil 'silent)
     (agent-workspace-test-dispatch--both-slow
       (should (quick (lambda () (agent-workspace--crew-start project))))
       (let ((agents (agent-workspace-agents project)))
@@ -2325,7 +2325,7 @@ why it wasn't made; never before."
           (should (eq (plist-get said :ok) t))
           (should (equal (plist-get said :branch) "agent/ada"))
           (should (agent-workspace-agent-buffer (agent-workspace-agent "ada" project))))
-        (write-region "" nil (expand-file-name ".agent-shell/worktrees/builder-ken" project) nil 'silent)
+        (write-region "" nil (expand-file-name ".agent-shell/worktrees/ken" project) nil 'silent)
         (let ((said (reply (request "ken"))))
           (should-not (plist-get said :ok))
           (should (string-prefix-p (format-message "ken's worktree: ") (plist-get said :error))))

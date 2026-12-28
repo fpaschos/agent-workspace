@@ -1171,7 +1171,7 @@ words; its worktree and its branch are there, locked as they were."
         (should (equal (agent-workspace-test-act--fewer project) '("lea")))
         (agent-workspace-test-settled))
       (should (file-exists-p (expand-file-name ".git" dir)))
-      (should (string-prefix-p "agent ken (" (plist-get (agent-workspace--worktree-entry project dir) :locked)))
+      (should (string-prefix-p "agent ken, " (plist-get (agent-workspace--worktree-entry project dir) :locked)))
       (should (equal (agent-workspace-test-act--branches project) '("agent/ken" "agent/lea" "main")))
       (should (= (length (agent-workspace-test-act--said project "removed by scaling")) 1))
       (should (equal (agent-workspace-test-act--said project "its worktree is still there")

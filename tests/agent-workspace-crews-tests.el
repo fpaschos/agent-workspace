@@ -285,7 +285,7 @@ room told who. Again: nothing to add, nothing made, nothing said."
     (should (equal (reverse started) '("ada" "grace" "linus" "ken")))
     (should (equal (mapcar #'agent-workspace-agent-colour (agent-workspace-agents project))
                    '("cyan" "blue" "magenta" "green")))
-    (should (file-directory-p (expand-file-name ".agent-shell/worktrees/builder-linus" project)))
+    (should (file-directory-p (expand-file-name ".agent-shell/worktrees/linus" project)))
     (should-not (seq-some #'agent-workspace-agent-loop (agent-workspace-agents project)))
     (should (equal (agent-workspace-crew-make project "review") '(nil nil nil)))
     (should (= (length (agent-workspace-agents project)) 4))

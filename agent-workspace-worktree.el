@@ -26,14 +26,13 @@
 ;; Every agent's own git worktree, and a branch there for each piece of its
 ;; work.
 ;;
-;; Named after its agent: the folder .agent-shell/worktrees/ROLE-NAME of its
-;; project (builder-ada).  Made when the agent is, on the branch agent/NAME;
-;; kept when it's killed, put to sleep or its crew closed (the next start
-;; reuses it, on the branch it's on); moved when it's renamed or its role
-;; changes.  One of its found elsewhere in .agent-shell/worktrees (on
-;; agent/NAME, or locked with its name: worktrees/NAME, as they were named
-;; before; its role's before crew.json changed it) is moved to its folder as
-;; it starts.
+;; Named after its agent alone: the folder .agent-shell/worktrees/NAME of its
+;; project (ada).  Made when the agent is, on the branch agent/NAME; kept when
+;; it's killed, put to sleep or its crew closed (the next start reuses it, on
+;; the branch it's on); moved when it's renamed, not when its role changes.
+;; One of its found elsewhere in .agent-shell/worktrees (on agent/NAME, or
+;; locked with its name: ROLE-NAME, as they were named before) is moved to its
+;; folder as its session starts.
 ;;
 ;; Each piece of work gets a branch of its own there (A BRANCH FOR EACH PIECE
 ;; OF WORK below); between them, the agent rests on agent/NAME.
@@ -95,15 +94,17 @@ merge, given an event): the turns they start make no branch.")
 
 ;; ====== A WORKTREE ======
 
-(defun agent-workspace-worktree-directory (project name role)
-  "The worktree of the agent NAME, of ROLE, of PROJECT's crew: ROLE-NAME."
+(defun agent-workspace-worktree-directory (project name)
+  "The folder of the worktree of the agent NAME of PROJECT's crew: NAME.
+Where it's made.  One made before may be in another until its session next
+starts (`agent-workspace-agent-worktree' says where it is)."
   (file-name-as-directory
-   (expand-file-name (concat role "-" name) (expand-file-name agent-workspace-worktrees-directory project))))
+   (expand-file-name name (expand-file-name agent-workspace-worktrees-directory project))))
 
 (defun agent-workspace--worktree-git-path (dir file)
   "Where FILE (HEAD, logs/HEAD) is in the worktree DIR's git folder, or nil.
 Its .git file's gitdir: says (a main checkout, its .git a folder: nil),
-read from its files, git not run: \"/p/.git/worktrees/builder-ada/HEAD\"."
+read from its files, git not run: \"/p/.git/worktrees/ada/HEAD\"."
   (condition-case nil
       (when-let* ((gitdir (with-temp-buffer
                             (insert-file-contents (expand-file-name ".git" dir))
@@ -141,10 +142,11 @@ nil: read from its git files, git not run."
 
 (defun agent-workspace--worktree-agent-name (dir)
   "The name of the agent whose worktree DIR is, or nil:
-its lock's reason says it (\"agent ada (builder), crew of doom\"), else
-its branch (agent/NAME, at rest). Read from its git files, git not run."
+its lock's reason says it (\"agent ada, crew of doom\"; \"agent ada
+\(builder), crew of doom\" before), else its branch (agent/NAME, at
+rest).  Read from its git files, git not run."
   (or (when-let* ((reason (agent-workspace--worktree-file dir "locked")))
-        (and (string-match "\\`agent \\([^ \n]+\\) (" reason) (match-string 1 reason)))
+        (and (string-match "\\`agent \\([^ ,\n]+\\)\\(?:,\\| (\\)" reason) (match-string 1 reason)))
       (agent-workspace--worktree-branch-name dir)))
 
 (defun agent-workspace-branch (name)
@@ -270,11 +272,11 @@ branched from a commit."
           ((not (eql 0 (process-file "git" nil nil nil "rev-parse" "--verify" "--quiet" "HEAD")))
            "no commit yet: an agent's worktree branches from one"))))
 
-(defun agent-workspace-worktree-reason (agent)
+(defun agent-workspace-worktree-reason (agent &optional name)
   "Why AGENT's worktree is locked, naming it:
-\"agent ada (builder), crew of doom\"."
-  (format "agent %s (%s), crew of %s"
-          (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)
+\"agent ada, crew of doom\".  NAME: the one it's getting."
+  (format "agent %s, crew of %s"
+          (or name (agent-workspace-agent-name agent))
           (file-name-nondirectory (directory-file-name (agent-workspace-agent-project agent)))))
 
 (iter-defun agent-workspace--worktrees-steps (project)
@@ -345,12 +347,14 @@ agent/NAME, or locked with its name.  Their folders.  WORKTREES: PROJECT's
   (let ((under (file-name-as-directory
                 (file-truename (expand-file-name agent-workspace-worktrees-directory project))))
         (branch (agent-workspace-branch name))
-        (reason (concat "agent " name " (")))
+        ;; "agent ada (builder), crew of doom" before.
+        (reasons (list (concat "agent " name ",") (concat "agent " name " ("))))
     (delq nil (mapcar (lambda (worktree)
                         (let ((locked (plist-get worktree :locked)))
                           (and (string-prefix-p under (plist-get worktree :dir))
                                (or (equal (plist-get worktree :branch) branch)
-                                   (and (stringp locked) (string-prefix-p reason locked)))
+                                   (and (stringp locked)
+                                        (seq-some (lambda (reason) (string-prefix-p reason locked)) reasons)))
                                (plist-get worktree :dir))))
                       worktrees))))
 
@@ -359,14 +363,52 @@ agent/NAME, or locked with its name.  Their folders.  WORKTREES: PROJECT's
 ;; c), a checkout taking a second or more in a big repository. Meanwhile its
 ;; agent has none (its slot nil), waking.
 
+;; Its folder is NAME.  Before, it was ROLE-NAME (builder-ada): one there still
+;; is moved with all it holds, its worktrees of other repositories with it, as
+;; its session next starts, never under one that runs. Until then it's found
+;; where it is (its slot). One that can't move stays there, said once.
+
+(defvar agent-workspace--worktree-stays (make-hash-table :test #'eq :weakness 'key)
+  "Why an agent's worktree wasn't moved to its folder: an agent to words.
+Not said again until it changes.")
+
+(defun agent-workspace--worktree-elsewhere-p (agent)
+  "Non-nil if AGENT's worktree is there, in another folder than its own."
+  (when-let* ((dir (agent-workspace--worktree-live agent)))
+    (not (equal (file-truename dir)
+                (file-truename (agent-workspace-worktree-directory (agent-workspace-agent-project agent)
+                                                                   (agent-workspace-agent-name agent)))))))
+
+(defun agent-workspace--worktree-bring (agent old)
+  "AGENT's worktree OLD moved to its folder: where it is then.
+Not moved (a folder there already, git refusing): it stays OLD, said once."
+  (let ((project (agent-workspace-agent-project agent))
+        (name (agent-workspace-agent-name agent)))
+    (setf (agent-workspace-agent-worktree agent) old)
+    (if-let* ((why (or (agent-workspace-worktree-move-blocker agent name)
+                       (condition-case err
+                           (progn (agent-workspace-worktree-move agent name) nil)
+                         (error (error-message-string err))))))
+        (unless (equal why (gethash agent agent-workspace--worktree-stays))
+          (puthash agent why agent-workspace--worktree-stays)
+          (agent-workspace--branch-say
+           agent (format "keeps its worktree %s: %s" (file-relative-name (directory-file-name old) project) why)))
+      (remhash agent agent-workspace--worktree-stays))
+    (agent-workspace-agent-worktree agent)))
+
 (iter-defun agent-workspace--worktree-steps (agent)
   "The steps making AGENT's worktree (`agent-workspace-worktree-ensure').
 What git said of the project is kept (`agent-workspace--git-known')."
   (let* ((project (agent-workspace-agent-project agent))
          (name (agent-workspace-agent-name agent))
-         (dir (agent-workspace-worktree-directory project name (agent-workspace-agent-role agent)))
+         (dir (agent-workspace-worktree-directory project name))
          (folder (directory-file-name dir))
-         (made (not (file-exists-p (expand-file-name ".git" dir))))
+         (there (file-exists-p (expand-file-name ".git" dir)))
+         ;; Another's: an agent builder-ada's folder, ada's before.
+         (whose (and there (agent-workspace--worktree-agent-name dir)))
+         (made (or (not there)
+                   (not (member whose (list name nil)))
+                   (agent-workspace--worktree-elsewhere-p agent)))
          worktrees)
     (when made
       (unless (and (file-exists-p (expand-file-name ".git" project))
@@ -378,29 +420,40 @@ What git said of the project is kept (`agent-workspace--git-known')."
       (setq worktrees (iter-yield-from (agent-workspace--worktrees-steps project)))
       (let* ((here (file-name-as-directory (file-truename dir)))
              (others (remove here (agent-workspace--agent-worktrees project name worktrees)))
-             (old (seq-find #'file-directory-p others)))
+             (its (agent-workspace--worktree-live agent))
+             (old (or (and its (car (member (file-name-as-directory (file-truename its)) others)))
+                      (seq-find (lambda (dir) (file-exists-p (expand-file-name ".git" dir))) others)))
+             ;; Its folder went (deleted by hand, the agents' folder with
+             ;; it) while git still lists it: locked, it's never pruned.
+             (gone (seq-filter (lambda (worktree)
+                                 (let ((dir (plist-get worktree :dir)))
+                                   (and (member dir (cons here others))
+                                        (not (file-exists-p (expand-file-name ".git" dir))))))
+                               worktrees)))
+        (when (and there (not old) (not (member whose (list name nil))))
+          (user-error "%s is there already: the worktree of %s" (file-relative-name folder project) whose))
         ;; The agents' folder first: git finds a worktree by its path's
         ;; parent.
         (make-directory (file-name-directory folder) t)
-        ;; Its folder went (deleted by hand, the agents' folder with it)
-        ;; while git still lists it: locked, it's never pruned.  Its
-        ;; worktree elsewhere: git won't move a locked one.
-        (dolist (worktree worktrees)
-          (when (and (plist-get worktree :locked)
-                     (let ((its (plist-get worktree :dir)))
-                       (or (member its (list here old))
-                           (and (member its others) (not (file-directory-p its))))))
+        (dolist (worktree gone)
+          (when (plist-get worktree :locked)
             (iter-yield-from
              (agent-workspace--git-step "worktree" "unlock" (directory-file-name (plist-get worktree :dir))))))
-        (iter-yield-from (agent-workspace--git-step "worktree" "prune"))
-        (if old
-            ;; Named otherwise (as before, or for its role before): moved
-            ;; here, its work with it.
-            (iter-yield-from (agent-workspace--git-step "worktree" "move" (directory-file-name old) folder))
-          (iter-yield-from (agent-workspace--worktree-add-steps folder (agent-workspace-branch name))))
-        (setq worktrees (cons (list :dir here :branch (agent-workspace--worktree-head dir) :locked t)
-                              (seq-remove (lambda (worktree) (member (plist-get worktree :dir) (cons here others)))
-                                          worktrees)))))
+        (when (or gone (not old))
+          (iter-yield-from (agent-workspace--git-step "worktree" "prune")))
+        (cond
+         ;; Its worktree elsewhere (ROLE-NAME, as before): brought here, its
+         ;; work with it.
+         (old (setq dir (agent-workspace--worktree-bring agent old)
+                    folder (directory-file-name dir)))
+         ((not there)
+          (iter-yield-from (agent-workspace--worktree-add-steps folder (agent-workspace-branch name)))))
+        (let ((now (file-name-as-directory (file-truename dir))))
+          (setq worktrees (cons (list :dir now :branch (agent-workspace--worktree-head dir) :locked t)
+                                (seq-remove (lambda (worktree)
+                                              (or (memq worktree gone)
+                                                  (member (plist-get worktree :dir) (list now old))))
+                                            worktrees))))))
     (unless (agent-workspace--worktree-file dir "locked")
       (iter-yield-from (agent-workspace--git-step "worktree" "lock" "--reason" (agent-workspace-worktree-reason agent)
                                                   folder)))
@@ -429,18 +482,35 @@ BRANCH deleted if it was made for it."
 
 AGENT's worktree, made if it isn't there yet (on agent/NAME, made from the
 project's HEAD if there's none), else reused as it is, on the branch it's
-on (moved to its folder if it's elsewhere in its agents' folder); locked
-with AGENT's name.  Its folder and branch are set in AGENT.  Emacs waits
-for it; for the one being made there in the background, or removed (an agent
-of its name forgotten), if any."
+on (moved to its folder if it's elsewhere in its agents' folder, or left
+there if it can't be); locked with AGENT's name.  Its folder and branch are
+set in AGENT; its folder returned.  Emacs waits for it; for the one being
+made there in the background, or removed (an agent of its name forgotten),
+if any."
   (let* ((project (agent-workspace-agent-project agent))
-         (dir (agent-workspace-worktree-directory project (agent-workspace-agent-name agent)
-                                                  (agent-workspace-agent-role agent))))
+         (dir (agent-workspace-worktree-directory project (agent-workspace-agent-name agent))))
     (while (or (agent-workspace--making-in dir)
                (agent-workspace--removing-p project (agent-workspace-agent-name agent) dir))
       (accept-process-output nil 0.05))
     (agent-workspace--git-run (agent-workspace--worktree-steps agent) project)
-    dir))
+    (agent-workspace-agent-worktree agent)))
+
+(defun agent-workspace--worktree-for-session (agent)
+  "AGENT's worktree as its session starts: its folder.
+`agent-workspace-worktree-ensure''s.  Brought to its folder from another:
+what's open there closed first, opened again after (changed `moved', or
+`unmoved': it stays)."
+  (if (not (agent-workspace--worktree-elsewhere-p agent))
+      (agent-workspace-worktree-ensure agent)
+    (let ((was (agent-workspace-agent-worktree agent))
+          (ended nil))
+      (agent-workspace--run-hook agent-workspace--moving-handlers 'agent-workspace-moving-functions agent)
+      (unwind-protect
+          (prog1 (agent-workspace-worktree-ensure agent)
+            (setq ended t))
+        (agent-workspace--changed agent (if (and ended (not (equal was (agent-workspace-agent-worktree agent))))
+                                            'moved
+                                          'unmoved))))))
 
 (defun agent-workspace--worktree-make (agent then)
   "AGENT's worktree made in the background (`agent-workspace-worktree-ensure').
@@ -461,36 +531,37 @@ the project (`agent-workspace--git-known').  AGENT's is noted as being made
   "Non-nil if BRANCH is a branch of `default-directory''s repository."
   (agent-workspace--git-run (agent-workspace--branch-p-steps default-directory branch) default-directory))
 
-(defun agent-workspace-worktree-move-blocker (agent name role)
-  "Why AGENT's worktree can't move to the folder of NAME and ROLE, or nil:
+(defun agent-workspace-worktree-move-blocker (agent name)
+  "Why AGENT's worktree can't move to the folder of NAME, or nil:
 a folder there already (a forgotten agent's, kept; its worktrees of
 other repositories' too), or renamed, its resting branch agent/NAME there
 already."
   (let* ((project (agent-workspace-agent-project agent))
          (old (agent-workspace-agent-worktree agent))
-         (dir (agent-workspace-worktree-directory project name role))
+         (dir (agent-workspace-worktree-directory project name))
          (default-directory project))
     (cond ((and (file-exists-p dir)
                 (not (and old (file-exists-p old) (equal (file-truename old) (file-truename dir)))))
            (format "%s is there already" (file-relative-name (directory-file-name dir) project)))
-          ((agent-workspace--repositories-move-blocker agent name role))
+          ((agent-workspace--repositories-move-blocker agent name))
           ((and (not (equal name (agent-workspace-agent-name agent)))
                 (agent-workspace--branch-p (agent-workspace-branch name)))
            (format "the branch %s is there already" (agent-workspace-branch name))))))
 
-(defun agent-workspace-worktree-move (agent name role)
-  "AGENT's worktree moved to the folder of NAME and ROLE.
+(defun agent-workspace-worktree-move (agent name)
+  "AGENT's worktree moved to the folder of NAME.
 
-AGENT's worktree moved to the folder of NAME and ROLE, the branch it rests
-on renamed after NAME (agent/NAME; those of its work keep their names, now
-NAME's), its lock's reason too (AGENT renamed, given ROLE, meanwhile); its
-worktrees of other repositories with it (repositories.el).  The branch it's
+AGENT's worktree moved to the folder of NAME, the branch it rests on
+renamed after NAME (agent/NAME; those of its work keep their names, now
+NAME's), its lock's reason too (AGENT renamed meanwhile); its worktrees
+of other repositories with it (repositories.el).  NAME may be the one it
+has: its worktree in another folder brought to its own.  The branch it's
 on is kept.  Its session must not run.  git failing midway: what was done
 put back, its worktree locked again, AGENT as it was, the error
 signalled."
   (let* ((project (agent-workspace-agent-project agent))
          (old (agent-workspace-agent-worktree agent))
-         (dir (agent-workspace-worktree-directory project name role))
+         (dir (agent-workspace-worktree-directory project name))
          (old-name (agent-workspace-agent-name agent))
          (old-rest (agent-workspace-branch old-name))
          (rest (agent-workspace-branch name))
@@ -511,7 +582,7 @@ signalled."
             (dolist (branch noted)
               (agent-workspace--branch-note project branch name)))
           ;; Last: failing, it puts back its own.
-          (agent-workspace--repositories-move agent name role))
+          (agent-workspace--repositories-move agent name))
       (error
         ;; Put back, its lock too: AGENT's slots are as they were.
        (when renamed (condition-case nil (agent-workspace--git "branch" "-m" rest old-rest) (error nil)))
@@ -530,8 +601,7 @@ signalled."
               (agent-workspace--worktree-head dir)
             (let ((branch (agent-workspace-agent-branch agent)))
               (if (equal branch old-rest) rest branch)))
-          (agent-workspace-agent-name agent) name
-          (agent-workspace-agent-role agent) role)
+          (agent-workspace-agent-name agent) name)
     (when (file-exists-p dir)
       (agent-workspace--worktree-lock agent))))
 
@@ -1492,8 +1562,7 @@ Ask whether to keep AGENT's worktree, which holds WORK (see
                          ;; Being made still: none yet, its branch there before.
                          (or (agent-workspace-agent-worktree agent)
                              (agent-workspace-worktree-directory (agent-workspace-agent-project agent)
-                                                                 (agent-workspace-agent-name agent)
-                                                                 (agent-workspace-agent-role agent))))
+                                                                 (agent-workspace-agent-name agent))))
                         (or (agent-workspace-agent-branch agent) "no branch")))
         (when-let* ((changes (plist-get work :changes)))
           (insert "\nNot committed:\n" (mapconcat (lambda (line) (concat "  " line)) changes "\n") "\n"))

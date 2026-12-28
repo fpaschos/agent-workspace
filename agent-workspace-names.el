@@ -30,7 +30,7 @@
 ;; Their mode line shows the agent: its avatar and name in its colour, its
 ;; role ("▌A ada · builder"); a click selects it.  Their tab starts with its
 ;; avatar (`agent-workspace-tab-prefix').  A file's agent is found from its
-;; worktree's folder (ROLE-NAME) through the crew, so it's there asleep or
+;; worktree's folder (NAME) through the crew, so it's there asleep or
 ;; gone home too; a worktree left by a forgotten agent shows its name (its
 ;; lock's reason says it; else its branch, agent/NAME, at rest) dimmed.
 ;; Mode lines and tabs ask at each redisplay: a buffer keeps its file's
@@ -79,7 +79,7 @@ outermost, for a worktree's own .agent-shell/."
         (list project (agent-workspace--worktree-name project folder))))))
 
 (defun agent-workspace--worktree-name (project folder)
-  "The name of the agent whose worktree is FOLDER (ROLE-NAME) in PROJECT:
+  "The name of the agent whose worktree is FOLDER (NAME) in PROJECT:
 its crew's agent there, else a forgotten agent's (its lock's reason, else
 its branch agent/NAME: `agent-workspace--worktree-agent-name'), else
 FOLDER."
@@ -87,8 +87,7 @@ FOLDER."
                                      (equal folder (file-name-nondirectory
                                                     (directory-file-name
                                                      (or (agent-workspace-agent-worktree agent)
-                                                         (concat (agent-workspace-agent-role agent) "-"
-                                                                 (agent-workspace-agent-name agent)))))))
+                                                         (agent-workspace-agent-name agent))))))
                                    (condition-case nil (agent-workspace-agents project) (error nil)))))
         (agent-workspace-agent-name agent))
       (agent-workspace--worktree-agent-name
@@ -96,8 +95,8 @@ FOLDER."
       folder))
 
 (defvar agent-workspace--names-tick 0
-  "Counted up when an agent's worktree moves (renamed, given a role).
-A buffer's file's agent, kept (`agent-workspace--buffer-where'), is then
+  "Counted up when an agent's worktree moves (renamed, its session
+starting).  A buffer's file's agent, kept (`agent-workspace--buffer-where'), is then
 worked out again.")
 
 (defvar-local agent-workspace--where-kept nil
@@ -143,7 +142,7 @@ true name when its crew isn't open."
 (defun agent-workspace--names-changed-h (_agent what)
   "Count `agent-workspace--names-tick' up if WHAT moved an agent's worktree.
 In `agent-workspace-change-functions': files' agents worked out again."
-  (when (memq what '(renamed role unmoved))
+  (when (memq what '(renamed moved unmoved))
     (cl-incf agent-workspace--names-tick)))
 
 (defun agent-workspace-file-agent (&optional file)

@@ -244,13 +244,13 @@ itself, waking one does."
 
 ;; ITS WORKTREE
 ;; Always its own (agent-workspace-worktree.el):
-;; .agent-shell/worktrees/ROLE-NAME of its project (builder-ada), made with
-;; it on the branch agent/NAME (from the main checkout's HEAD), locked with
-;; its name as the reason ("agent ada (builder), crew of doom"), kept when it
-;; stops (started again on the branch it's on), moved when it's renamed or
-;; its role changes (e; not while it works). One of its named otherwise in
-;; .agent-shell/worktrees (worktrees/NAME, as they were named before) is
-;; moved there as it starts, its work with it. A project that isn't a git
+;; .agent-shell/worktrees/NAME of its project (ada), made with it on the
+;; branch agent/NAME (from the main checkout's HEAD), locked with its name as
+;; the reason ("agent ada, crew of doom"), kept when it stops (started again
+;; on the branch it's on), moved when it's renamed (e; not while it works),
+;; not when its role changes. One of its named otherwise in
+;; .agent-shell/worktrees (ROLE-NAME, as they were named before) is moved
+;; there as its session starts, its work with it. A project that isn't a git
 ;; repository, or has no commit, has no crew. .agent-shell/ is kept out of
 ;; git (the repository's info/exclude, if no .gitignore does it). Forgetting
 ;; an agent removes its worktree and branches when they hold nothing the

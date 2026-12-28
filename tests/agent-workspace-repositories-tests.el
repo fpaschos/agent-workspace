@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; agent-workspace-repositories.el: a role's other repositories, an agent's
-;; worktree of each its issue's labels name (.agent-shell/repositories/ROLE-NAME/NAME,
+;; worktree of each its issue's labels name (.agent-shell/repositories/AGENT/NAME,
 ;; on the issue's branch from the repository's main branch, locked with its
 ;; name); the next issue's branch there; refused, nothing changed; taken
 ;; from another agent at rest; only one there already for an agent that
@@ -130,7 +130,7 @@ its worktree made."
 
 (ert-deftest agent-workspace-repositories/made-for-an-issue ()
   "An issue labelled ui: a worktree of the ui repository, in
-.agent-shell/repositories/ROLE-NAME/, on the issue's branch (its own
+.agent-shell/repositories/NAME/, on the issue's branch (its own
 worktree's too) from ui's main, locked with the agent's name; none of
 flow; ui's checkout and the project as they were.  Its prompt says where;
 listed. An issue naming both: both; one naming neither: none, its prompt
@@ -140,7 +140,7 @@ as ever."
            (one (agent-workspace-test-repositories--issue project "Lexer: strings with escapes" "lib,ui" "bug"))
            (dir (agent-workspace-test-repositories--dir grace ui))
            (branch (format "fix/%s-strings-escapes" one)))
-      (should (equal dir (expand-file-name (format ".agent-shell/repositories/maintainer-grace/%s/"
+      (should (equal dir (expand-file-name (format ".agent-shell/repositories/grace/%s/"
                                                    (file-name-nondirectory (directory-file-name ui)))
                                            project)))
       ;; Your ui moved on since: its worktree from there.
@@ -150,7 +150,7 @@ as ever."
       (should (equal (agent-workspace-test-repositories--head (agent-workspace-agent-worktree grace)) branch))
       (should (equal (agent-workspace-test-repositories--rev ui branch) (agent-workspace-test-repositories--rev ui "main")))
       (should (file-exists-p (expand-file-name "yours" dir)))
-      (should (string-prefix-p "agent grace (maintainer), crew of made"
+      (should (string-prefix-p "agent grace, crew of made"
                                (agent-workspace-test-repositories--locked ui dir)))
       (should-not (file-exists-p (agent-workspace-test-repositories--dir grace flow)))
       ;; ui's checkout and the project as they were.
@@ -406,7 +406,7 @@ no longer its."
         (should (equal (agent-workspace-test-repositories--head flows) branch))
         (should (equal (agent-workspace-test-repositories--rev flow branch)
                        (agent-workspace-test-repositories--rev flow "main")))
-        (should (string-prefix-p "agent grace (maintainer), crew of added"
+        (should (string-prefix-p "agent grace, crew of added"
                                  (agent-workspace-test-repositories--locked flow flows)))
         (should (equal (agent-workspace-test-repositories--head flow) "main"))
         ;; Its worktree of ui as it was.
@@ -525,23 +525,109 @@ with work kept, said; its own worktree as you chose."
 ;; ====== RENAMED ======
 
 (ert-deftest agent-workspace-repositories/moved-with-it ()
-  "Renamed: its worktrees moved to ROLE-NEW, locked with its new name, the
-old folder gone.  A folder there already: refused, before anything moves."
+  "Renamed: its worktrees moved to NEW, locked with its new name, the old
+folder gone.  A folder there already: refused, before anything moves."
   (agent-workspace-test-repositories--with "moved" (agent-workspace-test-repositories--lib ui flow)
     (let* ((grace (agent-workspace-test-repositories--agent project "grace"))
            (one (agent-workspace-test-repositories--issue project "Lexer" "ui"))
            (old (agent-workspace-test-repositories--dir grace ui)))
       (agent-workspace-give grace one "Lexer" "task")
-      (make-directory (agent-workspace-repositories-directory project "ken" "maintainer") t)
-      (should (equal (agent-workspace-worktree-move-blocker grace "ken" "maintainer")
-                     ".agent-shell/repositories/maintainer-ken is there already"))
-      (agent-workspace-worktree-move grace "ada" "maintainer")
+      (make-directory (agent-workspace-repositories-directory project "ken") t)
+      (should (equal (agent-workspace-worktree-move-blocker grace "ken")
+                     ".agent-shell/repositories/ken is there already"))
+      (agent-workspace-worktree-move grace "ada")
       (let ((dir (agent-workspace-test-repositories--dir grace ui)))
-        (should (string-search "maintainer-ada" dir))
+        (should (string-search "/repositories/ada/" dir))
         (should-not (file-exists-p old))
         (should-not (file-exists-p (file-name-directory (directory-file-name old))))
         (should (equal (agent-workspace-test-repositories--head dir) (format "task/%s-lexer" one)))
-        (should (string-prefix-p "agent ada (maintainer)" (agent-workspace-test-repositories--locked ui dir)))))))
+        (should (string-prefix-p "agent ada, crew of" (agent-workspace-test-repositories--locked ui dir)))))))
+
+(defun agent-workspace-test-repositories--as-before (project agent repository)
+  "AGENT's worktree in PROJECT, and its of REPOSITORY, named as before.
+ROLE-NAME, their locks naming the role.  The folder of REPOSITORY's."
+  (let* ((name (agent-workspace-agent-name agent))
+         (folder (format "%s-%s" (agent-workspace-agent-role agent) name))
+         (own (expand-file-name (concat ".agent-shell/worktrees/" folder "/") project))
+         (its (agent-workspace-test-repositories--dir agent repository))
+         (its-old (expand-file-name (format ".agent-shell/repositories/%s/%s/" folder
+                                            (file-name-nondirectory (directory-file-name its)))
+                                    project)))
+    (make-directory (file-name-directory (directory-file-name its-old)) t)
+    (pcase-dolist (`(,default-directory ,from ,to) (list (list project (agent-workspace-agent-worktree agent) own)
+                                                         (list repository its its-old)))
+      (agent-workspace-test-repositories--git "worktree" "unlock" (directory-file-name from))
+      (agent-workspace-test-repositories--git "worktree" "move" (directory-file-name from) (directory-file-name to))
+      (agent-workspace-test-repositories--git "worktree" "lock" "--reason"
+                                              (format "agent %s (%s), crew of x" name (agent-workspace-agent-role agent))
+                                              (directory-file-name to)))
+    (delete-directory (file-name-directory (directory-file-name its)))
+    (setf (agent-workspace-agent-worktree agent) own)
+    its-old))
+
+(ert-deftest agent-workspace-repositories/named-as-before-moved ()
+  "Its worktrees named as before (ROLE-NAME), changes not committed in both:
+found there until its session starts, its issue's prompt naming them; all
+moved then, on their branches, with their changes, the prompt naming where
+they are now.  Started again from crew.json, likewise."
+  (agent-workspace-test-repositories--with "as-before" (agent-workspace-test-repositories--lib ui flow)
+    (let* ((grace (agent-workspace-test-repositories--agent project "grace"))
+           (one (agent-workspace-test-repositories--issue project "Lexer" "ui"))
+           (branch (format "task/%s-lexer" one))
+           (own (agent-workspace-agent-worktree grace))
+           (its (agent-workspace-test-repositories--dir grace ui)))
+      (agent-workspace-give grace one "Lexer" "task")
+      (dolist (saved '(nil t))
+        (let ((own-old nil)
+              (its-old (agent-workspace-test-repositories--as-before project grace ui)))
+          (setq own-old (agent-workspace-agent-worktree grace))
+          (write-region "wip\n" nil (expand-file-name "wip" own-old))
+          (write-region "wip\n" nil (expand-file-name "wip" its-old))
+          ;; At work as the new code loads.
+          (should (equal (agent-workspace-repository-worktree grace (file-name-nondirectory (directory-file-name ui))) its-old))
+          (should (equal (mapcar (lambda (worktree) (plist-get worktree :worktree)) (agent-workspace-agent-repositories grace))
+                         (list its-old)))
+          (agent-workspace--git-run (agent-workspace--repositories-plan-go grace one "task" "Lexer") project)
+          (should (string-search (abbreviate-file-name (directory-file-name its-old))
+                                 (agent-workspace--repositories-prompt grace one)))
+          (when saved
+            (setf (agent-workspace-agent-worktree grace) nil))
+          (agent-workspace-worktree-ensure grace)
+          (should (equal (agent-workspace-agent-worktree grace) own))
+          (should-not (file-exists-p own-old))
+          (should-not (file-exists-p (file-name-directory (directory-file-name its-old))))
+          (dolist (dir (list own its))
+            (should (equal (agent-workspace-test-repositories--head dir) branch))
+            (should (file-exists-p (expand-file-name "wip" dir))))
+          (should (string-prefix-p "agent grace, crew of" (agent-workspace-test-repositories--locked ui its)))
+          (should (string-prefix-p "agent grace, crew of" (agent-workspace-test-repositories--locked project own)))
+          (should (string-search (abbreviate-file-name (directory-file-name its))
+                                 (agent-workspace--repositories-prompt grace one))))))))
+
+(ert-deftest agent-workspace-repositories/named-as-before-failing-midway ()
+  "git refusing to move its worktree of another repository, named as before:
+both where they were, locked, their changes there, said; it goes on there."
+  (agent-workspace-test-repositories--with "before-midway" (agent-workspace-test-repositories--lib ui flow)
+    (let* ((grace (agent-workspace-test-repositories--agent project "grace"))
+           (one (agent-workspace-test-repositories--issue project "Lexer" "ui"))
+           (git (symbol-function 'agent-workspace--git)))
+      (agent-workspace-give grace one "Lexer" "task")
+      (let* ((its-old (agent-workspace-test-repositories--as-before project grace ui))
+             (own-old (agent-workspace-agent-worktree grace)))
+        (write-region "wip\n" nil (expand-file-name "wip" its-old))
+        (cl-letf (((symbol-function 'agent-workspace--git)
+                   (lambda (&rest args)
+                     (if (and (equal (seq-take args 2) '("worktree" "move")) (equal default-directory ui))
+                         (error "git worktree: refused")
+                       (apply git args)))))
+          (should (equal (agent-workspace-worktree-ensure grace) own-old)))
+        (should (seq-some (lambda (text) (string-search "grace keeps its worktree .agent-shell/worktrees/maintainer-grace: git worktree: refused" text))
+                          said))
+        (should (equal (agent-workspace-test-repositories--dir grace ui) its-old))
+        (should (file-exists-p (expand-file-name "wip" its-old)))
+        (should (stringp (agent-workspace-test-repositories--locked ui its-old)))
+        (should (stringp (agent-workspace-test-repositories--locked project own-old)))
+        (should-not (file-exists-p (expand-file-name ".agent-shell/repositories/grace" project)))))))
 
 ;; ====== NAMED ======
 

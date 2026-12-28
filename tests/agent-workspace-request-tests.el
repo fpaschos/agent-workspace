@@ -170,15 +170,15 @@ changed; sam, a builder asleep."
             (ada (agent-workspace--make-agent
                   :name "ada" :role "builder" :colour "blue" :project project :state 'working
                   :since (- (float-time) 330) :issue "demo-1" :issue-title "the lexer" :loop t
-                  :branch "task/demo-1-the-lexer" :worktree (expand-file-name "builder-ada/" worktrees)))
+                  :branch "task/demo-1-the-lexer" :worktree (expand-file-name "ada/" worktrees)))
             (linus (agent-workspace--make-agent
                     :name "linus" :role "reviewer" :colour "green" :project project :state 'hand
                     :since (- (float-time) 40) :branch "agent/linus"
-                    :worktree (expand-file-name "reviewer-linus/" worktrees)
+                    :worktree (expand-file-name "linus/" worktrees)
                     :ask '(:kind permission :title "npm install" :tool-kind "execute" :key "k1")))
             (sam (agent-workspace--make-agent
                   :name "sam" :role "builder" :colour "yellow" :project project :state 'asleep
-                  :branch "agent/sam" :worktree (expand-file-name "builder-sam/" worktrees))))
+                  :branch "agent/sam" :worktree (expand-file-name "sam/" worktrees))))
        (puthash project (list sam linus ada) agent-workspace--crews)
        (agent-workspace--add-changed ada '("src/lexer.el" "README"))
        (agent-workspace--add-changed linus '("src/lexer.el"))
@@ -213,19 +213,19 @@ talk setting. From an agent's shell too, any role's."
                        (list (list :name "sam" :role "builder" :state "asleep" :words "asleep" :time :null
                                    :loop :false :once :false :made_by :null :scaled :false :pinned :false :issue :null :issue_title :null
                                    :branch "agent/sam" :held :null
-                                   :worktree (expand-file-name ".agent-shell/worktrees/builder-sam" project)
+                                   :worktree (expand-file-name ".agent-shell/worktrees/sam" project)
                                    :repositories nil
                                    :changed nil :asking :null :events 0)
                              (list :name "ada" :role "builder" :state "working" :words "demo-1"
                                    :time "5m" :loop t :once :false :made_by :null :scaled :false :pinned :false :issue "demo-1" :issue_title "the lexer"
                                    :branch "task/demo-1-the-lexer" :held :null
-                                   :worktree (expand-file-name ".agent-shell/worktrees/builder-ada" project)
+                                   :worktree (expand-file-name ".agent-shell/worktrees/ada" project)
                                    :repositories nil
                                    :changed '("src/lexer.el" "README") :asking :null :events 0)
                              (list :name "linus" :role "reviewer" :state "hand" :words "wants to run npm install"
                                    :time "40s" :loop :false :once :false :made_by :null :scaled :false :pinned :false :issue :null :issue_title :null
                                    :branch "agent/linus" :held :null
-                                   :worktree (expand-file-name ".agent-shell/worktrees/reviewer-linus" project)
+                                   :worktree (expand-file-name ".agent-shell/worktrees/linus" project)
                                    :repositories nil
                                    :changed '("src/lexer.el")
                                    :asking '(:kind "permission" :title "npm install" :words "wants to run npm install")

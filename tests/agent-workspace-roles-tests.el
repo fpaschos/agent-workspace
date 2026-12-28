@@ -724,11 +724,11 @@ again."
   "From one of a project's worktrees (an agent's), its main checkout's local
 roles: they're not in the worktree's checkout."
   (let* ((project (agent-workspace-test-roles--dir "worktree"))
-         (worktree (expand-file-name ".agent-shell/worktrees/builder-ada/" project)))
+         (worktree (expand-file-name ".agent-shell/worktrees/ada/" project)))
     (let ((default-directory project))
       (dolist (args '(("init" "-q" "-b" "main") ("-c" "user.name=t" "-c" "user.email=t@t"
                                                  "commit" "-q" "--allow-empty" "-m" "one")
-                      ("worktree" "add" "-q" "-b" "agent/ada" ".agent-shell/worktrees/builder-ada")))
+                      ("worktree" "add" "-q" "-b" "agent/ada" ".agent-shell/worktrees/ada")))
         (should (eql 0 (apply #'call-process "git" nil nil nil args)))))
     (agent-workspace-test-roles--file (expand-file-name ".agent-shell/agent-workspace/roles/" project)
                      "mine.md" "---\ndescription: helping\n---\nDo.\n")
