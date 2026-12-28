@@ -102,8 +102,9 @@ Not said again until it changes.")
 
 ;; ====== A ROLE'S REPOSITORIES ======
 
-(defun agent-workspace--repositories-of (agent)
+(defun agent-workspace--repositories-of (agent issue)
   "AGENT's role's repositories, their paths expanded.
+Its role with ISSUE: a worker's comes with it.
 A plist each: :label, :name (its folder's name) and :path, its folder (a
 relative one from AGENT's project's main checkout): (:label \"agent-ui\"
 :name \"agent-ui\" :path \"/home/me/dev/agent-ui/\")."
@@ -111,7 +112,7 @@ relative one from AGENT's project's main checkout): (:label \"agent-ui\"
     (mapcar (lambda (repository)
               (plist-put (copy-sequence repository) :path
                          (file-name-as-directory (expand-file-name (plist-get repository :path) project))))
-            (plist-get (agent-workspace-role agent) :repositories))))
+            (plist-get (agent-workspace--role-on agent issue) :repositories))))
 
 (defun agent-workspace-repositories-directory (project name)
   "Where the agent NAME of PROJECT's crew has its other worktrees.
@@ -201,7 +202,7 @@ They say which it gets a worktree of: bd asked now, a user error if it
 can't say.  A refusal for labels added before (A LABEL ADDED) forgotten."
   (remhash agent agent-workspace--repositories-refused)
   (remhash agent agent-workspace--repositories-planned)
-  (if (plist-get (agent-workspace-role agent) :repositories)
+  (if (plist-get (agent-workspace--role-on agent issue) :repositories)
       (puthash agent (cons issue (agent-workspace--issue-labels (agent-workspace-agent-project agent) issue))
                agent-workspace--repositories-labels)
     (remhash agent agent-workspace--repositories-labels)))
@@ -217,10 +218,10 @@ AGENT, ISSUE, TYPE, TITLE and LABELS: as it takes them."
                           (when-let* ((noted (gethash agent agent-workspace--repositories-labels))
                                       ((equal (car noted) issue)))
                             (cdr noted)))))
-    (let ((edits (agent-workspace-edits-p agent))
+    (let ((edits (agent-workspace-edits-p agent issue))
           (dir (agent-workspace--repositories-dir agent))
           seen plan)
-      (dolist (repository (agent-workspace--repositories-of agent))
+      (dolist (repository (agent-workspace--repositories-of agent issue))
         (let ((path (plist-get repository :path)))
           (when (and (member (plist-get repository :label) labels)
                      (not (member path seen)))
@@ -522,7 +523,7 @@ told why once, tried again at the next fetch.  None named: noted."
          (had (cdr (gethash agent agent-workspace--repositories-labels)))
          (old (seq-keep (lambda (repository)
                           (and (member (plist-get repository :label) had) (plist-get repository :path)))
-                        (agent-workspace--repositories-of agent)))
+                        (agent-workspace--repositories-of agent id)))
          (plan (seq-remove (lambda (item) (member (plist-get item :path) old))
                            (agent-workspace--repositories-plan agent id (plist-get issue :type)
                                                                (plist-get issue :title) (append had added))))
@@ -572,7 +573,7 @@ waiting for AGENT's next turn: its worktree comes with it."
          (noted (gethash agent agent-workspace--repositories-labels))
          (had (if (equal (car noted) id) (cdr noted) (plist-get issue :labels)))
          (name (plist-get (seq-find (lambda (repository) (equal (plist-get repository :label) label))
-                                    (agent-workspace--repositories-of agent))
+                                    (agent-workspace--repositories-of agent id))
                           :name)))
     (remhash agent agent-workspace--repositories-planned)
     (when name

@@ -2015,12 +2015,15 @@ done): a plain one."
     (call-interactively #'agent-workspace-add-flow)))
 
 (defun agent-workspace-edit ()
-  "Change the agent: its name, colour, role, permission mode or model."
+  "Change the agent: its name, colour, role, permission mode or model.
+A worker's name or colour only: the others come with its issue."
   (interactive)
   (let* ((agent (agent-workspace--current))
          (name (agent-workspace-agent-name agent))
          (project (agent-workspace-agent-project agent))
          (what (completing-read (format "Change %s's: " name) '("name" "colour" "role" "mode" "model") nil t)))
+    (when (and (member what '("role" "mode" "model")) (agent-workspace-worker-p agent))
+      (user-error "%s is a worker: its %s comes with its issue" name what))
     (pcase what
       ("name" (agent-workspace-rename agent (read-string (format "Rename %s to: " name))))
       ("colour" (agent-workspace-recolour

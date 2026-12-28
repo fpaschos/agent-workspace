@@ -1357,7 +1357,7 @@ hover), its loop.  The log not read yet, \"…\" for what it says."
                              (cost (plist-get row :cost))
                              (tokens (plist-get row :tokens)))
                         (list (concat (agent-workspace-agent-avatar agent) " " (agent-workspace-agent-name-text agent))
-                              (agent-workspace--pulse-role-label (agent-workspace-agent-role agent) specs)
+                              (agent-workspace--pulse-role-label (agent-workspace-role-text agent) specs)
                               (agent-workspace--pulse-state-label agent)
                               (if issues
                                   (apply #'propertize

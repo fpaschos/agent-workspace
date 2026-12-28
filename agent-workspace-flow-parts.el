@@ -121,7 +121,7 @@ Its issue not fetched: of its role's steps in every flow."
         (append (and at (plist-get (agent-workspace--flow-job flow at) :parts))
                 (cl-loop for its in (cond (flow (list flow)) ((not issue) (mapcar #'cdr flows)))
                          append (cl-loop for (_ . job) in (plist-get its :jobs)
-                                         when (equal (plist-get job :role) (agent-workspace-agent-role agent))
+                                         when (equal (plist-get job :role) (agent-workspace-session-role agent))
                                          append (plist-get job :parts))))))))
 
 (defun agent-workspace--flow-part-of (agent command)
@@ -146,7 +146,7 @@ ENDED how, unless it was done: \"failed\", \"stopped\", \"unknown\"."
       (agent-workspace--log-open project)
       (agent-workspace--log-write
        project (append (list :time (round now) :kind 'command :agent (agent-workspace-agent-name agent)
-                             :role (agent-workspace-agent-role agent) :issue (plist-get run :issue)
+                             :role (agent-workspace--session-role-text agent) :issue (plist-get run :issue)
                              :command (plist-get run :text) :seconds (round (- now (plist-get run :start)))
                              :part (plist-get run :part))
                        (and ended (list :ended ended)))))

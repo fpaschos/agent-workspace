@@ -306,6 +306,10 @@ In order.  TAKE: no longer sent by what waits, but by who takes them."
   ;; Its last turn was its old session's: a fresh one has had none (a
   ;; monitor's (:idle MINUTES) counts from its turn's end).
   (remhash agent agent-workspace--turn-ends)
+  ;; A worker's rules are this role's until this session ends.
+  (when (agent-workspace-worker-p agent)
+    (puthash agent (cons (agent-workspace-agent-role agent) (agent-workspace-agent-issue agent))
+             agent-workspace--session-roles))
   ;; Its role's kind, its role file changed meanwhile (one given: kept).
   (condition-case nil (agent-workspace--follow-role-kind agent) (error nil))
   (let ((made nil))
@@ -378,7 +382,7 @@ doesn't hold itself, else its kind's (`agent-workspace-role-mode':
 Claude Code's `agent-workspace-permission-mode', auto); nil, its agent's
 own default."
   (or (agent-workspace-agent-mode agent)
-      (agent-workspace-role-mode (agent-workspace-role agent) (agent-workspace-agent-kind agent))))
+      (agent-workspace-role-mode (agent-workspace--role-on agent) (agent-workspace-agent-kind agent))))
 
 ;; ====== ITS ROLE, FILLED IN ======
 ;; A role's tools, deny and instructions may name what's the agent's own,
@@ -949,7 +953,7 @@ move one with bd), then its role's instructions.  nil for any other session."
            (role (agent-workspace-role-filled agent))
            (instructions (plist-get role :instructions)))
       (concat
-       (format "You are %s, the %s in a crew of coding agents the user runs at once on \
+       (format "You are %s, %s in a crew of coding agents the user runs at once on \
 %s, from Emacs (its agent workspace). Each agent has a name, a role and a colour. %s
 
 You work in your own git worktree, %s: make your changes and commits there, never \
@@ -960,7 +964,13 @@ never switch, make or rename branches yourself. The user reviews each branch and
 merges it (or the crew's reviewer does). Your bd commands run as %s (BEADS_ACTOR), on \
 the project's issues.%s Your \
 notifications carry your name already."
-               name (agent-workspace-agent-role agent)
+               name
+               (cond ((not (agent-workspace-worker-p agent))
+                      (concat "the " (agent-workspace-agent-role agent)))
+                     ((agent-workspace-agent-role agent)
+                      (format "a worker, the %s for the issue you hold," (agent-workspace-agent-role agent)))
+                     (t "a worker (with no role until the crew gives you an issue: a fresh session then has \
+that issue's)"))
                (file-name-nondirectory (directory-file-name project))
                (if (plist-get role :leads)
                    (format "You run the crew for the user, on their word: you see it from your \

@@ -196,10 +196,10 @@ it (its role's name) doubled, as itself: the mode line's text."
          (concat " "
                  (propertize (concat (agent-workspace-avatar agent) " " (agent-workspace--name-text agent)
                                      (propertize " · " 'face 'agent-workspace-label)
-                                     (propertize (agent-workspace-agent-role agent) 'face 'agent-workspace-label))
+                                     (propertize (agent-workspace-role-text agent) 'face 'agent-workspace-label))
                              'help-echo (format "%s's worktree (%s, %s): click to select %s"
                                                 (agent-workspace-agent-name agent)
-                                                (agent-workspace-agent-role agent)
+                                                (agent-workspace-role-text agent)
                                                 (agent-workspace-state-text agent)
                                                 (agent-workspace-agent-name agent))
                              'mouse-face 'mode-line-highlight

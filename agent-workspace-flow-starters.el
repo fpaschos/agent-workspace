@@ -64,6 +64,7 @@
 (declare-function agent-workspace--issues-refresh "agent-workspace-issues")
 (declare-function agent-workspace--once-lasting-members "agent-workspace-once")
 (declare-function agent-workspace-flows "agent-workspace-flows")
+(declare-function agent-workspace--crew-worker-p "agent-workspace-workers")
 (defvar agent-workspace-flows-directory)
 
 ;; ====== VARIABLES ======
@@ -105,13 +106,15 @@ Agent workflow."
              (agent-workspace--once-lasting-members project))))
 
 (defun agent-workspace--flow-roles-lacking (project flow)
-  "The roles of FLOW's steps that PROJECT's crew has no agent of."
-  (seq-difference
+  "The roles of FLOW's steps that PROJECT's crew has no agent for.
+None of that role, nor a worker that can take it."
+  (seq-remove
+   (lambda (role) (or (member role (agent-workspace--flow-crew-roles project))
+                      (agent-workspace--crew-worker-p project role)))
    (seq-uniq (seq-keep (lambda (job)
                          (let ((role (plist-get (cdr job) :role)))
                            (and (not (equal role "user")) role)))
-                       (plist-get flow :jobs)))
-   (agent-workspace--flow-crew-roles project)))
+                       (plist-get flow :jobs)))))
 
 ;; ====== THE BUILD FLOW A FIX GOES TO ======
 

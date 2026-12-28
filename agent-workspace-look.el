@@ -543,7 +543,7 @@ branch."
                        ;; Made for one job, it never loops.
                        (if-let* ((once (agent-workspace-once-mark agent))) (concat " " (string-trim-right once)) "")
                        (if-let* ((held (agent-workspace-held-mark agent))) (concat " " held) "")
-                       (if narrow "" (concat sep (propertize (agent-workspace-agent-role agent) 'face 'agent-workspace-label)))
+                       (if narrow "" (concat sep (propertize (agent-workspace-role-text agent) 'face 'agent-workspace-label)))
                        sep
                        (let ((words (agent-workspace-state-words agent)))
                          (if (string-empty-p words)

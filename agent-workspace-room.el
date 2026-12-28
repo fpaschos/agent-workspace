@@ -329,7 +329,7 @@ Called with a project and an entry just posted in its room: a plist, as
 (defun agent-workspace--room-role-note (agent)
   "AGENT's role, noted for what's posted of it once it left its crew."
   (puthash (cons (agent-workspace--root (agent-workspace-agent-project agent)) (agent-workspace-agent-name agent))
-           (agent-workspace-agent-role agent)
+           (agent-workspace-role-text agent)
            agent-workspace--room-roles))
 
 (defun agent-workspace--room-role-now (project name)
@@ -502,7 +502,7 @@ Its own; kept without one, that of the crew's agent of that name."
   (or (plist-get entry :role)
       (when-let* ((name (plist-get entry :agent))
                   (agent (agent-workspace-agent name project)))
-        (agent-workspace-agent-role agent))))
+        (agent-workspace-role-text agent))))
 
 (defun agent-workspace--room-who (project entry)
   "The agent PROJECT's room's ENTRY is about: \"ken (reviewer)\".
@@ -800,7 +800,7 @@ Made again once it changes (`agent-workspace--room-header-stale')."
                                   :again (and (bound-and-true-p agent-workspace--crew-loading) t)
                                   :text (if (agent-workspace-once-p agent)
                                             (agent-workspace--once-made-text agent)
-                                          (format "%s (%s) %s · %s ⑂ %s" name (agent-workspace-agent-role agent)
+                                          (format "%s (%s) %s · %s ⑂ %s" name (agent-workspace-role-text agent)
                                                   (if (bound-and-true-p agent-workspace--crew-loading)
                                                       "back, fresh" "joined")
                                                   (directory-file-name
@@ -944,7 +944,7 @@ The role an issue was handed to by the agent NAME of PROJECT's crew, its
 labels REMOVED and ADDED: one of NAME's role's labels removed, one of
 another role's added (handover.el's way).  That role, or nil."
   (when-let* ((agent (agent-workspace-agent name project))
-              (role (agent-workspace-agent-role agent))
+              (role (agent-workspace-session-role agent))
               ((seq-some (lambda (label) (equal (agent-workspace-label-role project label) role)) removed)))
     (seq-some (lambda (label)
                 (let ((to (agent-workspace-label-role project label)))
@@ -1168,12 +1168,13 @@ space: \"#ada \" selects ada."
                (string-blank-p (buffer-substring-no-properties (point-min) (1- start))))
       (let* ((project agent-workspace--room-project)
              (agents (agent-workspace-agents project))
-             (roles (delete-dups (mapcar (lambda (agent) (concat (agent-workspace-agent-role agent) "s")) agents))))
+             (roles (delete-dups (mapcar (lambda (role) (concat role "s"))
+                                         (delq nil (mapcar #'agent-workspace-agent-role agents))))))
         (list start (point) (append (mapcar #'agent-workspace-agent-name agents) roles '("all"))
               :annotation-function
               (lambda (candidate)
                 (if-let* ((agent (agent-workspace-agent candidate project)))
-                    (format "  %s · %s" (agent-workspace-agent-role agent) (agent-workspace-state-text agent))
+                    (format "  %s · %s" (agent-workspace-role-text agent) (agent-workspace-state-text agent))
                   (if (equal candidate "all") "  everyone" "  its first free one")))
               ;; Corfu: the list whatever's typed after the #, none or more.
               :company-prefix-length t

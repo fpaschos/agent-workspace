@@ -217,7 +217,7 @@ of AGENT's role too."
     (cond
      ((equal from to) (cons (agent-workspace--flow-again-told flow to) t))
      ((equal role "user") (list "the user's step: it waits there for them, no longer yours"))
-     ((and role (equal role (agent-workspace-agent-role agent)))
+     ((and role (equal role (agent-workspace-session-role agent)))
       (cons "yours too, you keep the issue" t))
      (t (list (agent-workspace--flow-handed-told flow to))))))
 
@@ -378,7 +378,7 @@ failed, nil if they weren't needed.  With nothing to ask, called at once."
                      (lambda (result)
                        (funcall callback (list :id id :issue issue :events (agent-workspace--flow-bd-read result)))))
                   (funcall callback (list :id id :issue issue)))))
-      (if (or issue (not (or flows (plist-get (agent-workspace-role agent) :repositories))))
+      (if (or issue (not (or flows (plist-get (agent-workspace--role-on agent id) :repositories))))
           (history issue)
         (agent-workspace--bd-ask
          project name (list "show" id "--json")

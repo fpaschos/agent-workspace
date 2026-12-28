@@ -3,12 +3,15 @@
 # (agent-workspace.el), for your scripts and its agents. See
 # https://github.com/smyrgeorge/agent-workspace.
 #
-#   agent-workspace new --role ROLE [--name NAME] [--prompt TEXT]
+#   agent-workspace new --role ROLE|--worker [--name NAME] [--prompt TEXT]
 #                                a new agent in this folder's project: its
 #                                worktree made, its session started; NAME
 #                                left out, one is made for it; TEXT its
 #                                first message -> {"ok": true, "name",
-#                                "role", "worktree", "branch", "state"}
+#                                "role", "worktree", "branch", "state"}.
+#                                --worker: with no role of its own, it takes
+#                                the role of each issue it's given; "worker"
+#                                true too, "role" null while it has none
 #   agent-workspace new --role ROLE --once --prompt TEXT [--name NAME]
 #                                the same, made for one job, TEXT: whatever
 #                                its role it doesn't loop, it returns its
@@ -54,7 +57,9 @@
 #                                another agent (no --from), "waiting" for
 #                                your OK if the crew asks
 #   agent-workspace status       the crew as it is -> {"ok": true, "project",
-#                                "agents": [{"name", "role", "state",
+#                                "agents": [{"name", "role" (null: a worker
+#                                with no issue), "worker" (true, a worker
+#                                only), "state",
 #                                "words", "time", "loop", "pinned",
 #                                "issue", "issue_title", "branch", "worktree",
 #                                "repositories", "changed", "asking",
@@ -516,8 +521,8 @@ case "$op" in
 esac
 case "$op" in
   new)
-    new_usage='agent-workspace new --role ROLE [--name NAME] [--prompt TEXT] [--once]'
-    role="" name="" prompt="" once=false
+    new_usage='agent-workspace new --role ROLE|--worker [--name NAME] [--prompt TEXT] [--once]'
+    role="" name="" prompt="" once=false worker=false
     while [ $# -gt 0 ]; do
       case "$1" in
         --role|--name|--prompt|--project)
@@ -527,6 +532,7 @@ case "$op" in
           esac
           shift 2 ;;
         --once) once=true; shift ;;
+        --worker) worker=true; shift ;;
         --role=*) role=${1#--role=}; shift ;;
         --name=*) name=${1#--name=}; shift ;;
         --prompt=*) prompt=${1#--prompt=}; shift ;;
@@ -534,10 +540,15 @@ case "$op" in
         *) fail 2 "new: unknown argument \"$1\"; $new_usage" ;;
       esac
     done
-    [ -z "$role" ] && fail 2 "new: which role? agent-workspace new --role ROLE"
+    [ "$worker" = true ] && [ -n "$role" ] && \
+      fail 2 "new: --worker or --role, not both: a worker takes the role of each issue"
+    [ "$worker" = true ] && [ "$once" = true ] && fail 2 "new: --once needs --role: a worker has none"
+    [ "$worker" = false ] && [ -z "$role" ] && \
+      fail 2 "new: which role? agent-workspace new --role ROLE (or --worker, with none of its own)"
     [ "$once" = true ] && [[ "$prompt" != *[![:space:]]* ]] && fail 2 "new: --once needs --prompt TEXT: the one job it's made for"
-    payload=$(printf '{"role":%s,"name":%s,"prompt":%s,"once":%s,"agent":%s}' \
+    payload=$(printf '{"role":%s,"name":%s,"prompt":%s,"once":%s%s,"agent":%s}' \
                      "$(json_string "$role")" "$(json_string "$name")" "$(json_string "$prompt")" "$once" \
+                     "$([ "$worker" = true ] && printf ',"worker":true')" \
                      "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
   done)
     [ $# -eq 0 ] && fail 2 "done: what's the result? agent-workspace done RESULT (or - to read it)"

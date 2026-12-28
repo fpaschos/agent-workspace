@@ -85,6 +85,7 @@
 (defvar agent-shell--state)
 (declare-function agent-workspace--check-role "agent-workspace-roles")
 (declare-function agent-workspace--check-room "agent-workspace-roles")
+(declare-function agent-workspace--worker-role-noted "agent-workspace-workers")
 (declare-function agent-shell-interrupt "agent-shell")
 (declare-function agent-workspace--background-words "agent-workspace-background")
 (declare-function agent-workspace--background-heard "agent-workspace-background")
@@ -444,7 +445,7 @@ its lock gone, if it's this Emacs's."
                (:copier nil))
   "An agent of a crew."
   name                       ; "ada": short, typed after # in the room
-  role                       ; its role's name: "builder"
+  role                       ; its role's name: "builder"; a worker's, its issue's, or nil
   colour                     ; one of `agent-workspace-colours': "blue"
   (kind 'claude-code)        ; which agent: a key of `agent-workspace-kinds'
   kind-given                 ; its kind given (made with one, crew.json's): kept, else its role's
@@ -482,9 +483,74 @@ foreground): the agent workspace's own (\"orange\":
 See `agent-workspace-colour-face'."
   (agent-workspace-colour-face (or (agent-workspace-agent-colour agent) "blue")))
 
+;; A WORKER
+;; An agent with no role of its own: it takes the role of each issue it's
+;; given, and has none with no issue (workers.el). Kept beside its record, not
+;; in it: a crew at work as this is loaded has records without it.
+
+(defvar agent-workspace--workers (make-hash-table :test #'eq :weakness 'key)
+  "The agents that are workers: AGENT to t.")
+
+(defvar agent-workspace--worker-taking (make-hash-table :test #'eq :weakness 'key)
+  "The role each worker takes with the issue being given it: (ISSUE . ROLE).
+Its own role is still the one before, or none, until that issue is its.")
+
+(defvar agent-workspace--session-roles (make-hash-table :test #'eq :weakness 'key)
+  "What each worker's session started with: (ROLE . ISSUE), each maybe nil.
+Its rules are that role's until it ends, whatever role the worker has by then.")
+
+(defun agent-workspace-worker-p (agent)
+  "Non-nil if AGENT is a worker: it takes the role of each issue it's given."
+  (gethash agent agent-workspace--workers))
+
+(defun agent-workspace--worker-set (agent on)
+  "AGENT a worker, if ON is non-nil."
+  (if on (puthash agent t agent-workspace--workers) (remhash agent agent-workspace--workers)))
+
+(defun agent-workspace-role-text (agent)
+  "AGENT's role in words: its name, or \"worker\" for a worker with no issue."
+  (or (agent-workspace-agent-role agent) "worker"))
+
+(defun agent-workspace--session-started (agent)
+  "What AGENT's session, there now, started with, if it's a worker, or nil.
+\(ROLE . ISSUE), as `agent-workspace--session-roles' has it."
+  (and (agent-workspace-worker-p agent)
+       (buffer-live-p (agent-workspace-agent-buffer agent))
+       (gethash agent agent-workspace--session-roles)))
+
+(defun agent-workspace-session-role (agent)
+  "The role AGENT's session works in: the one it started with, or nil.
+A worker's own may be gone, or its next issue's, before that session ends:
+its turn that handed the issue on goes on.  With no session, its own."
+  (if-let* ((started (agent-workspace--session-started agent)))
+      (car started)
+    (agent-workspace-agent-role agent)))
+
+(defun agent-workspace--session-role-text (agent)
+  "The role AGENT's session works in, in words.
+As `agent-workspace-role-text', of `agent-workspace-session-role'."
+  (or (agent-workspace-session-role agent) "worker"))
+
+(defun agent-workspace--role-name-on (agent &optional issue)
+  "The name of the role AGENT works on ISSUE in, or nil.
+A worker's: the one it takes with ISSUE, being given it; its own, if it has
+ISSUE; else its session's, as with no ISSUE."
+  (let ((taking (gethash agent agent-workspace--worker-taking)))
+    (cond ((not (agent-workspace-worker-p agent)) (agent-workspace-agent-role agent))
+          ((and issue (equal (car taking) issue)) (cdr taking))
+          ((and issue (equal (agent-workspace-agent-issue agent) issue)) (agent-workspace-agent-role agent))
+          (t (agent-workspace-session-role agent)))))
+
+(defun agent-workspace--role-on (agent &optional issue)
+  "The role AGENT works on ISSUE in, a plist.
+See `agent-workspace--role-name-on'."
+  (funcall agent-workspace-role-function
+           (agent-workspace-agent-project agent)
+           (agent-workspace--role-name-on agent issue)))
+
 (defun agent-workspace-buffer-name (agent)
   "The name of AGENT's session buffer: \"ada · builder\"."
-  (format "%s · %s" (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)))
+  (format "%s · %s" (agent-workspace-agent-name agent) (agent-workspace-role-text agent)))
 
 (defvar agent-workspace-kinds)
 (defvar agent-workspace-models)
@@ -600,7 +666,7 @@ role's."
   (let ((own (agent-workspace-agent-model agent)))
     (cond ((equal own "inherit") nil)
           (own)
-          (t (plist-get (agent-workspace-role agent) :model)))))
+          (t (plist-get (agent-workspace--role-on agent) :model)))))
 
 (defun agent-workspace--follow-role-kind (agent)
   "AGENT's kind its role's (its kind:, else `agent-workspace-kind').
@@ -1526,10 +1592,20 @@ it: bd isn't asked again, Emacs waiting, for its labels and its flow.")
 (defvar agent-workspace--start-now nil
   "Non-nil: a session starts now, bd waited for: a message goes to it next.")
 
+(defun agent-workspace--create-check-worker (role model mode kind issue once)
+  "A user error if a worker can't be made with ROLE, MODEL, MODE, KIND or ISSUE.
+Nor for ONCE, one job.  Each comes with an issue's role, or needs one."
+  (when-let* ((what (cond (role "a role") (model "a model") (mode "a mode") (kind "a kind"))))
+    (user-error "A worker has %s with each issue it's given, none of its own" what))
+  (when issue
+    (user-error "A worker is made with no issue: give it %s once it's made" issue))
+  (when once
+    (user-error "An agent for one job needs a role: a worker has none")))
+
 (cl-defun agent-workspace-create (&key role name colour model mode prompt issue issue-title
-                                       issue-type project kind once maker then)
+                                       issue-type project kind once maker worker then)
   "Make an agent in PROJECT's crew (default: the current project's)
-and start it: ROLE (its name, required), NAME (required), COLOUR
+and start it: ROLE (its name, required but for WORKER), NAME (required), COLOUR
 \(default: its role's while free, else a free one), MODEL and MODE
 \(default: its role's), KIND (an agent of `agent-workspace-kinds';
 default: its role's kind:, else `agent-workspace-kind').  It gets its
@@ -1541,7 +1617,9 @@ in its worktree: `agent-workspace-give'): its first message unless
 PROMPT, \"Work on ID: TITLE\", claimed in bd as it first (as t does: no
 looping agent takes it meanwhile).  ONCE: it's made for one job, PROMPT
 \(required), by MAKER (an agent of the crew; nil: you), and leaves once
-it's done (once.el).  Return the agent.
+it's done (once.el).  WORKER: it's a worker, which takes the role of each
+issue it's given (workers.el): made without ROLE, MODEL, MODE, KIND, ISSUE
+and ONCE.  Return the agent.
 
 THEN, a function: ISSUE is claimed, then its worktree made, in the
 background, Emacs not waiting for them, the agent in the crew at once,
@@ -1555,14 +1633,17 @@ A step failing says which: the issue claimed by another, or its worktree
 session not started, it's stuck saying why, in the crew."
   (let ((project (or project (agent-workspace-project)
                      (user-error "Not in a git repository: a crew needs one"))))
-    (unless (and (stringp role) (not (string-empty-p role)))
-      (user-error "An agent needs a role"))
+    (if worker
+        (agent-workspace--create-check-worker role model mode kind issue once)
+      (unless (and (stringp role) (not (string-empty-p role)))
+        (user-error "An agent needs a role")))
     (when once
       (unless (and (stringp prompt) (not (string-empty-p (string-trim prompt))))
         (user-error "An agent for one job needs its prompt: the job"))
       ;; Those a crew closed left: before one takes a name of theirs.
       (agent-workspace--once-recover project))
-    (agent-workspace--check-role project role)
+    (unless worker
+      (agent-workspace--check-role project role))
     (agent-workspace--check-name name project)
     (when (and then (agent-workspace--making-in
                      (agent-workspace-worktree-directory (agent-workspace--root project) name)))
@@ -1592,6 +1673,7 @@ session not started, it's stuck saying why, in the crew."
                                                          :colour)))
                   :model model :mode mode
                   :project (agent-workspace--root project))))
+      (agent-workspace--worker-set agent worker)
       (if then
           (agent-workspace--create-go agent then prompt issue issue-title issue-type once maker)
         (when-let* ((why (and issue (agent-workspace--bd-claim agent issue))))
@@ -1980,7 +2062,10 @@ worktree moved)."
 
 (defun agent-workspace-set-role (agent role)
   "Give AGENT ROLE: its worktrees, their branches and locks stay as they are.
-Not while it works; a running session starts again, fresh, as ROLE says."
+Not while it works; a running session starts again, fresh, as ROLE says.
+Not a worker: its role comes with its issue."
+  (when (agent-workspace-worker-p agent)
+    (user-error "%s is a worker: its role comes with its issue" (agent-workspace-agent-name agent)))
   (unless (equal role (agent-workspace-agent-role agent))
     (when (memq (agent-workspace-agent-state agent) '(working hand))
       (user-error "%s is working: change its role once it's done" (agent-workspace-agent-name agent)))
@@ -2048,12 +2133,19 @@ a fetch of the issues started before it may not have its claim yet.")
   "Note that AGENT works on ISSUE (its TITLE): what its state says.  nil:
 none.  Its branch as it is (an issue it claimed itself: dispatch.el).  The one
 it had, if it left it with changes not committed, waits for it
-\(`agent-workspace--issue-left')."
-  (let ((had (agent-workspace-agent-issue agent)))
+\(`agent-workspace--issue-left').  A worker has ISSUE's role from then on,
+none with none."
+  (let ((had (agent-workspace-agent-issue agent))
+        (role (agent-workspace-agent-role agent)))
+    (when (agent-workspace-worker-p agent)
+      (setf (agent-workspace-agent-role agent) (and issue (agent-workspace--worker-role-noted agent issue)))
+      (remhash agent agent-workspace--worker-taking))
     (setf (agent-workspace-agent-issue agent) issue
           (agent-workspace-agent-issue-title agent) (and issue title))
     (puthash agent (float-time) agent-workspace--issue-noted)
     (agent-workspace--changed agent 'issue)
+    (unless (equal role (agent-workspace-agent-role agent))
+      (agent-workspace--changed agent 'role))
     (unless (equal had issue)
       (agent-workspace--issue-left agent had))))
 

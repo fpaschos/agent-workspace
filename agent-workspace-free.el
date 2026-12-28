@@ -125,9 +125,21 @@ its fresh session.  Both waited for that look (background.el)."
 (defun agent-workspace--needs-fresh-p (agent id)
   "Non-nil if issue ID, given AGENT, needs a fresh session.
 Its session had a turn, none on ID: ID coming back to the session that
-worked on it keeps that session, its work there."
-  (and (agent-workspace--used-p agent)
-       (not (member id (cdr (gethash agent agent-workspace--turned))))))
+worked on it keeps that session, its work there.  A worker's is kept only if
+it started in the role that ID has now, for ID or with a turn on it since."
+  (let ((worked (and (agent-workspace--used-p agent)
+                     (member id (cdr (gethash agent agent-workspace--turned))))))
+    (if (agent-workspace-worker-p agent)
+        (pcase-let ((`(,role . ,issue) (agent-workspace--session-started agent)))
+          (not (and role
+                    (equal role (agent-workspace--role-name-on agent id))
+                    (or worked (equal issue id)))))
+      (and (agent-workspace--used-p agent) (not worked)))))
+
+(defun agent-workspace--next-fresh-p (agent)
+  "Non-nil if AGENT's session starts again for its next issue.
+It had a turn; a worker's always: it starts with that issue's role."
+  (or (agent-workspace-worker-p agent) (agent-workspace--used-p agent)))
 
 (defun agent-workspace--note-turn (agent)
   "AGENT's turn starts: its session noted as used, on its issue if it has one."

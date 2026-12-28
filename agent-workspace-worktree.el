@@ -1042,11 +1042,16 @@ since, or named otherwise before); none, as it'd be named now
 ;; is made for it, for a prompt or an issue, and it stays on agent/NAME. An
 ;; issue's branch already there (a builder's) is still checked out for it:
 ;; a reviewer reviews on it. Its role or mode changed, from its next turn.
-(defun agent-workspace-edits-p (agent)
-  "Non-nil if AGENT can edit files (see NO BRANCH FOR ONE THAT CAN'T EDIT)."
-  (let ((deny (plist-get (agent-workspace-role agent) :deny)))
+(defun agent-workspace-edits-p (agent &optional issue)
+  "Non-nil if AGENT can edit files (see NO BRANCH FOR ONE THAT CAN'T EDIT).
+With ISSUE's role, if AGENT is a worker being given it."
+  (let* ((role (agent-workspace--role-on agent issue))
+         (deny (plist-get role :deny)))
     (not (or (and (member "Edit" deny) (member "Write" deny))
-             (equal (agent-workspace-mode-of agent) "plan")))))
+             (equal (if (agent-workspace-worker-p agent)
+                        (agent-workspace-role-mode role (agent-workspace-role-kind role))
+                      (agent-workspace-mode-of agent))
+                    "plan")))))
 
 (iter-defun agent-workspace--issue-branch-for-steps (agent issue type title)
   "The steps finding the branch AGENT works on ISSUE (of TYPE, titled TITLE) on.
@@ -1055,7 +1060,7 @@ can't edit, only if it's there already, else nil (see NO BRANCH FOR ONE
 THAT CAN'T EDIT)."
   (let* ((project (agent-workspace-agent-project agent))
          (branch (iter-yield-from (agent-workspace--issue-branch-there-steps project issue type title))))
-    (when (or (agent-workspace-edits-p agent)
+    (when (or (agent-workspace-edits-p agent issue)
               (member branch (iter-yield-from (agent-workspace--branches-steps project))))
       branch)))
 

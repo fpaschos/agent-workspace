@@ -954,8 +954,8 @@ try."
          (on (plist-get event :on))
          (time (agent-workspace--pulse-duration (or (plist-get event :seconds) 0))))
     (concat
-     (format "Monitor %s, about %s%s:" (plist-get monitor :name) (agent-workspace-agent-name agent)
-             (if-let* ((role (agent-workspace-agent-role agent))) (format " (%s)" role) ""))
+     (format "Monitor %s, about %s (%s):" (plist-get monitor :name) (agent-workspace-agent-name agent)
+             (agent-workspace-role-text agent))
      (mapconcat
       (lambda (line) (concat "\n- " line))
       (delq nil

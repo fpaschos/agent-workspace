@@ -533,7 +533,7 @@ when."
              (where (and (eq state 'working) (agent-workspace-activity-where agent)))
              (time (agent-workspace-time agent)))
         (concat (agent-workspace-agent-avatar agent) " " (agent-workspace-agent-name-text agent)
-                sep (propertize (agent-workspace-agent-role agent) 'face 'shadow) "  "
+                sep (propertize (agent-workspace-role-text agent) 'face 'shadow) "  "
                 (agent-workspace-state-glyph agent) " "
                 (if (and (eq state 'working) (equal (agent-workspace-agent-issue agent) id))
                     "working"

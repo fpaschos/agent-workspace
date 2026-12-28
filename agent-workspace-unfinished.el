@@ -372,7 +372,7 @@ AGAIN: its session started again since."
                (duplicate (funcall named 'duplicate)))
     (concat
      (format "%s (%s) holds %s%s%s, with no outcome reported%s"
-             (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)
+             (agent-workspace-agent-name agent) (agent-workspace-role-text agent)
              (agent-workspace--unfinished-title issue)
              (if job (format ", at %s" job) "") (if held (format ", for %s" held) "")
              (if again ": its session started again since" ": it was reminded, and its turn ended so again"))

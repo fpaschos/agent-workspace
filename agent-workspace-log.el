@@ -321,7 +321,7 @@ dropped (`agent-workspace--log-prune')."
 
 (defun agent-workspace--log-state-entry (agent)
   "AGENT's state now as its log's entry."
-  (list :kind 'state :agent (agent-workspace-agent-name agent) :role (agent-workspace-agent-role agent)
+  (list :kind 'state :agent (agent-workspace-agent-name agent) :role (agent-workspace--session-role-text agent)
         :state (agent-workspace-agent-state agent) :issue (agent-workspace-agent-issue agent)))
 
 (defun agent-workspace--log-member-p (agent)
@@ -355,13 +355,15 @@ Each agent's state with it, its sessions' usage followed
 
 (defun agent-workspace--log-agent (agent kind &rest keys)
   "KIND written in AGENT's crew's log for AGENT, with KEYS (a plist).
-Its name, role and issue (that its turn was on, if it has none now).
+Its name, its session's role (a worker's own may be gone by the end of the
+turn that handed its issue on) and issue (that its turn was on, if it has
+none now).
 Its crew opened there first if it wasn't."
   (let ((project (agent-workspace-agent-project agent)))
     (agent-workspace--log-open project)
     (agent-workspace--log-write
      project (append (list :kind kind :agent (agent-workspace-agent-name agent)
-                           :role (agent-workspace-agent-role agent)
+                           :role (agent-workspace--session-role-text agent)
                            :issue (or (agent-workspace-agent-issue agent)
                                       (gethash agent agent-workspace--log-turn-issues)))
                      keys))))

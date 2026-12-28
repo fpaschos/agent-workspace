@@ -570,14 +570,17 @@ ones read already), or nil.  Its mode is checked against its kind's
          (shown #'agent-workspace--crew-json)
          (not-boolean (and (consp entry)
                            (seq-find (lambda (key) (not (memq (plist-get entry key) '(t nil))))
-                                     '(:asleep :loop :scaled :pinned)))))
+                                     '(:asleep :loop :scaled :pinned :worker)))))
     (cond ((not (and (consp entry) (keywordp (car entry))))
            "an agent is an object: {\"name\": ..., \"role\": ...}")
           ((not (agent-workspace-name-valid-p name))
            (format "not a name: %s" (funcall shown name)))
           ((seq-find (lambda (other) (equal (plist-get other :name) name)) before)
            "its name twice")
-          ((not (stringp (plist-get entry :role))) "no role")
+          ;; A worker has one only while it holds an issue.
+          ((not (or (stringp (plist-get entry :role))
+                    (and (eq (plist-get entry :worker) t) (null (plist-get entry :role)))))
+           "no role")
           ((and (plist-member entry :colour) (not (member (plist-get entry :colour) agent-workspace-colours)))
            (format "its colour %s isn't one of %s" (funcall shown (plist-get entry :colour))
                    (string-join agent-workspace-colours ", ")))
@@ -612,7 +615,7 @@ ones read already), or nil.  Its mode is checked against its kind's
   "ENTRY, a right agent of crew.json, as the code takes it:
 only what it says (nothing false or null, but a pin: unpinned here goes
 over the project's), its kind a symbol, its panels a list."
-  (cl-loop for key in '(:name :role :colour :model :mode :asleep :loop :scaled :pinned :kind :panels)
+  (cl-loop for key in '(:name :worker :role :colour :model :mode :asleep :loop :scaled :pinned :kind :panels)
            for value = (plist-get entry key)
            when (or (and value (not (equal value [])))
                     (and (eq key :pinned) (plist-member entry key)))
@@ -696,9 +699,11 @@ PROBLEM, a function as `format', and left out."
 only what isn't its role's.  PINNED: the names the project's crew pins;
 one of them that isn't here says so."
   (let ((role (agent-workspace-role agent)))
-    (append (list :name (agent-workspace-agent-name agent)
-                  :role (agent-workspace-agent-role agent)
-                  :colour (agent-workspace-agent-colour agent))
+    (append (list :name (agent-workspace-agent-name agent))
+            (and (agent-workspace-worker-p agent) (list :worker t))
+            ;; A worker's, while it holds an issue.
+            (and (agent-workspace-agent-role agent) (list :role (agent-workspace-agent-role agent)))
+            (list :colour (agent-workspace-agent-colour agent))
             (let ((model (agent-workspace-agent-model agent)))
               (and model (not (equal model (plist-get role :model))) (list :model model)))
             ;; Its own mode, unless it's the one it would have anyway.
@@ -861,8 +866,9 @@ and nothing kept, crew.json's, if it reads as a crew (only looked at)."
 
 (defun agent-workspace-crew-members (project)
   "PROJECT's crew, running or not:
-\((NAME . ROLE)...), the agents running, then those of its saved crew not
-running (`agent-workspace-crew-saved')."
+\((NAME . ROLE)...), ROLE nil for a worker with no issue: the agents
+running, then those of its saved crew not running
+\(`agent-workspace-crew-saved')."
   (append (mapcar (lambda (agent) (cons (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)))
                   (agent-workspace-agents project))
           (mapcar (lambda (entry) (cons (plist-get entry :name) (plist-get entry :role)))
@@ -1059,8 +1065,8 @@ PROJECT's crew as it is now, as its project crew file
 \(`agent-workspace-project-crew-file') has it: crew.json's text
 \(`agent-workspace-crew-text') with only the project's keys: its agents,
 those scaling added left out unless they're pinned, without asleep and
-panels, a pin only if they have it; its favourites
-if they're a list (marked here, else the project file's); its layout
+panels, nor the role a worker has now, a pin only if they have it; its
+favourites if they're a list (marked here, else the project file's); its layout
 without selected and open; its settings, its messages' as they are now,
 the others crew.json's over the project file's, but scaling's, as the
 project file has them on disk
@@ -1070,6 +1076,7 @@ project file has them on disk
          (entries (mapcar (lambda (entry)
                             (cl-loop for (key value) on entry by #'cddr
                                      unless (or (memq key '(:asleep :panels :scaled))
+                                                (and (eq key :role) (eq (plist-get entry :worker) t))
                                                 (and (eq key :pinned) (not (eq value t))))
                                      append (list key value)))
                           (seq-remove (lambda (entry) (and (plist-get entry :scaled)
@@ -1161,9 +1168,12 @@ fresh, in its worktree, its panels opened again there (looping, it takes
 the next ready issue); asleep if it was, or if it loops and
 `agent-workspace-loop' is nil (none opened; woken, it loops), or if its
 role runs as many as it allows (said), or its crew is paused (but a
-lead); stuck, saying why, if it can't start."
+lead); stuck, saying why, if it can't start.  A worker, in the role it had
+with the issue it held, if that's still one: it goes on with it."
   (let* ((name (plist-get entry :name))
+         (worker (eq (plist-get entry :worker) t))
          (role (plist-get entry :role))
+         (role (and (or (not worker) (assoc role (agent-workspace-roles project))) role))
          (max (plist-get (agent-workspace--project-role project role) :max))
          ;; Asleep as it was, or looping while loops wait for you.
          (asleep (or (plist-get entry :asleep) (and (plist-get entry :loop) (not agent-workspace-loop))))
@@ -1187,12 +1197,13 @@ lead); stuck, saying why, if it can't start."
                  :state (if (or asleep full) 'asleep 'waking)))
          (key (agent-workspace--root project))
          (dir (agent-workspace-worktree-directory key name)))
+    (agent-workspace--worker-set agent worker)
     (agent-workspace--scaled-set agent (plist-get entry :scaled))
     (agent-workspace--pinned-set agent (plist-get entry :pinned))
     (puthash key (append (gethash key agent-workspace--crews) (list agent)) agent-workspace--crews)
     (agent-workspace--crew-lock-take key)
     (cond
-     ((not (assoc role (agent-workspace-roles project)))
+     ((not (or worker (assoc role (agent-workspace-roles project))))
       (setf (agent-workspace-agent-state agent) 'stuck
             (agent-workspace-agent-error agent) (format "its role %s is gone" role)))
      ((and (file-exists-p (expand-file-name ".git" dir))
@@ -1368,7 +1379,7 @@ packages' settings (each changed told to
           (let ((agent (agent-workspace-agent (plist-get entry :name) project)))
             (cond
              ((not agent)
-              (when (y-or-n-p (format "Start %s (%s), new in %s? " (plist-get entry :name) (plist-get entry :role)
+              (when (y-or-n-p (format "Start %s (%s), new in %s? " (plist-get entry :name) (or (plist-get entry :role) "worker")
                                        (agent-workspace--crew-file-name)))
                 (agent-workspace--restore project entry)))
              (t

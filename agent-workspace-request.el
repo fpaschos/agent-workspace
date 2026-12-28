@@ -281,18 +281,25 @@ plist, once its session started, or it couldn't be made.  Return `later'."
          (name (plist-get payload :name))
          (prompt (plist-get payload :prompt))
          (once (eq (plist-get payload :once) t))
+         (worker (eq (plist-get payload :worker) t))
+         ;; Left out by the command: "".
+         (role (and (not (equal role "")) role))
          (maker (agent-workspace--request-asker project payload)))
     (when maker
-      (agent-workspace--once-check-maker maker role once))
-    (unless (stringp role)
-      (user-error "new: Which role? --role ROLE"))
+      (agent-workspace--once-check-maker maker (if worker "worker" role) once))
+    (cond ((and worker role)
+           (user-error "%s" "new: --worker or --role, not both: a worker takes the role of each issue"))
+          ((and worker once)
+           (user-error "%s" "new: --once needs --role: a worker has none"))
+          ((not (or worker (stringp role)))
+           (user-error "new: Which role? --role ROLE, or --worker")))
     (when (and once (not (and (stringp prompt) (not (string-empty-p (string-trim prompt))))))
       (user-error "%s" "new: --once needs --prompt TEXT: the one job it's made for"))
     (agent-workspace-create
-     :project project :role role
+     :project project :role role :worker worker
      :name (if (and (stringp name) (not (string-empty-p name)))
                name
-             (agent-workspace-pool-name project role))
+             (agent-workspace-pool-name project (or role "worker")))
      :prompt (and (stringp prompt) (not (string-empty-p prompt)) prompt)
      :once once
      :maker (and once maker)
@@ -321,16 +328,22 @@ reply, a plist."
           :to (agent-workspace--request-or-null
                (agent-workspace-once-done agent (plist-get payload :result))))))
 
+(defun agent-workspace--request-worker (agent)
+  "What a reply says of AGENT being a worker: (:worker t), or nil if it isn't."
+  (and (agent-workspace-worker-p agent) (list :worker t)))
+
 (defun agent-workspace--request-agent (agent)
   "AGENT as a reply says it: a plist."
-  (list :name (agent-workspace-agent-name agent)
-        :role (agent-workspace-agent-role agent)
-        :worktree (agent-workspace--request-or-null
-                   (and (agent-workspace-agent-worktree agent)
-                        (directory-file-name (agent-workspace-agent-worktree agent))))
-        ;; None checked out (a rebase, a commit): null, not {}.
-        :branch (agent-workspace--request-or-null (agent-workspace-agent-branch agent))
-        :state (symbol-name (agent-workspace-agent-state agent))))
+  (append
+   (list :name (agent-workspace-agent-name agent)
+         :role (agent-workspace--request-or-null (agent-workspace-agent-role agent)))
+   (agent-workspace--request-worker agent)
+   (list :worktree (agent-workspace--request-or-null
+                    (and (agent-workspace-agent-worktree agent)
+                         (directory-file-name (agent-workspace-agent-worktree agent))))
+         ;; None checked out (a rebase, a commit): null, not {}.
+         :branch (agent-workspace--request-or-null (agent-workspace-agent-branch agent))
+         :state (symbol-name (agent-workspace-agent-state agent)))))
 
 (defun agent-workspace--request-crew (directory payload answer)
   "Make what DIRECTORY's project's crew lacks of the crew file PAYLOAD names.
@@ -440,38 +453,40 @@ NAMED: DIRECTORY was named with --project, and the error names it:
   "AGENT as status says it: a plist."
   (let ((ask (agent-workspace-agent-ask agent))
         (activity (and (fboundp 'agent-workspace-activity) (agent-workspace-activity agent))))
-    (list :name (agent-workspace-agent-name agent)
-          :role (agent-workspace-agent-role agent)
-          :state (symbol-name (agent-workspace-agent-state agent))
-          :words (substring-no-properties (agent-workspace-state-words agent))
-          :time (agent-workspace--request-or-null (agent-workspace-time agent))
-          :loop (if (agent-workspace-agent-loop agent) t :false)
-          :once (if (agent-workspace-once-p agent) t :false)
-          :made_by (agent-workspace--request-or-null (agent-workspace-once-maker-name agent))
-          :scaled (if (agent-workspace-scaled-p agent) t :false)
-          :pinned (if (agent-workspace-pinned-p agent) t :false)
-          :issue (agent-workspace--request-or-null (agent-workspace-agent-issue agent))
-          :issue_title (agent-workspace--request-or-null (agent-workspace-agent-issue-title agent))
-          :branch (agent-workspace--request-or-null (agent-workspace-agent-branch agent))
-          :held (agent-workspace--request-or-null
-                 (and (fboundp 'agent-workspace--held) (agent-workspace--held agent)))
-          :worktree (agent-workspace--request-or-null
-                     (and (agent-workspace-agent-worktree agent)
-                          (directory-file-name (agent-workspace-agent-worktree agent))))
-          :repositories (vconcat (mapcar (lambda (worktree)
-                                           (list :name (plist-get worktree :name)
-                                                 :repository (directory-file-name (plist-get worktree :repository))
-                                                 :worktree (directory-file-name (plist-get worktree :worktree))
-                                                 :branch (agent-workspace--request-or-null
-                                                          (plist-get worktree :branch))))
-                                         (agent-workspace-agent-repositories agent)))
-          :changed (vconcat (plist-get activity :changed))
-          :asking (if (and ask (eq (agent-workspace-agent-state agent) 'hand))
-                      (list :kind (symbol-name (plist-get ask :kind))
-                            :title (agent-workspace--request-or-null (plist-get ask :title))
-                            :words (agent-workspace--ask-text ask))
-                    :null)
-          :events (if (fboundp 'agent-workspace-inbox-count) (agent-workspace-inbox-count agent) 0))))
+    (append
+     (list :name (agent-workspace-agent-name agent)
+           :role (agent-workspace--request-or-null (agent-workspace-agent-role agent)))
+     (agent-workspace--request-worker agent)
+     (list :state (symbol-name (agent-workspace-agent-state agent))
+           :words (substring-no-properties (agent-workspace-state-words agent))
+           :time (agent-workspace--request-or-null (agent-workspace-time agent))
+           :loop (if (agent-workspace-agent-loop agent) t :false)
+           :once (if (agent-workspace-once-p agent) t :false)
+           :made_by (agent-workspace--request-or-null (agent-workspace-once-maker-name agent))
+           :scaled (if (agent-workspace-scaled-p agent) t :false)
+           :pinned (if (agent-workspace-pinned-p agent) t :false)
+           :issue (agent-workspace--request-or-null (agent-workspace-agent-issue agent))
+           :issue_title (agent-workspace--request-or-null (agent-workspace-agent-issue-title agent))
+           :branch (agent-workspace--request-or-null (agent-workspace-agent-branch agent))
+           :held (agent-workspace--request-or-null
+                  (and (fboundp 'agent-workspace--held) (agent-workspace--held agent)))
+           :worktree (agent-workspace--request-or-null
+                      (and (agent-workspace-agent-worktree agent)
+                           (directory-file-name (agent-workspace-agent-worktree agent))))
+           :repositories (vconcat (mapcar (lambda (worktree)
+                                            (list :name (plist-get worktree :name)
+                                                  :repository (directory-file-name (plist-get worktree :repository))
+                                                  :worktree (directory-file-name (plist-get worktree :worktree))
+                                                  :branch (agent-workspace--request-or-null
+                                                           (plist-get worktree :branch))))
+                                          (agent-workspace-agent-repositories agent)))
+           :changed (vconcat (plist-get activity :changed))
+           :asking (if (and ask (eq (agent-workspace-agent-state agent) 'hand))
+                       (list :kind (symbol-name (plist-get ask :kind))
+                             :title (agent-workspace--request-or-null (plist-get ask :title))
+                             :words (agent-workspace--ask-text ask))
+                     :null)
+           :events (if (fboundp 'agent-workspace-inbox-count) (agent-workspace-inbox-count agent) 0)))))
 
 (defun agent-workspace--request-offers (project)
   "PROJECT's room's offers still standing.
@@ -728,7 +743,7 @@ an agent or a role, never #all.  The reply, a plist."
       (user-error "%s" "monitor add: its name? --name NAME"))
     (when (and maker (eq (car when) :check) (not (plist-get (agent-workspace-role maker) :leads)))
       (user-error "%s" (format "only a lead or your shell makes a monitor with a check: %s's role, %s, doesn't lead"
-                               (agent-workspace-agent-name maker) (agent-workspace-agent-role maker))))
+                               (agent-workspace-agent-name maker) (agent-workspace-role-text maker))))
     (when (and send tell) (user-error "%s" "monitor add: --send or --tell-user, not both"))
     (unless (or send tell)
       (user-error "%s" "monitor add: what does it do? --send TEXT [--to NAME|#ROLE], or --tell-user TEXT"))
@@ -802,7 +817,7 @@ a user error unless its role leads."
       (if (plist-get (agent-workspace-role agent) :leads)
           (agent-workspace-agent-name agent)
         (user-error "%s" (format "only a lead runs the crew: %s's role, %s, doesn't lead"
-                                 (agent-workspace-agent-name agent) (agent-workspace-agent-role agent))))
+                                 (agent-workspace-agent-name agent) (agent-workspace-role-text agent))))
     "shell"))
 
 (defun agent-workspace--request-target (project payload key what)

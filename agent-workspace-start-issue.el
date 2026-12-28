@@ -26,7 +26,8 @@
 ;; An agent, free, started on an issue the coordinator claimed for it.  Its branch
 ;; for the issue is opened in its worktree (`agent-workspace-give': none while
 ;; its worktree has changes not committed, a failure), its session starts
-;; again for it (a fresh context per issue; not if it had no turn yet), then
+;; again for it (a fresh context per issue; not if it had no turn yet, but a
+;; worker's always, for the issue's role: workers.el), then
 ;; it's given the issue as t gives one: "Work on ID: TITLE".
 ;;
 ;; Not started (its agent no longer free, its branch not opened, or still used
@@ -57,7 +58,7 @@
 (declare-function agent-workspace--roles-checked-now "agent-workspace-roles")
 (declare-function agent-workspace--room-say "agent-workspace-room")
 (declare-function agent-workspace--start "agent-workspace-session")
-(declare-function agent-workspace--used-p "agent-workspace-free")
+(declare-function agent-workspace--next-fresh-p "agent-workspace-free")
 (declare-function agent-workspace-send "agent-workspace-session")
 
 ;; dispatch.el's, roles.el's, session.el's.
@@ -138,7 +139,7 @@ gets the next one."
      ;; What its session runs, which its start stops: listed while a message
      ;; sent to it still finds its branch opening.
      :before (lambda (end)
-               (if (agent-workspace--used-p agent)
+               (if (agent-workspace--next-fresh-p agent)
                    (agent-workspace--processes-then (lambda (listed)
                                                       (setq children listed)
                                                       (funcall end)))
@@ -153,7 +154,7 @@ gets the next one."
     (agent-workspace--note-issue agent id title)
     (agent-workspace--dispatch-gave agent id)
     (agent-workspace--room-say agent 'issue (format "%s %s: %s" (if woke "woke up, took" "took") id title))
-    (when (agent-workspace--used-p agent)
+    (when (agent-workspace--next-fresh-p agent)
       (let ((agent-workspace--dispatch-starting t)
             (agent-workspace--issue-prompt-follows t))
         (agent-workspace--start agent)))

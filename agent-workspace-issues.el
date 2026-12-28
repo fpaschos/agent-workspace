@@ -92,6 +92,9 @@
 (declare-function agent-workspace--issue-branch-then "agent-workspace-worktree")
 (declare-function agent-workspace--issue-branch-undo "agent-workspace-worktree")
 (declare-function agent-workspace--in-turn-p "agent-workspace-core")
+(declare-function agent-workspace--crew-worker-p "agent-workspace-workers")
+(declare-function agent-workspace--worker-settle "agent-workspace-workers")
+(declare-function agent-workspace--worker-take "agent-workspace-workers")
 (defvar agent-workspace--branch-next)
 (defvar agent-workspace-issues-width)
 (defvar agent-workspace--roles-checked)
@@ -587,8 +590,9 @@ one handed on and claimed by another is the other's)."
 each agent's issue no longer its, forgotten: closed (or gone from bd),
 handed on or given back (unassigned), or another's (assigned to it),
 whether it loops or not; not by a fetch started before it got the issue
-\(its claim maybe not in yet).  In
-`agent-workspace-issues-fetched-functions', before the rest."
+\(its claim maybe not in yet).  A worker started again with its crew: the
+issue it holds, noted.  In `agent-workspace-issues-fetched-functions',
+before the rest."
   (when-let* ((started (plist-get data :started))
               ((not (plist-get data :error))))
     (let ((issues (plist-get data :issues)))
@@ -599,8 +603,12 @@ whether it loops or not; not by a fetch started before it got the issue
             (when (or (not issue)
                       (eq (plist-get issue :status) 'closed)
                       (not (equal (plist-get issue :assignee) (agent-workspace-agent-name agent))))
-              (agent-workspace--note-issue agent nil))))))))
-
+              (agent-workspace--note-issue agent nil)))))
+      ;; Its crew started again: which issue a worker's role is for.
+      (dolist (agent (agent-workspace-agents project))
+        (when (and (agent-workspace-worker-p agent)
+                   (> started (gethash agent agent-workspace--issue-noted 0)))
+          (agent-workspace--worker-settle agent issues))))))
 
 (defun agent-workspace--ago (time)
   "How long ago TIME (an ISO 8601 string) was: \"now\", \"5m\", \"2h\"."
@@ -792,7 +800,7 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
                            (by-role doing (lambda (issue)
                                             (cond
                                              ((when-let* ((agent (agent-workspace--issue-agent project issue)))
-                                                (agent-workspace-agent-role agent)))
+                                                (agent-workspace--role-name-on agent (plist-get issue :id))))
                                              ;; At a step it does itself.
                                              ((equal (plist-get issue :assignee) agent-workspace-coordinator-name)
                                               agent-workspace-coordinator-name)
@@ -806,7 +814,8 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
           (when (head 'ready "READY" (length ready))
             (pcase-dolist (`(,role . ,issues) (by-role ready (lambda (issue) (plist-get issue :role))))
               (role-head role (length issues) "for any role"
-                         (and role (not (member role crew-roles)) "nobody in the crew takes these"))
+                         (and role (not (member role crew-roles)) (not (agent-workspace--crew-worker-p project role))
+                              "nobody in the crew takes these"))
               ;; Under their epics, 2 columns further in; with none at
               ;; all, as they are.
               (let ((groups (agent-workspace--by-epic issues)))
@@ -1521,9 +1530,25 @@ woken for it."
 send it or clear it first" id name))))
 
 (defun agent-workspace--give-ask (agent id title type then)
+  "Issue ID (its TITLE, TYPE) given to AGENT, or not.
+A worker's role with it asked of bd first.  THEN called with HOW and WHY, as
+`agent-workspace-give-issue' says."
+  (agent-workspace--giving-put agent id)
+  (if (not (agent-workspace-worker-p agent))
+      (agent-workspace--give-claim agent id title type then)
+    (agent-workspace--bd-ask
+     (agent-workspace-agent-project agent) (agent-workspace-agent-name agent) (list "show" id "--json")
+     (lambda (result)
+       (if-let* ((why (if-let* ((issue (agent-workspace--bd-issue result)))
+                          (agent-workspace--worker-take agent issue)
+                        (format "its role isn't known, bd show %s failed" id))))
+           (agent-workspace--give-end
+            agent then nil (format "%s not given to %s, a worker: %s" id (agent-workspace-agent-name agent) why))
+         (agent-workspace--give-claim agent id title type then))))))
+
+(defun agent-workspace--give-claim (agent id title type then)
   "Issue ID (its TITLE, TYPE) claimed for AGENT, then given it, or not.
 THEN called with HOW and WHY, as `agent-workspace-give-issue' says."
-  (agent-workspace--giving-put agent id)
   (agent-workspace-coordinator-claim-for
    agent id
    (lambda (why issue)
@@ -1626,7 +1651,8 @@ In the echo area and in its room: you may look elsewhere by then."
   "Give the issue at point to an agent.
 
 Give the issue at point to an agent (the selected one offered first, then
-its role's): free, it takes it now; working, after its turn.  Claimed for it
+its role's, then the workers with none): free, it takes it now; working,
+after its turn.  Claimed for it
 in bd at once, its branch for it first (`agent-workspace-give-issue'), bd
 and git asked in the background: refused, said, if another agent has it, or
 its worktree has changes not committed."
@@ -1648,7 +1674,9 @@ ready, blocked or open."
          (agents (agent-workspace--ordered project))
          (selected (agent-workspace--app-selected app))
          (agents (append (and selected (list selected))
-                         (seq-filter (lambda (a) (equal (agent-workspace-agent-role a) (plist-get issue :role))) agents)
+                         (seq-filter (lambda (a) (equal (agent-workspace-agent-role a) (plist-get issue :role)))
+                                     (seq-filter #'agent-workspace-agent-role agents))
+                         (seq-remove #'agent-workspace-agent-role agents)
                          agents))
          (names (delete-dups (mapcar #'agent-workspace-agent-name agents))))
     (unless (memq (plist-get issue :status) '(ready blocked open))

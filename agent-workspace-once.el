@@ -156,8 +156,9 @@ role its own role's spawns names, while agents may talk.  The max of ROLE
 is checked as it's made (`agent-workspace--check-role')."
   (agent-workspace--once-refuse-maker maker)
   (let* ((name (agent-workspace-agent-name maker))
-         (own (agent-workspace-agent-role maker))
-         (spec (agent-workspace-role maker))
+         ;; Those its session was told of: a worker's role may be gone.
+         (own (agent-workspace--session-role-text maker))
+         (spec (agent-workspace--role-on maker))
          (spawns (plist-get spec :spawns)))
     (unless (plist-get spec :leads)
       (cond
@@ -287,7 +288,7 @@ result is read, not your replies: say in it what you found or did, and the branc
 any. It goes to %s. Then end your turn: you leave the crew, your session ends, and work your worktree \
 holds is kept. You can't make another agent. Until it's done, end a turn only to wait on work you left \
 running in the background, or to ask the user something (done is refused while your hand is raised)."
-              (if maker (format "%s (%s), an agent of your crew" name (agent-workspace-agent-role maker)) "the user")
+              (if maker (format "%s (%s), an agent of your crew" name (agent-workspace-role-text maker)) "the user")
               agent-workspace-command
               (or name "the user, in the crew's Activity panel")))))
 

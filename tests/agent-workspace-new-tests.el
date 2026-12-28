@@ -386,7 +386,7 @@ the columns lined up across the groups."
                            ("broken" . out) ("local/scribe" . out))))
           (should (equal (mapcar #'agent-workspace--role-group-title agent-workspace--role-groups)
                          '("local · .agent-shell/agent-workspace/roles" "project · .agent-workspace/roles"
-                           "starters" "one job" "crews" "the project's crew · .agent-workspace/crew.json" "left out")))
+                           "starters" "any role" "one job" "crews" "the project's crew · .agent-workspace/crew.json" "left out")))
           (should (equal (mapcar (lambda (row) (substring-no-properties (concat (nth 2 row) (nth 1 row) (nth 3 row))))
                                  (agent-workspace--role-rows facts 200))
                          '("▶ reviewer      my reviews                             your default  auto                                      replaces the starter"
@@ -489,8 +489,8 @@ role) and broken (left out)."
           (agent-workspace--role-rows facts width)))
 
 (ert-deftest agent-workspace-new/the-crews-in-the-menu ()
-  "With crews: For one job after the roles' groups, what it does in the rest
-of its row; then a section of the crews, before the files left out (a crew file's among them): the local ones, the project's, then
+  "With crews: Worker, then For one job, after the roles' groups, what each
+does in the rest of its row; then a section of the crews, before the files left out (a crew file's among them): the local ones, the project's, then
 the starters. A row each: its icon, its name (crew/NAME when a role has
 it), its description in the roles' column, then its agents, what it would
 add and where it comes from, lined up; nothing to add: dimmed, saying so.
@@ -506,7 +506,7 @@ in the rest of its row, its long name widening no column."
         (let ((facts (agent-workspace--role-picker project t)))
           (should (equal (mapcar (lambda (fact) (cons (car fact) (agent-workspace--role-group fact))) facts)
                          '(("builder" . starter) ("investigator" . starter) ("reviewer" . starter)
-                           ("scribe" . starter) ("For one job" . once) ("crew/scribe" . crew) ("pair" . crew) ("review" . crew)
+                           ("scribe" . starter) ("Worker" . worker) ("For one job" . once) ("crew/scribe" . crew) ("pair" . crew) ("review" . crew)
                            ("Save as the project's crew" . save) ("broken" . out))))
           (should (equal (agent-workspace--role-group-title 'crew) "crews"))
           (should (equal (agent-workspace--role-group-title 'save) "the project's crew · .agent-workspace/crew.json"))
@@ -515,6 +515,7 @@ in the rest of its row, its long name widening no column."
                            "⌕ investigator  investigates what you give it           0 of 2  your default  auto  investigation, incident  → builder"
                            "◎ reviewer      reviews a branch you point it to        0 of 2  your default  auto  review                   → builder"
                            "✎ scribe        writes issues with you                  1 of 1  at its max"
+                           "▶ Worker        an agent with no role of its own: it takes the role of each issue it's given"
                            "➀ For one job   an agent that does one job, returns its result and leaves: its role, then its job"
                            "⁂ crew/scribe   named as a role                         scribe                       nothing to add         project"
                            "⁂ pair          mine, with a long description for once  builder 3                    + builder 3            project, replaces the starter"
@@ -526,6 +527,7 @@ in the rest of its row, its long name widening no column."
                            "⌕ investigator  investigates what you give it           0 of 2  your default  auto"
                            "◎ reviewer      reviews a branch you point it to        0 of 2  your default  auto"
                            "✎ scribe        writes issues with you                  1 of 1  at its max"
+                           "▶ Worker        an agent with no role of its own: it takes the role of each issue it's given"
                            "➀ For one job   an agent that does one job, returns its result and leaves: its role, then its job"
                            "⁂ crew/scribe   named as a role                         nothing to add"
                            "⁂ pair          mine, with a long description for once  + builder 3"
@@ -537,6 +539,7 @@ in the rest of its row, its long name widening no column."
                            "⌕ investigator  investigates what you g…  0 of 2"
                            "◎ reviewer      reviews a branch you po…  0 of 2"
                            "✎ scribe        writes issues with you    1 of 1  at its max"
+                           "▶ Worker        an agent with no role of its own: it takes …"
                            "➀ For one job   an agent that does one job, returns its res…"
                            "⁂ crew/scribe   named as a role           nothing to add"
                            "⁂ pair          mine, with a long descr…  + builder 3"
@@ -657,7 +660,7 @@ Role:."
             (agent-workspace-new nil "builder" "proj-a1b" "Fix it" "bug")
             (should (equal (car (last asked)) "Role: "))
             (should (equal collection '("builder" "investigator" "reviewer" "scribe")))))
-        ;; Without one: For one job and the crews after the roles.
+        ;; Without one: Worker, For one job and the crews after the roles.
         (agent-workspace-test-new--answering '("pair")
           (cl-letf (((symbol-function 'completing-read)
                      (lambda (prompt names &rest _)
@@ -665,8 +668,8 @@ Role:."
                        (setq collection names)
                        (pop answers))))
             (agent-workspace-new)
-            (should (equal collection '("builder" "investigator" "reviewer" "scribe" "For one job" "pair"
-                                        "review" "Save as the project's crew")))))))))
+            (should (equal collection '("builder" "investigator" "reviewer" "scribe" "Worker" "For one job"
+                                        "pair" "review" "Save as the project's crew")))))))))
 
 (ert-deftest agent-workspace-new/saved-as-the-project-s-crew ()
   "c, Save as the project's crew picked: the crew saved

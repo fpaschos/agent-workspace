@@ -116,6 +116,7 @@
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace-pool-name "agent-workspace-new")
 (declare-function agent-workspace-room-post "agent-workspace-room")
+(declare-function agent-workspace--takes-role-p "agent-workspace-workers")
 (defvar agent-workspace--awaiting-answer)
 (defvar agent-workspace--event-turns)
 (defvar agent-workspace--given)
@@ -157,6 +158,7 @@ when it may be tried again, ((ID . TIME)...); :timer, the look to come.")
   "Add an agent of ROLE to PROJECT's crew and start it.  Return it.
 NAME: its name, a free one of its role's by default.  LOOP: whether the
 coordinator gives it issues; left out, as `agent-workspace-loop' says.
+ROLE nil, with :worker in KEYS: a worker (workers.el).
 KEYS, the others, are `agent-workspace-create''s: with :then, a function,
 its worktree is made in the background, and it's in the crew at once.
 For example, (agent-workspace-coordinator-add project \"builder\" :loop t).
@@ -165,7 +167,7 @@ In crew.json as this returns: Emacs stopped right after, it's in the crew
 as it starts again."
   (let* ((agent-workspace-loop (if loop-given loop agent-workspace-loop))
          (agent (apply #'agent-workspace-create
-                       :project project :role role :name (or name (agent-workspace-pool-name project role))
+                       :project project :role role :name (or name (agent-workspace-pool-name project (or role "worker")))
                        (cl-loop for (key value) on keys by #'cddr
                                 unless (memq key '(:name :loop)) append (list key value)))))
     (agent-workspace-crew-save project)
@@ -414,13 +416,13 @@ One nobody has and that isn't on its way to another agent."
   (let* ((project (agent-workspace-agent-project agent))
          (agents (agent-workspace-agents project)))
     (when-let* ((issue (seq-find (lambda (issue)
-                                   (and (equal (plist-get issue :role) (agent-workspace-agent-role agent))
+                                   (and (agent-workspace--takes-role-p agent (plist-get issue :role))
                                         (not (seq-some (lambda (other)
                                                          (equal (agent-workspace--giving-id other)
                                                                 (plist-get issue :id)))
                                                        agents))))
                                  (agent-workspace--queue-ready project data agents))))
-      (format "%s is ready for a %s" (plist-get issue :id) (agent-workspace-agent-role agent)))))
+      (format "%s is ready for a %s" (plist-get issue :id) (plist-get issue :role)))))
 
 (defun agent-workspace--removal-end (agent entry data)
   "AGENT out of its crew, or not: its removal ENTRY checked again on DATA.

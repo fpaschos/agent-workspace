@@ -75,6 +75,8 @@
 (declare-function agent-workspace-give-issue "agent-workspace-issues")
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (declare-function agent-workspace-room-post "agent-workspace-room")
+(declare-function agent-workspace--crew-worker-p "agent-workspace-workers")
+(declare-function agent-workspace--takes-role-p "agent-workspace-workers")
 (defvar agent-workspace-coordinator-hand-back)
 (defvar agent-workspace--room-indent)
 (defvar agent-workspace--roles-checked)
@@ -92,11 +94,12 @@
   "Non-nil if PROJECT's crew has an agent of ROLE, awake or asleep.
 
 Non-nil if PROJECT's crew has an agent of ROLE, awake or asleep (not
-gone home)."
-  (seq-some (lambda (agent)
-              (and (equal (agent-workspace-agent-role agent) role)
-                   (not (eq (agent-workspace-agent-state agent) 'home))))
-            (agent-workspace-agents project)))
+gone home), or a worker, which takes it with an issue."
+  (or (seq-some (lambda (agent)
+                  (and (equal (agent-workspace-agent-role agent) role)
+                       (not (eq (agent-workspace-agent-state agent) 'home))))
+                (agent-workspace-agents project))
+      (agent-workspace--crew-worker-p project role)))
 
 (defun agent-workspace-hands-to (project role &optional key)
   "Where ROLE's work goes in PROJECT's crew, by its KEY.
@@ -285,10 +288,10 @@ at the desk or done, on none, nothing skipping it (its loop)."
        (not (agent-workspace--run-hook-until-success agent-workspace--offer-skip-handlers 'agent-workspace-offer-skip-functions agent))))
 
 (defun agent-workspace--free-for (project role)
-  "PROJECT's first agent of ROLE free to take an issue:
+  "PROJECT's first agent of ROLE, else worker, free to take an issue of it:
 at the desk or done, on none, nothing skipping it."
   (seq-find (lambda (agent)
-              (and (equal (agent-workspace-agent-role agent) role)
+              (and (agent-workspace--takes-role-p agent role)
                    (agent-workspace--free-to-offer-p agent)))
             (agent-workspace--ordered project)))
 

@@ -252,10 +252,12 @@ events from outside, or messages between agents."
 (defun agent-workspace--inbox-crew-roles (project)
   "The roles PROJECT's crew has, its agents' running or saved, in order.
 Not its one-job agents': they take nothing sent to their role."
-  (delete-dups (mapcar #'cdr (if (fboundp 'agent-workspace--once-lasting-members)
-                                 (agent-workspace--once-lasting-members project)
-                               (mapcar (lambda (agent) (cons nil (agent-workspace-agent-role agent)))
-                                       (agent-workspace-agents project))))))
+  (delete-dups
+   ;; A worker with no issue has none.
+   (delq nil (mapcar #'cdr (if (fboundp 'agent-workspace--once-lasting-members)
+                               (agent-workspace--once-lasting-members project)
+                             (mapcar (lambda (agent) (cons nil (agent-workspace-agent-role agent)))
+                                     (agent-workspace-agents project)))))))
 
 (defun agent-workspace--inbox-targets (project to)
   "Whom TO names in PROJECT's crew: a list of names and \"#ROLE\"s (\"#all\":
@@ -272,7 +274,8 @@ crew (running or saved, as a name) has it, else it would wait for good."
       (or names (user-error "No agents in this crew")))
      ((string-prefix-p "#" to)
       (let ((role (substring to 1))
-            (has (if roles (concat "the crew's roles: " (string-join roles ", ")) "the crew has no agents")))
+            (has (if roles (concat "the crew's roles: " (string-join roles ", "))
+                   (if names "its agents are workers, with no role now" "the crew has no agents"))))
         (cond
          ((not (assoc role (agent-workspace-roles project)))
           (user-error "No role %s here; %s" role has))
