@@ -66,7 +66,7 @@
 (declare-function agent-workspace--at-right-first "agent-workspace-app-look")
 (declare-function agent-workspace--at-right-room "agent-workspace-app-look")
 (declare-function agent-workspace--fit "agent-workspace-app-look")
-(declare-function agent-workspace--flow-pane-on-p "agent-workspace-flow-pane")
+(declare-function agent-workspace--flow-pane-on-p "agent-workspace-app")
 (declare-function agent-workspace--flow-pane-open "agent-workspace-flow-pane")
 (declare-function agent-workspace--lanes "agent-workspace-minimap")
 (declare-function agent-workspace--lanes-draw "agent-workspace-minimap")

@@ -86,7 +86,7 @@
 (declare-function agent-workspace--scaling-text "agent-workspace-scaling-act")
 (declare-function agent-workspace--coordinator-lane "agent-workspace-minimap-coordinator")
 (declare-function agent-workspace--coordinator-minutes "agent-workspace-minimap-coordinator")
-(declare-function agent-workspace--flow-pane-on-p "agent-workspace-flow-pane")
+(declare-function agent-workspace--flow-pane-on-p "agent-workspace-app")
 (declare-function agent-workspace--flow-pane-open "agent-workspace-flow-pane")
 (defvar agent-workspace-activity-minutes)
 
