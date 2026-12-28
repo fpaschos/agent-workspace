@@ -18,7 +18,7 @@
 ;; ====== HELPERS ======
 
 (defconst agent-workspace-test-scaling--defaults
-  '(:enabled nil :add-after-minutes 10 :down-to-one-after-minutes 15 :down-to-zero-after-minutes 60
+  '(:enabled nil :add-after-minutes 10 :down-to-one-after-minutes 1 :down-to-zero-after-minutes 1
     :max-per-role 3 :max-agents 8 :max-test-suites 2 :exclude-roles nil :roles nil)
   "The options with no file, no switch and no setting of yours.")
 

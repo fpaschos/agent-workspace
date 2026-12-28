@@ -38,8 +38,8 @@
 ;;     "scaling": {
 ;;       "enabled": true,
 ;;       "add_after_minutes": 10,
-;;       "down_to_one_after_minutes": 15,
-;;       "down_to_zero_after_minutes": 60,
+;;       "down_to_one_after_minutes": 1,
+;;       "down_to_zero_after_minutes": 1,
 ;;       "max_per_role": 3,
 ;;       "max_agents": 8,
 ;;       "max_test_suites": 2,
@@ -102,15 +102,16 @@ Only said, if a project still has it.")
   :type 'number
   :group 'agent-workspace)
 
-(defcustom agent-workspace-scaling-down-to-one-after-minutes 15
+(defcustom agent-workspace-scaling-down-to-one-after-minutes 1
   "Minutes a worker is idle before it goes, while the crew has several.
 Each counts its own, from when it became idle itself; those at work count
-among the several.  The last worker waits for
+among the several.  Short by default: an idle worker has nothing worth
+keeping, its next issue starts it in a fresh session.  The last worker waits for
 `agent-workspace-scaling-down-to-zero-after-minutes'."
   :type 'number
   :group 'agent-workspace)
 
-(defcustom agent-workspace-scaling-down-to-zero-after-minutes 60
+(defcustom agent-workspace-scaling-down-to-zero-after-minutes 1
   "Minutes the crew's last worker is idle before it goes too."
   :type 'number
   :group 'agent-workspace)
@@ -435,8 +436,8 @@ OPTIONS as `agent-workspace-scaling-options' gives them; PROBLEMS, each
 A plist: :enabled, non-nil if scaling is on, then each option, your
 crew.json's over the project's committed one, over your Emacs settings:
 
-  (:enabled t :add-after-minutes 10 :down-to-one-after-minutes 15
-   :down-to-zero-after-minutes 60 :max-per-role 3 :max-agents 8
+  (:enabled t :add-after-minutes 10 :down-to-one-after-minutes 1
+   :down-to-zero-after-minutes 1 :max-per-role 3 :max-agents 8
    :max-test-suites 2 :exclude-roles (\"designer\")
    :roles ((\"reviewer\" :max 2 :min 1 :add-after-minutes 5)))
 

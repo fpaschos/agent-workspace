@@ -116,8 +116,8 @@ removes the agents, and gives the issues out ([Loops](working-together.md#loops)
 | Option | Default | What it does |
 |---|---|---|
 | `agent-workspace-scaling-add-after-minutes` | `10` | Minutes a role's issues wait, ready, before one more worker is added. |
-| `agent-workspace-scaling-down-to-one-after-minutes` | `15` | Minutes a worker is idle before it goes, while the crew has several, those at work counted. |
-| `agent-workspace-scaling-down-to-zero-after-minutes` | `60` | Minutes the crew's last worker is idle before it goes too. |
+| `agent-workspace-scaling-down-to-one-after-minutes` | `1` | Minutes a worker is idle before it goes, while the crew has several, those at work counted. |
+| `agent-workspace-scaling-down-to-zero-after-minutes` | `1` | Minutes the crew's last worker is idle before it goes too. |
 | `agent-workspace-scaling-max-per-role` | `3` | The most agents of one role at once. |
 | `agent-workspace-scaling-max-agents` | `8` | The most agents in the whole crew, the lead and pinned agents too. The workers' [last place](agents.md#the-pools-limits) is kept for a role with no worker busy. |
 | `agent-workspace-scaling-max-test-suites` | `2` | The most test suites the crew's agents run at once, scaling on or off. |

@@ -274,7 +274,7 @@ The crew as it is. It works from any shell, an agent's too.
  "talk": "on", "pause": null,
  "scaling": {"on": true, "stopped": null, "agents": 2, "max_agents": 8,
              "pool": {"workers": 1, "places": 7, "busy": 1, "free": 0, "min": 0,
-                      "down_to_one_after_minutes": 15, "down_to_zero_after_minutes": 60,
+                      "down_to_one_after_minutes": 1, "down_to_zero_after_minutes": 1,
                       "action": "stay", "why": "the crew's worker isn't idle",
                       "agent": null, "may_leave": [], "until": null, "limit": null, "limit_why": null},
              "roles": [{"role": "reviewer", "scales": true, "action": "stay", "why": "no issue is ready for it",

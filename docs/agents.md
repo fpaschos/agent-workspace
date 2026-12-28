@@ -699,9 +699,14 @@ ready that one could take: the pool goes down to one, then to none, never below 
 [`min`](#a-roles-own-options), and never a [pinned](#pinning-one) one. The one idle the longest goes first, one at a
 time. A fixed agent stays, whatever its role, and so does the crew's last agent.
 
-Each worker has its own countdown. One at work, or one that became idle later, doesn't keep the others: with 10 and 30
-minutes, `grace` at work, `linus` idle for 10 minutes and `ivan` for 4, `linus` goes now and `ivan` in 6 minutes. Once
-`grace` is done too, with no other issue, it's the pool's last, and goes after 30 minutes of its own.
+By default that's a minute, for the last one too. An idle worker has nothing worth keeping: its next issue starts it in a
+fresh session. To keep them longer, set `down_to_one_after_minutes` and `down_to_zero_after_minutes`
+([Its options](#its-options-for-scaling)).
+
+Each worker has its own countdown. One at work, or one that became idle later, doesn't keep the others. Say you set the
+two to 10 and 30 minutes, with `grace` at work, `linus` idle for 10 minutes and `ivan` for 4: `linus` goes now and
+`ivan` in 6 minutes. Once `grace` is done too, with no other issue, it's the pool's last, and goes after 30 minutes of
+its own.
 
 A worker whose issue is with another one, in review say, is idle too, and goes as any other.
 
@@ -731,7 +736,7 @@ Its worktrees and its own `agent/ada` go, in the background: it leaves the crew 
 that's done. Its branches with work that isn't merged stay, and the Activity panel names them:
 
 ```
-ken  removed by scaling: ken has been idle for 1h, and it goes after down_to_zero_after_minutes (60); not merged
+ken  removed by scaling: ken has been idle for 1m, and it goes after down_to_zero_after_minutes (1); not merged
      yet, kept: feat/demo-a1b-lexer-string-escapes
      demo-a1b was assigned to ken, who left the crew: any worker takes it
 ```
@@ -746,7 +751,7 @@ What scaling does is in [the crew's log](the-app.md#the-crews-log) too, a line o
 time. You can list it after Emacs restarts, for the days the log keeps:
 
 ```json
-{"time":1798234562,"kind":"scaling","action":"removed","agent":"joan","why":"joan has been idle for 11m, and it goes after down_to_one_after_minutes (10)"}
+{"time":1798234562,"kind":"scaling","action":"removed","agent":"joan","why":"joan has been idle for 1m, and it goes after down_to_one_after_minutes (1)"}
 ```
 
 | `action` | What happened |
@@ -803,8 +808,8 @@ So your `"enabled": false` wins over the project's `true`.
 | Key | Option | Default | What it is |
 |---|---|---|---|
 | `add_after_minutes` | `agent-workspace-scaling-add-after-minutes` | `10` | How long a role's issues wait, ready, before one more worker is added |
-| `down_to_one_after_minutes` | `agent-workspace-scaling-down-to-one-after-minutes` | `15` | How long a worker is idle before it goes, while the pool has several, those at work counted |
-| `down_to_zero_after_minutes` | `agent-workspace-scaling-down-to-zero-after-minutes` | `60` | How long the pool's last worker is idle before it goes too |
+| `down_to_one_after_minutes` | `agent-workspace-scaling-down-to-one-after-minutes` | `1` | How long a worker is idle before it goes, while the pool has several, those at work counted |
+| `down_to_zero_after_minutes` | `agent-workspace-scaling-down-to-zero-after-minutes` | `1` | How long the pool's last worker is idle before it goes too |
 | `max_per_role` | `agent-workspace-scaling-max-per-role` | `3` | The most agents of one role at once |
 | `max_agents` | `agent-workspace-scaling-max-agents` | `8` | The most agents in the whole crew. Everyone counts, the lead and pinned agents too. Its [last place](#the-pools-limits) is kept for a role with no worker busy |
 | `max_test_suites` | `agent-workspace-scaling-max-test-suites` | `2` | The most test suites that run at once |

@@ -80,9 +80,10 @@ idle ones are.  :crew and :crew-up, how many agents it has, and that run;
                            :tried-until (funcall get :tried))))))
 
 (defun agent-workspace-test-decide--decided (rows &rest options)
-  "What's decided of ROWS with OPTIONS over the defaults, a decision each.
-The pool's last.  OPTIONS: scaling's, and those of
-`agent-workspace-test-decide--facts'."
+  "What's decided of ROWS with OPTIONS over the tests' own, a decision each.
+The pool's last.  The tests' own: 15 and 60 minutes idle, not the defaults,
+so that which of the two a worker went by shows.  OPTIONS: scaling's, and
+those of `agent-workspace-test-decide--facts'."
   (let ((options (append options '(:add-after-minutes 10 :down-to-one-after-minutes 15 :down-to-zero-after-minutes 60
                                    :max-per-role 3 :max-agents 8))))
     (agent-workspace--scaling-decide (agent-workspace-test-decide--facts rows options) options
@@ -379,6 +380,24 @@ that may go say why each; one whose time isn't over isn't among them."
     (should (equal (agent-workspace--scaling-why both "ivan")
                    "ivan has been idle for 20m, and it goes after down_to_one_after_minutes (15)"))
     (should (equal (agent-workspace--scaling-why both "linus") (plist-get both :why)))))
+
+(ert-deftest agent-workspace-scaling-decide/a-minute-by-default ()
+  "With the default options, a worker idle for less than a minute stays, one
+idle for a minute goes: one of several, and the last one."
+  (pcase-dolist (`(,busy ,key) '((1 "down_to_one_after_minutes") (0 "down_to_zero_after_minutes")))
+    (cl-flet ((decided (seconds)
+                (apply #'agent-workspace-test-decide--pool busy :rests (list (cons "ken" (/ seconds 60.0)))
+                       (agent-workspace--scaling-settings #'ignore))))
+      (ert-info (key)
+        (let ((before (decided 59))
+              (after (decided 60)))
+          (should (eq (plist-get before :action) 'stay))
+          (should (string-search (format "it goes after %s (1)" key) (plist-get before :why)))
+          (should (equal (plist-get before :until) (agent-workspace-test-decide--in (/ 1 60.0))))
+          (should (eq (plist-get after :action) 'remove))
+          (should (equal (plist-get after :agents) '("ken")))
+          (should (equal (plist-get after :why)
+                         (format "ken has been idle for 1m, and it goes after %s (1)" key))))))))
 
 ;; ====== ITS MIN ======
 
