@@ -96,10 +96,10 @@
 (declare-function agent-workspace--favourites "agent-workspace-favourites")
 (declare-function agent-workspace--room-feed "agent-workspace-room")
 (declare-function agent-workspace--room-shown-p "agent-workspace-room")
-(declare-function agent-workspace-question "agent-workspace-questions")
-(declare-function agent-workspace-questions "agent-workspace-questions")
+(declare-function agent-workspace-question "agent-workspace-coordinator-questions")
+(declare-function agent-workspace-questions "agent-workspace-coordinator-questions")
 (declare-function agent-workspace-room-filter "agent-workspace-room")
-(declare-function agent-workspace-steps-going "agent-workspace-steps")
+(declare-function agent-workspace-steps-going "agent-workspace-coordinator-steps")
 
 (declare-function agent-ui-button-row "agent-ui-core")
 (declare-function agent-ui-even-glyphs "agent-ui-core")

@@ -68,18 +68,18 @@
 ;;   }
 ;;
 ;; What each agent is (its name, role, colour; its model and mode when not its
-;; role's; whether it's asleep; whether its loop is on (dispatch.el); whether scaling
-;; added it (scaling.el); whether it's pinned (pins.el); its kind when not
-;; Claude Code; its open panels, by name, never their data), the favourites
-;; (favourites.el: their names in the order marked, only once one was marked
-;; or unmarked; no key, its lead), the monitors paused (monitors.el: no key,
-;; none), the layout, whether its agents may message each other and the event
-;; sources that are off (the settings' messages; an older file's, in its
-;; layout, read, written there no more), and other packages' settings for the
-;; crew, by package (`agent-workspace-crew-setting', -set: read with the
-;; rest, written back as they are, never evaluated; set while the crew
-;; doesn't run, or once it closed, written at once, the rest of the file as
-;; it was); never its
+;; role's; whether it's asleep; whether its loop is on
+;; (coordinator-dispatch.el); whether scaling added it (scaling.el); whether
+;; it's pinned (pins.el); its kind when not Claude Code; its open panels, by
+;; name, never their data), the favourites (favourites.el: their names in the
+;; order marked, only once one was marked or unmarked; no key, its lead), the
+;; monitors paused (monitors.el: no key, none), the layout, whether its agents
+;; may message each other and the event sources that are off (the settings'
+;; messages; an older file's, in its layout, read, written there no more), and
+;; other packages' settings for the crew, by package
+;; (`agent-workspace-crew-setting', -set: read with the rest, written back as
+;; they are, never evaluated; set while the crew doesn't run, or once it
+;; closed, written at once, the rest of the file as it was); never its
 ;; session, its state, its issue or its branch (its worktree keeps the one
 ;; it's on: worktree.el).  Written when the crew changes
 ;; (debounced), in a stable order (role order, then name), only if it
@@ -139,7 +139,7 @@
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 (declare-function agent-workspace--talk-set "agent-workspace-messages")
 (declare-function agent-workspace-agent-panel-names "agent-workspace-panels")
-(declare-function agent-workspace-loop-set "agent-workspace-dispatch")
+(declare-function agent-workspace-loop-set "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--once-recover "agent-workspace-once")
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-pin "agent-workspace-pins")

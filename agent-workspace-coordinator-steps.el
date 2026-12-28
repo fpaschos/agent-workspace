@@ -1,4 +1,4 @@
-;;; agent-workspace-steps.el --- A flow's steps that code does, done  -*- lexical-binding: t; -*-
+;;; agent-workspace-coordinator-steps.el --- A flow's steps that code does, done  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -45,10 +45,10 @@
 ;; A step that fails sends its issue where failed leads, nobody's, why in its
 ;; notes.  How many times it failed before is counted in the issue's history;
 ;; after `agent-workspace--steps-returns' of them you're asked instead
-;; (questions.el).  You're asked too when a merge waits for you: your changed
-;; files in its way, files that need your go; when a command broke (an exit
-;; status but 0 and 1); when the flow's file, which says what a suite or a
-;; command runs, isn't trusted yet.  None of those is a failure.  Meanwhile
+;; (coordinator-questions.el).  You're asked too when a merge waits for you:
+;; your changed files in its way, files that need your go; when a command broke
+;; (an exit status but 0 and 1); when the flow's file, which says what a suite
+;; or a command runs, isn't trusted yet.  None of those is a failure.  Meanwhile
 ;; the issue stays the coordinator's, and the next one's step goes on.  A
 ;; question isn't kept: after a restart the step runs again, and asks again.
 ;;
@@ -76,7 +76,7 @@
 (require 'agent-workspace-core)
 (require 'agent-workspace-worktree)
 (require 'agent-workspace-coordinator)
-(require 'agent-workspace-questions)
+(require 'agent-workspace-coordinator-questions)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--app "agent-workspace-app")
@@ -94,7 +94,7 @@
 (declare-function agent-workspace--beads-watch-update "agent-workspace-beads-watch")
 (declare-function agent-workspace--minimap-soon "agent-workspace-minimap")
 (declare-function agent-workspace--pulse-duration "agent-workspace-pulse")
-(declare-function agent-workspace--unfinished-title "agent-workspace-unfinished")
+(declare-function agent-workspace--unfinished-title "agent-workspace-coordinator-unfinished")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
 (declare-function agent-workspace-issues-data "agent-workspace-issues")
@@ -1111,6 +1111,6 @@ In `agent-workspace-state-change-functions'."
       (dolist (branch left)
         (agent-workspace--steps-tidy project branch)))))
 
-(provide 'agent-workspace-steps)
+(provide 'agent-workspace-coordinator-steps)
 
-;;; agent-workspace-steps.el ends here
+;;; agent-workspace-coordinator-steps.el ends here

@@ -10,7 +10,7 @@
 ;;; Code:
 
 (require 'agent-workspace-test-helper)
-(require 'agent-workspace-dispatch-helper)
+(require 'agent-workspace-coordinator-dispatch-helper)
 
 (ert-deftest agent-workspace-beads-watch/one-watch-for-the-app-and-the-loops ()
   "A project's .beads watched while its app is open or an agent of it loops,

@@ -28,7 +28,7 @@
 ;; now", a row for each thing that has something to say, or one line; "What
 ;; the coordinator did", a line, the last things under it until it's folded.
 ;; It only shows: how issues move is the coordinator's (coordinator.el,
-;; dispatch.el, steps.el, unfinished.el).
+;; coordinator-dispatch.el, coordinator-steps.el, coordinator-unfinished.el).
 ;;
 ;; NOW, FROM ITS OWN FUNCTIONS
 ;; Each says what it has: the step it does (`agent-workspace-steps-going') and
@@ -65,12 +65,12 @@
 (declare-function agent-workspace--flow-pane-spot "agent-workspace-flow-pane")
 (declare-function agent-workspace--queue-unknown "agent-workspace-coordinator-queue")
 (declare-function agent-workspace-coordinator-waiting "agent-workspace-coordinator")
-(declare-function agent-workspace-dispatch-retries "agent-workspace-dispatch")
+(declare-function agent-workspace-dispatch-retries "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
-(declare-function agent-workspace-questions "agent-workspace-questions")
-(declare-function agent-workspace-steps-going "agent-workspace-steps")
-(declare-function agent-workspace-steps-waiting "agent-workspace-steps")
-(declare-function agent-workspace-unfinished-reminded "agent-workspace-unfinished")
+(declare-function agent-workspace-questions "agent-workspace-coordinator-questions")
+(declare-function agent-workspace-steps-going "agent-workspace-coordinator-steps")
+(declare-function agent-workspace-steps-waiting "agent-workspace-coordinator-steps")
+(declare-function agent-workspace-unfinished-reminded "agent-workspace-coordinator-unfinished")
 
 ;; ====== VARIABLES ======
 

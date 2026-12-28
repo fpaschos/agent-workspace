@@ -1,16 +1,17 @@
-;;; agent-workspace-start-issue-tests.el --- Tests for Agent workspace: an agent started on its issue  -*- lexical-binding: t; -*-
+;;; agent-workspace-coordinator-start-tests.el --- Tests for Agent workspace: an agent started on its issue  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-start-issue.el: an issue claimed for it gets its branch, a
-;; fresh session, and its prompt (stand-ins: agent-workspace-dispatch-helper.el).
+;; agent-workspace-coordinator-start.el: an issue claimed for it gets its
+;; branch, a fresh session, and its prompt (stand-ins:
+;; agent-workspace-coordinator-dispatch-helper.el).
 
 ;;; Code:
 
 (require 'agent-workspace-test-helper)
-(require 'agent-workspace-dispatch-helper)
+(require 'agent-workspace-coordinator-dispatch-helper)
 
-(ert-deftest agent-workspace-start-issue/a-take-holds-emacs-little ()
+(ert-deftest agent-workspace-coordinator-start/a-take-holds-emacs-little ()
   "ada, looping, takes an issue, her session started again: the crew's
 windows laid out once at most (once, her pane open; not at all, folded, her
 bar where it was), the role files checked once, no process of the system
@@ -86,7 +87,7 @@ outside its process group."
                       (ignore-errors (delete-file agent-workspace-test-dispatch--log))))))))
         (agent-workspace--close-app project)))))
 
-(ert-deftest agent-workspace-start-issue/a-message-while-its-processes-are-listed ()
+(ert-deftest agent-workspace-coordinator-start/a-message-while-its-processes-are-listed ()
   "A message sent to ada, looping, once her issue's branch is open but her
 session's processes still being listed: worked on in a branch of its own,
 the issue not hers meanwhile, then taken on its branch."
@@ -122,7 +123,7 @@ the issue not hers meanwhile, then taken on its branch."
                  30)))
       (should (agent-workspace--issue-branch-p (agent-workspace-agent-branch ada) id)))))
 
-(ert-deftest agent-workspace-start-issue/a-branch-for-each-issue ()
+(ert-deftest agent-workspace-coordinator-start/a-branch-for-each-issue ()
   "Each issue it takes gets its branch in its worktree (TYPE/ID, from the
 main branch) before its prompt comes; one left holding nothing, deleted.
 Its worktree with changes not committed: a failure, nothing claimed; three
@@ -156,6 +157,6 @@ in a row, stuck, saying why."
         (should (equal (agent-workspace-test-dispatch--status project three) "open"))
         (should (= (length (agent-workspace-test-dispatch--prompts "ada")) 2))))))
 
-(provide 'agent-workspace-start-issue-tests)
+(provide 'agent-workspace-coordinator-start-tests)
 
-;;; agent-workspace-start-issue-tests.el ends here
+;;; agent-workspace-coordinator-start-tests.el ends here

@@ -215,19 +215,19 @@ the starters of the same name."
 ;; polled.
 
 ;; LOOPS
-;; (agent-workspace-dispatch.el) A worker's loop is a switch: on, the
-;; coordinator gives it issues; off, it gets only what you give it, as an agent
-;; with a role of its own (a lead, a scribe) always does. On for a new worker
-;; (in a project whose issues Beads tracks); L turns one's on or
+;; (agent-workspace-coordinator-dispatch.el) A worker's loop is a switch: on,
+;; the coordinator gives it issues; off, it gets only what you give it, as an
+;; agent with a role of its own (a lead, a scribe) always does. On for a new
+;; worker (in a project whose issues Beads tracks); L turns one's on or
 ;; off (↻ on its bar; kept in crew.json). Once free (its turn ended, the issue
 ;; it had closed or handed over: still in progress, it's reminded, then you're
-;; asked: agent-workspace-unfinished.el), it's given the next issue: one you
-;; gave it first, else the next ready one, of any role with labels that doesn't
-;; lead, within the pool's limits (agent-workspace-coordinator-pool.el), claimed
-;; for it (two never get the same one), on its branch (see ITS BRANCHES), its
-;; session fresh for it. None left: it naps (☾ "napping: nothing to do"), said
-;; once in the room and notified, and wakes when one comes (.beads changing; a
-;; look every
+;; asked: agent-workspace-coordinator-unfinished.el), it's given the next
+;; issue: one you gave it first, else the next ready one, of any role with
+;; labels that doesn't lead, within the pool's limits
+;; (agent-workspace-coordinator-pool.el), claimed for it (two never get the
+;; same one), on its branch (see ITS BRANCHES), its session fresh for it. None
+;; left: it naps (☾ "napping: nothing to do"), said once in the room and
+;; notified, and wakes when one comes (.beads changing; a look every
 ;; `agent-workspace-loop-check' minutes). A failure (its turn's error, its
 ;; session not started, bd failing, changes not committed in its worktree:
 ;; nothing claimed) is tried again

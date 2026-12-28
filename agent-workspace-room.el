@@ -453,7 +453,7 @@ ENTRY in a thread folded, a thread among DROPPED."
 The groups: `talk', yours (sent from the compose line, typed in an
 agent's session, answering an agent's message) and the agents' answers;
 the crew's activity, the rest: `hand', a hand raised, and a question of
-the coordinator's to you (questions.el); `issue', what an
+the coordinator's to you (coordinator-questions.el); `issue', what an
 agent did to an issue, and a ready one offered; `message', a message
 between agents, an event given to one, and what became of either;
 `monitor', a monitor firing; `crew', an agent joining, going home,
@@ -604,7 +604,8 @@ under the first, once unfolded."
                 ;; A hand's buttons, while it's raised (hands.el).
                 (and (eq kind 'hand) (fboundp 'agent-workspace--room-hand-line)
                      (agent-workspace--room-hand-line project entry))
-                ;; A question's answers, while it's open (questions.el).
+                ;; A question's answers, while it's open
+                ;; (coordinator-questions.el).
                 (and (eq kind 'question) (fboundp 'agent-workspace--room-question-line)
                      (agent-workspace--room-question-line entry))
                 ;; A ready issue offered to a free agent (handover.el).

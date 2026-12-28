@@ -97,7 +97,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--flow-pane-scaling-looked "agent-workspace-flow-pane")
 (declare-function agent-workspace--log-write "agent-workspace-log")
-(declare-function agent-workspace--dispatch-get "agent-workspace-dispatch")
+(declare-function agent-workspace--dispatch-get "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--scaling-leave "agent-workspace-scaling-remove")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")

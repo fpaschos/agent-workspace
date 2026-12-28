@@ -1,4 +1,4 @@
-;;; agent-workspace-dispatch.el --- The coordinator gives out the ready issues  -*- lexical-binding: t; -*-
+;;; agent-workspace-coordinator-dispatch.el --- The coordinator gives out the ready issues  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -26,8 +26,8 @@
 ;; The coordinator gives out the ready issues: each to a free worker
 ;; (workers.el) whose loop is on, claimed as that agent (BEADS_ACTOR), then
 ;; started on it, in its role, on its branch, in a fresh session
-;; (start-issue.el).  An agent never looks for its next issue itself.  Which
-;; goes to which is `agent-workspace-coordinator-match's to say
+;; (coordinator-start.el).  An agent never looks for its next issue itself.
+;; Which goes to which is `agent-workspace-coordinator-match's to say
 ;; (coordinator.el).
 ;;
 ;; Its loop is a switch, L, a worker's alone.  On, the coordinator may give it
@@ -43,8 +43,9 @@
 ;; issue in progress of its own (bd): the one it had is closed, or handed over.
 ;; A turn that ended with its issue still in progress is done, and gets
 ;; nothing: reminded once to say how its part ended, then you're asked
-;; (unfinished.el).  A raised hand isn't at rest (free.el).  One being removed
-;; isn't free from the moment that's accepted (coordinator-agents.el).
+;; (coordinator-unfinished.el).  A raised hand isn't at rest (free.el).  One
+;; being removed isn't free from the moment that's accepted
+;; (coordinator-agents.el).
 ;;
 ;; A LOOK.  One at a time in a project, for all its free agents: bd's issues in
 ;; progress (whose are they), then its ready ones; which goes to whom; git
@@ -80,7 +81,8 @@
 ;; turned on again (L twice, or bin/agent-workspace loop NAME on, off first or
 ;; not) starts it again: on with the issue it holds, else the next; r, Z twice
 ;; or bin/agent-workspace wake too, fresh, waiting for you if it holds one.  (A
-;; turn that ends with its issue in progress isn't one: unfinished.el.)
+;; turn that ends with its issue in progress isn't one:
+;; coordinator-unfinished.el.)
 
 ;;; Code:
 
@@ -110,10 +112,10 @@
 (declare-function agent-workspace--pairs-held-then "agent-workspace-worktree")
 (declare-function agent-workspace--room-say "agent-workspace-room")
 (declare-function agent-workspace--start "agent-workspace-session")
-(declare-function agent-workspace--start-issue "agent-workspace-start-issue")
-(declare-function agent-workspace--start-issue-prompt "agent-workspace-start-issue")
-(declare-function agent-workspace--start-issue-undo "agent-workspace-start-issue")
-(declare-function agent-workspace--steps-soon "agent-workspace-steps")
+(declare-function agent-workspace--start-issue "agent-workspace-coordinator-start")
+(declare-function agent-workspace--start-issue-prompt "agent-workspace-coordinator-start")
+(declare-function agent-workspace--start-issue-undo "agent-workspace-coordinator-start")
+(declare-function agent-workspace--steps-soon "agent-workspace-coordinator-steps")
 (declare-function agent-workspace-coordinator-leaving-p "agent-workspace-coordinator-agents")
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
@@ -262,7 +264,7 @@ agent goes first.  Several calls in a row: one look."
 (defun agent-workspace--dispatch-look-all (project &optional poll)
   "The coordinator looks at PROJECT: for issues to give, and a step it does.
 POLL: its look every few minutes (`agent-workspace--dispatch-look').  The
-steps it does itself are steps.el's."
+steps it does itself are coordinator-steps.el's."
   (agent-workspace--steps-soon project)
   (agent-workspace--dispatch-look project poll))
 
@@ -806,6 +808,6 @@ parts (the inbox).  Non-nil if it was napping."
     (agent-workspace--dispatch-look (agent-workspace-agent-project agent))
     t))
 
-(provide 'agent-workspace-dispatch)
+(provide 'agent-workspace-coordinator-dispatch)
 
-;;; agent-workspace-dispatch.el ends here
+;;; agent-workspace-coordinator-dispatch.el ends here

@@ -37,9 +37,9 @@
 ;;                    interrupted told to go on with their issue.  One that
 ;;                    slept before stays asleep.
 ;;
-;; While paused, the coordinator gives no issue (dispatch.el) and starts no
-;; step of a flow that code does (steps.el), scaling does nothing
-;; (scaling-act.el), no monitor fires (monitors.el), and the messages
+;; While paused, the coordinator gives no issue (coordinator-dispatch.el) and
+;; starts no step of a flow that code does (coordinator-steps.el), scaling does
+;; nothing (scaling-act.el), no monitor fires (monitors.el), and the messages
 ;; between agents and the events from outside wait (inbox.el): each asks
 ;; `agent-workspace-paused-p'.  No switch of theirs is changed, so Resume
 ;; has nothing to put back.  A lead is neither interrupted nor put to
@@ -84,8 +84,8 @@
 (declare-function agent-workspace--inbox-waiting "agent-workspace-inbox")
 (declare-function agent-workspace-event-text "agent-workspace-inbox")
 (declare-function agent-workspace--beads-p "agent-workspace-beads-watch")
-(declare-function agent-workspace--dispatch-get "agent-workspace-dispatch")
-(declare-function agent-workspace--dispatch-soon "agent-workspace-dispatch")
+(declare-function agent-workspace--dispatch-get "agent-workspace-coordinator-dispatch")
+(declare-function agent-workspace--dispatch-soon "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--typed-p "agent-workspace-free")
 (declare-function agent-workspace--used-p "agent-workspace-free")
 (declare-function agent-workspace--beads-watch-update "agent-workspace-beads-watch")
@@ -99,7 +99,7 @@
 (declare-function agent-workspace--removal-cursor-p "agent-workspace-coordinator-agents")
 (declare-function agent-workspace--scaling-soon "agent-workspace-scaling-act")
 (declare-function agent-workspace--start-asked-texts "agent-workspace-session")
-(declare-function agent-workspace--steps-soon "agent-workspace-steps")
+(declare-function agent-workspace--steps-soon "agent-workspace-coordinator-steps")
 (declare-function agent-workspace--stop "agent-workspace-session")
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-room-post "agent-workspace-room")

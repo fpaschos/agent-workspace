@@ -63,7 +63,7 @@
 (declare-function agent-workspace--issue-changes-text "agent-workspace-repositories")
 (declare-function agent-workspace--issue-changes-then "agent-workspace-repositories")
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
-(declare-function agent-workspace--unfinished-reported "agent-workspace-unfinished")
+(declare-function agent-workspace--unfinished-reported "agent-workspace-coordinator-unfinished")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
 (declare-function agent-workspace--shell-quote "agent-workspace-session")

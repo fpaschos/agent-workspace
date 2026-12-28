@@ -49,8 +49,8 @@ sessions plain buffers (`started' lists the agents started); crew.json
 written at once (no wait); the app opened, its agents' worktrees waited
 for (they're made in the background). Loops wait for you
 \(`agent-workspace-loop' nil: a looping agent started again asleep, a new one
-not looping), as these tests were written; test-agent-workspace-dispatch.el
-tests the default."
+not looping), as these tests were written;
+agent-workspace-coordinator-dispatch-tests.el tests the default."
   (declare (indent 1))
   `(agent-workspace-test-with-reset
      (let* ((project (agent-workspace-test-saved--project ,name))

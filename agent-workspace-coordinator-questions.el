@@ -1,4 +1,4 @@
-;;; agent-workspace-questions.el --- What the coordinator asks you  -*- lexical-binding: t; -*-
+;;; agent-workspace-coordinator-questions.el --- What the coordinator asks you  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -26,7 +26,7 @@
 ;; A question of the crew's own to you, not an agent's: the coordinator has no
 ;; session to raise a hand in.  Another part asks it
 ;; (`agent-workspace-question-open'), with its answers, each what it does:
-;; an agent that reported no outcome (unfinished.el) is the first.
+;; an agent that reported no outcome (coordinator-unfinished.el) is the first.
 ;;
 ;; It shows in the room, a button for each answer; one is answered from
 ;; elsewhere (a notification, a chat on your phone) by its id
@@ -207,6 +207,6 @@ Its answers' buttons while it's open, the one you gave, else nothing."
                              (if help (propertize button 'help-echo help) button)))
                          (plist-get question :answers) " "))))))
 
-(provide 'agent-workspace-questions)
+(provide 'agent-workspace-coordinator-questions)
 
-;;; agent-workspace-questions.el ends here
+;;; agent-workspace-coordinator-questions.el ends here

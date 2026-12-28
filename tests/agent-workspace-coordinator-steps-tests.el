@@ -1,4 +1,4 @@
-;;; agent-workspace-steps-tests.el --- Tests of the steps that code does  -*- lexical-binding: t; -*-
+;;; agent-workspace-coordinator-steps-tests.el --- Tests of the steps that code does  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -8,11 +8,12 @@
 
 ;;; Commentary:
 
-;; A flow's merge and its command done by the coordinator (steps.el): its
-;; claim, its queue, what comes of each result, its questions, one too long or
-;; stopped, a restart in the middle, the branch removed.  On the stand-in bd and real git; Agent workflow's merge
-;; stood in for by git's own, or by the result a test gives, but in the test
-;; that merges with it.
+;; A flow's merge and its command done by the coordinator
+;; (coordinator-steps.el): its claim, its queue, what comes of each result, its
+;; questions, one too long or stopped, a restart in the middle, the branch
+;; removed.  On the stand-in bd and real git; Agent workflow's merge stood in
+;; for by git's own, or by the result a test gives, but in the test that merges
+;; with it.
 
 ;;; Code:
 
@@ -246,7 +247,7 @@ Its id."
 
 ;; ====== MERGED ======
 
-(ert-deftest agent-workspace-steps/merged-closed-its-branch-removed ()
+(ert-deftest agent-workspace-coordinator-steps/merged-closed-its-branch-removed ()
   "An approved issue: claimed, merged with its suite, closed, its branch gone."
   (agent-workspace-test-steps
     (let ((id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")))
@@ -268,7 +269,7 @@ Its id."
                      '((step "started" merge) (step "done" merge) (move "done" end))))
       (should-not (agent-workspace-questions project)))))
 
-(ert-deftest agent-workspace-steps/shown-as-it-goes ()
+(ert-deftest agent-workspace-coordinator-steps/shown-as-it-goes ()
   "While it merges: in progress, the coordinator's, on the minimap and under
 its own heading in the issue list."
   (agent-workspace-test-steps
@@ -290,7 +291,7 @@ its own heading in the issue list."
         (should (seq-some (lambda (line) (string-match-p "\\` +[^a-z]* coordinator  1\\'" line)) lines))
         (should-not (seq-some (lambda (line) (string-search "no role" line)) lines))))))
 
-(ert-deftest agent-workspace-steps/one-after-the-other ()
+(ert-deftest agent-workspace-coordinator-steps/one-after-the-other ()
   "Two approved: the second is claimed once the first is over, P0 first."
   (agent-workspace-test-steps
     (let ((first (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n"))
@@ -310,7 +311,7 @@ its own heading in the issue list."
       (should (equal (list (car (agent-workspace-test-steps--now first)) (car (agent-workspace-test-steps--now second)))
                      '("closed" "closed"))))))
 
-(ert-deftest agent-workspace-steps/no-branch-passes ()
+(ert-deftest agent-workspace-coordinator-steps/no-branch-passes ()
   "An issue with no branch, and one whose branch adds nothing: closed."
   (agent-workspace-test-steps
     (agent-workspace-test-steps--bd "sam" "create" "--title" "Talk" "--labels" "flow:ship,step:merge")
@@ -322,7 +323,7 @@ its own heading in the issue list."
     (should (= (length agent-workspace-test-steps--merges) 1))
     (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace-test-steps--branches)))))))
 
-(ert-deftest agent-workspace-steps/on-to-the-next-step ()
+(ert-deftest agent-workspace-coordinator-steps/on-to-the-next-step ()
   "Done leads on to a role's step: open, nobody's, its branch kept."
   (agent-workspace-test-steps
     (setq flows (list (list "ship" :name "ship" :file file
@@ -336,7 +337,7 @@ its own heading in the issue list."
 
 ;; ====== WHICH ISSUES ======
 
-(ert-deftest agent-workspace-steps/moved-there-by-hand ()
+(ert-deftest agent-workspace-coordinator-steps/moved-there-by-hand ()
   "An issue moved to the merge by hand is picked up as .beads changes.
 One of another's waits."
   (agent-workspace-test-steps
@@ -353,7 +354,7 @@ One of another's waits."
                    '("closed" "in_progress")))
     (should (equal (cadr (agent-workspace-test-steps--now "demo-2")) "ada"))))
 
-(ert-deftest agent-workspace-steps/an-agent-moves-it-there ()
+(ert-deftest agent-workspace-coordinator-steps/an-agent-moves-it-there ()
   "A move the coordinator makes for an agent: it looks at once."
   (agent-workspace-test-steps
     (agent-workspace-test-steps--bd "sam" "create" "--title" "Lexer" "--labels" "flow:ship,review")
@@ -365,7 +366,7 @@ One of another's waits."
     (should (agent-workspace-test-wait-for (lambda () (equal (car (agent-workspace-test-steps--now "demo-1")) "closed"))))
     (agent-workspace-test-steps--rest project)))
 
-(ert-deftest agent-workspace-steps/moved-away-given-back ()
+(ert-deftest agent-workspace-coordinator-steps/moved-away-given-back ()
   "The coordinator's issue moved by hand to a role's step: open again, nobody's."
   (agent-workspace-test-steps
     (agent-workspace-test-steps--bd "sam" "create" "--title" "Lexer" "--labels" "flow:ship,build")
@@ -373,7 +374,7 @@ One of another's waits."
     (agent-workspace-test-steps--look project)
     (should (equal (agent-workspace-test-steps--now "demo-1") '("open" nil ("build" "flow:ship"))))))
 
-(ert-deftest agent-workspace-steps/not-without-its-merge ()
+(ert-deftest agent-workspace-coordinator-steps/not-without-its-merge ()
   "Without Agent workflow's merge, or in a flow with none, nothing is asked.
 A command needs no Agent workflow's."
   (agent-workspace-test-steps
@@ -391,7 +392,7 @@ A command needs no Agent workflow's."
       (setq flows all)
       (should (equal (car (agent-workspace-test-steps--now id)) "open")))))
 
-(ert-deftest agent-workspace-steps/paused ()
+(ert-deftest agent-workspace-coordinator-steps/paused ()
   "A paused crew starts no step; the one going ends, and no other starts."
   (agent-workspace-test-steps
     (let ((first (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n"))
@@ -414,7 +415,7 @@ A command needs no Agent workflow's."
 
 ;; ====== FAILED ======
 
-(ert-deftest agent-workspace-steps/a-conflict-returns-it ()
+(ert-deftest agent-workspace-coordinator-steps/a-conflict-returns-it ()
   "A conflict: back to build, nobody's, its files in the notes."
   (agent-workspace-test-steps
     (let ((id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")))
@@ -428,7 +429,7 @@ the branch, and mend them there."))
       (should (agent-workspace-test-steps--branches))
       (should-not (agent-workspace-questions project)))))
 
-(ert-deftest agent-workspace-steps/a-failing-suite-returns-it ()
+(ert-deftest agent-workspace-coordinator-steps/a-failing-suite-returns-it ()
   "A suite failing: its status, its output's end, plain, and its log's path."
   (agent-workspace-test-steps
     (let ((id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")))
@@ -445,7 +446,7 @@ Log: /tmp/demo-1.log\nThe end of its output:\n\nline 22\n" notes))
     (should (equal (car (agent-workspace--steps-suite-told "b" "main" "make test" '(:status timeout :output "")))
                    "b merged with main doesn't pass make test: stopped, it took too long"))))
 
-(ert-deftest agent-workspace-steps/the-third-failure-asks ()
+(ert-deftest agent-workspace-coordinator-steps/the-third-failure-asks ()
   "Two failures return the issue, counted from its history alone; at the third
 you're asked: it stays, and goes back only as you say."
   (agent-workspace-test-steps
@@ -477,7 +478,7 @@ you're asked: it stays, and goes back only as you say."
       (should-not (agent-workspace-questions project))
       (agent-workspace-test-steps--rest project))))
 
-(ert-deftest agent-workspace-steps/no-way-for-failed-asks ()
+(ert-deftest agent-workspace-coordinator-steps/no-way-for-failed-asks ()
   "A merge whose flow has no failed: you're asked at the first, with no way
 to return it.  Left to you, it's blocked, and starts again once it's open."
   (agent-workspace-test-steps
@@ -498,7 +499,7 @@ to return it.  Left to you, it's blocked, and starts again once it's open."
 
 ;; ====== WAITING FOR YOU ======
 
-(ert-deftest agent-workspace-steps/your-files-in-the-way ()
+(ert-deftest agent-workspace-coordinator-steps/your-files-in-the-way ()
   "A merge that waits for your files asks, however often: no failure.  The
 next issue's step goes on meanwhile."
   (agent-workspace-test-steps
@@ -522,7 +523,7 @@ next issue's step goes on meanwhile."
       (should (agent-workspace-test-wait-for (lambda () (equal (car (agent-workspace-test-steps--now id)) "closed"))))
       (agent-workspace-test-steps--rest project))))
 
-(ert-deftest agent-workspace-steps/your-go ()
+(ert-deftest agent-workspace-coordinator-steps/your-go ()
   "A branch that needs your go: merged with it, at the commit you were asked
 about alone; or sent back, saying so."
   (agent-workspace-test-steps
@@ -551,7 +552,7 @@ about alone; or sent back, saying so."
       (should (equal (agent-workspace-test-steps--now id) '("open" nil ("build" "flow:ship"))))
       (should (string-search "the user didn't agree to it" (agent-workspace-test-steps--get id 'notes))))))
 
-(ert-deftest agent-workspace-steps/an-untrusted-suite ()
+(ert-deftest agent-workspace-coordinator-steps/an-untrusted-suite ()
   "A project you don't trust: its suite doesn't run before your yes, which is
 for the flow's file as it is; its project trusted, the question closes."
   (agent-workspace-test-steps
@@ -585,7 +586,7 @@ for the flow's file as it is; its project trusted, the question closes."
         (should-not (agent-workspace-questions project))
         (should (equal (car (agent-workspace-test-steps--now other)) "closed"))))))
 
-(ert-deftest agent-workspace-steps/broken-asks ()
+(ert-deftest agent-workspace-coordinator-steps/broken-asks ()
   "A merge that breaks, or an error of ours: you're asked, no failure.
 The issue moved by you meanwhile: the question closes."
   (agent-workspace-test-steps
@@ -604,7 +605,7 @@ The issue moved by you meanwhile: the question closes."
       (should (equal (plist-get (agent-workspace-test-steps--question project) :text)
                      "demo-1 (Lexer), at merge: Lost. What now?")))))
 
-(ert-deftest agent-workspace-steps/bd-failing-at-the-move ()
+(ert-deftest agent-workspace-coordinator-steps/bd-failing-at-the-move ()
   "Merged, and bd fails to move the issue: tried again, no second merge."
   (agent-workspace-test-steps
     (let ((id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n"))
@@ -621,7 +622,7 @@ The issue moved by you meanwhile: the question closes."
 
 ;; ====== STARTED AGAIN ======
 
-(ert-deftest agent-workspace-steps/restarted-in-the-middle ()
+(ert-deftest agent-workspace-coordinator-steps/restarted-in-the-middle ()
   "Emacs stopped in the middle of a merge, before it and after it was made:
 its step runs again as the crew starts, nothing merged twice."
   (agent-workspace-test-steps
@@ -675,7 +676,7 @@ ends the flow."
   "echo \"$AGENT_WORKSPACE_ISSUE|$AGENT_WORKSPACE_BRANCH|$AGENT_WORKSPACE_PROJECT|$AGENT_WORKSPACE_STEP|$(pwd -P)\" >> ran"
   "A script that notes its environment and its folder in the file ran.")
 
-(ert-deftest agent-workspace-steps/a-command-done ()
+(ert-deftest agent-workspace-coordinator-steps/a-command-done ()
   "A command: run once, in the main checkout, told of its issue in its
 environment, its branch's name no part of a command; exit 0 closes it."
   (agent-workspace-test-steps
@@ -698,7 +699,7 @@ environment, its branch's name no part of a command; exit 0 closes it."
     (should (equal (agent-workspace-test-steps--branches) '("task/demo-1-$(echo>pwned)")))
     (should-not (agent-workspace-questions project))))
 
-(ert-deftest agent-workspace-steps/a-command-after-the-merge ()
+(ert-deftest agent-workspace-coordinator-steps/a-command-after-the-merge ()
   "A merge, then a command that ends the flow: told the branch still, which
 goes as the issue is closed."
   (agent-workspace-test-steps
@@ -712,7 +713,7 @@ goes as the issue is closed."
     (should (equal (agent-workspace-test-steps--now "demo-1") '("closed" "coordinator" ("flow:ship" "step:load"))))
     (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace-test-steps--branches)))))))
 
-(ert-deftest agent-workspace-steps/a-command-its-branch-elsewhere ()
+(ert-deftest agent-workspace-coordinator-steps/a-command-its-branch-elsewhere ()
   "An issue with no branch in the project, but one in a repository that its
 labels name: the command is told that one."
   (agent-workspace-test-steps
@@ -732,7 +733,7 @@ labels name: the command is told that one."
       (should (equal (mapcar (lambda (line) (seq-take (split-string line "|") 2)) (agent-workspace-test-steps--lines "ran"))
                      '(("demo-1" "fix/demo-1-parser") ("demo-2" "")))))))
 
-(ert-deftest agent-workspace-steps/a-command-fails-thrice ()
+(ert-deftest agent-workspace-coordinator-steps/a-command-fails-thrice ()
   "Exit 1: back to build, why in the notes, its output in its log; the third
 time, you're asked."
   (agent-workspace-test-steps
@@ -758,7 +759,7 @@ time, you're asked."
                            (plist-get (agent-workspace-test-steps--question project) :text)))
     (should (equal (agent-workspace-test-steps--labels project) '("Try again" "Return it anyway" "Leave it to me")))))
 
-(ert-deftest agent-workspace-steps/a-command-broken-asks ()
+(ert-deftest agent-workspace-coordinator-steps/a-command-broken-asks ()
   "Any other status, a signal (1 its number too), a script not there: you're
 asked, however often, and no failure is counted."
   (agent-workspace-test-steps
@@ -783,7 +784,7 @@ asked, however often, and no failure is counted."
              (lambda () (equal (agent-workspace-test-steps--now "demo-1") '("open" nil ("build" "flow:ship"))))))
     (agent-workspace-test-steps--rest project)))
 
-(ert-deftest agent-workspace-steps/a-command-with-no-log ()
+(ert-deftest agent-workspace-coordinator-steps/a-command-with-no-log ()
   "Its log can't be written: what it did counts all the same."
   (agent-workspace-test-steps
     (setq flows (agent-workspace-test-steps--runs project file "exit 0"))
@@ -793,7 +794,7 @@ asked, however often, and no failure is counted."
     (agent-workspace-test-steps--look project)
     (should (equal (car (agent-workspace-test-steps--now "demo-1")) "closed"))))
 
-(ert-deftest agent-workspace-steps/a-command-restarted-in-the-middle ()
+(ert-deftest agent-workspace-coordinator-steps/a-command-restarted-in-the-middle ()
   "Emacs stopped in the middle of a command: it's killed, what it started
 too, and runs again as the crew starts."
   (agent-workspace-test-steps
@@ -818,7 +819,7 @@ too, and runs again as the crew starts."
     (should (equal (car (agent-workspace-test-steps--now "demo-1")) "closed"))
     (agent-workspace--beads-unwatch project)))
 
-(ert-deftest agent-workspace-steps/a-merge-then-a-command ()
+(ert-deftest agent-workspace-coordinator-steps/a-merge-then-a-command ()
   "A merge and a command of two issues: one after the other."
   (agent-workspace-test-steps
     (setq flows (agent-workspace-test-steps--runs project file agent-workspace-test-steps--tells
@@ -839,7 +840,7 @@ too, and runs again as the crew starts."
     ;; And on from its command to its own merge.
     (should (equal (agent-workspace-test-steps--now "demo-2") '("closed" "coordinator" ("flow:ship" "step:merge"))))))
 
-(ert-deftest agent-workspace-steps/an-untrusted-command ()
+(ert-deftest agent-workspace-coordinator-steps/an-untrusted-command ()
   "A project you don't trust: its command doesn't run before your yes."
   (agent-workspace-test-steps
     (let ((agent-ui-trust-file (agent-workspace-test-tmp-file "steps-trust-run.eld"))
@@ -869,7 +870,7 @@ scripts/publish.sh\n\nRun it?" (plist-get (agent-workspace-test-steps--question 
   (should (agent-workspace-test-wait-for (lambda () (agent-workspace-questions project))))
   (plist-get (agent-workspace-test-steps--question project) :text))
 
-(ert-deftest agent-workspace-steps/a-long-merge-asks ()
+(ert-deftest agent-workspace-coordinator-steps/a-long-merge-asks ()
   "A merge longer than the limit asks, and goes on; you keep waiting: asked
 again.  It ends by itself: the question closes, no failure, done as ever."
   (agent-workspace-test-steps
@@ -894,7 +895,7 @@ again.  It ends by itself: the question closes, no failure, done as ever."
       (agent-workspace-test-sleep 0.4)
       (should-not (agent-workspace-questions project)))))
 
-(ert-deftest agent-workspace-steps/no-limit ()
+(ert-deftest agent-workspace-coordinator-steps/no-limit ()
   "The limit nil, or not reached: nothing is asked."
   (agent-workspace-test-steps
     (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")
@@ -908,7 +909,7 @@ again.  It ends by itself: the question closes, no failure, done as ever."
         (should (eq (and (plist-get (agent-workspace--steps-get project :work) :timer) t) (and limit t)))
         (agent-workspace--steps-closing-h project)))))
 
-(ert-deftest agent-workspace-steps/a-merge-stopped ()
+(ert-deftest agent-workspace-coordinator-steps/a-merge-stopped ()
   "A long merge stopped from its question: its issue waits with another, no
 failure counted, and the next one's merge begins."
   (agent-workspace-test-steps
@@ -935,7 +936,7 @@ failure counted, and the next one's merge begins."
       (should (agent-workspace-test-wait-for (lambda () (equal (car (agent-workspace-test-steps--now id)) "closed"))))
       (agent-workspace-test-steps--rest project))))
 
-(ert-deftest agent-workspace-steps/too-late-to-stop ()
+(ert-deftest agent-workspace-coordinator-steps/too-late-to-stop ()
   "A merge that's moving the main branch isn't stopped: it's done."
   (agent-workspace-test-steps
     (let ((agent-workspace-step-limit 0.003)
@@ -951,7 +952,7 @@ failure counted, and the next one's merge begins."
       (should (equal (car (agent-workspace-test-steps--now id)) "closed"))
       (should-not (agent-workspace-questions project)))))
 
-(ert-deftest agent-workspace-steps/a-command-stopped-from-the-flow ()
+(ert-deftest agent-workspace-coordinator-steps/a-command-stopped-from-the-flow ()
   "S on its issue in the flow's pane, confirmed: the command ends, with what
 it started, its issue waits with a question, and the next one's begins."
   (agent-workspace-test-steps
@@ -984,7 +985,7 @@ it started, its issue waits with a question, and the next one's begins."
     (should (equal (car (agent-workspace-test-steps--now "demo-2")) "closed"))
     (should-not (seq-some (lambda (entry) (equal (plist-get entry :state) "failed")) agent-workspace-test-steps--logged))))
 
-(ert-deftest agent-workspace-steps/its-stop-key ()
+(ert-deftest agent-workspace-coordinator-steps/its-stop-key ()
   "S in the flow's pane, the issue list and the reader, and in their ? menu."
   (dolist (map (list agent-workspace-flow-mode-map agent-workspace-issues-mode-map agent-workspace-reader-mode-map))
     (should (eq (lookup-key map "S") 'agent-workspace-flow-stop))
@@ -993,7 +994,7 @@ it started, its issue waits with a question, and the next one's begins."
 
 ;; ====== ITS BRANCH ======
 
-(ert-deftest agent-workspace-steps/its-branch-an-agent-has ()
+(ert-deftest agent-workspace-coordinator-steps/its-branch-an-agent-has ()
   "The merged branch is checked out in ken's worktree: he rests, it's deleted.
 At work, once his turn ends."
   (agent-workspace-test-steps
@@ -1012,7 +1013,7 @@ At work, once his turn ends."
       (should-not (agent-workspace--steps-get project :left))
       (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace--opening-p ken))))))))
 
-(ert-deftest agent-workspace-steps/its-branch-with-more ()
+(ert-deftest agent-workspace-coordinator-steps/its-branch-with-more ()
   "A branch with a commit the merge hadn't is kept."
   (agent-workspace-test-steps
     (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")
@@ -1024,7 +1025,7 @@ At work, once his turn ends."
 
 ;; ====== ITS NAME ======
 
-(ert-deftest agent-workspace-steps/its-name-is-its-own ()
+(ert-deftest agent-workspace-coordinator-steps/its-name-is-its-own ()
   "No agent is named coordinator."
   (should-not (agent-workspace-name-valid-p "coordinator"))
   (should (string-search "coordinator is the coordinator"
@@ -1032,7 +1033,7 @@ At work, once his turn ends."
 
 ;; ====== WITH AGENT WORKFLOW ======
 
-(ert-deftest agent-workspace-steps/with-agent-workflow ()
+(ert-deftest agent-workspace-coordinator-steps/with-agent-workflow ()
   "Agent workflow's own merge: one whose suite fails, returned, its log there;
 one that passes, merged, closed and removed, your checkout forward."
   (skip-unless (fboundp 'agent-workflow-merge-branch))
@@ -1058,7 +1059,7 @@ one that passes, merged, closed and removed, your checkout forward."
           (should (equal (agent-workspace-test-steps--merged) '("Merge task/demo-2-good (demo-2)")))
           (should (equal (with-temp-buffer (insert-file-contents "lexer.el") (buffer-string)) "good\n")))))))
 
-(ert-deftest agent-workspace-steps/with-agent-workflow-stopped ()
+(ert-deftest agent-workspace-coordinator-steps/with-agent-workflow-stopped ()
   "Agent workflow's own merge stopped in its suite: no process of it and no
 trial worktree left, nothing merged."
   (skip-unless (fboundp 'agent-workflow-merge-branch))
@@ -1083,6 +1084,6 @@ trial worktree left, nothing merged."
           (should-not (agent-workspace-test-steps--merged))
           (should (equal (car (agent-workspace-test-steps--now "demo-1")) "in_progress")))))))
 
-(provide 'agent-workspace-steps-tests)
+(provide 'agent-workspace-coordinator-steps-tests)
 
-;;; agent-workspace-steps-tests.el ends here
+;;; agent-workspace-coordinator-steps-tests.el ends here

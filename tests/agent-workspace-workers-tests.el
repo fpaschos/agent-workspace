@@ -14,7 +14,7 @@
 ;;; Code:
 
 (require 'agent-workspace-test-helper)
-(require 'agent-workspace-dispatch-helper)
+(require 'agent-workspace-coordinator-dispatch-helper)
 
 
 ;; ====== HELPERS ======

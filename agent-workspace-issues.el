@@ -80,7 +80,7 @@
 (declare-function agent-workspace--needs-fresh-p "agent-workspace-free")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
 (declare-function agent-workspace--beads-p "agent-workspace-beads-watch")
-(declare-function agent-workspace--dispatch-soon "agent-workspace-dispatch")
+(declare-function agent-workspace--dispatch-soon "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--give-fresh "agent-workspace-give")
 (declare-function agent-workspace--give-later "agent-workspace-give")
 (declare-function agent-workspace--resting-p "agent-workspace-free")

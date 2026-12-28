@@ -39,8 +39,8 @@
 ;; your yes.  investigate sends its fix to the project's build flow, at your
 ;; step before the builder's: its name written in the copy, asked when
 ;; several could be, and one added first when there's none.  A build flow
-;; ends in a merge, the coordinator's (steps.el): once you agree, the command
-;; that tests it is asked, and written in the copy as its suite.
+;; ends in a merge, the coordinator's (coordinator-steps.el): once you agree,
+;; the command that tests it is asked, and written in the copy as its suite.
 ;;
 ;; Agent workflow reads them, as a project's own: without it, none is
 ;; offered.

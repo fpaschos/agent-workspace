@@ -1,15 +1,15 @@
-;;; agent-workspace-dispatch-tests.el --- Tests for Agent workspace: issues given out  -*- lexical-binding: t; -*-
+;;; agent-workspace-coordinator-dispatch-tests.el --- Tests for Agent workspace: issues given out  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-dispatch.el: an agent whose loop is on, once free, is given
-;; the next ready issue of its role by the coordinator (claimed as the agent, a
-;; fresh session for each), or naps and says so once, waking when one comes; one
-;; look at the ready issues serves every free agent; two looping agents
-;; never take the same issue; one stops after failures in a row; a new agent
-;; of a role with labels loops from the start, and a crew started again brings
-;; a looping agent back awake (with `agent-workspace-loop' nil: neither, a
-;; looping one back asleep). Stand-in agents
+;; agent-workspace-coordinator-dispatch.el: an agent whose loop is on, once
+;; free, is given the next ready issue of its role by the coordinator (claimed
+;; as the agent, a fresh session for each), or naps and says so once, waking
+;; when one comes; one look at the ready issues serves every free agent; two
+;; looping agents never take the same issue; one stops after failures in a row;
+;; a new agent of a role with labels loops from the start, and a crew started
+;; again brings a looping agent back awake (with `agent-workspace-loop' nil:
+;; neither, a looping one back asleep). Stand-in agents
 ;; (tests/stand-in.el: "Work on ID: close..." closes it with
 ;; bd, "Work on ID: fail..." fails, else holds) on throwaway git repositories
 ;; whose issues the stand-in bd keeps (tests/stand-in-bd.pl: answered at
@@ -20,14 +20,14 @@
 ;;; Code:
 
 (require 'agent-workspace-test-helper)
-(require 'agent-workspace-dispatch-helper)
+(require 'agent-workspace-coordinator-dispatch-helper)
 
 (defvar agent-workspace--background-ps)
 (defvar agent-workspace-starter-monitors-directory)
 
 ;; ====== ITS WORDS, ITS LOOK ======
 
-(ert-deftest agent-workspace-dispatch/its-bar-and-its-key ()
+(ert-deftest agent-workspace-coordinator-dispatch/its-bar-and-its-key ()
   "↻ on its line while it loops, ☾ napping; L in the app's keys, in its
 session's after SPC m w too."
   (let ((agent (agent-workspace--make-agent :name "ada" :role "builder" :colour "blue" :state 'desk
@@ -43,7 +43,7 @@ session's after SPC m w too."
     (should (eq (lookup-key map "L") #'agent-workspace-loop-here)))
   (should (commandp #'agent-workspace-loop-here)))
 
-(ert-deftest agent-workspace-dispatch/only-with-labels-and-beads ()
+(ert-deftest agent-workspace-coordinator-dispatch/only-with-labels-and-beads ()
   "An agent with a role of its own takes no issue by itself, whatever the role,
 nor does a worker of a project without Beads: its loop refused, saying why,
 and how to make a worker.  Turned on and off, said in the room; off, a napping
@@ -75,7 +75,7 @@ worker is at the desk."
 
 ;; ====== TAKING THE NEXT ======
 
-(ert-deftest agent-workspace-dispatch/works-through-the-ready-issues-then-naps ()
+(ert-deftest agent-workspace-coordinator-dispatch/works-through-the-ready-issues-then-naps ()
   "A worker looping takes the ready issues one after the other, P1 first, each
 claimed as itself and given in a fresh session of its role's, closes them; none left, it naps, said once, and
 notified once. A look that finds nothing says nothing. A new issue: it
@@ -132,7 +132,7 @@ wakes, takes it, and naps again."
         (should (= (agent-workspace-test-dispatch--naps project "ada") 2))
         (should (= (length naps) 2))))))
 
-(ert-deftest agent-workspace-dispatch/two-never-take-the-same-issue ()
+(ert-deftest agent-workspace-coordinator-dispatch/two-never-take-the-same-issue ()
   "Two looping workers on five ready issues, of two roles: each issue claimed by one of
 them only, all closed; then one issue for both, napping: one takes it, the
 other naps on, saying nothing."
@@ -170,7 +170,7 @@ other naps on, saying nothing."
         (should (= (+ (agent-workspace-test-dispatch--naps project "ada") (agent-workspace-test-dispatch--naps project "ken"))
                    (1+ naps)))))))
 
-(ert-deftest agent-workspace-dispatch/a-turn-with-its-issue-in-progress-waits ()
+(ert-deftest agent-workspace-coordinator-dispatch/a-turn-with-its-issue-in-progress-waits ()
   "A turn that ended with its issue still in progress: done, for you to
 look, no next issue. Its issue closed (by it, or you): it's free, and takes
 the next."
@@ -198,7 +198,7 @@ the next."
       (should (agent-workspace-test-dispatch--wait (lambda () (equal (agent-workspace-test-dispatch--status project next) "closed"))))
       (should (equal (nth 2 (agent-workspace-test-dispatch--sessions "ada")) (list (format "Work on %s: close: the parser" next)))))))
 
-(ert-deftest agent-workspace-dispatch/wakes-on-its-look-or-when-woken ()
+(ert-deftest agent-workspace-coordinator-dispatch/wakes-on-its-look-or-when-woken ()
   "A napping builder wakes on its look every few minutes, or when another
 part wakes it (`agent-workspace-loop-wake'), for an issue that came."
   (agent-workspace-test-dispatch--with-crew "wakes"
@@ -221,7 +221,7 @@ part wakes it (`agent-workspace-loop-wake'), for an issue that came."
         (should (agent-workspace-loop-wake ada))
         (should (agent-workspace-test-dispatch--wait (lambda () (equal (agent-workspace-test-dispatch--status project two) "closed"))))))))
 
-(ert-deftest agent-workspace-dispatch/its-looks-not-back-to-back ()
+(ert-deftest agent-workspace-coordinator-dispatch/its-looks-not-back-to-back ()
   "bd slower than its looks come (one every 0.3 s here, bd's ready taking
 0.6 s more, as a busy machine makes it): a look come while one runs isn't
 queued behind it (that one's answer is as new), so the loop is idle
@@ -252,7 +252,7 @@ idle)."
         (should (agent-workspace--dispatch-look-get project :again))
         (agent-workspace-test-dispatch--quiet ada)))))
 
-(ert-deftest agent-workspace-dispatch/a-slow-bd-still-gets-somewhere ()
+(ert-deftest agent-workspace-coordinator-dispatch/a-slow-bd-still-gets-somewhere ()
   "bd slower than its looks come (one every 0.3 s here, bd's list taking
 0.6 s more): each look's answer is used, then the next look, not thrown
 away for it: it naps, then takes an issue that came (doom-pbk.23)."
@@ -291,7 +291,7 @@ asked for it called.  FORM... not calling ANSWER, it never answers."
                       ,@forms))))
          ,@body))))
 
-(ert-deftest agent-workspace-dispatch/one-look-for-every-free-agent ()
+(ert-deftest agent-workspace-coordinator-dispatch/one-look-for-every-free-agent ()
   "Three builders napping, two issues ready: one look, bd asked for the ready
 ones once, gives the more urgent to the one free longest, the other to the
 next; the third naps on.  Never two looks at once, though several are asked
@@ -341,7 +341,7 @@ for."
         (should (eq (agent-workspace-agent-state ada) 'nap))
         (should (= (agent-workspace-test-dispatch--naps project "ada") 1))))))
 
-(ert-deftest agent-workspace-dispatch/claimed-by-another-first-the-next ()
+(ert-deftest agent-workspace-coordinator-dispatch/claimed-by-another-first-the-next ()
   "zoe, elsewhere, claims the issue as the coordinator is about to for ada: no
 failure, she's free still, and is given the next one."
   (agent-workspace-test-dispatch--with-crew "lost-claim"
@@ -362,7 +362,7 @@ failure, she's free still, and is given the next one."
       (should (zerop (agent-workspace-test-dispatch--naps project "ada")))
       (should (equal (agent-workspace-test-dispatch--holder project first) '("in_progress" . "zoe"))))))
 
-(ert-deftest agent-workspace-dispatch/a-change-during-a-look-one-more ()
+(ert-deftest agent-workspace-coordinator-dispatch/a-change-during-a-look-one-more ()
   "An issue filed as bd answers a look, too late for it, .beads said changed
 meanwhile: it looks once more after, and ada, napping by then, gets it."
   (agent-workspace-test-dispatch--with-crew "once-more"
@@ -380,7 +380,7 @@ meanwhile: it looks once more after, and ada, napping by then, gets it."
                  (lambda () (and (stringp id) (equal (agent-workspace-agent-issue ada) id))) 20)))
       (should (= (agent-workspace-test-dispatch--naps project "ada") 1)))))
 
-(ert-deftest agent-workspace-dispatch/moved-as-it-is-claimed-goes-back ()
+(ert-deftest agent-workspace-coordinator-dispatch/moved-as-it-is-claimed-goes-back ()
   "The issue moved to the reviewers between the look and its claim: given back
 as it is, no failure, not started on as a builder; then it's given for the
 review."
@@ -409,7 +409,7 @@ Its lines of kind coordinator: (ACTION AGENT ISSUE WHY) each."
            when (eq (plist-get entry :kind) 'coordinator)
            collect (mapcar (lambda (key) (plist-get entry key)) '(:action :agent :issue :why))))
 
-(ert-deftest agent-workspace-dispatch/what-it-gave-in-the-log ()
+(ert-deftest agent-workspace-coordinator-dispatch/what-it-gave-in-the-log ()
   "Each issue it gave, to whom, and why to that one; not one you gave."
   (agent-workspace-test-dispatch--with-crew "gave"
     (let* ((one (agent-workspace-test-dispatch--issue project "hold: one" "test" 0))
@@ -430,7 +430,7 @@ Its lines of kind coordinator: (ACTION AGENT ISSUE WHY) each."
                      (list (list 'gave "ken" two "it's assigned to it")
                            (list 'gave "ada" one "it's the worker free the longest")))))))
 
-(ert-deftest agent-workspace-dispatch/one-you-give-during-a-look ()
+(ert-deftest agent-workspace-coordinator-dispatch/one-you-give-during-a-look ()
   "An issue you give ken, whose loop is off, as bd answers the look that lists
 it: his; ada, free, gets the next one."
   (agent-workspace-test-dispatch--with-crew "you-give"
@@ -453,7 +453,7 @@ it: his; ada, free, gets the next one."
       (should (equal (agent-workspace-test-dispatch--holder project one) '("in_progress" . "ken")))
       (should-not (agent-workspace--dispatch-get ada :failures)))))
 
-(ert-deftest agent-workspace-dispatch/an-issue-moved-is-given-at-once ()
+(ert-deftest agent-workspace-coordinator-dispatch/an-issue-moved-is-given-at-once ()
   "ken's part done, the issue the reviewers': rex, napping, is given it, no
 change of .beads seen and no look every few minutes to wait for."
   (agent-workspace-test-dispatch--with-crew "moves-on"
@@ -471,7 +471,7 @@ change of .beads seen and no look every few minutes to wait for."
 
 ;; ====== FAILURES ======
 
-(ert-deftest agent-workspace-dispatch/stops-after-three-failures-in-a-row ()
+(ert-deftest agent-workspace-coordinator-dispatch/stops-after-three-failures-in-a-row ()
   "Its turn failing on its issue: tried again, the same issue in its
 session; the third failure in a row stops it, stuck, saying why, its issue
 still its. Restarted by you: its loop goes on, its issue in progress, so it
@@ -524,7 +524,7 @@ PROJECT's ready: (ADA . ID).  bd failed, and answers again."
     (should-not (seq-some #'cadr (agent-workspace-test-dispatch--logged project)))
     (cons ada id)))
 
-(ert-deftest agent-workspace-dispatch/stuck-its-loop-turned-on-takes-the-next ()
+(ert-deftest agent-workspace-coordinator-dispatch/stuck-its-loop-turned-on-takes-the-next ()
   "Stopped by failures, holding no issue: its loop turned off and on, or on
 while it's on, and it's no longer stuck, its error gone, and takes the
 next ready issue.  Off alone: still stuck."
@@ -544,7 +544,7 @@ next ready issue.  Off alone: still stuck."
         (should (eq (and (member '("note" . "↻ loops again") (agent-workspace-test-dispatch--room project "ada")) t)
                     (not off)))))))
 
-(ert-deftest agent-workspace-dispatch/stuck-woken-takes-the-next ()
+(ert-deftest agent-workspace-coordinator-dispatch/stuck-woken-takes-the-next ()
   "Stopped by failures, holding no issue: woken as it is, or restarted
 \(r), or put to sleep and woken (Z twice), it takes the next ready issue."
   (dolist (how '(wake restart sleep))
@@ -560,7 +560,7 @@ next ready issue.  Off alone: still stuck."
         (agent-workspace-test-dispatch--all-in (list ada) 'nap 20)
         (should-error (agent-workspace-wake ada) :type 'user-error)))))
 
-(ert-deftest agent-workspace-dispatch/stuck-its-loop-turned-on-goes-on-with-its-issue ()
+(ert-deftest agent-workspace-coordinator-dispatch/stuck-its-loop-turned-on-goes-on-with-its-issue ()
   "Stopped by its issue's failures: its loop turned off and on, or on while
 it's on, and it goes on with that issue, in its session; its failures
 counted anew.  The issue no longer its meanwhile: the next one."
@@ -586,7 +586,7 @@ counted anew.  The issue no longer its meanwhile: the next one."
         (should (equal (agent-workspace-test-dispatch--closed project next) "closed"))
         (should (= (length (agent-workspace-test-dispatch--prompts "ada")) 10))))))
 
-(ert-deftest agent-workspace-dispatch/a-turn-that-ends-breaks-the-row ()
+(ert-deftest agent-workspace-coordinator-dispatch/a-turn-that-ends-breaks-the-row ()
   "A failure, then a turn of yours that ends: its failures forgotten, its
 try again cancelled."
   (agent-workspace-test-dispatch--with-crew "row"
@@ -605,7 +605,7 @@ try again cancelled."
 
 ;; ====== WHAT YOU TYPE ======
 
-(ert-deftest agent-workspace-dispatch/text-typed-at-its-prompt-waits ()
+(ert-deftest agent-workspace-coordinator-dispatch/text-typed-at-its-prompt-waits ()
   "Text typed at a napping agent's prompt, not sent: an issue coming isn't
 taken (a fresh session would lose the text), the text still there; the
 text gone, it takes it (doom-pbk.63)."
@@ -632,7 +632,7 @@ text gone, it takes it (doom-pbk.63)."
 
 ;; ====== RENAMED ======
 
-(ert-deftest agent-workspace-dispatch/renamed-its-issue-follows ()
+(ert-deftest agent-workspace-coordinator-dispatch/renamed-its-issue-follows ()
   "ada, looping, at rest with her issue in progress, renamed ann: the issue
 is ann's in bd, and she's given no other meanwhile (doom-pbk.64)."
   (agent-workspace-test-dispatch--with-crew "renamed"
@@ -664,7 +664,7 @@ is ann's in bd, and she's given no other meanwhile (doom-pbk.64)."
       (should (equal (agent-workspace-test-dispatch--status project next) "open"))
       (should (equal (agent-workspace-agent-issue ada) held)))))
 
-(ert-deftest agent-workspace-dispatch/renamed-bd-failing ()
+(ert-deftest agent-workspace-coordinator-dispatch/renamed-bd-failing ()
   "ada renamed ann, bd failing to change her issue: still ada's, said in the
 room as ann's.  Another's since they were listed: nothing said."
   (agent-workspace-test-dispatch--with-crew "renamed-fails"
@@ -707,7 +707,7 @@ room as ann's.  Another's since they were listed: nothing said."
     (should-not (plist-get reply :error))
     reply))
 
-(ert-deftest agent-workspace-dispatch/one-sent-back-for-any-free-agent ()
+(ert-deftest agent-workspace-coordinator-dispatch/one-sent-back-for-any-free-agent ()
   "ken builds an issue, rex, who tests it, sends it back while ken works on another: bob,
 free, takes it, on its branch, with ken's commits.  One the user assigned to
 ken isn't taken by bob, though it's more urgent."
@@ -747,7 +747,7 @@ ken isn't taken by bob, though it's more urgent."
         (should (equal (agent-workspace-test-dispatch--status project his) "open"))
         (should-not (agent-workspace--dispatch-get bob :failures))))))
 
-(ert-deftest agent-workspace-dispatch/one-left-with-changes-not-committed ()
+(ert-deftest agent-workspace-coordinator-dispatch/one-left-with-changes-not-committed ()
   "ada's issue leaves her, given back or moved while she works, with changes
 not committed: said once, the files named, as she rests; it's given to no
 other agent, by the coordinator or by you; it's ada's again, before a more urgent
@@ -797,7 +797,7 @@ one, her changes there still."
           (should (= (length (funcall said)) 1))
           (should-not (agent-workspace--dispatch-get ada :failures)))))))
 
-(ert-deftest agent-workspace-dispatch/one-assigned-first ()
+(ert-deftest agent-workspace-coordinator-dispatch/one-assigned-first ()
   "An issue you assigned to a looping builder (open) is the one he takes,
 before a higher priority one nobody has; then that one (doom-pbk.58)."
   (agent-workspace-test-dispatch--with-crew "back"
@@ -814,7 +814,7 @@ before a higher priority one nobody has; then that one (doom-pbk.58)."
       (should (equal (agent-workspace-test-dispatch--status project back) "closed"))
       (should (equal (agent-workspace-test-dispatch--status project urgent) "closed")))))
 
-(ert-deftest agent-workspace-dispatch/the-branch-held-by-one-at-work ()
+(ert-deftest agent-workspace-coordinator-dispatch/the-branch-held-by-one-at-work ()
   "ada hands her issue on to the reviewers while her turn still runs (on its
 branch): rex, looping, isn't given it: its branch hers at work, it's left
 for later, said once, no failure counted, not napping;
@@ -853,7 +853,7 @@ her turn over, he takes it, on its branch (doom-pbk.59)."
         (should (equal (agent-workspace-agent-branch rex) branch))
         (should-not (agent-workspace--dispatch-get rex :failures))))))
 
-(ert-deftest agent-workspace-dispatch/its-role-broken-for-a-while ()
+(ert-deftest agent-workspace-coordinator-dispatch/its-role-broken-for-a-while ()
   "The one role with labels, its file saved mid-edit (its front matter not
 closed: no labels): a worker's loop pauses, said once, still on, crew.json
 keeping it; the file mended, it goes on and takes the next issue
@@ -902,7 +902,7 @@ keeping it; the file mended, it goes on and takes the next issue
             (should (agent-workspace-test-dispatch--wait (lambda () (equal (agent-workspace-test-dispatch--status project one) "closed"))))
             (should (member '("note" . "▶ goes on: a role it can take has labels again") (agent-workspace-test-dispatch--room project "tia")))))))))
 
-(ert-deftest agent-workspace-dispatch/a-worktree-of-another-repository ()
+(ert-deftest agent-workspace-coordinator-dispatch/a-worktree-of-another-repository ()
   "A looping agent whose role lists another repository takes an issue
 labelled for it: a worktree of it on the issue's branch, its prompt saying
 where; the issue closed with nothing committed there, it's removed, said."
@@ -973,7 +973,7 @@ not looping yet."
   (cl-loop for (_ . text) in (agent-workspace-test-dispatch--room project name)
            when (string-prefix-p (format "leaves %s for later: " id) text) collect text))
 
-(ert-deftest agent-workspace-dispatch/a-library-s-branch-its-builder-is-done-with ()
+(ert-deftest agent-workspace-coordinator-dispatch/a-library-s-branch-its-builder-is-done-with ()
   "The issue's branch in another repository still in the worktree of ken, at
 work on another issue, nothing uncommitted there: looping tia takes it,
 his worktree of it gone."
@@ -985,7 +985,7 @@ his worktree of it gone."
     (should-not (agent-workspace-test-dispatch--left project "tia" done))
     (should-not (agent-workspace--dispatch-get tia :failures))))
 
-(ert-deftest agent-workspace-dispatch/a-library-s-branch-in-use-left-for-later ()
+(ert-deftest agent-workspace-coordinator-dispatch/a-library-s-branch-in-use-left-for-later ()
   "Changes not committed in ken's worktree of the library: tia leaves that
 issue for later, said once however often she looks, no failure, and takes
 the next ready one; then waits, not napping.  Committed, ken's turn over:
@@ -1011,7 +1011,7 @@ she takes it."
       (should (equal (agent-workspace-test-dispatch--closed project done) "closed"))
       (agent-workspace-test-dispatch--all-in (list tia) 'nap))))
 
-(ert-deftest agent-workspace-dispatch/one-left-for-later-claimed-by-another ()
+(ert-deftest agent-workspace-coordinator-dispatch/one-left-for-later-claimed-by-another ()
   "With an issue left for later, the next one ready is claimed; another agent
 claiming it first is no failure: she's free still."
   (agent-workspace-test-dispatch--with-library "raced"
@@ -1101,15 +1101,15 @@ branch is free."
          (agent-workspace-interrupt ken)
          (should (equal (agent-workspace-test-dispatch--closed project done) "closed"))))))
 
-(ert-deftest agent-workspace-dispatch/left-for-later-its-give-back-failing ()
+(ert-deftest agent-workspace-coordinator-dispatch/left-for-later-its-give-back-failing ()
   "An issue left for later whose give-back bd fails: said, tried again."
   (agent-workspace-test-dispatch--left-give-back fails "disk I/O error"))
 
-(ert-deftest agent-workspace-dispatch/left-for-later-its-give-back-not-answered ()
+(ert-deftest agent-workspace-coordinator-dispatch/left-for-later-its-give-back-not-answered ()
   "An issue left for later whose give-back bd doesn't answer: the same."
   (agent-workspace-test-dispatch--left-give-back hangs "bd didn't answer in 1s"))
 
-(ert-deftest agent-workspace-dispatch/a-give-back-tried-again-takes-it-from-nobody ()
+(ert-deftest agent-workspace-coordinator-dispatch/a-give-back-tried-again-takes-it-from-nobody ()
   "An issue whose give-back bd failed, tried again: another agent's since,
 it stays that one's; given to the same agent again, it stays its."
   (agent-workspace-test-dispatch--with-crew "give-back-later"
@@ -1155,7 +1155,7 @@ esac
 "
   "A stand-in bd failing as $MODE says, its runs counted in bd.count.")
 
-(ert-deftest agent-workspace-dispatch/bd-run-again-when-it-fails-for-a-moment ()
+(ert-deftest agent-workspace-coordinator-dispatch/bd-run-again-when-it-fails-for-a-moment ()
   "A claim bd fails for a moment (its database locked by another bd, or
 nothing said, as once on a busy machine: \"bd failed\"): run again, three
 times at most; its answer then is the claim's. Exit status 13 (an --if-
@@ -1203,7 +1203,7 @@ condition not met) is an answer: not run again."
               (should (< (- (float-time) start) (/ agent-workspace-claim-timeout 2.0))))
           (advice-remove 'make-process busy))))))
 
-(ert-deftest agent-workspace-dispatch/a-claim-is-made-without-bd-s-backup ()
+(ert-deftest agent-workspace-coordinator-dispatch/a-claim-is-made-without-bd-s-backup ()
   "A claim bd writes, then backs its database up before it exits (bd's
 backup after a write, every 15 minutes: 10 s and more for a crew's): made
 without it (BD_BACKUP_ENABLED false), claimed at once, not waited for past
@@ -1217,7 +1217,7 @@ its write."
           (should (< (- (float-time) start) (/ agent-workspace-claim-timeout 2.0)))))
       (should (equal (agent-workspace-test-dispatch--holder project one) '("in_progress" . "ada"))))))
 
-(ert-deftest agent-workspace-dispatch/a-claim-bd-is-slow-to-end-gives-on ()
+(ert-deftest agent-workspace-coordinator-dispatch/a-claim-bd-is-slow-to-end-gives-on ()
   "An issue you give whose claim bd writes, then doesn't end in
 `agent-workspace-claim-timeout' (stopped): bd asked, it's claimed for the
 agent: given in full, its branch opened, its prompt sent."
@@ -1234,7 +1234,7 @@ agent: given in full, its branch opened, its prompt sent."
       (should (agent-workspace-test-dispatch--wait
                (lambda () (member (format "Work on %s: the lexer" one) (agent-workspace-test-dispatch--prompts "ada"))))))))
 
-(ert-deftest agent-workspace-dispatch/a-claim-bd-never-made-gives-nothing ()
+(ert-deftest agent-workspace-coordinator-dispatch/a-claim-bd-never-made-gives-nothing ()
   "An issue you give whose claim bd doesn't make in time (stopped before
 its write): bd asked, it's not the agent's: refused, saying so, the issue
 as it was, open and nobody's; nothing noted, nothing sent."
@@ -1248,7 +1248,7 @@ as it was, open and nobody's; nothing noted, nothing sent."
       (should-not (agent-workspace-agent-issue ada))
       (should-not (agent-workspace-test-dispatch--prompts "ada")))))
 
-(ert-deftest agent-workspace-dispatch/a-claim-bd-never-answers-is-given-back ()
+(ert-deftest agent-workspace-coordinator-dispatch/a-claim-bd-never-answers-is-given-back ()
   "An issue you give whose claim bd writes, then answers neither it nor
 the look after (both stopped): refused, saying so, its claim given back
 as bd answers again, open and nobody's. An issue the agent held already
@@ -1276,7 +1276,7 @@ its claim given back, if it made one" one))))
       (should (equal (agent-workspace-test-dispatch--holder project two) '("in_progress" . "ada")))
       (should (equal (agent-workspace-agent-issue ada) two)))))
 
-(ert-deftest agent-workspace-dispatch/killed-it-gives-its-issue-back ()
+(ert-deftest agent-workspace-coordinator-dispatch/killed-it-gives-its-issue-back ()
   "K on an agent with the issue you gave it in progress, its: open again,
 unassigned, in bd, given back as the agent; bd failing: said in the room,
 in bd's words (doom-pbk.36), and given back once it no longer does."
@@ -1313,7 +1313,7 @@ in bd's words (doom-pbk.36), and given back once it no longer does."
       (should (agent-workspace-test-dispatch--wait (lambda () (equal (alist-get 'status (funcall show two)) "open")) 20))
       (should-not (alist-get 'assignee (funcall show two))))))
 
-(ert-deftest agent-workspace-dispatch/forgotten-it-gives-its-issue-back ()
+(ert-deftest agent-workspace-coordinator-dispatch/forgotten-it-gives-its-issue-back ()
   "X (forgotten) on an agent with the issue you gave it in progress, its:
 open again, unassigned, as K does (doom-pbk.111)."
   (agent-workspace-test-dispatch--with-crew "forget-give-back"
@@ -1348,7 +1348,7 @@ open again, unassigned, as K does (doom-pbk.111)."
     (agent-workspace-test-dispatch--run "git" "commit" "-q" "-m" (concat "ada's " file))
     (string-trim (agent-workspace-test-dispatch--run "git" "branch" "--show-current"))))
 
-(ert-deftest agent-workspace-dispatch/merging-closes-the-issue ()
+(ert-deftest agent-workspace-coordinator-dispatch/merging-closes-the-issue ()
   "M on an issue's branch merges it and closes the issue, its reason naming
 the branch, the room saying so; a forgotten agent's kept branch too. Not:
 a branch of no issue, an issue closed already, with
@@ -1415,7 +1415,7 @@ a branch of no issue, an issue closed already, with
   (agent-workspace-test-dispatch--bd-over)
   (should (equal (agent-workspace-test-dispatch--status project id) "closed")))
 
-(ert-deftest agent-workspace-dispatch/merging-waits-for-no-bd ()
+(ert-deftest agent-workspace-coordinator-dispatch/merging-waits-for-no-bd ()
   "A merge with a bd that takes a second to answer: none waited for, the
 merge said at once, its issue not closed yet; closed then, said in the room
 and as a message, the window you're in, its cursor and what you type
@@ -1470,7 +1470,7 @@ there as they are.  A forgotten agent's kept branch the same."
           (should (member (cons "note" (format "merged %s into main: %s closed" lexer one))
                           (agent-workspace-test-dispatch--room project "ada"))))))))
 
-(ert-deftest agent-workspace-dispatch/merging-says-why-bd-closes-nothing ()
+(ert-deftest agent-workspace-coordinator-dispatch/merging-says-why-bd-closes-nothing ()
   "A merge whose issue bd doesn't close: it stands, and why is said, as a
 message and in the room: bd refusing the close, failing or not answering as
 it's asked of the issue.  A close bd made, then didn't end: closed."
@@ -1506,7 +1506,7 @@ it's asked of the issue.  A close bd made, then didn't end: closed."
                        (cons "note" (format "merged %s into main%s" branch text))))
         (should (equal (agent-workspace-test-dispatch--status project one) (if made "closed" "open")))))))
 
-(ert-deftest agent-workspace-dispatch/merging-closes-without-bd-s-backup ()
+(ert-deftest agent-workspace-coordinator-dispatch/merging-closes-without-bd-s-backup ()
   "A merged branch's issue closed, bd backing its database up before it exits
 after that write: closed without it, said at once."
   (agent-workspace-test-dispatch--with-crew "merge-no-backup"
@@ -1518,7 +1518,7 @@ after that write: closed without it, said at once."
           (should (< (- (float-time) start) 4))))
       (should (equal (agent-workspace-test-dispatch--status project one) "closed")))))
 
-(ert-deftest agent-workspace-dispatch/a-kept-branch-merged-closes-its-issue ()
+(ert-deftest agent-workspace-coordinator-dispatch/a-kept-branch-merged-closes-its-issue ()
   "A forgotten agent's branch merged (the branches view's M) closes its issue;
 a merge stopped on conflicts closes nothing."
   (agent-workspace-test-dispatch--with-crew "merge-kept"
@@ -1548,7 +1548,7 @@ a merge stopped on conflicts closes nothing."
 
 ;; ====== THE SAVED CREW ======
 
-(ert-deftest agent-workspace-dispatch/reopening-never-starts-one ()
+(ert-deftest agent-workspace-coordinator-dispatch/reopening-never-starts-one ()
   "With `agent-workspace-loop' nil (as before doom-pbk.137): its loop in
 crew.json; the crew started again from it brings it back asleep, still
 looping, its session not started, no issue taken; woken, it takes one."
@@ -1579,7 +1579,7 @@ looping, its session not started, no issue taken; woken, it takes one."
         (agent-workspace-wake ada)
         (should (agent-workspace-test-dispatch--wait (lambda () (equal (agent-workspace-test-dispatch--status project one) "closed"))))))))
 
-(ert-deftest agent-workspace-dispatch/reopening-brings-them-back-awake ()
+(ert-deftest agent-workspace-coordinator-dispatch/reopening-brings-them-back-awake ()
   "By default (`agent-workspace-loop' t): the crew started again from
 crew.json brings a looping agent back awake, and it takes the next ready
 issue; one you put to sleep stays asleep, still looping (doom-pbk.137)."
@@ -1613,7 +1613,7 @@ issue; one you put to sleep stays asleep, still looping (doom-pbk.137)."
         (should-not (agent-workspace-agent-buffer ken))
         (should-not (member (format "Work on %s: close: one" one) (agent-workspace-test-dispatch--prompts "ken")))))))
 
-(ert-deftest agent-workspace-dispatch/a-new-worker-loops-from-the-start ()
+(ert-deftest agent-workspace-coordinator-dispatch/a-new-worker-loops-from-the-start ()
   "By default (`agent-workspace-loop' t): a new worker loops from the start
 \(said in the room after it joined; crew.json keeps it) and takes a ready
 issue by itself; an agent with a role doesn't, a builder either, nor a worker
@@ -1689,7 +1689,7 @@ What it's told; no turn started by it."
     (should (= (length (agent-workspace-test-dispatch--prompts (agent-workspace-agent-name agent))) prompts))
     (agent-workspace-test-dispatch--told agent)))
 
-(ert-deftest agent-workspace-dispatch/started-again-told-its-issue-s-step ()
+(ert-deftest agent-workspace-coordinator-dispatch/started-again-told-its-issue-s-step ()
   "Started again (r), or put to sleep and woken, holding an issue at the
 user's approval: told that step and where each outcome leads, by its labels
 now, no turn started. Its flow not to be followed: told to ask the user."
@@ -1716,7 +1716,7 @@ now, no turn started. Its flow not to be followed: told to ask the user."
             (should (string-search "Its flow can't be followed: step:aprove: no such step in ticket" told))
             (should (string-search "Until they answer, merge nothing" told))))))))
 
-(ert-deftest agent-workspace-dispatch/started-again-with-no-flow-s-issue ()
+(ert-deftest agent-workspace-coordinator-dispatch/started-again-with-no-flow-s-issue ()
   "Started again with no issue, one in no flow, or one no longer its:
 told what an agent with none is."
   (agent-workspace-test-dispatch--with-crew "flow-none"
@@ -1734,7 +1734,7 @@ told what an agent with none is."
         (agent-workspace--note-issue ada flow "Lexer")
         (should (equal (agent-workspace-test-dispatch--again ada 'restart) none))))))
 
-(ert-deftest agent-workspace-dispatch/its-step-told-once ()
+(ert-deftest agent-workspace-coordinator-dispatch/its-step-told-once ()
   "An issue given to a session started fresh for it, by the coordinator, or the
 one an agent's made for: its step in the message that gives it, not as the
 session starts too. Made for one with a prompt of its own: as it starts."
@@ -1799,7 +1799,7 @@ second with nothing waited for."
       (dolist (wait waits) (advice-remove wait timed))
       (advice-remove 'call-process ran))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-told-from-a-busy-machine ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-told-from-a-busy-machine ()
   "What the tests below measure: a wait for a slow process, in the background
 or the foreground, counted whole; a second of work with no wait, not at all."
   (cl-flet ((seconds (function) (cdr (agent-workspace-test-dispatch--waiting function))))
@@ -1877,7 +1877,7 @@ doesn't wait for a bd or a git that takes a second."
                 (cdr (agent-workspace--worktrees project)))
         #'string<))
 
-(ert-deftest agent-workspace-dispatch/unblocked-made-for-an-issue ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-made-for-an-issue ()
   "c on an issue: the agent in the crew at once, its line saying what it
 waits for; then its issue claimed, its worktree and the library's on the
 issue's branch, its first message sent.  The issue refused to another
@@ -1921,7 +1921,7 @@ meanwhile.  What you type elsewhere, your cursor and your window: as they are."
           (should (equal (list (point) (buffer-string)) '(5 "half a sentence")))))
       (should (equal (agent-workspace-test-dispatch--holder project one) '("in_progress" . "ada"))))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-made-for-one-taken ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-made-for-one-taken ()
   "c on an issue another agent has by then: why, and nothing of it left:
 no agent, worktree nor branch, the issue the other's still."
   (agent-workspace-test-dispatch--unblocked "unblocked-taken"
@@ -1937,7 +1937,7 @@ no agent, worktree nor branch, the issue the other's still."
       (should-not (agent-workspace--name-left-p project "ada"))
       (should (equal (agent-workspace-test-dispatch--holder project one) '("in_progress" . "zed"))))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-left-while-its-issue-is-claimed ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-left-while-its-issue-is-claimed ()
   "Made for an issue, then put to sleep, killed, killed and woken, or
 forgotten while bd claims it: the issue open and nobody's again, no message
 sent; its worktree there, on its own branch, or nothing of it, forgotten."
@@ -1967,7 +1967,7 @@ sent; its worktree there, on its own branch, or nothing of it, forgotten."
     (should (agent-workspace-test-dispatch--wait (lambda () (not (agent-workspace--name-left-p project "bob"))) 20))
     (should (equal (agent-workspace-test-dispatch--worktrees project) '("ada" "ken" "liz")))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-a-crew ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-a-crew ()
   "A crew file's agents: all in the crew at once, in order, each started once
 its worktree is there; what was made said once, at the end."
   (agent-workspace-test-dispatch--unblocked "unblocked-crew"
@@ -2003,7 +2003,7 @@ its worktree is there; what was made said once, at the end."
           (should (string-prefix-p (format-message "max's worktree: ") (cdar (nth 1 result))))
           (should (string-search "worker not made: " (nth 2 result))))))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-restored ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-restored ()
   "A crew started again whose worktrees are gone: its agents in order, each
 started once its own is there; one that can't be made: stuck, saying why."
   (agent-workspace-test-dispatch--unblocked "unblocked-restored"
@@ -2023,7 +2023,7 @@ started once its own is there; one that can't be made: stuck, saying why."
         (should (string-prefix-p "its worktree: " (agent-workspace-agent-error (cadr agents))))
         (should (equal (agent-workspace-agents project) agents))))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-started-again ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-started-again ()
   "Started again holding an issue in a flow: its old session gone, waking,
 its line saying it waits for bd, then one new session, told its step.
 Started again meanwhile: once.  Put to sleep meanwhile: not started; woken:
@@ -2056,7 +2056,7 @@ then it is."
             (agent-workspace-test-dispatch--all-in (list ada) 'desk 20)
             (should (= (length told) 2))))))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-sent-while-it-starts-again ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-sent-while-it-starts-again ()
   "Started again holding an issue, bd not answered yet: what it's sent, by its
 name and to #all, kept, then got once each, in order, in its new session.  Put
 to sleep before: not sent, said in its room.  Started again anew: still got."
@@ -2093,7 +2093,7 @@ to sleep before: not sent, said in its room.  Started again anew: still got."
         (should (eq (agent-workspace-agent-state ada) 'asleep))
         (should (= (funcall got "hello three") 0))))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-given-while-it-starts-again ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-given-while-it-starts-again ()
   "Started again holding an issue, bd not answered yet: another given it is
 its, sent once.  Put to sleep before: not given, the
 issue open and nobody's again."
@@ -2122,7 +2122,7 @@ issue open and nobody's again."
         (should (agent-workspace-test-dispatch--wait
                  (lambda () (equal (agent-workspace-test-dispatch--holder project three) '("open"))) 20))))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-given-before-it-starts-again ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-given-before-it-starts-again ()
   "An issue given to an agent at work, for its turn's end, and the agent
 started again before that, bd asked first: it gets the issue all the same."
   (agent-workspace-test-dispatch--unblocked "unblocked-given-before"
@@ -2141,7 +2141,7 @@ started again before that, bd asked first: it gets the issue all the same."
                  30))
         (should (equal (agent-workspace-agent-issue ada) two))))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-event-and-pause-while-it-starts-again ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-event-and-pause-while-it-starts-again ()
   "Started again holding an issue, bd not answered yet: an event you send it
 now is queued until its session is there, then given, once.  The crew paused
 at once: what it was sent is kept for Resume, not said lost."
@@ -2169,7 +2169,7 @@ at once: what it was sent is kept for Resume, not said lost."
         (agent-workspace-test-dispatch--sleep 0.5)
         (should-not (agent-workspace-test-dispatch--room-said project "ada" "didn't get"))))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-started-again-your-focus-stays ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-started-again-your-focus-stays ()
   "r in the app, the agent's session selected, bd asked first: its pane stays
 selected meanwhile, and shows its new session once it's there.  In another
 agent's session: that one, your cursor and what you typed there."
@@ -2209,7 +2209,7 @@ agent's session: that one, your cursor and what you typed there."
             (should (string-suffix-p "half a thought" (with-current-buffer (agent-workspace-agent-buffer ken)
                                                         (buffer-string))))))))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-resumed ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-resumed ()
   "Resume, an agent interrupted on its issue: the crew paused until bd has
 answered, then it goes on, told its step.  Resumed again meanwhile: refused.
 Paused again meanwhile: not resumed, said."
@@ -2242,7 +2242,7 @@ Paused again meanwhile: not resumed, said."
           (should (string-search "It's in the flow check, at its step work"
                                  (cadr (agent-workspace-test-dispatch--prompts "ada")))))))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-a-stuck-loop-on-again ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-a-stuck-loop-on-again ()
   "A stuck agent's loop turned on again: bd asked in the background what its
 issue is; its still, it goes on with it; no longer, it takes the next one."
   (agent-workspace-test-dispatch--unblocked "unblocked-stuck"
@@ -2270,7 +2270,7 @@ issue is; its still, it goes on with it; no longer, it takes the next one."
           (should (agent-workspace-test-dispatch--wait
                    (lambda () (equal (agent-workspace-agent-issue ada) two)) 20)))))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-given-its-branch-opened ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-given-its-branch-opened ()
   "An issue given whose library's worktree takes a second: given in the
 background, by you and by the coordinator, its line saying what it waits for."
   (agent-workspace-test-dispatch--unblocked "unblocked-given"
@@ -2295,7 +2295,7 @@ background, by you and by the coordinator, its line saying what it waits for."
           (should (equal (agent-workspace-agent-issue ken) two))
           (should (= (length (agent-workspace-agent-repositories ken)) 1)))))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-left-while-its-branch-opens ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-left-while-its-branch-opens ()
   "Put to sleep, killed or forgotten while its issue's branch opens: not given,
 the issue open and nobody's again, its worktree back at rest, the library's
 gone.  A message sent meanwhile: worked on where it was, the issue after."
@@ -2336,7 +2336,7 @@ gone.  A message sent meanwhile: worked on where it was, the issue after."
         (should (equal (agent-workspace-agent-issue bob) one))
         (should (agent-workspace--issue-branch-p (agent-workspace-agent-branch bob) one))))))
 
-(ert-deftest agent-workspace-dispatch/unblocked-new-says-how-it-went ()
+(ert-deftest agent-workspace-coordinator-dispatch/unblocked-new-says-how-it-went ()
   "bin/agent-workspace new: answered later, once its session started, or with
 why it wasn't made; never before."
   (agent-workspace-test-dispatch--unblocked "unblocked-new"
@@ -2365,7 +2365,7 @@ why it wasn't made; never before."
 
 ;; ====== THE STARTER MONITORS ======
 
-(ert-deftest agent-workspace-dispatch/the-starter-monitors-still-fire ()
+(ert-deftest agent-workspace-coordinator-dispatch/the-starter-monitors-still-fire ()
   "The starter monitors as they ship, on a crew the coordinator gives issues:
 the lead, idle 10 minutes, started again, fresh; ada, stalled 20 minutes on
 the issue it gave her, reported to the lead; then, her issue done, waiting 5
@@ -2422,6 +2422,6 @@ given meanwhile.  At rest, she gets it."
           (should (agent-workspace-test-dispatch--wait
                    (lambda () (equal (agent-workspace-agent-issue ada) two)) 20)))))))
 
-(provide 'agent-workspace-dispatch-tests)
+(provide 'agent-workspace-coordinator-dispatch-tests)
 
-;;; agent-workspace-dispatch-tests.el ends here
+;;; agent-workspace-coordinator-dispatch-tests.el ends here

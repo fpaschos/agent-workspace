@@ -4,12 +4,13 @@
 
 ;; agent-workspace-give.el, and issues.el's giving: an issue you give an agent
 ;; is claimed for it, and gets a fresh session once it rests, in the
-;; background, what you type kept (stand-ins: agent-workspace-dispatch-helper.el).
+;; background, what you type kept (stand-ins:
+;; agent-workspace-coordinator-dispatch-helper.el).
 
 ;;; Code:
 
 (require 'agent-workspace-test-helper)
-(require 'agent-workspace-dispatch-helper)
+(require 'agent-workspace-coordinator-dispatch-helper)
 
 (ert-deftest agent-workspace-give/an-issue-you-give-is-never-taken ()
   "An issue you give a busy agent (t, an offer) is claimed for it in bd at

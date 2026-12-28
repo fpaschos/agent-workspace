@@ -1,13 +1,14 @@
-;;; agent-workspace-unfinished-tests.el --- Tests for Agent workspace: no outcome reported  -*- lexical-binding: t; -*-
+;;; agent-workspace-coordinator-unfinished-tests.el --- Tests for Agent workspace: no outcome reported  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-unfinished.el and agent-workspace-questions.el: an agent
-;; that ends its turn holding an issue, no outcome reported, is reminded once,
-;; then you're asked; not while it waits for something; each answer does what
-;; it says; the question closes by itself as its issue moves.  Issues on the
-;; stand-in bd, the agents' states set; one test with a stand-in agent.
-;; run.sh: slow (stand-in sessions)
+;; agent-workspace-coordinator-unfinished.el and
+;; agent-workspace-coordinator-questions.el: an agent that ends its turn
+;; holding an issue, no outcome reported, is reminded once, then you're asked;
+;; not while it waits for something; each answer does what it says; the
+;; question closes by itself as its issue moves.  Issues on the stand-in bd,
+;; the agents' states set; one test with a stand-in agent.  run.sh: slow
+;; (stand-in sessions)
 
 ;;; Code:
 
@@ -125,7 +126,7 @@ What THEN was called with, in a list."
 
 ;; ====== REMINDED ONCE, THEN YOU'RE ASKED ======
 
-(ert-deftest agent-workspace-unfinished/reminded-once-then-asked ()
+(ert-deftest agent-workspace-coordinator-unfinished/reminded-once-then-asked ()
   "The first turn that ends so: one message, its step's commands in it. The
 second: a question, no message. The third: neither."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
@@ -155,7 +156,7 @@ second: a question, no message. The third: neither."
                            (reverse agent-workspace-test-unfinished--logged))
                    '((coordinator reminded "ken" "demo-1" "build") (coordinator asked "ken" "demo-1" "build"))))))
 
-(ert-deftest agent-workspace-unfinished/in-no-flow ()
+(ert-deftest agent-workspace-coordinator-unfinished/in-no-flow ()
   "In no flow, the commands are its role's; its loop is off."
   (agent-workspace-test-unfinished nil
     (should-not (agent-workspace-agent-loop ken))
@@ -165,7 +166,7 @@ second: a question, no message. The third: neither."
     (should-not (car (agent-workspace-test-unfinished--answer project "done: on to reviewer")))
     (should (equal (agent-workspace-test-unfinished--now) '("open" nil ("flow:ticket" "review"))))))
 
-(ert-deftest agent-workspace-unfinished/another-issue-starts-again ()
+(ert-deftest agent-workspace-coordinator-unfinished/another-issue-starts-again ()
   "Reminded of one issue, it's reminded of the next one too."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
     (agent-workspace-test-unfinished--turn ken)
@@ -177,7 +178,7 @@ second: a question, no message. The third: neither."
     (should (string-search "demo-2 (Parser)" (cdar agent-workspace-test-unfinished--sent)))
     (should-not (agent-workspace-questions project))))
 
-(ert-deftest agent-workspace-unfinished/handing-to-any ()
+(ert-deftest agent-workspace-coordinator-unfinished/handing-to-any ()
   "In no flow, a role that hands to any: told each role, each flow's step an
 issue may start at, and duplicate, with its command.  You're asked with a
 button for each but duplicate, which its agent alone can name the other of;
@@ -228,7 +229,7 @@ Then, without them, he's reminded; BODY before that."
      (agent-workspace-test-unfinished--idle ken)
      (should (= (length agent-workspace-test-unfinished--sent) 1))))
 
-(ert-deftest agent-workspace-unfinished/not-while-a-message-is-queued ()
+(ert-deftest agent-workspace-coordinator-unfinished/not-while-a-message-is-queued ()
   "A prompt queued in its session, or an event in the inbox: not reminded."
   (agent-workspace-test-unfinished--held (((symbol-function 'agent-workspace--queued-p) (lambda (_) t))))
   (agent-workspace-test-unfinished--held
@@ -239,11 +240,11 @@ Then, without them, he's reminded; BODY before that."
       (agent-workspace-test-unfinished--turn ken)
       (should agent-workspace-test-unfinished--sent))))
 
-(ert-deftest agent-workspace-unfinished/not-while-its-background-work-runs ()
+(ert-deftest agent-workspace-coordinator-unfinished/not-while-its-background-work-runs ()
   "A command of its running: not reminded, until it's over."
   (agent-workspace-test-unfinished--held (((symbol-function 'agent-workspace--background-p) (lambda (_) t)))))
 
-(ert-deftest agent-workspace-unfinished/not-while-an-issue-is-claimed-for-it ()
+(ert-deftest agent-workspace-coordinator-unfinished/not-while-an-issue-is-claimed-for-it ()
   "An issue being claimed for it: bd may have it as its own already, before
 it's started on it: not reminded of it."
   (agent-workspace-test-unfinished--held
@@ -251,7 +252,7 @@ it's started on it: not reminded of it."
                                      (puthash ken (list :busy t) runs)
                                      runs)))))
 
-(ert-deftest agent-workspace-unfinished/not-while-its-crew-is-paused ()
+(ert-deftest agent-workspace-coordinator-unfinished/not-while-its-crew-is-paused ()
   "Its crew paused: not reminded.  Asleep by then, its turn's end not looked
 at: you're asked once it's back, as its session remembers nothing."
   (agent-workspace-test-unfinished--held (((symbol-function 'agent-workspace-paused-p) (lambda (_) t))))
@@ -266,11 +267,11 @@ at: you're asked once it's back, as its session remembers nothing."
     (should (string-search "its session started again since"
                            (plist-get (agent-workspace-test-unfinished--asked project) :text)))))
 
-(ert-deftest agent-workspace-unfinished/not-while-you-type ()
+(ert-deftest agent-workspace-coordinator-unfinished/not-while-you-type ()
   "Text typed at its prompt: not reminded."
   (agent-workspace-test-unfinished--held (((symbol-function 'agent-workspace--typed-p) (lambda (_) t)))))
 
-(ert-deftest agent-workspace-unfinished/not-with-its-hand-raised ()
+(ert-deftest agent-workspace-coordinator-unfinished/not-with-its-hand-raised ()
   "A question on its canvas, asked as its turn ends, a question or a
 permission waiting in its session: its hand is raised, not reminded."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
@@ -289,7 +290,7 @@ permission waiting in its session: its hand is raised, not reminded."
     (agent-workspace-test-wait-for #'ignore 0.3)
     (should-not agent-workspace-test-unfinished--sent)))
 
-(ert-deftest agent-workspace-unfinished/not-after-an-error-nor-interrupted ()
+(ert-deftest agent-workspace-coordinator-unfinished/not-after-an-error-nor-interrupted ()
   "Stopped on an error, or interrupted by you: not reminded; its next turn's
 end is."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
@@ -301,7 +302,7 @@ end is."
     (agent-workspace-test-unfinished--turn ken)
     (should (= (length agent-workspace-test-unfinished--sent) 1))))
 
-(ert-deftest agent-workspace-unfinished/not-once-it-reported ()
+(ert-deftest agent-workspace-coordinator-unfinished/not-once-it-reported ()
   "An outcome reported: the issue moved, nothing said; one it keeps the issue
 at: that step's; one that's yours to follow: nothing said."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
@@ -334,7 +335,7 @@ at: that step's; one that's yours to follow: nothing said."
       (should (string-search "demo-2 (Parser), at merge" (cdar agent-workspace-test-unfinished--sent)))
       (should-not (agent-workspace-questions project)))))
 
-(ert-deftest agent-workspace-unfinished/bd-asked-again ()
+(ert-deftest agent-workspace-coordinator-unfinished/bd-asked-again ()
   "Bd failing once: asked again, then it's reminded, once."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
     (let ((ask (symbol-function 'agent-workspace--bd-ask)) (failed nil))
@@ -357,7 +358,7 @@ at: that step's; one that's yours to follow: nothing said."
                                        "--remove-label" "review" "--add-label" "build")
   (agent-workspace-test-unfinished--bd "ken" "update" "demo-1" "--claim"))
 
-(ert-deftest agent-workspace-unfinished/back-by-bd-reminded-anew ()
+(ert-deftest agent-workspace-coordinator-unfinished/back-by-bd-reminded-anew ()
   "Reminded, the issue gone and back by bd: reminded again, not asked of you.
 Given back and claimed again at the same step: likewise."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
@@ -378,7 +379,7 @@ Given back and claimed again at the same step: likewise."
     (should (= (length agent-workspace-test-unfinished--sent) 3))
     (agent-workspace-test-unfinished--asked project)))
 
-(ert-deftest agent-workspace-unfinished/back-by-bd-no-longer-left ()
+(ert-deftest agent-workspace-coordinator-unfinished/back-by-bd-no-longer-left ()
   "Left by you, the issue gone and back by bd: reminded, then you're asked.
 Your question of before, not closed by a fetch: closed."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
@@ -394,7 +395,7 @@ Your question of before, not closed by a fetch: closed."
     (should (= (length agent-workspace-test-unfinished--sent) 3))
     (should-not (agent-workspace-questions project))))
 
-(ert-deftest agent-workspace-unfinished/back-by-bd-no-longer-reported ()
+(ert-deftest agent-workspace-coordinator-unfinished/back-by-bd-no-longer-reported ()
   "Reported, yours to follow, the issue gone and back by bd: reminded.
 Reported anew then: nothing more said."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
@@ -416,7 +417,7 @@ Reported anew then: nothing more said."
         (should (= (length agent-workspace-test-unfinished--sent) 1))
         (should-not (agent-workspace-questions project))))))
 
-(ert-deftest agent-workspace-unfinished/an-old-answer-of-bd ()
+(ert-deftest agent-workspace-coordinator-unfinished/an-old-answer-of-bd ()
   "Bd asked as a turn ends, answering once the next one ended: that answer
 isn't used, and bd is asked again."
   (dolist (closed '(t nil))
@@ -440,7 +441,7 @@ isn't used, and bd is asked again."
 
 ;; ====== ITS STEP BY ITS HISTORY ALONE ======
 
-(ert-deftest agent-workspace-unfinished/a-step-its-history-alone-says ()
+(ert-deftest agent-workspace-coordinator-unfinished/a-step-its-history-alone-says ()
   "At publish, by its history: its labels alone say its role, whose first
 step is review.  The question stands as the issues are fetched, and its
 answers do what they say; the issue at another step, it closes."
@@ -473,7 +474,7 @@ answers do what they say; the issue at another step, it closes."
 
 ;; ====== ITS ANSWERS ======
 
-(ert-deftest agent-workspace-unfinished/an-outcome-moves-it ()
+(ert-deftest agent-workspace-coordinator-unfinished/an-outcome-moves-it ()
   "One of its step's outcomes: the issue moved, as you, and the question
 closed, answered."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
@@ -490,7 +491,7 @@ closed, answered."
                         agent-workspace-test-unfinished--posts))
       (should-error (agent-workspace-question-answer id "Leave it") :type 'user-error))))
 
-(ert-deftest agent-workspace-unfinished/given-back ()
+(ert-deftest agent-workspace-coordinator-unfinished/given-back ()
   "Give it back: open and nobody's, at its step."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
     (dotimes (_ 2) (agent-workspace-test-unfinished--turn ken))
@@ -498,7 +499,7 @@ closed, answered."
     (should (equal (agent-workspace-test-unfinished--now) '("open" nil ("build" "flow:ticket"))))
     (should-not (agent-workspace-questions project))))
 
-(ert-deftest agent-workspace-unfinished/reminded-again ()
+(ert-deftest agent-workspace-coordinator-unfinished/reminded-again ()
   "Remind it: the message again; its next turn ending so, you're asked again."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
     (dotimes (_ 2) (agent-workspace-test-unfinished--turn ken))
@@ -509,7 +510,7 @@ closed, answered."
     (should (= (length agent-workspace-test-unfinished--sent) 2))
     (agent-workspace-test-unfinished--asked project)))
 
-(ert-deftest agent-workspace-unfinished/left ()
+(ert-deftest agent-workspace-coordinator-unfinished/left ()
   "Leave it: nothing changed, and nothing more said of it."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
     (dotimes (_ 2) (agent-workspace-test-unfinished--turn ken))
@@ -519,7 +520,7 @@ closed, answered."
     (should-not (agent-workspace-questions project))
     (should (equal (seq-take (agent-workspace-test-unfinished--now) 2) '("in_progress" "ken")))))
 
-(ert-deftest agent-workspace-unfinished/an-answer-that-fails ()
+(ert-deftest agent-workspace-coordinator-unfinished/an-answer-that-fails ()
   "The issue another's meanwhile: not moved, the room says why, and the
 question stays open, to be answered again."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
@@ -532,7 +533,7 @@ question stays open, to be answered again."
 
 ;; ====== IT CLOSES BY ITSELF ======
 
-(ert-deftest agent-workspace-unfinished/closes-as-the-issue-moves ()
+(ert-deftest agent-workspace-coordinator-unfinished/closes-as-the-issue-moves ()
   "As the issues are fetched: closed once the issue is another's, at another
 step, or gone; not by a fetch that failed, or started before it was asked.
 Finished by its agent, or its agent out of the crew: closed too."
@@ -567,7 +568,7 @@ Finished by its agent, or its agent out of the crew: closed too."
         (agent-workspace--questions-changed-h ken 'forgotten)
         (should-not (agent-workspace-questions project))))))
 
-(ert-deftest agent-workspace-unfinished/a-crew-started-again ()
+(ert-deftest agent-workspace-coordinator-unfinished/a-crew-started-again ()
   "Emacs started again, its question gone: worked out again once ken is at
 his desk, no turn begun."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
@@ -583,7 +584,7 @@ his desk, no turn begun."
 
 ;; ====== IN THE ROOM ======
 
-(ert-deftest agent-workspace-unfinished/in-the-room ()
+(ert-deftest agent-workspace-coordinator-unfinished/in-the-room ()
   "Its line has a button for each answer, which answers it; then the answer
 you gave; none once it closed by itself."
   (let ((agent-workspace--questions nil) (given nil)
@@ -608,7 +609,7 @@ you gave; none once it closed by itself."
 
 ;; ====== WITH AN AGENT ======
 
-(ert-deftest agent-workspace-unfinished/end-to-end ()
+(ert-deftest agent-workspace-coordinator-unfinished/end-to-end ()
   "A stand-in agent that only answers: one reminder in its session, then the
 question, its buttons in the feed; given back, they're gone."
   (agent-workspace-test-with-stand-in-bd
@@ -645,6 +646,6 @@ question, its buttons in the feed; given back, they're gone."
               (should (equal (agent-workspace-test-unfinished--now) '("open" nil ("build")))))
           (agent-workspace-close-all))))))
 
-(provide 'agent-workspace-unfinished-tests)
+(provide 'agent-workspace-coordinator-unfinished-tests)
 
-;;; agent-workspace-unfinished-tests.el ends here
+;;; agent-workspace-coordinator-unfinished-tests.el ends here

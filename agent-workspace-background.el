@@ -61,9 +61,9 @@
 ;; A folder's commands are looked for too (AT WORK IN A FOLDER), whoever's
 ;; they are: a worktree one still runs in isn't taken (repositories.el).
 ;;
-;; Waiting, it isn't free for an issue (it's given none: dispatch.el), but
-;; a message or an event reaches it as one at the desk (a prompt starts its
-;; next turn).
+;; Waiting, it isn't free for an issue (it's given none:
+;; coordinator-dispatch.el), but a message or an event reaches it as one at the
+;; desk (a prompt starts its next turn).
 
 ;;; Code:
 

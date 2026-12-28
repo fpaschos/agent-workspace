@@ -52,10 +52,10 @@
 ;; gone home ones too, and those crew.json keeps while the crew doesn't run:
 ;; saved.el).  Each is made as c makes one with its name left empty, one after
 ;; another (each in the crew before the next one's name is picked), a worker's
-;; loop on as any new one's (dispatch.el).  It only adds: an agent beyond its
-;; count, of a role it doesn't list, or there already is left alone.  One whose
-;; worktree can't be made isn't made, said; one whose session doesn't start
-;; is stuck, saying why; the others go on.  The room says what was made
+;; loop on as any new one's (coordinator-dispatch.el).  It only adds: an agent
+;; beyond its count, of a role it doesn't list, or there already is left alone.
+;; One whose worktree can't be made isn't made, said; one whose session doesn't
+;; start is stuck, saying why; the others go on.  The room says what was made
 ;; ("crew full: + scribe ada, worker ken, worker rex").  Not saved in crew.json:
 ;; the crew is still just its agents.
 ;;
@@ -346,8 +346,8 @@ a user error if there's none, or its file was left out (saying why)."
 
 Make what PROJECT's crew lacks of the crew NAME (see the top of this
 file), each agent as c makes one with its name left empty (a worker's loop
-on as any new one's: dispatch.el); the room says what was made.  Return
-\(MADE FAILED TEXT): the agents made (a stuck one too), in order, those
+on as any new one's: coordinator-dispatch.el); the room says what was made.
+Return (MADE FAILED TEXT): the agents made (a stuck one too), in order, those
 not made ((ROLE . WHY)...), ROLE \"worker\" for one of those, and what the
 room was told (nil: nothing to add, nothing said).
 

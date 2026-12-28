@@ -775,7 +775,7 @@ workspace is left to its caller."
       (when (fboundp 'agent-workspace--issues-stop)
         (agent-workspace--issues-stop project))
       ;; Its .beads no longer watched, unless an agent of it loops (a crew
-      ;; with no agent closed without saying so to dispatch.el).
+      ;; with no agent closed without saying so to coordinator-dispatch.el).
       (when (fboundp 'agent-workspace--beads-watch-update)
         (agent-workspace--beads-watch-update project))
       (dolist (buffer buffers)

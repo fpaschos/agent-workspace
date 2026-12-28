@@ -1,4 +1,4 @@
-;;; agent-workspace-dispatch-helper.el --- Crews on stand-ins, for the tests of their work  -*- lexical-binding: t; -*-
+;;; agent-workspace-coordinator-dispatch-helper.el --- Crews on stand-ins, for the tests of their work  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -313,6 +313,6 @@ A function: its outcome, (HOW WHY), waited for."
       (should-not (agent-workspace--giving-id agent))
       (car outcome))))
 
-(provide 'agent-workspace-dispatch-helper)
+(provide 'agent-workspace-coordinator-dispatch-helper)
 
-;;; agent-workspace-dispatch-helper.el ends here
+;;; agent-workspace-coordinator-dispatch-helper.el ends here

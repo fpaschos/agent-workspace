@@ -1,4 +1,4 @@
-;;; agent-workspace-start-issue.el --- An agent started on an issue claimed for it  -*- lexical-binding: t; -*-
+;;; agent-workspace-coordinator-start.el --- An agent started on an issue claimed for it  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -32,7 +32,7 @@
 ;;
 ;; Not started (its agent no longer free, its branch not opened, or still used
 ;; by another agent): the issue is given back, and the coordinator looks again
-;; (dispatch.el: a failure, or the issue left for later).
+;; (coordinator-dispatch.el: a failure, or the issue left for later).
 
 ;;; Code:
 
@@ -47,13 +47,13 @@
 (declare-function agent-workspace--issue-branch-then "agent-workspace-worktree")
 (declare-function agent-workspace--issue-branch-undo "agent-workspace-worktree")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
-(declare-function agent-workspace--dispatch-active-p "agent-workspace-dispatch")
-(declare-function agent-workspace--dispatch-leave "agent-workspace-dispatch")
-(declare-function agent-workspace--dispatch-soon "agent-workspace-dispatch")
-(declare-function agent-workspace--dispatch-started "agent-workspace-dispatch")
-(declare-function agent-workspace--dispatch-failed "agent-workspace-dispatch")
-(declare-function agent-workspace--dispatch-gave "agent-workspace-dispatch")
-(declare-function agent-workspace--dispatch-put "agent-workspace-dispatch")
+(declare-function agent-workspace--dispatch-active-p "agent-workspace-coordinator-dispatch")
+(declare-function agent-workspace--dispatch-leave "agent-workspace-coordinator-dispatch")
+(declare-function agent-workspace--dispatch-soon "agent-workspace-coordinator-dispatch")
+(declare-function agent-workspace--dispatch-started "agent-workspace-coordinator-dispatch")
+(declare-function agent-workspace--dispatch-failed "agent-workspace-coordinator-dispatch")
+(declare-function agent-workspace--dispatch-gave "agent-workspace-coordinator-dispatch")
+(declare-function agent-workspace--dispatch-put "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--processes-then "agent-workspace-session")
 (declare-function agent-workspace--roles-checked-now "agent-workspace-roles")
 (declare-function agent-workspace--room-say "agent-workspace-room")
@@ -61,7 +61,7 @@
 (declare-function agent-workspace--next-fresh-p "agent-workspace-free")
 (declare-function agent-workspace-send "agent-workspace-session")
 
-;; dispatch.el's, roles.el's, session.el's.
+;; coordinator-dispatch.el's, roles.el's, session.el's.
 (defvar agent-workspace--dispatch-starting)
 (defvar agent-workspace--roles-checked)
 (defvar agent-workspace--processes-listed)
@@ -171,6 +171,6 @@ Not sent, a failure."
                             :submit t)
     (error (agent-workspace--dispatch-failed agent (concat "its prompt: " (error-message-string err))))))
 
-(provide 'agent-workspace-start-issue)
+(provide 'agent-workspace-coordinator-start)
 
-;;; agent-workspace-start-issue.el ends here
+;;; agent-workspace-coordinator-start.el ends here

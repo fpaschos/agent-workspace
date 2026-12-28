@@ -30,9 +30,10 @@
 ;; leaves it (handed on, closed, given back), it has no role: its session
 ;; stays, to read and to talk to, until its next issue.
 ;;
-;; The same however the issue comes: from the coordinator (dispatch.el), from
-;; you (t, bin/agent-workspace give: issues.el) or taken by the worker as you
-;; asked it to (take.el).  An issue no worker can take is refused, saying why.
+;; The same however the issue comes: from the coordinator
+;; (coordinator-dispatch.el), from you (t, bin/agent-workspace give: issues.el)
+;; or taken by the worker as you asked it to (take.el).  An issue no worker can
+;; take is refused, saying why.
 ;;
 ;; Three roles, which may differ for a moment (core.el, A WORKER):
 ;;

@@ -1,4 +1,4 @@
-;;; agent-workspace-unfinished.el --- An agent whose turn ends with no outcome  -*- lexical-binding: t; -*-
+;;; agent-workspace-coordinator-unfinished.el --- An agent whose turn ends with no outcome  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -27,8 +27,8 @@
 ;; (finish.el).  One that ends its turn holding an issue, in progress and its
 ;; own, without it, is reminded, once: the issue, and the command of each
 ;; outcome of its step.  Its next turn ending the same way, you're asked
-;; (questions.el): follow one of the step's outcomes, give the issue back to
-;; its queue, remind the agent again, or leave it.
+;; (coordinator-questions.el): follow one of the step's outcomes, give the
+;; issue back to its queue, remind the agent again, or leave it.
 ;;
 ;; Its loop on or off: you may have given it that issue.  Not one made for one
 ;; job, which has a reminder of its own (once.el).
@@ -38,7 +38,7 @@
 ;; an issue is being claimed for it or given to it, its crew is paused, or
 ;; you're typing at its prompt.  It's looked at again once that's over.  Nor
 ;; is it one you interrupted, or one that stopped on an error (it's
-;; tried again: dispatch.el).
+;; tried again: coordinator-dispatch.el).
 ;;
 ;; bd says whether it holds an issue, asked as its turn ends.  An outcome that
 ;; is yours to follow (agents may not talk: finish.el) was reported, though
@@ -60,7 +60,7 @@
 (require 'agent-workspace-core)
 (require 'agent-workspace-flow-prompt)
 (require 'agent-workspace-coordinator)
-(require 'agent-workspace-questions)
+(require 'agent-workspace-coordinator-questions)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--bd-ask "agent-workspace-issues")
@@ -74,7 +74,7 @@
 (declare-function agent-workspace--issue "agent-workspace-issues")
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
 (declare-function agent-workspace--at-rest-p "agent-workspace-free")
-(declare-function agent-workspace--dispatch-get "agent-workspace-dispatch")
+(declare-function agent-workspace--dispatch-get "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--pulse-duration "agent-workspace-pulse")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
 (declare-function agent-workspace-once-p "agent-workspace-once")
@@ -475,6 +475,6 @@ END called with nil, or with why it wasn't moved."
              (funcall end nil))))
       (ask (list "show" id "--json") #'shown))))
 
-(provide 'agent-workspace-unfinished)
+(provide 'agent-workspace-coordinator-unfinished)
 
-;;; agent-workspace-unfinished.el ends here
+;;; agent-workspace-coordinator-unfinished.el ends here

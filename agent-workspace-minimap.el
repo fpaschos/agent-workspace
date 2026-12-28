@@ -43,14 +43,14 @@
 ;; treemacs): none, on hover only, more minutes in their place, every lane
 ;; as many, its state's glyph at the window's edge.  A file two agents
 ;; change on a line of its own (⚠ ada + ken: FILE).  The step the coordinator
-;; does itself (steps.el), while it does, on a line under the lanes.  One
-;; column a cell on the screen: a nerd icon in a graphical frame, drawn as
-;; large as fits a column; a glyph drawn wider (a font lacking it draws it from
-;; another) replaced by its fallback, measured once a frame; the │ at its
-;; column whatever comes before it; every line evened and cut to its window's
-;; pixels, never past its edge.  Faces only.  As tall as its lines: a lane
-;; each, growing as agents come, at most `agent-workspace-minimap-lines' (then
-;; the lanes scroll, j/k or the wheel: only the lanes shown are drawn, the
+;; does itself (coordinator-steps.el), while it does, on a line under the
+;; lanes.  One column a cell on the screen: a nerd icon in a graphical frame,
+;; drawn as large as fits a column; a glyph drawn wider (a font lacking it
+;; draws it from another) replaced by its fallback, measured once a frame; the
+;; │ at its column whatever comes before it; every line evened and cut to its
+;; window's pixels, never past its edge.  Faces only.  As tall as its lines: a
+;; lane each, growing as agents come, at most `agent-workspace-minimap-lines'
+;; (then the lanes scroll, j/k or the wheel: only the lanes shown are drawn, the
 ;; window never scrolls); half a line of padding above them and half a line
 ;; under them (in a terminal, where a line can't be halved, a blank line under
 ;; them).
@@ -83,7 +83,7 @@
 (declare-function agent-workspace-review "agent-workspace-worktree")
 (declare-function agent-workspace--pause-text "agent-workspace-pause")
 (declare-function agent-workspace--scaling-text "agent-workspace-scaling-act")
-(declare-function agent-workspace-steps-going "agent-workspace-steps")
+(declare-function agent-workspace-steps-going "agent-workspace-coordinator-steps")
 (defvar agent-workspace-activity-minutes)
 
 (declare-function agent-ui-even-glyphs "agent-ui-core")

@@ -1144,7 +1144,8 @@ that's no turn of yours (doom-pbk.168)."
 
 (ert-deftest agent-workspace-session/kill ()
   "Killed: gone home, its session and process gone, its worktree kept, the
-issue you gave it no longer its (given back in bd: test-agent-workspace-dispatch.el)."
+issue you gave it no longer its (given back in bd:
+agent-workspace-coordinator-dispatch-tests.el)."
   (agent-workspace-test-session--with-crew "kill"
     (let* ((agent (agent-workspace-test-session--create "ada"))
            (buffer (agent-workspace-agent-buffer agent))

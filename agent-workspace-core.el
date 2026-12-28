@@ -96,7 +96,7 @@
 (declare-function agent-workspace--once-kept "agent-workspace-once")
 (declare-function agent-workspace--once-register "agent-workspace-once")
 (declare-function agent-workspace--once-turn-over "agent-workspace-once")
-(declare-function agent-workspace--unfinished-turn-over "agent-workspace-unfinished")
+(declare-function agent-workspace--unfinished-turn-over "agent-workspace-coordinator-unfinished")
 (declare-function agent-workspace--once-work-text "agent-workspace-once")
 
 ;; ====== VARIABLES ======
@@ -461,7 +461,7 @@ its lock gone, if it's this Emacs's."
   error                      ; why it's stuck: the error's message
   issue                      ; the issue you gave it: "proj-a1b"
   issue-title                ; that issue's title
-  loop                       ; non-nil: its loop is on: given the next ready issue (dispatch.el)
+  loop                       ; non-nil: its loop is on: given the next ready issue (coordinator-dispatch.el)
   stopping)                  ; non-nil while its session is stopped on purpose
 
 (defun agent-workspace-colour-face (colour)
@@ -770,9 +770,9 @@ worktree's) offered first."
 ;; hand (its hand raised: a permission, a question), done (its turn over,
 ;; until you look: its pane shown), waiting (its turn over, work of it still
 ;; running in the background: background.el), nap (napping: its loop is on, and
-;; no issue is ready for it: dispatch.el), stuck (an error), asleep (its session
-;; stopped by you: Z wakes it), home (gone home: killed, or its process
-;; ended).
+;; no issue is ready for it: coordinator-dispatch.el), stuck (an error), asleep
+;; (its session stopped by you: Z wakes it), home (gone home: killed, or its
+;; process ended).
 
 (defconst agent-workspace-states '(waking desk working hand done waiting nap stuck asleep home)
   "An agent's states (see above).")
@@ -2135,10 +2135,10 @@ a fetch of the issues started before it may not have its claim yet.")
 
 (defun agent-workspace--note-issue (agent issue &optional title)
   "Note that AGENT works on ISSUE (its TITLE): what its state says.  nil:
-none.  Its branch as it is (an issue it claimed itself: dispatch.el).  The one
-it had, if it left it with changes not committed, waits for it
-\(`agent-workspace--issue-left').  A worker has ISSUE's role from then on,
-none with none."
+none.  Its branch as it is (an issue it claimed itself:
+coordinator-dispatch.el).  The one it had, if it left it with changes not
+committed, waits for it (`agent-workspace--issue-left').  A worker has ISSUE's
+role from then on, none with none."
   (let ((had (agent-workspace-agent-issue agent))
         (role (agent-workspace-agent-role agent)))
     (when (agent-workspace-worker-p agent)

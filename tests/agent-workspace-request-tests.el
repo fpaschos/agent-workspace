@@ -60,7 +60,7 @@ inbox or app before or after."
               (agent-workspace--inbox-sent (make-hash-table :test #'equal))
               ;; Its agents start with their loop off, each test turning it
               ;; on as it says: a new one looping from the start has its
-              ;; own tests (test-agent-workspace-dispatch.el).
+              ;; own tests (agent-workspace-coordinator-dispatch-tests.el).
               (agent-workspace-loop nil)
               (agent-workspace-loop-retry 0.2)
               (agent-workspace-loop-check nil))

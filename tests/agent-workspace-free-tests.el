@@ -9,7 +9,7 @@
 ;;; Code:
 
 (require 'agent-workspace-test-helper)
-(require 'agent-workspace-dispatch-helper)
+(require 'agent-workspace-coordinator-dispatch-helper)
 
 (ert-deftest agent-workspace-free/what-s-typed-asked-of-a-shell-only ()
   "An agent whose session buffer isn't agent-shell's (the tests' stand-in

@@ -45,13 +45,15 @@
 ;;   moved (an agent, or "you"), the outcome, what that does (on, back,
 ;;   hand-back...), its flow, the steps from and to (none: closed), and why,
 ;;   in words.
-;; - step: a step of a flow that the coordinator does itself (steps.el): its
-;;   issue, the step, what it is (does: merge, run), its state (started,
-;;   done, failed, asked, left: to you) and why, in words.
+;; - step: a step of a flow that the coordinator does itself
+;;   (coordinator-steps.el): its issue, the step, what it is (does: merge,
+;;   run), its state (started, done, failed, asked, left: to you) and why, in
+;;   words.
 ;; - coordinator: what else it did, its action: gave (a ready issue, to an
-;;   agent: dispatch.el), reminded (an agent of its issue) and asked (you,
-;;   about one: unfinished.el), failed (an agent, tried again, or bd); with
-;;   the agent, the issue, its step, those there are, and why, in words.
+;;   agent: coordinator-dispatch.el), reminded (an agent of its issue) and
+;;   asked (you, about one: coordinator-unfinished.el), failed (an agent, tried
+;;   again, or bd); with the agent, the issue, its step, those there are, and
+;;   why, in words.
 ;; - scaling: what scaling did (scaling-act.el), its action: added, woken,
 ;;   started (again), removed, failed (one didn't start), held (a limit stops
 ;;   it, said once); with its role, its agent if there's one, and why, in

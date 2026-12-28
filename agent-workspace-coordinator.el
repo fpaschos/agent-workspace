@@ -30,8 +30,8 @@
 ;; nothing); when the issue isn't as it was read, whether the move
 ;; still holds (`agent-workspace-coordinator-make', which makes it); and which
 ;; ready issue goes to which free agent, with why for each that goes to none
-;; (`agent-workspace-coordinator-match', which changes nothing: dispatch.el
-;; gives them), or why each ready one goes to none now
+;; (`agent-workspace-coordinator-match', which changes nothing:
+;; coordinator-dispatch.el gives them), or why each ready one goes to none now
 ;; (`agent-workspace-coordinator-waiting': the flow's pane shows it).
 ;;
 ;; Two parts of it are files of their own: its queue, what waits for each role
@@ -72,10 +72,11 @@
 ;; ITS BRANCH below): an issue claimed for an agent, by the coordinator or as
 ;; you give it; one given back, as its agent can't have it now; an agent's
 ;; issues made its new name's; a merged branch's issue closed; one
-;; claimed for the coordinator itself, at a step that code does (steps.el);
-;; one that waits for an agent that left the crew made nobody's.
-;; Each is the same guarded command.  What's said of them, and whether one bd
-;; failed is tried again, is their callers' (issues.el, worktree.el).
+;; claimed for the coordinator itself, at a step that code does
+;; (coordinator-steps.el); one that waits for an agent that left the crew made
+;; nobody's.  Each is the same guarded command.  What's said of them, and
+;; whether one bd failed is tried again, is their callers' (issues.el,
+;; worktree.el).
 ;;
 ;; A label of another repository, which an agent adds to the issue it holds
 ;; (take.el), is no move, but it's added here too, with a move's guard
@@ -112,9 +113,9 @@
 (declare-function agent-workspace--bd-now "agent-workspace-issues")
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
 (declare-function agent-workspace--bd-give-back "agent-workspace-issues")
-(declare-function agent-workspace--dispatch-free-p "agent-workspace-dispatch")
-(declare-function agent-workspace--dispatch-look-get "agent-workspace-dispatch")
-(declare-function agent-workspace--dispatch-soon "agent-workspace-dispatch")
+(declare-function agent-workspace--dispatch-free-p "agent-workspace-coordinator-dispatch")
+(declare-function agent-workspace--dispatch-look-get "agent-workspace-coordinator-dispatch")
+(declare-function agent-workspace--dispatch-soon "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--give-back-end "agent-workspace-issues")
 (declare-function agent-workspace--holds-p "agent-workspace-issues")
 (declare-function agent-workspace--flow-again-words "agent-workspace-flows")
@@ -133,9 +134,9 @@
 (declare-function agent-workspace--issue-role "agent-workspace-issues")
 (declare-function agent-workspace--log-open "agent-workspace-log")
 (declare-function agent-workspace--log-write "agent-workspace-log")
-(declare-function agent-workspace--questions-moved "agent-workspace-questions")
+(declare-function agent-workspace--questions-moved "agent-workspace-coordinator-questions")
 (declare-function agent-workspace--role-labels "agent-workspace-handover")
-(declare-function agent-workspace--steps-soon "agent-workspace-steps")
+(declare-function agent-workspace--steps-soon "agent-workspace-coordinator-steps")
 (declare-function agent-workspace-coordinator-leaving-p "agent-workspace-coordinator-agents")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-hands-to "agent-workspace-handover")
@@ -1045,7 +1046,8 @@ By the one who reported the outcome, or you.  The room doesn't say it again
 once the issues are fetched (`agent-workspace-room-moved').  What you were
 asked of the issue, where it was, is closed.  A worker that had it has no
 role from then on.  Where it is now may be a step the coordinator does
-itself, or one of a free agent's: it looks (steps.el, dispatch.el)."
+itself, or one of a free agent's: it looks (coordinator-steps.el,
+coordinator-dispatch.el)."
   (pcase-let* (((map :project :issue :by :outcome :flow :from :to :status :assignee :add :remove :why) move)
                (id (plist-get issue :id))
                (agent (and by (agent-workspace-agent by project))))
@@ -1068,8 +1070,8 @@ itself, or one of a free agent's: it looks (steps.el, dispatch.el)."
     (agent-workspace--dispatch-soon project)))
 
 ;; ====== WHICH READY ISSUE GOES TO WHICH AGENT ======
-;; Who gives them is dispatch.el.  The order: an agent's own first (one you
-;; assigned to it), then the one it left with changes not committed,
+;; Who gives them is coordinator-dispatch.el.  The order: an agent's own first
+;; (one you assigned to it), then the one it left with changes not committed,
 ;; which its worktree is on still, then those nobody has, as bd ready lists
 ;; them.  Only the last are shared out between the workers.  An agent that
 ;; isn't one gets none: it has only what you give it.  How many workers a role
@@ -1272,7 +1274,8 @@ By the order of `agent-workspace-coordinator-match'."
   "ACTION of the coordinator's in PROJECT written in its crew's log, with KEYS.
 ACTION: gave, reminded, asked or failed.  KEYS: its :agent, its :issue, the
 :step that's at and :why, in words, each if there's one.  Its moves and its
-steps have lines of their own (`agent-workspace-coordinator-say', steps.el)."
+steps have lines of their own (`agent-workspace-coordinator-say',
+coordinator-steps.el)."
   (agent-workspace--log-write project (append (list :kind 'coordinator :action action) keys)))
 
 (provide 'agent-workspace-coordinator)

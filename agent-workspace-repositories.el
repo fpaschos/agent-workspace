@@ -732,7 +732,7 @@ Its tidy, and the look at the issue it left.  In
 ;; agent: git has the branch in its worktree, which isn't taken from it
 ;; (`agent-workspace--branch-held-steps', `agent-workspace--repository-held').
 ;; It's said once, as it leaves it, or as its turn ends; it's given that
-;; issue first, if it's still for its role (dispatch.el).
+;; issue first, if it's still for its role (coordinator-dispatch.el).
 
 (defvar agent-workspace--issues-left (make-hash-table :test #'eq :weakness 'key)
   "The issue each agent had last, no longer its: (ISSUE . CHANGES).

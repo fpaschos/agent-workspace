@@ -41,11 +41,11 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--app "agent-workspace-app")
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
-(declare-function agent-workspace--dispatch-active-p "agent-workspace-dispatch")
-(declare-function agent-workspace--dispatch-look-all "agent-workspace-dispatch")
-(declare-function agent-workspace--steps-p "agent-workspace-steps")
+(declare-function agent-workspace--dispatch-active-p "agent-workspace-coordinator-dispatch")
+(declare-function agent-workspace--dispatch-look-all "agent-workspace-coordinator-dispatch")
+(declare-function agent-workspace--steps-p "agent-workspace-coordinator-steps")
 
-;; dispatch.el's.
+;; coordinator-dispatch.el's.
 (defvar agent-workspace-loop-check)
 
 (defconst agent-workspace--beads-debounce 1.0
@@ -118,8 +118,8 @@ there; its last-touched: what bd changes), added where missing or gone."
 
 PROJECT's .beads watched while its app is open (its issue list fetched
 again as it changes), an agent of it loops (its session running), or one
-of its flows has a step the coordinator does (steps.el), one watch for
-all; looked at every few minutes but for the app alone.  None: not
+of its flows has a step the coordinator does (coordinator-steps.el), one watch
+for all; looked at every few minutes but for the app alone.  None: not
 watched."
   (let* ((key (agent-workspace--root project))
          (agents (agent-workspace-agents key))

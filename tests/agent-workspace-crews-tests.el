@@ -339,7 +339,7 @@ worker beyond its count, an investigator it doesn't list, one asleep."
 
 (ert-deftest agent-workspace-crews/its-agents-loop-as-any-new-one ()
   "A crew's new workers loop as any new one does (`agent-workspace-loop',
-dispatch.el: a project whose issues Beads tracks); one
+coordinator-dispatch.el: a project whose issues Beads tracks); one
 there already keeps its loop as it was; the room says only who was made
 \(doom-pbk.137: no crew file loop: any more)."
   (agent-workspace-test-crews "loop"

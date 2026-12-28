@@ -58,8 +58,8 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--at-rest-p "agent-workspace-free")
-(declare-function agent-workspace--dispatch-active-p "agent-workspace-dispatch")
-(declare-function agent-workspace--dispatch-get "agent-workspace-dispatch")
+(declare-function agent-workspace--dispatch-active-p "agent-workspace-coordinator-dispatch")
+(declare-function agent-workspace--dispatch-get "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace-coordinator-leaving-p "agent-workspace-coordinator-agents")
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-roles "agent-workspace-roles")

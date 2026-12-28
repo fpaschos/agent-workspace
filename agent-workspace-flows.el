@@ -34,9 +34,9 @@
 ;; goes.  Some ship with the package, to add to a project (flow-starters.el).
 ;;
 ;; A step is a role's, the user's or a workflow's, or one that code does
-;; (uses: merge, run: COMMAND): the coordinator does those (steps.el).  Agent
-;; workflow gives them only to a reader that says it knows them
-;; (`agent-workspace--flows-parsed').
+;; (uses: merge, run: COMMAND): the coordinator does those
+;; (coordinator-steps.el).  Agent workflow gives them only to a reader that
+;; says it knows them (`agent-workspace--flows-parsed').
 ;;
 ;; Whoever files an issue asks which labels it gets, and its status, at each
 ;; step where one may start (`agent-workspace-flow-starts'; from a shell,

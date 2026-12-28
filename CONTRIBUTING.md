@@ -210,7 +210,7 @@ is optional, and leaving it out keeps how things work today. The check (`agent-w
 
 ### Move substantial functionality to separate files
 
-The code is split by concern (`agent-workspace-app.el`, `agent-workspace-room.el`, `agent-workspace-dispatch.el`...).
+The code is split by concern (`agent-workspace-app.el`, `agent-workspace-room.el`, `agent-workspace-worktree.el`...).
 When adding substantial new functionality, put it in a file of its own, and add it to `agent-workspace-parts.el`.
 
 ### Avoid premature customization
@@ -298,7 +298,7 @@ tests share:
 - the four first starter roles and two crews (`tests/fixtures/`, `agent-workspace-test-with-four-starters`), so a
   starter added doesn't change what the tests of how roles are listed expect;
 - crews on those stand-ins, for the tests of the issues the coordinator and you give, in a file those tests require
-  (`tests/agent-workspace-dispatch-helper.el`);
+  (`tests/agent-workspace-coordinator-dispatch-helper.el`);
 - no file watches: a test that changes what one watches calls its callback itself.
 
 Test files run side by side (below): a test waits for what it's waiting for (a state, an event:

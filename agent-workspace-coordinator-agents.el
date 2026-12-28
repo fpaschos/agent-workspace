@@ -91,8 +91,8 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--background-p "agent-workspace-background")
 (declare-function agent-workspace--bd-ask "agent-workspace-issues")
-(declare-function agent-workspace--dispatch-get "agent-workspace-dispatch")
-(declare-function agent-workspace--dispatch-soon "agent-workspace-dispatch")
+(declare-function agent-workspace--dispatch-get "agent-workspace-coordinator-dispatch")
+(declare-function agent-workspace--dispatch-soon "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--flow-bd-read "agent-workspace-flow-prompt")
 (declare-function agent-workspace--folder-command "agent-workspace-background")
 (declare-function agent-workspace--inbox-for "agent-workspace-inbox")

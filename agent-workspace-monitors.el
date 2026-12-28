@@ -160,7 +160,7 @@
 (declare-function agent-workspace--inbox-waiting "agent-workspace-inbox")
 (declare-function agent-workspace--queued-p "agent-workspace-free")
 (declare-function agent-workspace--typed-p "agent-workspace-free")
-(declare-function agent-workspace-loop-p "agent-workspace-dispatch")
+(declare-function agent-workspace-loop-p "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--background-p "agent-workspace-background")
 (declare-function agent-workspace--background-since "agent-workspace-background")
 (declare-function agent-workspace--background-words "agent-workspace-background")
