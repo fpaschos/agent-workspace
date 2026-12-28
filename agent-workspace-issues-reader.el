@@ -82,7 +82,7 @@
 (declare-function agent-workspace-label-role "agent-workspace-handover")
 (declare-function agent-workspace-hands-to "agent-workspace-handover")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
-(declare-function agent-workspace-activity-where "agent-workspace-activity")
+(declare-function agent-workspace-activity-where "agent-workspace-minimap-activity")
 (declare-function agent-workspace--hand-buttons "agent-workspace-hands")
 (declare-function agent-workspace-room-compose "agent-workspace-room")
 (declare-function agent-workspace--minimap-window "agent-workspace-minimap")

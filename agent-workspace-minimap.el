@@ -27,8 +27,8 @@
 ;; list.
 ;;
 ;; A line an agent, in the crew's order, never moving as it starts or stops
-;; working (activity.el's data): its avatar and its role's icon (its name
-;; and role on hover; a ⚠ in its place while it's held behind the main
+;; working (minimap-activity.el's data): its avatar and its role's icon (its
+;; name and role on hover; a ⚠ in its place while it's held behind the main
 ;; branch at rest, why on hover), ↻ while it loops (what a loop does on
 ;; hover), ➀ made for one job (who made it on hover), two blank columns
 ;; otherwise, its last `agent-workspace-activity-minutes' minutes a cell
@@ -72,11 +72,11 @@
 (require 'agent-workspace-look)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
-(declare-function agent-workspace-activity "agent-workspace-activity")
-(declare-function agent-workspace--activity-kept "agent-workspace-activity")
-(declare-function agent-workspace-activity-lane "agent-workspace-activity")
-(declare-function agent-workspace-activity-where "agent-workspace-activity")
-(declare-function agent-workspace-conflicts "agent-workspace-activity")
+(declare-function agent-workspace-activity "agent-workspace-minimap-activity")
+(declare-function agent-workspace--activity-kept "agent-workspace-minimap-activity")
+(declare-function agent-workspace-activity-lane "agent-workspace-minimap-activity")
+(declare-function agent-workspace-activity-where "agent-workspace-minimap-activity")
+(declare-function agent-workspace-conflicts "agent-workspace-minimap-activity")
 (declare-function agent-workspace--stage-ordered "agent-workspace-favourites")
 (declare-function agent-workspace-once-mark "agent-workspace-once")
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")

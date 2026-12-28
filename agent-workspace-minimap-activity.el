@@ -1,4 +1,4 @@
-;;; agent-workspace-activity.el --- What each agent did, minute by minute  -*- lexical-binding: t; -*-
+;;; agent-workspace-minimap-activity.el --- What each agent did, minute by minute  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -657,6 +657,6 @@ read.  Those past `agent-workspace--activity-kept' forgotten: nil."
                                                     (>= (or (cdr wait) now) (* 60 m))))
                                 waits)))))
 
-(provide 'agent-workspace-activity)
+(provide 'agent-workspace-minimap-activity)
 
-;;; agent-workspace-activity.el ends here
+;;; agent-workspace-minimap-activity.el ends here

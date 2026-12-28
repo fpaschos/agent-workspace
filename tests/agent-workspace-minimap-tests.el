@@ -3,11 +3,11 @@
 ;;; Commentary:
 
 ;; agent-workspace-minimap.el: the crew's minimap under the issue list.
-;; Its lanes from what the agents did (activity.el's, stood in for), drawn
-;; again as they do things (a burst: once), not while it's hidden; m hides it,
-;; crew.json keeps that; RET, o, d on a lane and on a conflict; each agent's
-;; role's icon after its avatar; a cell a column, every │ at the same one, no
-;; line past the window's edge. Agents' sessions plain buffers (no agent
+;; Its lanes from what the agents did (minimap-activity.el's, stood in for),
+;; drawn again as they do things (a burst: once), not while it's hidden; m
+;; hides it, crew.json keeps that; RET, o, d on a lane and on a conflict; each
+;; agent's role's icon after its avatar; a cell a column, every │ at the same
+;; one, no line past the window's edge. Agents' sessions plain buffers (no agent
 ;; runs); bd not run. A terminal's glyphs (batch); a glyph drawn wider stood
 ;; in for, its width stubbed.
 

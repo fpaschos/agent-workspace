@@ -67,7 +67,7 @@
 (declare-function agent-workspace--log-write "agent-workspace-log")
 (declare-function agent-workspace--stall-background-p "agent-workspace-stalls")
 (declare-function agent-workspace--stall-command "agent-workspace-stalls")
-(declare-function agent-workspace--tool-command "agent-workspace-activity")
+(declare-function agent-workspace--tool-command "agent-workspace-minimap-activity")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-log-entries "agent-workspace-log")
 (defvar agent-workspace--agent)

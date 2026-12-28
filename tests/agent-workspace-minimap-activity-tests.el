@@ -1,8 +1,8 @@
-;;; agent-workspace-activity-tests.el --- Tests for Agent workspace: activity  -*- lexical-binding: t; -*-
+;;; agent-workspace-minimap-activity-tests.el --- Tests for Agent workspace: activity  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; agent-workspace-activity.el: what each agent did, minute by minute,
+;; agent-workspace-minimap-activity.el: what each agent did, minute by minute,
 ;; where it is, the files it changed and those two agents change. agent-shell's
 ;; events stood in for, then a stand-in agent's real ones
 ;; (tests/stand-in.el) in a throwaway git repository.
@@ -45,7 +45,7 @@
 
 ;; ====== TESTS ======
 
-(ert-deftest agent-workspace-activity/minute-by-minute ()
+(ert-deftest agent-workspace-minimap-activity/minute-by-minute ()
   "Its tool calls and raised hands, by minute: what it did, where it is
 now; the lane oldest first, 15 minutes, or as many as asked. Kept for the
 longest lane, a narrow one's: 27 minutes, then forgotten (doom-pbk.232)."
@@ -87,7 +87,7 @@ longest lane, a narrow one's: 27 minutes, then forgotten (doom-pbk.232)."
       (should (= (length (plist-get (agent-workspace-activity ada) :minutes)) 2))
       (should (equal (plist-get (agent-workspace-activity ada) :location) '("/elsewhere/b.el" . 1))))))
 
-(ert-deftest agent-workspace-activity/its-waits-on-its-background-work ()
+(ert-deftest agent-workspace-minimap-activity/its-waits-on-its-background-work ()
   "Its waits on its background work after its turn, from its state: each
 minute of one a command run in its lane (a minute it read once in too,
 both, the command first: as many, run before read), up to now while it
@@ -117,7 +117,7 @@ waits; ended, kept until its minutes pass, then forgotten."
       (should (= (length (plist-get (agent-workspace-activity ada) :waits)) 1))
       (should (equal (funcall tail 2) '(nil (run)))))))
 
-(ert-deftest agent-workspace-activity/a-command-line-s-words ()
+(ert-deftest agent-workspace-minimap-activity/a-command-line-s-words ()
   "A shell command line as its commands' words, quotes and escapes taken
 off, redirections from a file, to /dev/null or to a descriptor left out;
 nil when it may do what its words don't say."
@@ -131,7 +131,7 @@ nil when it may do what its words don't say."
                   "echo 'unterminated" "echo \"unterminated" "cat >"))
     (should-not (agent-workspace--shell-commands line))))
 
-(ert-deftest agent-workspace-activity/commands-that-only-read ()
+(ert-deftest agent-workspace-minimap-activity/commands-that-only-read ()
   "A command line that only reads, every command in it one of
 `agent-workspace-reading-commands' (a pipeline, a list; a cd and variables
 set before it aside): cat, sed -n, grep, git show, rg after a cd. One
@@ -164,7 +164,7 @@ input's), titled TITLE; left in the background if BACKGROUND."
                                                         `((command . ,command)
                                                           ,@(and background '((run_in_background . t)))))))))))))
 
-(ert-deftest agent-workspace-activity/what-it-did-most ()
+(ert-deftest agent-workspace-minimap-activity/what-it-did-most ()
   "A command that only reads is a read, by its raw input (else its title);
 left in the background, a command run. A tool call counted once a minute
 however many updates it sends, as its latest kind (its first may say
@@ -218,7 +218,7 @@ the order asked, edit, run, read."
          ada `((:event . file-write) (:data . ((:path . ,(expand-file-name file (agent-workspace-agent-worktree ada))))))))
       (should (equal (funcall last-minute) '(run edit))))))
 
-(ert-deftest agent-workspace-activity/no-git-on-emacs-s-thread ()
+(ert-deftest agent-workspace-minimap-activity/no-git-on-emacs-s-thread ()
   "A turn's end, and a napping loop's look with nothing ready, run no git
 Emacs waits for: what the turn changed is worked out in the background
 \(doom-pbk.65)."
@@ -252,7 +252,7 @@ Emacs waits for: what the turn changed is worked out in the background
         (should (equal asked '("ready" "list"))))
       (should (= waited 0)))))
 
-(ert-deftest agent-workspace-activity/names-as-they-are ()
+(ert-deftest agent-workspace-minimap-activity/names-as-they-are ()
   "Its changed files' names read whole from git: a rename's both, not
 \"a -> b\"; a name with a space unquoted, as git diff gives it, once
 \(doom-pbk.182)."
@@ -276,7 +276,7 @@ Emacs waits for: what the turn changed is worked out in the background
       (should-not (seq-find (lambda (file) (string-search "->" file)) changed))
       (should-not (seq-find (lambda (file) (string-search "\"" file)) changed)))))
 
-(ert-deftest agent-workspace-activity/a-path-in-its-worktree-by-its-name ()
+(ert-deftest agent-workspace-minimap-activity/a-path-in-its-worktree-by-its-name ()
   "A path in an agent's worktree is relative to it by its name, the file
 system not asked: once, on a busy machine, `file-in-directory-p' said no
 and the path stayed whole among its changed files. Elsewhere: as it is."
@@ -295,7 +295,7 @@ and the path stayed whole among its changed files. Elsewhere: as it is."
        ken `((:event . file-write) (:data . ((:path . ,(expand-file-name "README" worktree))))))
       (should (equal (plist-get (agent-workspace-activity ken) :changed) '("README"))))))
 
-(ert-deftest agent-workspace-activity/two-agents-in-one-file ()
+(ert-deftest agent-workspace-minimap-activity/two-agents-in-one-file ()
   "The files each agent changed (written, its branch, uncommitted); one two
 of them changed, a conflict."
   (let* ((agent-workspace--crews (make-hash-table :test #'equal))
@@ -341,7 +341,7 @@ agent's (an earlier run, its answer to come)."
        (not (seq-some (lambda (process) (string-prefix-p "agent-workspace-changes" (process-name process)))
                       (process-list)))))
 
-(ert-deftest agent-workspace-activity/a-reviewer-on-its-builder-s-branch ()
+(ert-deftest agent-workspace-minimap-activity/a-reviewer-on-its-builder-s-branch ()
   "A reviewer on its builder's branch: no ⚠ with that builder, one branch
 can't conflict with itself; nor once it's taken back, the reviewer's turn
 having ended on it: its files dropped at once, and that turn's answer
@@ -388,7 +388,7 @@ from git, come later, dropped too (doom-pbk.133)."
     (should (equal (agent-workspace-test-activity--changed grace) files))
     (should-not (agent-workspace-conflicts project))))
 
-(ert-deftest agent-workspace-activity/two-branches-in-one-file ()
+(ert-deftest agent-workspace-minimap-activity/two-branches-in-one-file ()
   "A file changed on two different branches, or uncommitted in two
 worktrees on no branch: ⚠, every agent that changed it; agents on one
 branch among them (doom-pbk.133)."
@@ -462,7 +462,7 @@ PROJECT, GRACE and LINUS are bound."
      (agent-workspace-test-activity--turns-over grace linus)
      ,@body))
 
-(ert-deftest agent-workspace-activity/a-branch-that-contains-the-other-s ()
+(ert-deftest agent-workspace-minimap-activity/a-branch-that-contains-the-other-s ()
   "linus merged grace's branch: no ⚠ between them, nor once linus changes
 one of its files further, uncommitted or committed; nor once her branch
 is in main, his next one made from it."
@@ -485,7 +485,7 @@ is in main, his next one made from it."
     (should (equal (agent-workspace-test-activity--changed grace) '("README" "src/a.el")))
     (should-not (agent-workspace-conflicts project))))
 
-(ert-deftest agent-workspace-activity/the-contained-one-s-uncommitted-change ()
+(ert-deftest agent-workspace-minimap-activity/the-contained-one-s-uncommitted-change ()
   "linus merged grace's branch, then she changes one of its files again: ⚠
 on that file alone, as she writes it and once git says it's uncommitted."
   (agent-workspace-test-activity--with-merged
@@ -498,7 +498,7 @@ on that file alone, as she writes it and once git says it's uncommitted."
     (agent-workspace-test-activity--turns-over grace)
     (should-not (agent-workspace-conflicts project))))
 
-(ert-deftest agent-workspace-activity/the-contained-one-s-next-commit ()
+(ert-deftest agent-workspace-minimap-activity/the-contained-one-s-next-commit ()
   "linus merged grace's branch, then she commits again: ⚠, his turn over or
 not; none once he merges that commit too."
   (agent-workspace-test-activity--with-merged
@@ -512,7 +512,7 @@ not; none once he merges that commit too."
     (agent-workspace-test-activity--turns-over linus)
     (should-not (agent-workspace-conflicts project))))
 
-(ert-deftest agent-workspace-activity/three-agents-in-one-file ()
+(ert-deftest agent-workspace-minimap-activity/three-agents-in-one-file ()
   "Three agents on a file: only those that conflict with another are named.
 grace's commits are in both ken's branch and linus's, theirs apart: linus
 and ken.  None once linus merges ken's."
@@ -530,7 +530,7 @@ and ken.  None once linus merges ken's."
       (agent-workspace-test-activity--turns-over linus)
       (should-not (agent-workspace-conflicts project)))))
 
-(ert-deftest agent-workspace-activity/conflicts-run-no-git ()
+(ert-deftest agent-workspace-minimap-activity/conflicts-run-no-git ()
   "The conflicts, worked out as the minimap draws, start no process."
   (agent-workspace-test-activity--with-merged
     (agent-workspace-test-activity--write grace "src/a.el" "(again)\n")
@@ -540,7 +540,7 @@ and ken.  None once linus merges ken's."
                ((symbol-function 'make-process) fail))
       (should (equal (agent-workspace-conflicts project) (list (list "src/a.el" grace linus)))))))
 
-(ert-deftest agent-workspace-activity/a-stand-in-agent-s-own ()
+(ert-deftest agent-workspace-minimap-activity/a-stand-in-agent-s-own ()
   "A stand-in agent reads a file, then edits one (agent-shell writing it):
 its minutes, its location, its changed file, from agent-shell's events."
   (agent-workspace-test-with-reset
@@ -571,6 +571,6 @@ its minutes, its location, its changed file, from agent-shell's events."
                            "edited by the stand-in\n")))
         (agent-workspace-close-all)))))
 
-(provide 'agent-workspace-activity-tests)
+(provide 'agent-workspace-minimap-activity-tests)
 
-;;; agent-workspace-activity-tests.el ends here
+;;; agent-workspace-minimap-activity-tests.el ends here

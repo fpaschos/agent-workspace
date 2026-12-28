@@ -225,7 +225,7 @@ line the latest it was given: \"Terminal\" first, then it); from its
 permission's answer if it asked; one left running in the background
 not (its tool call over at once): what it's on.  Its turn over, its
 commands forgotten; a turn starting, what it left running before; a hand
-answered keeps it.  agent-shell's events reach it through activity.el."
+answered keeps it.  agent-shell's events reach it through minimap-activity.el."
   (agent-workspace-test-stalls
     (let ((ada (agent-workspace-test-stalls--agent "ada" 'working "p-1"))
           (start agent-workspace-test-stalls--now))
@@ -275,7 +275,7 @@ answered keeps it.  agent-shell's events reach it through activity.el."
       (should (plist-get (agent-workspace--stalls-get ada) :left))
       (agent-workspace--stalls-state-h ada 'waiting 'working)
       (should-not (plist-get (agent-workspace--stalls-get ada) :left))
-      ;; Through activity.el, as agent-shell sends it.
+      ;; Through minimap-activity.el, as agent-shell sends it.
       (cl-letf (((symbol-function 'agent-workspace--changed) #'ignore)
                 (agent-workspace--activity (make-hash-table :test #'eq :weakness 'key)))
         (agent-workspace--activity-event

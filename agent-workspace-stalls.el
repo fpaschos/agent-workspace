@@ -47,7 +47,7 @@
 ;; A command that's a part of its flow's step (flow-parts.el) is written
 ;; there, whatever its time.
 ;;
-;; From agent-shell's events (activity.el passes on its tool calls and
+;; From agent-shell's events (minimap-activity.el passes on its tool calls and
 ;; permissions' answers) and the agents' state changes, never polled.  The
 ;; pulse works the stalls out as it's drawn, and again when the next one
 ;; starts or a stall's minutes change (`agent-workspace--stalls-next').
@@ -141,7 +141,7 @@ progress, its title its last.  Its commands followed: one that executes
 runs from its first update to its last (completed, failed), its command
 the latest it was given, then is written in the crew's log if it took
 `agent-workspace--stall-logged' seconds or more; one left running in the
-background is what it's on while it waits.  Called by activity.el, for
+background is what it's on while it waits.  Called by minimap-activity.el, for
 any tool call's update."
   (let* ((now (or now (float-time)))
          (progress (agent-workspace--stalls-get agent now))
@@ -178,7 +178,7 @@ any tool call's update."
   "AGENT's permission answered, DATA (agent-shell's): its command timed anew.
 The command its tool call (DATA's :tool-call-id) runs, if it's one, from
 NOW (a `float-time', default now): the time it waited for your answer
-isn't its own.  Called by activity.el."
+isn't its own.  Called by minimap-activity.el."
   (agent-workspace--flow-parts-answered agent data (or now (float-time)))
   (when-let* ((running (assoc (alist-get :tool-call-id data)
                               (plist-get (agent-workspace--stalls-get agent now) :commands))))

@@ -65,7 +65,7 @@
   (require 'agent-workspace-messages)
   (require 'agent-workspace-handover)
   (require 'agent-workspace-panels)
-  (require 'agent-workspace-activity)
+  (require 'agent-workspace-minimap-activity)
   (require 'agent-workspace-minimap)
   (require 'agent-workspace-log)
   (require 'agent-workspace-flows)
