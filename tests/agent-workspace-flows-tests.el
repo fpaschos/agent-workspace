@@ -485,6 +485,42 @@ their problems listed with the roles'."
    (with-current-buffer "*agent-workspace roles*"
      (should (string-search ".agent-workspace/flows/broken.yml:4: error: role painter" (buffer-string))))))
 
+(defconst agent-workspace-test-flows--holding
+  "description: Holds.\njobs:\n  build:\n    role: builder\n  publish:\n    needs: build\n    run: make\n    holds: [project, %s]\n"
+  "A flow whose command holds the project's repository and another.")
+
+(ert-deftest agent-workspace-flows/the-repositories-a-step-holds ()
+  "With Agent workflow itself: a step holds a repository that a role lists, by
+its folder's name; another is an error the crew's check lists, and so is a
+name that two roles give to different folders."
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
+  (agent-workspace-test-flows--project
+   (cl-flet ((role (name path)
+               (let ((file (expand-file-name (format ".agent-workspace/roles/%s.md" name) project)))
+                 (make-directory (file-name-directory file) t)
+                 (write-region (format "---\ndescription: %s\nlabels: %s\nrepositories: %s: %s\n---\nWork.\n" name name name path)
+                               nil file nil 'silent))))
+     (role "keeper" "one/lib")
+     (agent-workspace-test-flows--write project "good" (format agent-workspace-test-flows--holding "lib"))
+     (agent-workspace-test-flows--write project "bad" (format agent-workspace-test-flows--holding "lob"))
+     (should (equal (plist-get (agent-workspace--flow-job (cdr (assoc "good" (agent-workspace-flows project))) "publish") :holds)
+                    '("project" "lib")))
+     (should-not (assoc "bad" (agent-workspace-flows project)))
+     (let ((problems (agent-workspace-check-roles project)))
+       (should (equal (mapcar #'car problems) '(error)))
+       (should (string-search "bad.yml:8: job publish: holds lob: no such repository (project, lib)" (cadr (car problems)))))
+     (delete-file (expand-file-name ".agent-workspace/flows/bad.yml" project))
+     ;; The same folder by another path is the same repository.
+     (role "porter" "two/../one/lib")
+     (should-not (agent-workspace-check-roles project))
+     (role "porter" "elsewhere/lib")
+     (let ((problems (agent-workspace-check-roles project)))
+       (should (equal (mapcar #'car problems) '(error)))
+       (should (string-match-p "good\\.yml:8: job publish: holds lib: the roles give several repositories of that name (.*one/lib/, .*elsewhere/lib/)"
+                               (cadr (car problems)))))
+     (should-not (agent-workspace-flows project))
+     (should (string-search "its file has errors" (cdr (agent-workspace--flow-of project '("flow:good"))))))))
+
 (ert-deftest agent-workspace-flows/a-problem-is-one-warning ()
   "With Agent workflow itself: a flow file's warning and its error, a line
 each in *Warnings*, none of Emacs's about their levels, which stay as they

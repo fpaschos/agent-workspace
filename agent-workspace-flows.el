@@ -36,7 +36,10 @@
 ;; A step is a role's, the user's or a workflow's, or one that code does
 ;; (uses: merge, run: COMMAND): the coordinator does those
 ;; (coordinator-steps.el).  Agent workflow gives them only to a reader that
-;; says it knows them (`agent-workspace--flows-parsed').
+;; says it knows them (`agent-workspace--flows-parsed').  Such a step may say
+;; which repositories it holds: the project's own, or one that a role lists,
+;; by its folder's name.  Two roles' folders of one name: an error, of the
+;; flows that hold it.
 ;;
 ;; Whoever files an issue asks which labels it gets, and its status, at each
 ;; step where one may start (`agent-workspace-flow-starts'; from a shell,
@@ -216,6 +219,51 @@ role's labels: one handed on to such a step waits there for good."
                                     (format "step %s: its role, %s, has no labels, so no agent takes an issue there"
                                             job role)))))
 
+(defun agent-workspace--flow-repositories (project)
+  "The other repositories a step of PROJECT's flows may hold: ((NAME DIR...)...).
+Those its roles list, by their folder's name: (\"lib\" \"/home/me/dev/lib/\").
+DIR is the true folder, however a role writes it: several, and the name
+doesn't say which."
+  (let ((found nil))
+    (pcase-dolist (`(,_ . ,role) (agent-workspace-roles project))
+      (dolist (repository (plist-get role :repositories))
+        (cl-pushnew (agent-workspace--flow-true-folder (expand-file-name (plist-get repository :path) project))
+                    (alist-get (plist-get repository :name) found nil nil #'equal)
+                    :test #'equal)))
+    (nreverse (mapcar (pcase-lambda (`(,name . ,dirs)) (cons name (reverse dirs))) found))))
+
+(defun agent-workspace--flow-true-folder (dir)
+  "DIR by its true name, its links followed: two names of one folder are equal."
+  (file-name-as-directory (file-truename (directory-file-name dir))))
+
+(defun agent-workspace--flows-ambiguous (flows repositories)
+  "The steps of FLOWS that hold a name of several REPOSITORIES: an error each.
+As `agent-workflow-flows' gives its problems.  REPOSITORIES: as the function
+`agent-workspace--flow-repositories' gives them."
+  (cl-loop for (_ . flow) in flows
+           for file = (plist-get flow :file)
+           append (cl-loop for (job . spec) in (plist-get flow :jobs)
+                           append (cl-loop for name in (plist-get spec :holds)
+                                           for dirs = (cdr (assoc name repositories))
+                                           when (and (cdr dirs) (not (equal name "project")))
+                                           collect (agent-workspace--flow-problem
+                                                    'error file (agent-workspace--flow-job-line file job "holds")
+                                                    (format "job %s: holds %s: the roles give several repositories of that name (%s)"
+                                                            job name (mapconcat #'abbreviate-file-name dirs ", ")))))))
+
+(defun agent-workspace--flows-checked (directory project roles)
+  "DIRECTORY's flows, read and checked for PROJECT and its ROLES.
+\(FLOWS . PROBLEMS), as `agent-workflow-flows' gives them: with the
+repositories that a step may hold, and an error for a name of several."
+  (pcase-let* ((repositories (agent-workspace--flow-repositories project))
+               (`(,flows . ,problems)
+                (agent-workspace--flows-parsed directory :roles (mapcar #'car roles) :project project
+                                               :repositories (mapcar #'car repositories)))
+               (ambiguous (agent-workspace--flows-ambiguous flows repositories))
+               (files (mapcar (lambda (problem) (nth 2 problem)) ambiguous)))
+    (cons (seq-remove (lambda (flow) (member (plist-get (cdr flow) :file) files)) flows)
+          (append problems ambiguous))))
+
 (defun agent-workspace--flows-read (project)
   "PROJECT's flows and their problems, read again if a file changed.
 \(FLOWS . PROBLEMS), as `agent-workflow-flows' gives them, checked against
@@ -244,7 +292,7 @@ a second at most (`agent-workspace--roles-checked')."
                (read (if same
                          (nth 1 cached)
                        (pcase-let* ((`(,flows . ,problems)
-                                     (agent-workspace--flows-parsed directory :roles (mapcar #'car roles) :project project))
+                                     (agent-workspace--flows-checked directory project roles))
                                     (whole (not (assq 'error problems))))
                          (cons flows (append problems (agent-workspace--flows-unlabelled flows roles)
                                              (agent-workspace--flows-graph-problems flows whole))))))

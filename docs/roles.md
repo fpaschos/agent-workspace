@@ -139,6 +139,9 @@ Change the libraries in your worktrees of them.
   your home folder, as Claude Code reads a `Read` or `Edit` rule's path. One naming none of the role's repositories
   leaves out its `tools` or `deny` entry, with a warning.
 
+- [A step of a flow that code does](working-together.md#steps-that-run-at-the-same-time) names one the same way in its
+  `holds`: by its folder's name. Two roles' folders of one name, different ones, are an error of a flow that holds it.
+
 ### Where roles live
 
 | Place | Folder | |
