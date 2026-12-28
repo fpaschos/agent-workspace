@@ -815,7 +815,7 @@ too, and runs again as the crew starts."
     (agent-workspace-test-steps--rest project)
     (should (= (length (agent-workspace-test-steps--lines "ran")) 2))
     (should (equal (car (agent-workspace-test-steps--now "demo-1")) "closed"))
-    (agent-workspace--loop-unwatch project)))
+    (agent-workspace--beads-unwatch project)))
 
 (ert-deftest agent-workspace-steps/a-merge-then-a-command ()
   "A merge and a command of two issues: one after the other."
