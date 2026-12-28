@@ -963,9 +963,9 @@ though bob has been free longer; after one assigned to him."
                            '(("demo-3" "bob" "ken has changes not committed"))))
                      '(("demo-4" . "ken") ("demo-1" . "bob")))))))
 
-(ert-deftest agent-workspace-coordinator/match-as-the-loops ()
-  "One agent gets, one after the other, what its loop would take of the same
-issues: one assigned to it, one left, then bd's order, equals as listed."
+(ert-deftest agent-workspace-coordinator/match-one-after-the-other ()
+  "One agent gets, one after the other: those assigned to it, the one it left,
+then bd's order, equals as listed; never another's."
   (agent-workspace-test-coordinator--matching nil '(("ken" "builder" 5))
     (let ((ken (agent-workspace-agent "ken" project))
           (alists (mapcar (pcase-lambda (`(,id ,priority ,assignee))
@@ -975,11 +975,11 @@ issues: one assigned to it, one left, then bd's order, equals as listed."
                             ("demo-4" 2 nil) ("demo-8" 3 "ken") ("demo-1" 3 nil))))
           (got nil))
       (puthash ken '("demo-4" . t) agent-workspace--issues-left)
-      (while-let ((loops (agent-workspace--loop-next ken alists)))
-        (should (equal (car (agent-workspace-test-coordinator--match (mapcar #'agent-workspace--issue alists)))
-                       `((,(alist-get 'id loops) . "ken"))))
-        (push (alist-get 'id loops) got)
-        (setq alists (remq loops alists)))
+      (while-let ((pair (car (car (agent-workspace-test-coordinator--match
+                                   (mapcar #'agent-workspace--issue alists))))))
+        (should (equal (cdr pair) "ken"))
+        (push (car pair) got)
+        (setq alists (seq-remove (lambda (issue) (equal (alist-get 'id issue) (car pair))) alists)))
       (should (equal (nreverse got) '("demo-5" "demo-8" "demo-4" "demo-9" "demo-7" "demo-3" "demo-1")))
       (should-not (car (agent-workspace-test-coordinator--match (mapcar #'agent-workspace--issue alists)))))))
 

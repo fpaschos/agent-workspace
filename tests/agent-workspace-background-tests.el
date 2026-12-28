@@ -85,17 +85,18 @@ process; ended after."
        (delete-process process))))
 
 (defmacro agent-workspace-test-background--looping (agent calls &rest body)
-  "BODY with AGENT looping in its crew, its loop's bd commands not run:
+  "BODY with AGENT looping in its crew, the coordinator's bd commands not run:
 pushed to CALLS (a variable) instead."
   (declare (indent 2))
   `(let ((agent-workspace--crews (make-hash-table :test #'equal))
          (agent-workspace--beads-watches (make-hash-table :test #'equal))
+         (agent-workspace--dispatch-looks (make-hash-table :test #'equal))
          (agent-workspace-loop-check nil))
      (setf (agent-workspace-agent-loop ,agent) t)
      (puthash (agent-workspace--root (agent-workspace-agent-project ,agent)) (list ,agent)
               agent-workspace--crews)
-     (cl-letf (((symbol-function 'agent-workspace--loop-bd)
-                (lambda (_agent args _callback) (push args ,calls))))
+     (cl-letf (((symbol-function 'agent-workspace--bd-ask)
+                (lambda (_project _actor args _callback) (push args ,calls))))
        ,@body)))
 
 ;; ====== ITS COMMANDS ======
@@ -119,7 +120,7 @@ the desk (you looked meanwhile), its loop looking for its next issue."
           (unwind-protect
               (progn
                 (agent-workspace-test-background--emit agent 'turn-complete '((:stop-reason . "end_turn")))
-                ;; Done as it's looked for: not free for its loop yet.
+                ;; Done as it's looked for: not free for an issue yet.
                 (should (eq (agent-workspace-agent-state agent) 'done))
                 (should (agent-workspace--background-p agent))
                 (should-not (agent-workspace--at-rest-p agent))
@@ -142,7 +143,7 @@ the desk (you looked meanwhile), its loop looking for its next issue."
                 (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state agent) 'desk))))
                 (should-not (agent-workspace--background-p agent))
                 (should (equal (reverse changes) '((working . done) (done . waiting) (waiting . desk))))
-                ;; Free: its loop looks for its next issue.
+                ;; Free: the coordinator looks for its next issue.
                 (should (agent-workspace-test-wait-for (lambda () calls))))
             (agent-workspace--background-forget agent)))))))
 

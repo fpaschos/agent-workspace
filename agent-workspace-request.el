@@ -216,7 +216,7 @@
 (declare-function agent-workspace-move "agent-workspace-finish")
 (declare-function agent-workspace-take "agent-workspace-take")
 (declare-function agent-workspace-add-repository "agent-workspace-take")
-(declare-function agent-workspace-loop-set "agent-workspace-loops")
+(declare-function agent-workspace-loop-set "agent-workspace-dispatch")
 (declare-function agent-workspace-pin "agent-workspace-pins")
 (declare-function agent-workspace-pinned-p "agent-workspace-pins")
 (declare-function agent-workspace-scaling-options "agent-workspace-scaling")

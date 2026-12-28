@@ -60,7 +60,7 @@ before or after."
               (agent-workspace--inbox-sent (make-hash-table :test #'equal))
               ;; Its agents start with their loop off, each test turning it
               ;; on as it says: a new one looping from the start has its
-              ;; own tests (test-agent-workspace-loops.el).
+              ;; own tests (test-agent-workspace-dispatch.el).
               (agent-workspace-loop nil)
               (agent-workspace-loop-retry 0.2)
               (agent-workspace-loop-check nil))
@@ -886,7 +886,7 @@ nothing said."
   (agent-workspace-test-request "stuck" t (("ada" "builder"))
     (let ((stuck (lambda ()
                    (setf (agent-workspace-agent-error ada) "bd is broken")
-                   (agent-workspace--loop-put ada :stopped t)
+                   (agent-workspace--dispatch-put ada :stopped t)
                    (agent-workspace--set-state ada 'stuck)))
           (started (lambda (op payload)
                      (let ((reply (agent-workspace-test-request--request op payload)))

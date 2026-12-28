@@ -238,11 +238,18 @@ Emacs waits for: what the turn changed is worked out in the background
       (should (= waited 0))
       (should (agent-workspace-test-wait-for (lambda () (plist-get (agent-workspace-activity ada) :changed)) 10))
       (should (equal (plist-get (agent-workspace-activity ada) :changed) '("src/a.el")))
-      ;; A loop's claim asks bd only (git when it takes an issue).
+      ;; The coordinator's look for its next issue waits for none either.
       (setq waited 0)
-      (cl-letf (((symbol-function 'agent-workspace--loop-labels) (lambda (_) '("build")))
-                ((symbol-function 'agent-workspace--loop-bd) #'ignore))
-        (agent-workspace--loop-claim ada))
+      (let ((agent-workspace--dispatch-looks (make-hash-table :test #'equal))
+            (asked nil))
+        (cl-letf (((symbol-function 'agent-workspace--dispatch-labels) (lambda (_) '("build")))
+                  ((symbol-function 'agent-workspace--dispatch-free-p) #'always)
+                  ((symbol-function 'agent-workspace--bd-ask)
+                   (lambda (_project _actor args callback)
+                     (push (car args) asked)
+                     (funcall callback '(0 . "[]")))))
+          (agent-workspace--dispatch-look (agent-workspace-agent-project ada)))
+        (should (equal asked '("ready" "list"))))
       (should (= waited 0)))))
 
 (ert-deftest agent-workspace-activity/names-as-they-are ()

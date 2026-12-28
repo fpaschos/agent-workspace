@@ -482,7 +482,7 @@ fewer minutes, the header's count its lanes'."
             (should (equal (get-text-property at 'face lane) (agent-workspace--fg ada)))
             (should (equal (get-text-property at 'face lane) (get-text-property 4 'face lane)))
             (should (equal (get-text-property at 'help-echo lane)
-                           "It loops: once free, it takes the next ready issue (L)"))
+                           "It loops: once free, it's given the next ready issue (L)"))
             (should (equal (get-text-property at 'help-echo lane)
                            (get-text-property (string-search "↻" bar) 'help-echo bar)))
             (should (equal (get-text-property (1+ at) 'help-echo lane) (get-text-property at 'help-echo lane))))
@@ -494,7 +494,7 @@ fewer minutes, the header's count its lanes'."
       (should (string-match-p "^  ?▌A ⚙ ↻ " (agent-workspace-test-minimap--text project)))
       ;; L on ken's lane: its ↻ drawn; on ada's: gone.
       (cl-letf (((symbol-function 'agent-workspace--beads-p) #'always)
-                ((symbol-function 'agent-workspace--loop-soon) #'ignore)
+                ((symbol-function 'agent-workspace--dispatch-soon) #'ignore)
                 ((symbol-function 'agent-workspace--beads-watch-update) #'ignore))
         (agent-workspace-test-minimap--goto project "▌K")
         (call-interactively #'agent-workspace-loop-here)

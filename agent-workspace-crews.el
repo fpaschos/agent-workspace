@@ -48,8 +48,8 @@
 ;; the crew's agents of that role (asleep and gone home ones too, and those
 ;; crew.json keeps while the crew doesn't run: saved.el), each as c
 ;; makes one with its name left empty, one after another (each in the crew
-;; before the next one's name is picked), looping as any new one does
-;; (loops.el).  It only adds: an agent beyond its count, of a role it doesn't
+;; before the next one's name is picked), its loop on as any new one's
+;; (dispatch.el).  It only adds: an agent beyond its count, of a role it doesn't
 ;; list, or there already (its loop as it was) is left alone.  One whose
 ;; worktree can't be made isn't made, said; one whose session doesn't start
 ;; is stuck, saying why; the others go on.  The room says what was made
@@ -328,11 +328,11 @@ a user error if there's none, or its file was left out (saying why)."
   "Make what PROJECT's crew lacks of the crew NAME (see the top of this file).
 
 Make what PROJECT's crew lacks of the crew NAME (see the top of this
-file), each agent as c makes one with its name left empty (looping as any
-new one does: loops.el); the room says what was made.  Return (MADE FAILED
-TEXT): the agents made (a stuck one too), in order, those not made ((ROLE
-. WHY)...), and what the room was told (nil: nothing to add, nothing
-said).
+file), each agent as c makes one with its name left empty (its loop
+on as any new one's: dispatch.el); the room says what was made.  Return
+\(MADE FAILED TEXT): the agents made (a stuck one too), in order, those
+not made ((ROLE . WHY)...), and what the room was told (nil: nothing to
+add, nothing said).
 
 THEN, a function: their worktrees are made in the background, Emacs not
 waiting for them, all in the crew at once, in order, each started once its

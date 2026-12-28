@@ -24,12 +24,12 @@
 ;;; Commentary:
 
 ;; An issue you give (t, an offer's button, bin/agent-workspace give:
-;; issues.el), looping or not, gets a fresh session as its loop's does: its
+;; issues.el), looping or not, gets a fresh session as one the coordinator gives does: its
 ;; session started again if it had a turn, none on that issue (one given
 ;; back to the session that worked on it keeps it), the room saying so
 ;; ("started again, fresh: given ID").  Not while it works, waits on its
 ;; background work, or has a prompt queued or text typed: once it rests,
-;; its loop taking nothing meanwhile.  Text typed at its prompt as you
+;; the coordinator giving it nothing meanwhile.  Text typed at its prompt as you
 ;; give it: refused, nothing given.
 
 ;;; Code:
@@ -47,7 +47,7 @@
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace-send "agent-workspace-session")
 
-;; Loaded over a version whose loops.el had it (a crew at work): the same
+;; Loaded over a version that named it otherwise (a crew at work): the same
 ;; table, so no agent loses the issue it was given; a look to come, set by
 ;; then, runs this file's (below).
 (defvar agent-workspace--given (or (bound-and-true-p agent-workspace--loop-given)
@@ -76,7 +76,7 @@ At the desk, done, napping or stuck, and idle
 
 (defun agent-workspace--give-fresh (agent id title)
   "AGENT, given issue ID (its TITLE) by you, needs a fresh session for it.
-Started again, then sent \"Work on ID: TITLE\", as its loop takes one:
+Started again, then sent \"Work on ID: TITLE\", as the coordinator gives one:
 now if it rests (`sent'), else once it does (`queued'): its turn over,
 nothing of it left in the background, queued or typed at its prompt.
 A user error, ID given back, if its session didn't start now."

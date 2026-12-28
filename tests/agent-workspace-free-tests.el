@@ -9,7 +9,7 @@
 ;;; Code:
 
 (require 'agent-workspace-test-helper)
-(require 'agent-workspace-loops-helper)
+(require 'agent-workspace-dispatch-helper)
 
 (ert-deftest agent-workspace-free/what-s-typed-asked-of-a-shell-only ()
   "An agent whose session buffer isn't agent-shell's (the tests' stand-in
@@ -26,7 +26,7 @@ hung on it)."
       (kill-buffer buffer))))
 
 (ert-deftest agent-workspace-free/loaded-over-an-older-version ()
-  "Loaded into an Emacs whose crew is at work, loops.el having had its table
+  "Loaded into an Emacs whose crew is at work, an older version having had its table
 of the sessions that had a turn: the same table, ada's session still used."
   (let* ((buffer (generate-new-buffer "ada · builder"))
          (ada (agent-workspace--make-agent :name "ada" :role "builder" :state 'done :buffer buffer))
@@ -34,7 +34,7 @@ of the sessions that had a turn: the same table, ada's session still used."
     (unwind-protect
         (progn
           (puthash ada (list buffer "demo-1") turned)
-          (let ((agent-workspace--turned (agent-workspace-test-loops--load-over
+          (let ((agent-workspace--turned (agent-workspace-test-dispatch--load-over
                                           "agent-workspace-free" 'agent-workspace--turned
                                           'agent-workspace--loop-turned turned)))
             (should (eq agent-workspace--turned turned))

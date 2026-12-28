@@ -74,12 +74,13 @@
 (declare-function agent-workspace--reader-follow-list "agent-workspace-reader")
 (declare-function agent-workspace--chain-deps "agent-workspace-flow-chain")
 (declare-function agent-workspace-coordinator-give-back "agent-workspace-coordinator")
+(declare-function agent-workspace-coordinator-claim-for "agent-workspace-coordinator")
 (declare-function agent-workspace-coordinator-rename "agent-workspace-coordinator")
 (declare-function agent-workspace--beads-changed "agent-workspace-beads-watch")
 (declare-function agent-workspace--needs-fresh-p "agent-workspace-free")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
 (declare-function agent-workspace--beads-p "agent-workspace-beads-watch")
-(declare-function agent-workspace--loop-soon "agent-workspace-loops")
+(declare-function agent-workspace--dispatch-soon "agent-workspace-dispatch")
 (declare-function agent-workspace--give-fresh "agent-workspace-give")
 (declare-function agent-workspace--give-later "agent-workspace-give")
 (declare-function agent-workspace--resting-p "agent-workspace-free")
@@ -1319,69 +1320,13 @@ nil too if bd failed, or its OUTPUT isn't an issue's JSON."
 
 (defun agent-workspace--bd-claim (agent id)
   "Issue ID claimed in bd for AGENT, waited for: nil once it is, else why not.
-As `agent-workspace--bd-claim-then' does it in the background."
+As `agent-workspace-coordinator-claim-for' does it in the background."
   (let ((why nil))
-    (agent-workspace--bd-claim-by
+    (agent-workspace-coordinator-claim-for
+     agent id (lambda (said _issue) (setq why said))
      (lambda (project actor args callback)
-       (funcall callback (agent-workspace--bd-now project actor args)))
-     agent id (lambda (said _issue) (setq why said)))
+       (funcall callback (agent-workspace--bd-now project actor args))))
     why))
-
-(defun agent-workspace--bd-claim-then (agent id callback)
-  "Issue ID claimed in bd for AGENT, as AGENT (BEADS_ACTOR its name), now:
-in progress and AGENT's, so no looping agent takes it while its prompt
-waits for its turn to end.  In the background; then CALLBACK with WHY and
-ISSUE.  WHY: nil once claimed (AGENT's already too), or with nothing to
-claim it in (no bd, its project's issues not tracked by Beads); else why
-not, in bd's words (another agent has it).  ISSUE: the issue claimed, bd's
-alist, its labels in it; nil if bd didn't say it.
-
-bd not answering in `agent-workspace-claim-timeout' seconds, stopped
-\(maybe after its write): asked what ID is now, so that it's never left
-claimed and not given.  In progress and AGENT's: claimed.  Else:
-\"bd didn't answer in 10s, and hadn't claimed it\".  No answer to that
-either: given back in the background (`agent-workspace--bd-give-back'),
-unless AGENT held it before (`agent-workspace--holds-p'), which stays
-AGENT's.
-
-A give-back of ID for AGENT not made yet is stopped first: made after,
-it would take ID from it.  The claim refused, it's tried again."
-  (agent-workspace--bd-claim-by #'agent-workspace--bd-ask agent id callback))
-
-(defun agent-workspace--bd-claim-by (ask agent id callback)
-  "`agent-workspace--bd-claim-then' (AGENT, ID, CALLBACK), bd run by ASK.
-ASK: called as `agent-workspace--bd-ask' is."
-  (let ((project (agent-workspace-agent-project agent))
-        (name (agent-workspace-agent-name agent))
-        (back (agent-workspace--give-back-end agent id))
-        (held (agent-workspace--holds-p agent id)))
-    (funcall
-     ask project name (list "update" id "--claim" "--json")
-     (lambda (result)
-       (pcase result
-         (`(timeout . ,_)
-          (funcall
-           ask project name (list "show" id "--json")
-           (lambda (shown)
-             (let ((issue (agent-workspace--bd-issue shown)))
-               (cond
-                ((and (equal (alist-get 'status issue) "in_progress")
-                      (equal (alist-get 'assignee issue) name))
-                 (funcall callback nil issue))
-                (issue
-                 (funcall callback (format "bd didn't answer in %ss, and hadn't claimed it" agent-workspace-claim-timeout)
-                          nil))
-                (t
-                 (when (or back (not held)) (agent-workspace--bd-give-back agent id))
-                 (funcall callback
-                          (format "bd didn't answer in %ss, nor to a look after: %s" agent-workspace-claim-timeout
-                                  (if (and held (not back)) (format "still %s's" name)
-                                    "its claim given back, if it made one"))
-                          nil)))))))
-         ((or 'nil `(0 . ,_)) (funcall callback nil (agent-workspace--bd-issue result)))
-         (`(,_ . ,output)
-          (when back (agent-workspace--bd-give-back agent id))
-          (funcall callback (agent-workspace--bd-why output) nil)))))))
 
 (defun agent-workspace--holds-p (agent id)
   "Non-nil if AGENT holds issue ID, as the agent workspace knows it now:
@@ -1395,8 +1340,9 @@ fetched it (claimed by itself)."
 (defun agent-workspace--bd-renamed-h (agent was)
   "AGENT renamed from WAS:
 the issues in progress assigned to WAS, AGENT's now in bd
-\(`agent-workspace-coordinator-rename'), before its loop looks for its
-own; a failure said in its room.  In `agent-workspace-renamed-functions'."
+\(`agent-workspace-coordinator-rename'), before the coordinator looks
+at what it holds; a failure said in its room.  In
+`agent-workspace-renamed-functions'."
   (let ((project (agent-workspace-agent-project agent))
         (name (agent-workspace-agent-name agent)))
     ;; A fetch started before its issues are its new name's (it says the
@@ -1483,7 +1429,7 @@ first try is over, however it went."
 (defun agent-workspace--give-back-answered (agent id result)
   "Issue ID's give-back for AGENT run, RESULT bd's: (STATUS . OUTPUT).
 As `agent-workspace--bd-now' has it.  Made, or no longer AGENT's: done
-with, the agents looping looking again if it took more than one try.
+with, the coordinator looking again if it took more than one try.
 Else tried again."
   (pcase result
     ((or 'nil `(,(or 0 13) . ,_))
@@ -1524,11 +1470,11 @@ longer AGENT's; or AGENT is given ID again (`agent-workspace--bd-claim',
 (defun agent-workspace-give-issue (agent id title &optional type then)
   "Issue ID (its TITLE, TYPE: bd's issue_type)
 given to AGENT by you (t, an offer's button): claimed in bd as AGENT at
-once, so no looping agent takes it meanwhile; its branch for it
+once, so no other agent is given it meanwhile; its branch for it
 \(`agent-workspace-give'); then sent \"Work on ID: TITLE\", now if AGENT
 is free, after its turn if it's working (`queued' then).  Its session
-had a turn, none on ID: it starts again first, fresh, as its loop's
-does for each issue (give.el); ID given back to the session that
+had a turn, none on ID: it starts again first, fresh, as for each
+issue the coordinator gives (give.el); ID given back to the session that
 worked on it keeps it.
 
 THEN, a function: bd is asked, then its branch opened, in the background,
@@ -1539,7 +1485,7 @@ error for WHY.
 
 Not given: AGENT gone or asleep by then, the claim refused (another agent
 has it) or not made, bd not answering in time
-\(`agent-workspace--bd-claim-then'), its branch not opened (changes not
+\(`agent-workspace-coordinator-claim-for'), its branch not opened (changes not
 committed: the claim given back).  A user error at once, bd not asked:
 AGENT asleep or gone; its session to start again, but text typed at its
 prompt, not sent, that it would lose; ID being given already, to it or
@@ -1578,7 +1524,7 @@ send it or clear it first" id name))))
   "Issue ID (its TITLE, TYPE) claimed for AGENT, then given it, or not.
 THEN called with HOW and WHY, as `agent-workspace-give-issue' says."
   (agent-workspace--giving-put agent id)
-  (agent-workspace--bd-claim-then
+  (agent-workspace-coordinator-claim-for
    agent id
    (lambda (why issue)
      (if why
@@ -1593,10 +1539,10 @@ THEN called with HOW and WHY, as `agent-workspace-give-issue' says."
 
 (defun agent-workspace--give-end (agent then how why)
   "AGENT no longer being given an issue: THEN called with HOW and WHY.
-Not given, its loop, which waited, looks for its next one."
+Not given, its loop on: the coordinator looks for its next one."
   (agent-workspace--giving-put agent nil)
   (when (and (not how) (agent-workspace-agent-loop agent))
-    (agent-workspace--loop-soon agent))
+    (agent-workspace--dispatch-soon (agent-workspace-agent-project agent)))
   (funcall then how why))
 
 (defun agent-workspace--give-now (agent id title type known then)

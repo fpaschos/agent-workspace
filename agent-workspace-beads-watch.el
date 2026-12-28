@@ -24,10 +24,10 @@
 ;;; Commentary:
 
 ;; One watch of a project's .beads (file-notify, debounced), while its app is
-;; open, an agent of it loops, or one of its flows has a step the coordinator
-;; does.  As it changes, by anyone, the app's issue list is fetched again
-;; (issues.el), and the looping agents and the coordinator look for their next
-;; issue (`agent-workspace--loop-look-all').  They look every
+;; open, an agent of it has its loop on, or one of its flows has a step the
+;; coordinator does.  As it changes, by anyone, the app's issue list is fetched again
+;; (issues.el), and the coordinator looks for issues to give, and steps to do
+;; (`agent-workspace--dispatch-look-all').  It looks every
 ;; `agent-workspace-loop-check' minutes too, but for the app alone.
 
 ;;; Code:
@@ -41,18 +41,18 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--app "agent-workspace-app")
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
-(declare-function agent-workspace--loop-active-p "agent-workspace-loops")
-(declare-function agent-workspace--loop-look-all "agent-workspace-loops")
+(declare-function agent-workspace--dispatch-active-p "agent-workspace-dispatch")
+(declare-function agent-workspace--dispatch-look-all "agent-workspace-dispatch")
 (declare-function agent-workspace--steps-p "agent-workspace-steps")
 
-;; loops.el's.
+;; dispatch.el's.
 (defvar agent-workspace-loop-check)
 
 (defconst agent-workspace--beads-debounce 1.0
   "Seconds after the last change to a project's .beads:
-when its looping agents look (a burst of changes: one look).")
+when the coordinator looks (a burst of changes: one look).")
 
-;; Loaded over a version whose loops.el had it (a crew at work): the same
+;; Loaded over a version that named it otherwise (a crew at work): the same
 ;; table, its watches going on, none made twice; their events are this file's
 ;; from then on.
 (defvar agent-workspace--beads-watches (or (bound-and-true-p agent-workspace--loop-watches)
@@ -68,7 +68,7 @@ a plist, :notify (file-notify's descriptors and their files), :timer
 
 (defun agent-workspace--beads-changed (project)
   "PROJECT's .beads changed, by anyone:
-its looping agents look in a moment, and its app's issue list is fetched
+the coordinator looks in a moment, and its app's issue list is fetched
 again (a burst of changes: once each)."
   (when-let* ((watch (gethash project agent-workspace--beads-watches)))
     (agent-workspace--beads-notify project watch)
@@ -79,7 +79,7 @@ again (a burst of changes: once each)."
     (when-let* ((timer (plist-get watch :soon)))
       (cancel-timer timer))
     (puthash project (plist-put watch :soon (run-at-time agent-workspace--beads-debounce nil
-                                                         #'agent-workspace--loop-look-all project))
+                                                         #'agent-workspace--dispatch-look-all project))
              agent-workspace--beads-watches)))
 
 (defun agent-workspace--beads-notify-event (project entry event)
@@ -127,7 +127,7 @@ all; looked at every few minutes but for the app alone.  None: not
 watched."
   (let* ((key (agent-workspace--root project))
          (agents (agent-workspace-agents key))
-         (looping (or (seq-some #'agent-workspace--loop-active-p agents)
+         (looping (or (seq-some #'agent-workspace--dispatch-active-p agents)
                       (and agents (agent-workspace--steps-p key))))
          (watch (gethash key agent-workspace--beads-watches))
          (timer (plist-get watch :timer)))
@@ -138,7 +138,7 @@ watched."
       (let ((minutes agent-workspace-loop-check))
         (puthash key (plist-put watch :timer (and (numberp minutes) (> minutes 0)
                                                   (run-at-time (* 60 minutes) (* 60 minutes)
-                                                               #'agent-workspace--loop-look-all key 'poll)))
+                                                               #'agent-workspace--dispatch-look-all key 'poll)))
                  agent-workspace--beads-watches)))
      ((and timer (not looping))
       (cancel-timer timer)

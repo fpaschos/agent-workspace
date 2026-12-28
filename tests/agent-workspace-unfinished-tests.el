@@ -236,11 +236,11 @@ Then, without them, he's reminded; BODY before that."
   "A command of its running: not reminded, until it's over."
   (agent-workspace-test-unfinished--held (((symbol-function 'agent-workspace--background-p) (lambda (_) t)))))
 
-(ert-deftest agent-workspace-unfinished/not-while-its-loop-claims ()
-  "Its loop's bd command running: bd may have the issue as its own before the
-loop knows it, and gives it: not reminded of it."
+(ert-deftest agent-workspace-unfinished/not-while-an-issue-is-claimed-for-it ()
+  "An issue being claimed for it: bd may have it as its own already, before
+it's started on it: not reminded of it."
   (agent-workspace-test-unfinished--held
-      ((agent-workspace--loop-runs (let ((runs (make-hash-table :test #'eq)))
+      ((agent-workspace--dispatch-runs (let ((runs (make-hash-table :test #'eq)))
                                      (puthash ken (list :busy t) runs)
                                      runs)))))
 

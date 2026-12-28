@@ -30,8 +30,8 @@
 ;; nothing); when the issue isn't as it was read, whether the move
 ;; still holds (`agent-workspace-coordinator-make', which makes it); and which
 ;; ready issue goes to which free agent, with why for each that goes to none
-;; (`agent-workspace-coordinator-match', which changes nothing: the agents'
-;; loops, loops.el, still take their issues themselves).
+;; (`agent-workspace-coordinator-match', which changes nothing: dispatch.el
+;; gives them).
 ;;
 ;; How each thing is done is other files': reading the flows and an issue's
 ;; steps so far (flows.el), a step's labels (flow-prompt.el),
@@ -61,9 +61,10 @@
 ;; hand-back is an outcome of every step: the issue is open again, nobody's,
 ;; at the step it was at, for an agent that can't go on.
 ;;
-;; Four changes come of no outcome (CHANGED BY WHAT BECOMES OF ITS AGENT OR
-;; ITS BRANCH below): an issue given back, as its agent can't have it now; an
-;; agent's issues made its new name's; a merged branch's issue closed; one
+;; Five changes come of no outcome (CHANGED BY WHAT BECOMES OF ITS AGENT OR
+;; ITS BRANCH below): an issue claimed for an agent, by the coordinator or as
+;; you give it; one given back, as its agent can't have it now; an agent's
+;; issues made its new name's; a merged branch's issue closed; one
 ;; claimed for the coordinator itself, at a step that code does (steps.el).
 ;; Each is the same guarded command.  What's said of them, and whether one bd
 ;; failed is tried again, is their callers' (issues.el, worktree.el).
@@ -102,6 +103,10 @@
 (declare-function agent-workspace--bd-issue "agent-workspace-issues")
 (declare-function agent-workspace--bd-now "agent-workspace-issues")
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
+(declare-function agent-workspace--bd-give-back "agent-workspace-issues")
+(declare-function agent-workspace--dispatch-soon "agent-workspace-dispatch")
+(declare-function agent-workspace--give-back-end "agent-workspace-issues")
+(declare-function agent-workspace--holds-p "agent-workspace-issues")
 (declare-function agent-workspace--flow-again-words "agent-workspace-flows")
 (declare-function agent-workspace--flow-done "agent-workspace-flows")
 (declare-function agent-workspace--flow-files "agent-workspace-flows")
@@ -130,7 +135,8 @@
 (declare-function agent-workspace-room-moved "agent-workspace-room")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (defvar agent-workspace-flows-directory)
-;; roles.el's; scaling-decide.el's.
+;; issues.el's; roles.el's; scaling-decide.el's.
+(defvar agent-workspace-claim-timeout)
 (defvar agent-workspace--roles-checked)
 (defvar agent-workspace--scaling-rested)
 
@@ -847,6 +853,60 @@ and nobody's, nothing changed."
        (agent-workspace-room-moved project id :status 'in_progress :assignee agent-workspace-coordinator-name))
      (funcall callback result))))
 
+(defun agent-workspace-coordinator-claim-for (agent id callback &optional ask)
+  "Claim issue ID in bd for AGENT, as AGENT (BEADS_ACTOR its name), now.
+The one way an agent gets an issue, given by the coordinator or by you: in
+progress and AGENT's, so nobody else gets it meanwhile.  In the background;
+then CALLBACK with WHY and ISSUE.  WHY: nil once claimed (AGENT's already
+too), or with nothing to claim it in (no bd, its project's issues not tracked
+by Beads); else why not, in bd's words (another agent has it).  ISSUE: the
+issue claimed, bd's alist, its labels in it; nil if bd didn't say it.
+
+bd not answering in `agent-workspace-claim-timeout' seconds, stopped
+\(maybe after its write): asked what ID is now, so that it's never left
+claimed and not given.  In progress and AGENT's: claimed.  Else:
+\"bd didn't answer in 10s, and hadn't claimed it\".  No answer to that
+either: given back in the background (`agent-workspace--bd-give-back'),
+unless AGENT held it before (`agent-workspace--holds-p'), which stays
+AGENT's.
+
+A give-back of ID for AGENT not made yet is stopped first: made after,
+it would take ID from it.  The claim refused, it's tried again.
+
+ASK runs bd, called as `agent-workspace--bd-ask', the default, is."
+  (let ((ask (or ask #'agent-workspace--bd-ask))
+        (project (agent-workspace-agent-project agent))
+        (name (agent-workspace-agent-name agent))
+        (back (agent-workspace--give-back-end agent id))
+        (held (agent-workspace--holds-p agent id)))
+    (funcall
+     ask project name (list "update" id "--claim" "--json")
+     (lambda (result)
+       (pcase result
+         (`(timeout . ,_)
+          (funcall
+           ask project name (list "show" id "--json")
+           (lambda (shown)
+             (let ((issue (agent-workspace--bd-issue shown)))
+               (cond
+                ((and (equal (alist-get 'status issue) "in_progress")
+                      (equal (alist-get 'assignee issue) name))
+                 (funcall callback nil issue))
+                (issue
+                 (funcall callback (format "bd didn't answer in %ss, and hadn't claimed it" agent-workspace-claim-timeout)
+                          nil))
+                (t
+                 (when (or back (not held)) (agent-workspace--bd-give-back agent id))
+                 (funcall callback
+                          (format "bd didn't answer in %ss, nor to a look after: %s" agent-workspace-claim-timeout
+                                  (if (and held (not back)) (format "still %s's" name)
+                                    "its claim given back, if it made one"))
+                          nil)))))))
+         ((or 'nil `(0 . ,_)) (funcall callback nil (agent-workspace--bd-issue result)))
+         (`(,_ . ,output)
+          (when back (agent-workspace--bd-give-back agent id))
+          (funcall callback (agent-workspace--bd-why output) nil)))))))
+
 (defun agent-workspace-coordinator-rename (project was name)
   "Make the issues of PROJECT in progress and WAS's NAME's, waiting for bd.
 WAS: what the agent NAME was called.  Run as WAS, their holder.  One that's
@@ -953,7 +1013,8 @@ tried once more.  Then CALLBACK with nil, or with why it wasn't added."
 By the one who reported the outcome, or you.  The room doesn't say it again
 once the issues are fetched (`agent-workspace-room-moved').  What you were
 asked of the issue, where it was, is closed.  Where it is now may be a step
-the coordinator does itself: it looks (steps.el)."
+the coordinator does itself, or one of a free agent's: it looks (steps.el,
+dispatch.el)."
   (pcase-let* (((map :project :issue :by :outcome :flow :from :to :status :assignee :add :remove :why) move)
                (id (plist-get issue :id))
                (agent (and by (agent-workspace-agent by project))))
@@ -965,11 +1026,12 @@ the coordinator does itself: it looks (steps.el)."
     (agent-workspace--log-write project (list :kind 'move :agent (or by "you")
                                               :role (and agent (agent-workspace-agent-role agent))
                                               :issue id :outcome outcome :flow flow :from from :to to :why why))
-    (agent-workspace--steps-soon project)))
+    (agent-workspace--steps-soon project)
+    (agent-workspace--dispatch-soon project)))
 
 ;; ====== WHICH READY ISSUE GOES TO WHICH AGENT ======
-;; The order is the one the agents' loops take issues in: an agent's own first
-;; (one you assigned to it), then the one it left with changes not committed,
+;; Who gives them is dispatch.el.  The order: an agent's own first (one you
+;; assigned to it), then the one it left with changes not committed,
 ;; which its worktree is on still, then those nobody has, as bd ready lists
 ;; them.  Only the last are shared out between a role's agents.
 
@@ -1032,7 +1094,7 @@ and WHY are: `agent-workspace-coordinator-match'."
                                     name)))
      (t (cons 'role (format "no %s is free" role))))))
 
-(defun agent-workspace-coordinator-match (project issues &optional held)
+(defun agent-workspace-coordinator-match (project issues &optional held agents)
   "Work out which of ISSUES, PROJECT's ready ones, goes to which free agent.
 
 ISSUES: issue plists, in the order bd ready lists them, P0 first.  HELD: the
@@ -1041,6 +1103,7 @@ NAME can't have issue ID's, as another uses it, or has changes not committed
 on it.  For example, (\"demo-1\" \"bob\" \"task/demo-1 is ada's: it's working
 on it\").  git isn't asked here: ask it of the pairs, then call this again
 with what it held.
+AGENTS: those that may get one now, of the free ones; nil: every one.
 
 Return a plist:
 :pairs, those to make, an (ISSUE . AGENT) each, an agent in one at most;
@@ -1066,7 +1129,9 @@ nothing, and runs neither bd nor git."
                           issues))
          (free (agent-workspace--coordinator-free project))
          (left (unless (agent-workspace-paused-p project)
-                 (seq-filter #'agent-workspace-agent-loop free)))
+                 (seq-filter (lambda (agent)
+                               (and (agent-workspace-agent-loop agent) (or (null agents) (memq agent agents))))
+                             free)))
          (pairs nil))
     (cl-flet ((give (fits)
                 ;; Each issue not given yet, to the first agent left that

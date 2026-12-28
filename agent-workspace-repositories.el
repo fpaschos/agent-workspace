@@ -26,7 +26,7 @@
 ;; A role's other repositories: those its work changes besides its
 ;; project, each with the label that selects it (a role file's
 ;; repositories:, roles.el: agent-ui: ~/dev/agent-ui).  An agent of it given
-;; an issue (t, give, its loop, :issue as it's made) gets a worktree of each
+;; an issue (t, give, the coordinator, :issue as it's made) gets a worktree of each
 ;; repository the issue's labels name, as its own worktree goes on the
 ;; issue's branch (worktree.el's `agent-workspace--issue-branch-go-steps':
 ;; now, or as its next turn starts):
@@ -723,8 +723,8 @@ Its tidy, and the look at the issue it left.  In
 ;; (given back, killed, moved by you) with some on its branch goes to no other
 ;; agent: git has the branch in its worktree, which isn't taken from it
 ;; (`agent-workspace--branch-held-steps', `agent-workspace--repository-held').
-;; It's said once, as it leaves it, or as its turn ends; its loop takes that
-;; issue first, if it's still for its role (loops.el).
+;; It's said once, as it leaves it, or as its turn ends; it's given that
+;; issue first, if it's still for its role (dispatch.el).
 
 (defvar agent-workspace--issues-left (make-hash-table :test #'eq :weakness 'key)
   "The issue each agent had last, no longer its: (ISSUE . CHANGES).

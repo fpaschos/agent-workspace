@@ -61,7 +61,7 @@
 ;; A folder's commands are looked for too (AT WORK IN A FOLDER), whoever's
 ;; they are: a worktree one still runs in isn't taken (repositories.el).
 ;;
-;; Waiting, it isn't free for an issue (its loop takes none: loops.el), but
+;; Waiting, it isn't free for an issue (it's given none: dispatch.el), but
 ;; a message or an event reaches it as one at the desk (a prompt starts its
 ;; next turn).
 
@@ -545,10 +545,10 @@ AGENT's background work as now known (its sub-agents quiet
 some of it at work, it waits on it, looked at again in a few seconds;
 waiting, said again if its counts changed; none left, no longer
 followed, and back at the desk (or done, if you haven't looked since its
-turn's end).  Its look at its turn's end finding none: its loop looks for
-its next issue, and an issue you gave it meanwhile gets its fresh session
-\(both waited for that look: `agent-workspace--rested'); made for
-one job, it's reminded of it, or leaves; its crew paused, it sleeps."
+turn's end).  Its look at its turn's end finding none: the coordinator
+looks for its next issue, and an issue you gave it meanwhile gets its
+fresh session (both waited for that look: `agent-workspace--rested');
+made for one job, it's reminded of it, or leaves; its crew paused, it sleeps."
   (when-let* ((entry (gethash agent agent-workspace--background)))
     (plist-put entry :subagents
                (seq-filter (lambda (subagent) (< (- (float-time) (cdr subagent)) agent-workspace-quiet-turn))

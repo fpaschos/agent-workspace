@@ -537,7 +537,7 @@ signalled."
 
 ;; ====== A BRANCH FOR EACH PIECE OF WORK ======
 ;; In the agent's own worktree, opened as the work starts: an issue given to
-;; it (t, the room's offer, its loop, :issue as it's made: `agent-workspace-give'
+;; it (t, the room's offer, the coordinator, :issue as it's made: `agent-workspace-give'
 ;; in core.el), TYPE/ID-SLUG (fix/proj-18-minimaps-dividers-dont-line:
 ;; its title's first words, small ones dropped), from the main checkout's
 ;; branch as it is then. One of the issue's already there (TYPE/ID-..., any
@@ -1043,7 +1043,7 @@ issue's prompt, queued).  A user error if it can't be now
                               (agent-workspace-agent-project agent))))
 
 (iter-defun agent-workspace--issue-branch-take-steps (agent issue type title labels)
-  "The steps opening ISSUE's branch for AGENT's loop: nil, else why it's held.
+  "The steps opening ISSUE's branch, claimed for AGENT: nil, else why it's held.
 Another agent uses it still (`agent-workspace--issue-held-steps'): nothing
 changed.  TYPE, TITLE and LABELS: ISSUE's."
   (or (iter-yield-from (agent-workspace--issue-held-steps agent issue type title labels))
@@ -1055,7 +1055,8 @@ changed.  TYPE, TITLE and LABELS: ISSUE's."
 ISSUE, TYPE and TITLE: as it takes them, ISSUE's labels known
 \(`agent-workspace--issue-known').  THEN is called with WHY, nil or why it
 couldn't be, and HELD, nil unless TAKE: why another agent uses the branch
-still, nothing changed then (TAKE: (LABELS), ISSUE's, its loop taking it).
+still, nothing changed then (TAKE: (LABELS), ISSUE's, claimed for it by the
+coordinator).
 KNOWN: what git said of the project (`agent-workspace--git-known').
 BEFORE: called with a function of no argument once the branch is open, not
 when it couldn't be; THEN is called once BEFORE calls that one, which it
@@ -1115,22 +1116,27 @@ branch, holds changes not committed, or AGENT is in a turn."
   (unless (iter-yield-from (agent-workspace--branch-blocker-steps agent))
     (iter-yield-from (agent-workspace--rest-steps agent))))
 
-(iter-defun agent-workspace--issues-held-steps (agent issues)
-  "The steps finding those of ISSUES whose branch AGENT can't have yet.
-ISSUES: (ID TYPE TITLE LABELS) each.  One git can't be asked about stays."
+(iter-defun agent-workspace--pairs-held-steps (pairs)
+  "The steps finding those of PAIRS whose agent can't have the issue's branch.
+As `agent-workspace--pairs-held-then' has them."
   (let (held)
-    (dolist (issue issues)
-      (when (condition-case nil
-                (iter-yield-from (apply #'agent-workspace--issue-held-steps agent issue))
-              (error t))
-        (push issue held)))
+    (pcase-dolist (`(,issue . ,agent) pairs)
+      ;; git not saying: it's found, and said, as the branch is opened.
+      (when-let* ((why (condition-case nil
+                           (iter-yield-from (agent-workspace--issue-held-steps
+                                             agent (plist-get issue :id) (plist-get issue :type) (plist-get issue :title)
+                                             (plist-get issue :labels)))
+                         (error nil))))
+        (push (list (plist-get issue :id) (agent-workspace-agent-name agent) why) held)))
     (nreverse held)))
 
-(defun agent-workspace--issues-held-then (agent issues then)
-  "THEN called with those of ISSUES whose branch AGENT can't have yet.
-In the background (`agent-workspace--issues-held-steps')."
-  (agent-workspace--git-go (agent-workspace--issues-held-steps agent issues) (agent-workspace-agent-project agent)
-                           (lambda (why held) (funcall then (if why issues held)))))
+(defun agent-workspace--pairs-held-then (project pairs then)
+  "THEN called with those of PAIRS whose agent can't have the branch yet.
+PAIRS: (ISSUE . AGENT) of PROJECT each, ISSUE a plist.  Another agent uses it
+\(`agent-workspace--issue-held-steps'): (ID NAME WHY) each, NAME the agent's.
+In the background."
+  (agent-workspace--git-go (agent-workspace--pairs-held-steps pairs) project
+                           (lambda (_why held) (funcall then held))))
 
 (defun agent-workspace-branch-quiet (agent text)
   "TEXT, sent to AGENT, is no work of its own.

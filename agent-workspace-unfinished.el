@@ -37,8 +37,8 @@
 ;; raised, its background work runs, a message or an event is queued for it,
 ;; an issue is being claimed for it or given to it, its crew is paused, or
 ;; you're typing at its prompt.  It's looked at again once that's over.  Nor
-;; is it one you interrupted, or one that stopped on an error (its loop tries
-;; again: loops.el).
+;; is it one you interrupted, or one that stopped on an error (it's
+;; tried again: dispatch.el).
 ;;
 ;; bd says whether it holds an issue, asked as its turn ends.  An outcome that
 ;; is yours to follow (agents may not talk: finish.el) was reported, though
@@ -74,7 +74,7 @@
 (declare-function agent-workspace--issue "agent-workspace-issues")
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
 (declare-function agent-workspace--at-rest-p "agent-workspace-free")
-(declare-function agent-workspace--loop-get "agent-workspace-loops")
+(declare-function agent-workspace--dispatch-get "agent-workspace-dispatch")
 (declare-function agent-workspace--pulse-duration "agent-workspace-pulse")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
 (declare-function agent-workspace-once-p "agent-workspace-once")
@@ -197,10 +197,10 @@ After `agent-shell' is done with its turn: a message queued goes first."
   "Non-nil if AGENT's turn is over, and it waits for nothing.
 At rest (`agent-workspace--at-rest-p': its hand not raised, nothing in
 the background, queued or typed), its crew not paused, no event queued.
-Nor while its loop has a bd command running: a claim made in bd already is
-the agent's there before the loop knows it, and gives it the issue."
+Nor while the coordinator claims an issue for it: bd may have it as the
+agent's already, before it's started on it."
   (and (agent-workspace--at-rest-p agent)
-       (not (agent-workspace--loop-get agent :busy))
+       (not (agent-workspace--dispatch-get agent :busy))
        (agent-workspace-live-p agent)
        (not (agent-workspace-paused-p (agent-workspace-agent-project agent)))
        (not (seq-some (lambda (event) (equal (plist-get event :to) (agent-workspace-agent-name agent)))

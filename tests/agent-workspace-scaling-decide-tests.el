@@ -485,7 +485,7 @@ waits for nothing.  It names the agent that goes then; a limit says itself."
   (declare (indent 1))
   `(cl-letf (((symbol-function 'agent-workspace-roles) (lambda (&optional _) agent-workspace-test-decide--roles))
              ((symbol-function 'agent-workspace-flows) (lambda (&optional _) ,flows))
-             ((symbol-function 'agent-workspace--loop-active-p) #'agent-workspace-agent-loop)
+             ((symbol-function 'agent-workspace--dispatch-active-p) #'agent-workspace-agent-loop)
              (agent-workspace--scaling-rested (make-hash-table :test #'eq)))
      ,@body))
 
@@ -590,7 +590,7 @@ running.  Its loop off, holding an issue: not to start.  Its loop about to
 try it again: starting.  An issue an agent just took isn't ready any more,
 though the issues were fetched before."
   (agent-workspace-test-decide nil
-    (let* ((agent-workspace--loop-runs (make-hash-table :test #'eq))
+    (let* ((agent-workspace--dispatch-runs (make-hash-table :test #'eq))
            (ada (agent-workspace-test-decide--agent "ada" "builder" 'stuck))
            (ken (agent-workspace-test-decide--agent "ken" "builder" 'asleep))
            (data (list :ready (list (agent-workspace-test-decide--issue "b-1" "builder" "build" 90)
@@ -605,9 +605,9 @@ though the issues were fetched before."
         (setf (agent-workspace-agent-loop ada) t
               (agent-workspace-agent-loop ken) t)
         (should (equal (funcall figures :startable :running :up :starting) '(("ken" "ada") 0 0 0)))
-        (agent-workspace--loop-put ada :timer 'soon)
+        (agent-workspace--dispatch-put ada :timer 'soon)
         (should (equal (funcall figures :startable :running :up :starting) '(("ken") 1 1 1)))
-        (agent-workspace--loop-put ada :timer nil)
+        (agent-workspace--dispatch-put ada :timer nil)
         (setf (agent-workspace-agent-issue ada) "b-1")
         (should (equal (funcall figures :startable :running :starting :ready) '(("ken") 1 0 1)))))))
 

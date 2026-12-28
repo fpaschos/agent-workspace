@@ -539,7 +539,7 @@ starts: its failures forgotten."
           (agent-workspace-test-act--look project)
           (let ((ada (car (agent-workspace-test-act--crew project)))
                 (scaling (lambda () (seq-filter (lambda (text) (string-search "scaling tries" text)) (funcall failures)))))
-            (agent-workspace-test-act--wait (lambda () (agent-workspace--loop-get ada :stopped)))
+            (agent-workspace-test-act--wait (lambda () (agent-workspace--dispatch-get ada :stopped)))
             (dotimes (_ 3) (agent-workspace-test-act--look project))
             (should (equal (agent-workspace-test-act--crew project) (list ada)))
             (should (= (length (funcall scaling)) 1))
@@ -674,11 +674,19 @@ alone, so that their waits are known."
 
 ;; ====== ONE FEWER ======
 
+(defun agent-workspace-test-act--looked (agent)
+  "Wait for no look at AGENT's project's issues, nor an issue on its way to it."
+  (agent-workspace-test-act--wait
+   (lambda ()
+     (not (or (agent-workspace--dispatch-get agent :busy)
+              (seq-some (lambda (key) (agent-workspace--dispatch-look-get (agent-workspace-agent-project agent) key))
+                        '(:timer :work :again)))))))
+
 (defun agent-workspace-test-act--idle (project name &optional minutes role)
   "An agent NAME of PROJECT, yours, a builder (or ROLE), idle for MINUTES (120)."
   (let ((agent (agent-workspace-test-act--settled (agent-workspace-create :role (or role "builder") :name name))))
     (agent-workspace-test-act--wait (lambda () (eq (agent-workspace-agent-state agent) 'nap)))
-    (agent-workspace-test-act--wait (lambda () (not (agent-workspace--loop-get agent :busy))))
+    (agent-workspace-test-act--looked agent)
     (ignore project)
     (puthash agent (- (float-time) (* 60 (or minutes 120))) agent-workspace--scaling-rested)
     agent))
@@ -910,7 +918,7 @@ long, they stay, the one above it goes.  A limit that stops it: said once."
       (dolist (agent (agent-workspace-test-act--crew project))
         (agent-workspace-test-act--settled agent)
         (agent-workspace-test-act--wait (lambda () (eq (agent-workspace-agent-state agent) 'nap)))
-        (agent-workspace-test-act--wait (lambda () (not (agent-workspace--loop-get agent :busy))))
+        (agent-workspace-test-act--looked agent)
         (puthash agent (- (float-time) 7200) agent-workspace--scaling-rested))
       (agent-workspace-test-act--idle project "zed" 300)
       (agent-workspace-test-act--fetch project)

@@ -161,7 +161,7 @@ loops as they were, the ready issue taken."
       (dolist (agent (list ken ada))
         (agent-workspace-loop-set agent t))
       (setq id (agent-workspace-test-pause--issue project "close: next"))
-      (agent-workspace--loop-look-all project)
+      (agent-workspace--dispatch-look-all project)
       (should (eq (agent-workspace-agent-state ken) 'working))
       (write-region "" nil over nil 'silent)
       (agent-workspace-test-pause--state '(asleep) ken)
@@ -182,18 +182,19 @@ loops as they were, the ready issue taken."
                        "▶ Resume: the crew goes on, paused <1m"))))))
 
 (ert-deftest agent-workspace-pause/a-claim-on-its-way-is-given-back ()
-  "An issue a loop was claiming as its crew is paused is open again."
+  "An issue being claimed for an agent as its crew is paused is open again."
   (agent-workspace-test-pause "claim"
     (let ((ken (agent-workspace-test-pause--make "ken"))
           (id (agent-workspace-test-pause--issue project "hold: it")))
       (agent-workspace-loop-set ken t)
-      (agent-workspace--loop-look ken)
-      (should (agent-workspace--loop-get ken :busy))
+      (agent-workspace--dispatch-look project)
+      (agent-workspace-test-pause--wait (lambda () (agent-workspace--dispatch-get ken :busy)))
       (agent-workspace-crew-pause project)
-      (agent-workspace-test-pause--wait (lambda () (not (agent-workspace--loop-get ken :busy))))
+      (agent-workspace-test-pause--wait (lambda () (not (agent-workspace--dispatch-get ken :busy))))
       (agent-workspace-test-pause--wait
        (lambda () (member (agent-workspace-test-pause--bd project id) '(("open") ("open" . "")))))
-      (should (eq (agent-workspace-agent-state ken) 'asleep))
+      ;; It sleeps once the claim is over.
+      (agent-workspace-test-pause--state '(asleep) ken)
       (should-not (agent-workspace-test-pause--prompts "ken")))))
 
 (ert-deftest agent-workspace-pause/text-typed-is-not-lost ()

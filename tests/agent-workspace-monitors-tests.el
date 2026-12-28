@@ -1627,7 +1627,7 @@ Its own message, no one else's: what it's about isn't added under it."
       (should-not sent)
       (agent-workspace-test-monitors--run project (+ t0 300))
       (should (equal sent
-                     '(("grace" . "Monitor stuck-on-leftover: your turn is over, but you left something running in the background, and it keeps your loop from taking your next issue. Stop it unless it's still needed, and say which."))))
+                     '(("grace" . "Monitor stuck-on-leftover: your turn is over, but you left something running in the background, and you're given no other issue until it ends. Stop it unless it's still needed, and say which."))))
       (should (string-prefix-p "grace waiting 5m on 1 command: sent grace: Monitor stuck-on-leftover: "
                                (car (last (agent-workspace-test-monitors--texts said))))))))
 

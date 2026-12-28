@@ -184,7 +184,7 @@ naming the main branch, and for an issue."
   (agent-workspace-test-session--with-crew "asked-once"
     (let ((roles agent-workspace-role-function))
       (cl-letf (((symbol-function 'agent-workspace--bd-claim) #'ignore)
-                ((symbol-function 'agent-workspace--bd-claim-then) (lambda (_agent _id then) (funcall then nil nil)))
+                ((symbol-function 'agent-workspace-coordinator-claim-for) (lambda (_agent _id then &optional _) (funcall then nil nil)))
                 (agent-workspace-role-function
                  (lambda (&rest args)
                    (append '(:instructions "Merge into {main-branch}.") (apply roles args)))))
@@ -245,7 +245,7 @@ nothing sent: neither the issue's prompt nor one given in its place."
   (agent-workspace-test-session--with-crew "issue-given-back"
     (let ((back nil))
       (cl-letf (((symbol-function 'agent-workspace--bd-claim) #'ignore)
-                ((symbol-function 'agent-workspace--bd-claim-then) (lambda (_agent _id then) (funcall then nil nil)))
+                ((symbol-function 'agent-workspace-coordinator-claim-for) (lambda (_agent _id then &optional _) (funcall then nil nil)))
                 ((symbol-function 'agent-workspace--bd-give-back) (lambda (_agent id &rest _) (push id back))))
         (pcase-dolist (`(,name . ,args) '(("ada") ("ken" :prompt "Look at demo-1")))
           (setq back nil)
@@ -340,7 +340,7 @@ of its own, the issue given back, and why."
     (agent-workspace-test-session--git "switch" "-q" "-c" "fix/demo-1-lexer")
     (let ((back nil))
       (cl-letf (((symbol-function 'agent-workspace--bd-claim) #'ignore)
-                ((symbol-function 'agent-workspace--bd-claim-then) (lambda (_agent _id then) (funcall then nil nil)))
+                ((symbol-function 'agent-workspace-coordinator-claim-for) (lambda (_agent _id then &optional _) (funcall then nil nil)))
                 ((symbol-function 'agent-workspace--bd-give-back) (lambda (_agent id &rest _) (push id back))))
         (let ((said (funcall (cdr (agent-workspace-test-session--making
                                    "ada" :issue "demo-1" :issue-title "Lexer" :issue-type "bug")))))
@@ -369,7 +369,7 @@ worktree, no branch, and it says why.  Its issue is given back."
                                                     :type 'user-error))))
         (nothing-left)
         (cl-letf (((symbol-function 'agent-workspace--bd-claim) #'ignore)
-                ((symbol-function 'agent-workspace--bd-claim-then) (lambda (_agent _id then) (funcall then nil nil)))
+                ((symbol-function 'agent-workspace-coordinator-claim-for) (lambda (_agent _id then &optional _) (funcall then nil nil)))
                   ((symbol-function 'agent-workspace--bd-give-back) (lambda (_agent id &rest _) (push id back))))
           (let ((said (funcall (cdr (agent-workspace-test-session--making "ada" :issue "demo-1" :issue-title "it")))))
             (should (= (length said) 1))
@@ -1142,7 +1142,7 @@ that's no turn of yours (doom-pbk.168)."
 
 (ert-deftest agent-workspace-session/kill ()
   "Killed: gone home, its session and process gone, its worktree kept, the
-issue you gave it no longer its (given back in bd: test-agent-workspace-loops.el)."
+issue you gave it no longer its (given back in bd: test-agent-workspace-dispatch.el)."
   (agent-workspace-test-session--with-crew "kill"
     (let* ((agent (agent-workspace-test-session--create "ada"))
            (buffer (agent-workspace-agent-buffer agent))

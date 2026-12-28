@@ -208,7 +208,7 @@ its role files checked once."
 ;; asked anew; put to sleep, killed, forgotten: not started; sent something,
 ;; given an issue: once it started (`agent-workspace--once-started').
 
-(defvar agent-workspace--loop-starting)
+(defvar agent-workspace--dispatch-starting)
 (defvar agent-workspace--pause-own)
 
 (defun agent-workspace--start-asks-p (agent)
@@ -230,7 +230,7 @@ is now, then."
   (let ((id (agent-workspace-agent-issue agent))
         (entry (list :then (plist-get (gethash agent agent-workspace--starts-asked) :then) :stop #'ignore))
         (why agent-workspace--restart-why)
-        (looping (bound-and-true-p agent-workspace--loop-starting))
+        (looping (bound-and-true-p agent-workspace--dispatch-starting))
         (own (bound-and-true-p agent-workspace--pause-own)))
     (agent-workspace--stop agent 'waking)
     (puthash agent entry agent-workspace--starts-asked)
@@ -244,7 +244,7 @@ is now, then."
                          ;; Its issue another by now: asked again.
                          (let ((agent-workspace--issue-known known)
                                (agent-workspace--restart-why why)
-                               (agent-workspace--loop-starting looping)
+                               (agent-workspace--dispatch-starting looping)
                                (agent-workspace--pause-own own))
                            (agent-workspace--start agent))
                        (agent-workspace--start-asked-end agent)))))))
@@ -981,7 +981,7 @@ agents or wait for them.")
                ;; A lead takes no issues.
                (if (plist-get role :leads)
                    ""
-                 (format " You hold one issue at a time: the one the crew gave you (your loop, or the \
+                 (format " You hold one issue at a time: the one the crew gave you (its coordinator, or the \
 user with t or give), claimed for you already. While you hold it, never take another \
 yourself. When another must come first, say so, in your answer or with your hand \
 raised: finish the one you hold or hand it back (%s finish --outcome hand-back \
@@ -1058,7 +1058,7 @@ its agent raises its hand, asking it.  In
   "In an agent's session: the prompts the app sent it (`agent-workspace-send')
 not submitted yet.  The room says what you send in a session as yours
 \(room.el), not these: it said them already (a message from its compose
-line), or they aren't yours (an issue given, a loop's next one, an event).
+line), or they aren't yours (an issue given, an event).
 Those of a queue removed go (`agent-workspace--queue-removed-a'), and those
 of a prompt steered, never said submitted
 \(`agent-workspace--steer-request-a').")
@@ -1332,7 +1332,7 @@ nil when what runs isn't known (`agent-workspace--system-processes')."
 
 (defvar agent-workspace--processes-listed nil
   "Each pid's children's, just listed in the background, or nil.
-Bound while an agent's loop starts its session again
+Bound while the coordinator starts its session again
 \(`agent-workspace--processes-then'): the one it stops finds its processes
 there, the system's not asked one by one while Emacs waits.")
 

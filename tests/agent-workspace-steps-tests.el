@@ -347,7 +347,7 @@ One of another's waits."
     (should-not agent-workspace-test-steps--posts)
     (agent-workspace-test-steps--bd "sam" "update" "demo-1" "--remove-label" "review" "--add-label" "step:merge")
     ;; What the watch of .beads calls.
-    (agent-workspace--loop-look-all project)
+    (agent-workspace--dispatch-look-all project)
     (agent-workspace-test-steps--rest project)
     (should (equal (mapcar (lambda (id) (car (agent-workspace-test-steps--now id))) '("demo-1" "demo-2"))
                    '("closed" "in_progress")))

@@ -3,17 +3,17 @@
 ;;; Commentary:
 
 ;; agent-workspace-beads-watch.el: one watch of a project's .beads for its app
-;; and its loops, the app's issue list fetched again as it changes.  Batch
+;; and its agents' loops, the app's issue list fetched again as it changes.  Batch
 ;; Emacs gets no file-notify events: a change to .beads is the watch's
 ;; callback, called.
 
 ;;; Code:
 
 (require 'agent-workspace-test-helper)
-(require 'agent-workspace-loops-helper)
+(require 'agent-workspace-dispatch-helper)
 
 ;; An older version's, as its test has it.
-(declare-function agent-workspace--loop-notify-event "agent-workspace-loops")
+(declare-function agent-workspace--loop-notify-event "agent-workspace-dispatch")
 
 (ert-deftest agent-workspace-beads-watch/one-watch-for-the-app-and-the-loops ()
   "A project's .beads watched while its app is open or an agent of it loops,
@@ -27,7 +27,7 @@ watched once neither, its look cancelled."
          (notified 0)
          (watch (lambda () (gethash root agent-workspace--beads-watches))))
     (cl-letf (((symbol-function 'agent-workspace-agents) (lambda (_project) (list 'ada)))
-              ((symbol-function 'agent-workspace--loop-active-p) (lambda (_agent) looping))
+              ((symbol-function 'agent-workspace--dispatch-active-p) (lambda (_agent) looping))
               ((symbol-function 'agent-workspace--app) (lambda (_project) open))
               ((symbol-function 'agent-workspace--beads-notify) (lambda (&rest _) (cl-incf notified))))
       (agent-workspace--beads-watch-update root)
@@ -101,7 +101,7 @@ shell (the watch's callback, called) in its issue list a moment later, no
 gr, no agent's turn; a burst of changes, one fetch; an agent's bd command
 in the burst, one fetch, noted as that agent's.  The app closed (its crew
 empty): not watched, its file watches removed."
-  (agent-workspace-test-loops--with-crew "app-list"
+  (agent-workspace-test-dispatch--with-crew "app-list"
     (agent-workspace-test-frame-size 220 40)
     (let* ((agent-workspace--apps (make-hash-table :test #'equal))
            ;; Its debounce, as it is: what's tested.
@@ -131,7 +131,7 @@ empty): not watched, its file watches removed."
               (should (gethash root agent-workspace--beads-watches))
               (should (member ".beads" (mapcar #'file-name-nondirectory made)))
               ;; Its first fetch, as it opened: no issue yet.
-              (should (agent-workspace-test-loops--wait
+              (should (agent-workspace-test-dispatch--wait
                        (lambda () (let ((buffer (agent-workspace--issues-buffer project)))
                                     (and (buffer-local-value 'agent-workspace--issues-data buffer)
                                          (not (buffer-local-value 'agent-workspace--issues-pending buffer)))))
@@ -141,20 +141,20 @@ empty): not watched, its file watches removed."
               ;; Filed from a shell, a burst of changes: fetched once, after
               ;; the watch's debounce.
               (setq fetches nil)
-              (let ((id (agent-workspace-test-loops--issue project "filed from a shell" "build" 2)))
+              (let ((id (agent-workspace-test-dispatch--issue project "filed from a shell" "build" 2)))
                 (dotimes (_ 3) (agent-workspace--beads-changed root))
-                (agent-workspace-test-loops--sleep 0.5)
+                (agent-workspace-test-dispatch--sleep 0.5)
                 (should-not fetches)
-                (should (agent-workspace-test-loops--wait (lambda () (member id (funcall ids))) 20))
-                (agent-workspace-test-loops--sleep 1.5)
+                (should (agent-workspace-test-dispatch--wait (lambda () (member id (funcall ids))) 20))
+                (agent-workspace-test-dispatch--sleep 1.5)
                 (should (equal fetches '(nil))))
               ;; An agent's bd command in the burst: one fetch, its.
               (setq fetches nil)
               (agent-workspace--beads-changed root)
               (agent-workspace--issues-refresh-soon project "ada")
               (agent-workspace--beads-changed root)
-              (should (agent-workspace-test-loops--wait (lambda () fetches) 5))
-              (agent-workspace-test-loops--sleep 1.5)
+              (should (agent-workspace-test-dispatch--wait (lambda () fetches) 5))
+              (agent-workspace-test-dispatch--sleep 1.5)
               (should (equal fetches '("ada"))))
           (agent-workspace--close-app project))
         (should-not (gethash root agent-workspace--beads-watches))
@@ -162,7 +162,7 @@ empty): not watched, its file watches removed."
         (should (seq-set-equal-p removed (number-sequence 1 (length made))))))))
 
 (ert-deftest agent-workspace-beads-watch/loaded-over-an-older-version ()
-  "Loaded into an Emacs whose crew is at work, loops.el having watched its
+  "Loaded into an Emacs whose crew is at work, an older version having watched its
 project: the same watch, none made beside it.  Its events, the older
 version's function called, are this one's: a look to come, its file
 replaced watched again, once.  Its app closed: nothing watched."
@@ -191,7 +191,7 @@ replaced watched again, once.  Its app closed: nothing watched."
                 ((symbol-function 'agent-workspace--issues-refresh-soon) #'ignore))
         (unwind-protect
             (let ((agent-workspace--beads-watches
-                   (agent-workspace-test-loops--load-over
+                   (agent-workspace-test-dispatch--load-over
                     "agent-workspace-beads-watch" 'agent-workspace--beads-watches 'agent-workspace--loop-watches watches
                     'agent-workspace--loop-notify-event 'agent-workspace--loop-changed)))
               (should (eq agent-workspace--beads-watches watches))
@@ -209,7 +209,7 @@ replaced watched again, once.  Its app closed: nothing watched."
               (agent-workspace--beads-watch-update root)
               (should-not live)
               (should-not (gethash root watches)))
-          (agent-workspace-test-loops--forget 'agent-workspace--loop-notify-event 'agent-workspace--loop-changed))))))
+          (agent-workspace-test-dispatch--forget 'agent-workspace--loop-notify-event 'agent-workspace--loop-changed))))))
 
 (provide 'agent-workspace-beads-watch-tests)
 

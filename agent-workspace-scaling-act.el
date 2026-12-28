@@ -64,7 +64,7 @@
 ;; (flow-scaling.el).
 ;;
 ;; A FAILURE
-;; An agent that can't be made, or one started that's stuck (its loop's own
+;; An agent that can't be made, or one started that's stuck (the coordinator's
 ;; tries over) or gone before it took an issue or napped: said, and the
 ;; role's next try waits 10 minutes, then 20, 40, an hour at most, till one
 ;; starts well.  The next try starts that same agent again.
@@ -86,12 +86,12 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--flow-pane-scaling-looked "agent-workspace-flow-pane")
 (declare-function agent-workspace--log-write "agent-workspace-log")
-(declare-function agent-workspace--loop-get "agent-workspace-loops")
+(declare-function agent-workspace--dispatch-get "agent-workspace-dispatch")
 (declare-function agent-workspace--scaling-leave "agent-workspace-scaling-remove")
 (declare-function agent-workspace--scaling-pass-on "agent-workspace-scaling-remove")
 (declare-function agent-workspace--start "agent-workspace-session")
 (declare-function agent-workspace-crew-save "agent-workspace-saved")
-(declare-function agent-workspace-loop-set "agent-workspace-loops")
+(declare-function agent-workspace-loop-set "agent-workspace-dispatch")
 (declare-function agent-workspace-pool-name "agent-workspace-new")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
@@ -193,7 +193,7 @@ NAME: the agent that didn't start, or nil if none was made."
 (defun agent-workspace--scaling-tries-look (project now)
   "How PROJECT's agents last started do at NOW.
 One that took an issue, napped or works: well, its role's failures
-forgotten.  One stuck, its loop not trying it again, or whose session
+forgotten.  One stuck, not to be tried again, or whose session
 ended: failed.  Else it's still to be seen."
   (pcase-dolist (`(,role . ,try) (agent-workspace--scaling-get project :tries))
     (when-let* ((agent (plist-get try :agent)))
@@ -203,7 +203,7 @@ ended: failed.  Else it's still to be seen."
          ((not (memq agent (agent-workspace-agents project)))
           (agent-workspace--scaling-role-put project :tries role nil))
          ((and (eq state 'stuck) (not (agent-workspace-agent-issue agent)))
-          (unless (agent-workspace--loop-get agent :timer)
+          (unless (agent-workspace--dispatch-get agent :timer)
             (agent-workspace--scaling-failed project role (agent-workspace-agent-name agent)
                                              (or (agent-workspace-agent-error agent) "stuck") now)))
          ((eq state 'home)

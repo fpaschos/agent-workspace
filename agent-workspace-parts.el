@@ -91,7 +91,7 @@
   (require 'agent-workspace-beads-watch)
   (require 'agent-workspace-give)
   (require 'agent-workspace-start-issue)
-  (require 'agent-workspace-loops)
+  (require 'agent-workspace-dispatch)
   (require 'agent-workspace-saved)
   (require 'agent-workspace-scaling)
   (require 'agent-workspace-scaling-decide)

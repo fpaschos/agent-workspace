@@ -68,7 +68,7 @@
 ;;   }
 ;;
 ;; What each agent is (its name, role, colour; its model and mode when not its
-;; role's; whether it's asleep; whether it loops (loops.el); whether scaling
+;; role's; whether it's asleep; whether its loop is on (dispatch.el); whether scaling
 ;; added it (scaling.el); whether it's pinned (pins.el); its kind when not
 ;; Claude Code; its open panels, by name, never their data), the favourites
 ;; (favourites.el: their names in the order marked, only once one was marked
@@ -88,7 +88,7 @@
 ;; its panels close).  When the app opens with no
 ;; crew running, every agent in it starts again, fresh, in its worktree, with
 ;; its role as it is now, its panels opened again there; asleep ones stay
-;; asleep, looping ones take the next ready issue (with `agent-workspace-loop'
+;; asleep, looping ones are given the next ready issue (with `agent-workspace-loop'
 ;; nil they're asleep: reopening never starts work by itself; woken, they
 ;; loop); the others wait for you.  An agent made while it doesn't run
 ;; (M-x, cmd, Lisp: no app) is written beside them, the rest kept as it was,
@@ -139,7 +139,7 @@
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 (declare-function agent-workspace--talk-set "agent-workspace-messages")
 (declare-function agent-workspace-agent-panel-names "agent-workspace-panels")
-(declare-function agent-workspace-loop-set "agent-workspace-loops")
+(declare-function agent-workspace-loop-set "agent-workspace-dispatch")
 (declare-function agent-workspace--once-recover "agent-workspace-once")
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-pin "agent-workspace-pins")

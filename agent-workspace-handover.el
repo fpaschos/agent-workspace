@@ -42,7 +42,7 @@
 ;; role's to the next one's, the issue open again and unassigned, handed on
 ;; or sent back.  Beads' history says who did what.  The first free agent of that role
 ;; takes it: the room offers it you ([Give it to ken], once per issue, when one
-;; is free), or it takes it itself with its loop on.  Claiming is bd's,
+;; is free), or the coordinator gives it one whose loop is on.  Claiming is bd's,
 ;; atomic: two agents never get the same issue.  The room says each hand-over
 ;; (room.el, as the issue changed: its label moved, open again).
 ;;
@@ -267,7 +267,8 @@ another role (or back to an agent).")
 
 (defvar agent-workspace-offer-skip-functions nil
   "Called with an agent:
-non-nil if it's never offered an issue (it takes them itself: its loop).")
+non-nil if it's never offered an issue (its loop on: the coordinator gives
+it them).")
 
 (defun agent-workspace--issues-data (project)
   "PROJECT's issues as last fetched (the issue list's), or nil."
@@ -353,7 +354,7 @@ since, and nobody's (or the agent NAME's: assigned to it)."
 (defun agent-workspace--ready-given (project id name)
   "PROJECT's ready issue ID (as last fetched)
 marked given to the agent NAME until it's fetched again: not offered to
-another meanwhile, its offer's button gone, nor taken by a loop."
+another meanwhile, its offer's button gone."
   (when-let* ((ready (seq-find (lambda (ready) (equal (plist-get ready :id) id))
                                (plist-get (agent-workspace--issues-data project) :ready))))
     (plist-put ready :assignee name)

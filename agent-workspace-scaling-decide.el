@@ -82,9 +82,9 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-reached "agent-workspace-flows")
-(declare-function agent-workspace--loop-active-p "agent-workspace-loops")
+(declare-function agent-workspace--dispatch-active-p "agent-workspace-dispatch")
 (declare-function agent-workspace--at-rest-p "agent-workspace-free")
-(declare-function agent-workspace--loop-get "agent-workspace-loops")
+(declare-function agent-workspace--dispatch-get "agent-workspace-dispatch")
 (declare-function agent-workspace--scaling-tried-until "agent-workspace-scaling-act")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-once-p "agent-workspace-once")
@@ -123,28 +123,28 @@ assigned to it)."
                 (append (plist-get data :doing) (plist-get data :ready)))))
 
 (defun agent-workspace--scaling-free-p (agent data)
-  "Non-nil if AGENT's loop would take an issue of its role's queue now.
-Its loop on, at rest as its loop has it, holding no issue of DATA's, the
+  "Non-nil if AGENT would be given an issue of its role's queue now.
+Its loop on, at rest (free.el), holding no issue of DATA's, the
 issues as fetched.  Done with its turn, its issue still in progress (it
-asked you something in its reply, say), it isn't: its loop waits for you."
-  (and (agent-workspace--loop-active-p agent)
+asked you something in its reply, say), it isn't: it waits for you."
+  (and (agent-workspace--dispatch-active-p agent)
        (agent-workspace--at-rest-p agent)
        (not (agent-workspace--scaling-holds-p agent data))))
 
 (defun agent-workspace--scaling-startable-p (agent data)
-  "Non-nil if AGENT doesn't run, and once started again takes an issue itself.
-Asleep, or stuck (its session didn't start, its loop stopped), its loop on
-and holding no issue of DATA's.  Not one its loop tries again in a moment."
+  "Non-nil if AGENT doesn't run, and once started again is given an issue.
+Asleep, or stuck (its session didn't start, too many failures), its
+loop on and holding no issue of DATA's.  Not one tried again in a moment."
   (and (agent-workspace-agent-loop agent)
        (memq (agent-workspace-agent-state agent) '(asleep stuck))
-       (not (agent-workspace--loop-get agent :timer))
+       (not (agent-workspace--dispatch-get agent :timer))
        (not (agent-workspace--scaling-holds-p agent data))))
 
 (defun agent-workspace--scaling-starting-p (agent)
-  "Non-nil if AGENT starts: waking, or tried again by its loop in a moment."
+  "Non-nil if AGENT starts: waking, or tried again in a moment."
   (pcase (agent-workspace-agent-state agent)
     ('waking t)
-    ('stuck (and (not (agent-workspace-agent-issue agent)) (agent-workspace--loop-get agent :timer) t))))
+    ('stuck (and (not (agent-workspace-agent-issue agent)) (agent-workspace--dispatch-get agent :timer) t))))
 
 (defun agent-workspace--scaling-up (agents data)
   "How many of AGENTS run: not asleep, nor stuck and to be started again.

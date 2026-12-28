@@ -37,7 +37,7 @@
 ;;                    interrupted told to go on with their issue.  One that
 ;;                    slept before stays asleep.
 ;;
-;; While paused, no loop takes an issue (loops.el), the coordinator starts no
+;; While paused, the coordinator gives no issue (dispatch.el) and starts no
 ;; step of a flow that code does (steps.el), scaling does nothing
 ;; (scaling-act.el), no monitor fires (monitors.el), and the messages
 ;; between agents and the events from outside wait (inbox.el): each asks
@@ -84,9 +84,9 @@
 (declare-function agent-workspace--inbox-waiting "agent-workspace-inbox")
 (declare-function agent-workspace-event-text "agent-workspace-inbox")
 (declare-function agent-workspace--beads-p "agent-workspace-beads-watch")
-(declare-function agent-workspace--loop-get "agent-workspace-loops")
+(declare-function agent-workspace--dispatch-get "agent-workspace-dispatch")
 (declare-function agent-workspace--queued-p "agent-workspace-free")
-(declare-function agent-workspace--loop-soon "agent-workspace-loops")
+(declare-function agent-workspace--dispatch-soon "agent-workspace-dispatch")
 (declare-function agent-workspace--typed-p "agent-workspace-free")
 (declare-function agent-workspace--used-p "agent-workspace-free")
 (declare-function agent-workspace--beads-watch-update "agent-workspace-beads-watch")
@@ -107,7 +107,7 @@
 
 (defvar agent-workspace--event-turns)
 (defvar agent-workspace--given)
-(defvar agent-workspace--loop-starting)
+(defvar agent-workspace--dispatch-starting)
 (defvar agent-workspace--sent)
 (defvar agent-workspace--crew-loading)
 
@@ -298,13 +298,13 @@ app sent it as it started too; one not there yet, those kept for it."
 (defun agent-workspace--pause-at-work-p (agent)
   "Non-nil if AGENT works still: it goes to sleep once it's done.
 In a turn, its hand raised, waking up or waiting on its background work;
-stuck, its loop trying again; at rest, but a prompt, an issue
+stuck, to be tried again; at rest, but a prompt, an issue
 you gave it or a result on its way to it, or its one job not over."
   (pcase (agent-workspace-agent-state agent)
     ((or 'waking 'working 'hand 'waiting) t)
     ('stuck (and (agent-workspace-agent-loop agent)
-                 (or (agent-workspace-agent-issue agent) (agent-workspace--loop-get agent :timer))
-                 (not (agent-workspace--loop-get agent :stopped))))
+                 (or (agent-workspace-agent-issue agent) (agent-workspace--dispatch-get agent :timer))
+                 (not (agent-workspace--dispatch-get agent :stopped))))
     ((or 'desk 'done 'nap)
      (and (or (agent-workspace--background-p agent)
               (agent-workspace--pause-prompts agent)
@@ -700,9 +700,7 @@ what bd said of those of the agents interrupted, ((NAME . KNOWN)...)."
                       (let ((agent-workspace--issue-known (cdr (assoc (plist-get entry :name) known))))
                         (agent-workspace--pause-wake agent entry doing))))
                   (append interrupted (seq-difference entries interrupted #'eq)))))
-      (dolist (agent (agent-workspace-agents project))
-        (when (and (agent-workspace-agent-loop agent) (agent-workspace-live-p agent))
-          (agent-workspace--loop-soon agent)))
+      (agent-workspace--dispatch-soon project)
       (agent-workspace--beads-watch-update project)
       (agent-workspace--inbox-deliver project)
       (agent-workspace--scaling-soon project)
@@ -763,7 +761,7 @@ too, unless it was interrupted.  Gone home: no longer the pause's.  In
                (not (agent-workspace--pause-exempt-p agent)))
       (pcase new
         ('waking
-         (when (and (memq old '(asleep home stuck)) (not agent-workspace--loop-starting))
+         (when (and (memq old '(asleep home stuck)) (not agent-workspace--dispatch-starting))
            (agent-workspace--pause-note
             agent :yours t
             :how (or (plist-get (agent-workspace--pause-entry agent) :how)
@@ -776,11 +774,11 @@ too, unless it was interrupted.  Gone home: no longer the pause's.  In
 
 (defun agent-workspace--pause-changed-h (agent what)
   "AGENT's WHAT changed while its crew is paused: looked at in a moment.
-One made: yours, unless an agent made it for its job.  In
-`agent-workspace-change-functions'."
+An issue no longer on its way to it too: it can sleep.  One made: yours,
+unless an agent made it for its job.  In `agent-workspace-change-functions'."
   (let ((project (agent-workspace-agent-project agent)))
     ;; Its crew closed (none of its agents left): kept as it closed.
-    (when (and (memq what '(created state session issue loop role forgotten))
+    (when (and (memq what '(created state session issue giving loop role forgotten))
                (agent-workspace-agents project)
                (agent-workspace-paused-p project))
       (pcase what

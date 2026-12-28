@@ -1,6 +1,6 @@
 ;;; idle-too-long.eld --- Starter monitor: the lead and the scribe started again, fresh, after 10 minutes at rest -*- mode: lisp-data -*-
 ;;
-;; The roles that never loop through issues, the lead and the scribe, keep
+;; The roles that are given no issues, the lead and the scribe, keep
 ;; one conversation for as long as they run, and each of their turns reads
 ;; all of it again: it only grows, and so does what each turn costs.  Once
 ;; at the desk or done 10 minutes since its last turn ended, each is started

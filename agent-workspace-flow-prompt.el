@@ -29,7 +29,7 @@
 ;; agent only says how its step ended; the coordinator (coordinator.el) moves
 ;; the issue: no label, status or assignee is named here.
 ;;
-;; Said with the issue, whoever gives it (you, a loop):
+;; Said with the issue, whoever gives it (you, the coordinator):
 ;; `agent-workspace--issue-prompt-to'.  A session started again (r, woken)
 ;; with the issue its agent holds gets no such message: it's told the same
 ;; as it starts (`agent-workspace--flow-context').  The steps after it

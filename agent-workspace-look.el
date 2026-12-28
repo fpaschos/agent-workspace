@@ -375,7 +375,7 @@ agent/ada, behind main: it holds commits main hasn't\"."
     (propertize (string-trim-right (agent-workspace-glyph 'held 'warning))
                 'help-echo (if who (format "%s: %s" who why) why))))
 
-(defconst agent-workspace--loop-echo "It loops: once free, it takes the next ready issue (L)"
+(defconst agent-workspace--loop-echo "It loops: once free, it's given the next ready issue (L)"
   "What a looping agent's ↻ says on hover, on its line and its lane.")
 
 (defun agent-workspace-agent-name-text (agent)

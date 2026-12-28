@@ -208,18 +208,19 @@ the starters of the same name."
 ;; waking up, at the desk (waiting for you), working (its turn's time counted
 ;; from its start), hand raised (a permission, a question: agent-shell's, or
 ;; one waiting on its Agent UI canvas), done (until you look: its session
-;; shown), napping (it loops and nothing is ready for it: see LOOPS), stuck
+;; shown), napping (its loop is on and nothing is ready for it: see LOOPS), stuck
 ;; (an error), asleep, gone home. They follow its session's events, never
 ;; polled.
 
 ;; LOOPS
-;; (agent-workspace-loops.el) On for a new agent whose role has labels
-;; (the issues it's for; a project whose issues Beads tracks), off for the
-;; others (a scribe); L turns one's on or off (↻ on its bar; kept in
-;; crew.json). Once free (its turn ended, the issue it
-;; had closed or handed over: still in progress, it waits for you to look), it
-;; takes the next issue by itself: one you gave it first, else the next ready
-;; one its role's labels say, claimed as itself (bd ready --claim: two never
+;; (agent-workspace-dispatch.el) An agent's loop is a switch: on, the
+;; coordinator gives it issues; off, it gets only what you give it. On for a
+;; new agent whose role has labels (the issues it's for; a project whose
+;; issues Beads tracks), off for the others (a scribe); L turns one's on or
+;; off (↻ on its bar; kept in crew.json). Once free (its turn ended, the issue
+;; it had closed or handed over: still in progress, it waits for you to look),
+;; it's given the next issue: one you gave it first, else the next ready
+;; one its role's labels say, claimed as itself (bd update --claim: two never
 ;; get the same one), on its branch (see ITS BRANCHES), its session fresh for
 ;; it. None left: it naps (☾ "napping: nothing to do"), said once in the
 ;; room and notified, and wakes when one comes (.beads changing; a look every
@@ -227,17 +228,17 @@ the starters of the same name."
 ;; session not started, bd failing, changes not committed in its worktree:
 ;; nothing claimed) is tried again
 ;; `agent-workspace-loop-retry' seconds later (not an issue whose branch
-;; another agent still uses: left for later, the next one taken); after
+;; another agent still uses: left for later, the next one given); after
 ;; `agent-workspace-loop-failures' in a row it stops, stuck, saying why. A
-;; crew started again brings a looping agent back awake: it takes the next
+;; crew started again brings a looping agent back awake: it's given the next
 ;; ready issue (one you put to sleep stays asleep).
 (defcustom agent-workspace-loop t
-  "Non-nil: loops run without you:
-a new agent whose role has labels loops from the start (said in the
-room), and a crew started again brings its looping agents back awake,
-taking ready issues.  nil: a new agent doesn't loop (L turns its loop
-on), and a crew started again brings its looping agents back asleep:
-reopening never starts work by itself, waking one does."
+  "Non-nil: the coordinator gives issues without you:
+a new agent whose role has labels has its loop on from the start (said in
+the room), and a crew started again brings its looping agents back awake.
+nil: a new agent's loop is off (L turns it on), and a crew started again
+brings its looping agents back asleep: reopening never starts work by
+itself, waking one does."
   :type 'boolean
   :group 'agent-workspace)
 
@@ -259,8 +260,8 @@ reopening never starts work by itself, waking one does."
 ;; ITS BRANCHES
 ;; A branch of its own for each piece of work, in its worktree, made as the
 ;; work starts (worktree.el); its bar shows the one it's on. An issue given to
-;; it (t, the room's offer, its loop, :issue: `agent-workspace-give', core.el)
-;; gets TYPE/ID-SLUG (fix/proj-18-minimaps-dividers-dont-line: fix/ a
+;; it (t, the room's offer, the coordinator, :issue: `agent-workspace-give',
+;; core.el) gets TYPE/ID-SLUG (fix/proj-18-minimaps-dividers-dont-line: fix/ a
 ;; bug, feat/ a feature, else its type, task/...; then its title's first 4
 ;; words, small ones dropped), from the main checkout's branch as it is
 ;; then; the agent never renames it (it's told so, session.el). One of the
@@ -412,7 +413,7 @@ reopening never starts work by itself, waking one does."
 ;; labels. Each agent is told how: the label changed to
 ;; the next role's, the issue open and unassigned, notes for them; given back
 ;; for changes, nobody's. The first free agent of
-;; that role takes it (t, or its loop). The room says each hand-over. Only
+;; that role gets it (t, or the coordinator). The room says each hand-over. Only
 ;; with `agent-workspace-agents-talk': without it, an agent whose role hands
 ;; on is told to hand nothing on, only to tell you. A ready issue of a role
 ;; is still offered to its first free agent, for you to give.

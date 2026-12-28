@@ -23,9 +23,9 @@
 
 ;;; Commentary:
 
-;; Whether an agent can be given work now, for whatever gives it some: its
-;; loop, an issue you give (give.el), the coordinator, monitors, scaling, a
-;; pause.
+;; Whether an agent can be given work now, for whatever gives it some: the
+;; coordinator (dispatch.el), an issue you give (give.el), monitors, scaling,
+;; a pause.
 ;;
 ;; At rest: at the desk, done or napping, and idle, no issue on its way to it.
 ;; Idle: nothing queued for it, no text typed at its prompt (you're writing to
@@ -47,13 +47,13 @@
 (declare-function agent-shell--input "agent-shell")
 (declare-function agent-workspace--background-p "agent-workspace-background")
 (declare-function agent-workspace--give-due "agent-workspace-give")
-(declare-function agent-workspace--loop-soon "agent-workspace-loops")
+(declare-function agent-workspace--dispatch-soon "agent-workspace-dispatch")
 
 (defvar agent-shell--state)
 ;; give.el's.
 (defvar agent-workspace--given)
 
-;; Loaded over a version whose loops.el had it (a crew at work): the same
+;; Loaded over a version that named it otherwise (a crew at work): the same
 ;; table, so no session that had a turn is taken for a fresh one.
 (defvar agent-workspace--turned (or (bound-and-true-p agent-workspace--loop-turned)
                                     (make-hash-table :test #'eq :weakness 'key))
@@ -85,7 +85,7 @@ elsewhere `agent-shell--input' looks for a shell, and offers to make one
 (defun agent-workspace--at-rest-p (agent)
   "Non-nil if AGENT rests:
 at the desk, done or napping, nothing queued, nothing typed at its
-prompt (you're writing to it: its loop waits), nothing of it in the
+prompt (you're writing to it: the coordinator waits), nothing of it in the
 background (waiting on it, or looking for it as its turn ended:
 background.el), no issue being given it, nor one you gave it waiting for
 its session to start again (`agent-workspace--give-fresh')."
@@ -108,10 +108,10 @@ prompt.  Its state asked apart."
 
 (defun agent-workspace--rested (agent)
   "AGENT at rest, its turn's end's look at its background work finding none.
-Its loop looks for its next issue; an issue you gave it meanwhile gets
+The coordinator looks for its next issue; one you gave it meanwhile gets
 its fresh session.  Both waited for that look (background.el)."
   (when (agent-workspace-agent-loop agent)
-    (agent-workspace--loop-soon agent))
+    (agent-workspace--dispatch-soon (agent-workspace-agent-project agent)))
   (when (gethash agent agent-workspace--given)
     (run-at-time 0 nil #'agent-workspace--give-due agent)))
 

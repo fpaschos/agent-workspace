@@ -61,7 +61,7 @@
 (declare-function agent-workspace--bd-give-back "agent-workspace-issues")
 (declare-function agent-workspace--issue-left "agent-workspace-repositories")
 (declare-function agent-workspace--bd-claim "agent-workspace-issues")
-(declare-function agent-workspace--bd-claim-then "agent-workspace-issues")
+(declare-function agent-workspace-coordinator-claim-for "agent-workspace-coordinator")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
 (declare-function agent-workspace-worktree-fate "agent-workspace-worktree")
 (declare-function agent-workspace-worktree-remove "agent-workspace-worktree")
@@ -242,13 +242,13 @@ for each request, a second one while the first still waits too.")
   '(agent-workspace--scaling-look-h agent-workspace--panels-changed-h agent-workspace--names-changed-h
     agent-workspace--headers-stale agent-workspace--crew-panels-h
     agent-workspace--favourites-changed-h
-    agent-workspace--crew-changed-h agent-workspace--loop-changed-h
+    agent-workspace--crew-changed-h agent-workspace--dispatch-changed-h
     agent-workspace--sidebar-changed-h
     agent-workspace--minimap-changed-h agent-workspace--activity-branch-h
     agent-workspace--panels-moved-h agent-workspace--branches-changed-h
     agent-workspace--room-changed-h agent-workspace--issues-changed-h
     agent-workspace--reader-changed-h agent-workspace--log-changed-h
-    agent-workspace--changed-h agent-workspace--loop-created-h
+    agent-workspace--changed-h agent-workspace--dispatch-created-h
     agent-workspace--repositories-changed-h agent-workspace--monitors-changed-h
     agent-workspace--once-changed-h agent-workspace--scaling-changed-h
     agent-workspace--scaling-remove-changed-h agent-workspace--pause-changed-h
@@ -259,7 +259,7 @@ called first where `agent-workspace-change-functions' runs.")
 
 (defconst agent-workspace--closing-handlers
   '(agent-workspace--crew-closing-h agent-workspace--monitors-closing-h
-    agent-workspace--log-closing-h agent-workspace--loop-closing-h
+    agent-workspace--log-closing-h agent-workspace--dispatch-closing-h
     agent-workspace--sidebar-closing-h agent-workspace--minimap-cancel
     agent-workspace--scaling-closing-h agent-workspace--pause-closing-h
     agent-workspace--steps-closing-h)
@@ -273,7 +273,7 @@ called first where `agent-workspace-moving-functions' runs.")
 
 (defconst agent-workspace--state-change-handlers
   '(agent-workspace--background-state-h agent-workspace--activity-state-h
-    agent-workspace--crew-state-h agent-workspace--loop-state-h
+    agent-workspace--crew-state-h agent-workspace--dispatch-state-h
     agent-workspace--panels-state-h agent-workspace--offer-state-h
     agent-workspace--branches-turn-end-h agent-workspace--inbox-state-h
     agent-workspace--room-state-h agent-workspace--log-state-h
@@ -455,7 +455,7 @@ its lock gone, if it's this Emacs's."
   error                      ; why it's stuck: the error's message
   issue                      ; the issue you gave it: "proj-a1b"
   issue-title                ; that issue's title
-  loop                       ; non-nil: it loops, taking the next ready issue (loops.el)
+  loop                       ; non-nil: its loop is on: given the next ready issue (dispatch.el)
   stopping)                  ; non-nil while its session is stopped on purpose
 
 (defun agent-workspace-colour-face (colour)
@@ -694,8 +694,8 @@ worktree's) offered first."
 ;; waking (its session starting), desk (at the desk: waiting for you), working,
 ;; hand (its hand raised: a permission, a question), done (its turn over,
 ;; until you look: its pane shown), waiting (its turn over, work of it still
-;; running in the background: background.el), nap (napping: it loops, and no
-;; issue is ready for it: loops.el), stuck (an error), asleep (its session
+;; running in the background: background.el), nap (napping: its loop is on, and
+;; no issue is ready for it: dispatch.el), stuck (an error), asleep (its session
 ;; stopped by you: Z wakes it), home (gone home: killed, or its process
 ;; ended).
 
@@ -740,9 +740,9 @@ their apps drawn once for all of it, as it's over
 
 (defvar agent-workspace--giving (make-hash-table :test #'eq :weakness 'key)
   "An agent to the issue being given it: (ID TIMER SLOW FOR).
-By you or its loop, bd then git asked in the background meanwhile.  TIMER:
-its line says so once `agent-workspace--giving-slow' seconds passed; SLOW:
-they have; FOR: what it waits for, \"waiting for bd\".")
+By you or the coordinator, bd then git asked in the background meanwhile.
+TIMER: its line says so once `agent-workspace--giving-slow' seconds
+passed; SLOW: they have; FOR: what it waits for, \"waiting for bd\".")
 
 (defconst agent-workspace--giving-slow 3
   "Seconds after which an agent being given an issue says it waits for bd.")
@@ -785,7 +785,7 @@ for bd\", or \"opening its branch\"."
 
 (defvar agent-workspace--bd-waits (make-hash-table :test #'eq :weakness 'key)
   "An agent that goes on once bd has answered, no issue being given it.
-Its session starting, its loop going on, its crew resumed.  To (TIMER
+Its session starting, tried again after a failure, its crew resumed.  To (TIMER
 SLOW), as in `agent-workspace--giving'.")
 
 (defun agent-workspace--bd-wait-put (agent on)
@@ -980,7 +980,7 @@ being given it: \"being given proj-a1b\" at rest, else after its state's
 ;;
 ;; Its hand raised for a question on its canvas (asked at its turn's end:
 ;; its answer is a prompt) stays raised through such a turn: it still asks
-;; you, and isn't free (its loop, the inbox). A hand of the turn's own (a
+;; you, and isn't free (for an issue, the inbox). A hand of the turn's own (a
 ;; permission) replacing it, then answered: the question asked again at the
 ;; turn's end, if it still waits.
 
@@ -1687,7 +1687,7 @@ AGENT killed, asleep or out of its crew meanwhile."
               (agent-workspace--giving-put agent nil)
               (agent-workspace--bd-give-back agent issue)
               (funcall then 'gone nil)))
-    (agent-workspace--bd-claim-then
+    (agent-workspace-coordinator-claim-for
      agent issue
      (lambda (why said)
        (cond (why
@@ -2018,7 +2018,7 @@ error saying why."
 
 (defun agent-workspace-give (agent issue &optional title type)
   "Give AGENT ISSUE (its TITLE, its TYPE: bd's issue_type)
-to work on, before its prompt is sent (t, the room's offer, its loop,
+to work on, before its prompt is sent (t, the room's offer, the coordinator,
 :issue as it's made all come here): its branch for it opened in its
 worktree first (worktree.el: TYPE/ID-SLUG, from the main checkout's
 branch; as its next turn starts if it's working), a user error if it
@@ -2034,7 +2034,7 @@ a fetch of the issues started before it may not have its claim yet.")
 
 (defun agent-workspace--note-issue (agent issue &optional title)
   "Note that AGENT works on ISSUE (its TITLE): what its state says.  nil:
-none.  Its branch as it is (an issue it claimed itself: loops.el).  The one
+none.  Its branch as it is (an issue it claimed itself: dispatch.el).  The one
 it had, if it left it with changes not committed, waits for it
 \(`agent-workspace--issue-left')."
   (let ((had (agent-workspace-agent-issue agent)))

@@ -80,7 +80,7 @@
 ;; MINUTES since its session's last turn ended (napping costs nothing),
 ;; those :agents names alone if it says; (:leftover MINUTES), a looping
 ;; agent holding no issue, waiting on its own background work MINUTES
-;; since that wait began (its loop takes no issue meanwhile), the event
+;; since that wait began (it's given no issue meanwhile), the event
 ;; lasting until it rests, its loop is off or it holds an issue: the turn
 ;; a try starts doesn't end it, its next try once it has waited MINUTES
 ;; again; (:check COMMAND :every MINUTES), COMMAND run each MINUTES (5),
@@ -96,8 +96,8 @@
 ;; without asking for trust: stuck-on-issue (a stalled agent reported to the
 ;; lead), idle-too-long (the lead and the scribe started again, fresh,
 ;; after 10 minutes at rest) and stuck-on-leftover (a looping agent asked
-;; to stop what it left running, which keeps its loop from its next
-;; issue).  Monitors are read from the starters, then the project's
+;; to stop what it left running, which keeps it from being given its
+;; next issue).  Monitors are read from the starters, then the project's
 ;; folder, then your local one
 ;; (PROJECT/.agent-shell/agent-workspace/monitors/, out of git), a file
 ;; acting on the one of its name before it, the last deciding: a whole
@@ -159,7 +159,7 @@
 (declare-function agent-workspace--inbox-waiting "agent-workspace-inbox")
 (declare-function agent-workspace--queued-p "agent-workspace-free")
 (declare-function agent-workspace--typed-p "agent-workspace-free")
-(declare-function agent-workspace-loop-p "agent-workspace-loops")
+(declare-function agent-workspace-loop-p "agent-workspace-dispatch")
 (declare-function agent-workspace--background-p "agent-workspace-background")
 (declare-function agent-workspace--background-since "agent-workspace-background")
 (declare-function agent-workspace--background-words "agent-workspace-background")
@@ -1152,9 +1152,9 @@ has had no turn yet isn't idle (started again, fresh: nothing to forget)."
 
 MONITOR's (:leftover MINUTES) event for AGENT at NOW, a plist, or nil.
 AGENT loops, holds no issue, and waits on its background work MINUTES
-since that wait began: its loop takes no issue meanwhile.  Begun (an
+since that wait began: it's given no issue meanwhile.  Begun (an
 episode of MONITOR's for AGENT), the event lasts until AGENT rests (at
-the desk, done or napping, nothing of it in the background, as its loop
+the desk, done or napping, nothing of it in the background, as the coordinator
 sees it), its session stops, its loop is off or it holds an issue: in
 the turn a try starts, and waiting again less than MINUTES, it's :held,
 kept but not tried, so that its tries count on.  (:kind leftover :agent
