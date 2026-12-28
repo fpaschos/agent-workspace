@@ -619,8 +619,8 @@ Made again once its figures change (`agent-workspace--flow-pane-redraw')."
 (defun agent-workspace--flow-pane-spot (text spot help)
   "TEXT, what RET and a click act on: SPOT.
 \(issue ID), (chain ID), (fold WHAT), (file FILE LINE), (question ID) or
-\(agent NAME KEY), KEY telling two rows about one agent apart.  HELP, what hovering it
-says."
+\(agent NAME KEY), KEY telling two rows about one agent apart.  HELP,
+what hovering it says."
   (propertize text 'agent-workspace-flow-spot spot 'mouse-face 'highlight
               'keymap agent-workspace-flow-spot-map 'help-echo help))
 
