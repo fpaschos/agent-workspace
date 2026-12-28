@@ -71,7 +71,7 @@
 (require 'agent-workspace-core)
 (require 'agent-workspace-app)
 (require 'agent-workspace-look)
-(declare-function agent-workspace--scaling-heard-h "agent-workspace-scaling-remove")
+(declare-function agent-workspace--removal-heard-h "agent-workspace-coordinator-agents")
 (declare-function agent-workspace--pad "agent-workspace-branches")
 (declare-function agent-workspace--pause-heard-h "agent-workspace-pause")
 
@@ -373,7 +373,7 @@ first lines, TAB showing it whole: a one-job agent's result)."
         ;; Its bar's latest line, its header's counts.
         (when (fboundp 'agent-workspace--activity-pane-redraw)
           (agent-workspace--activity-pane-redraw app))))
-    (agent-workspace--scaling-heard-h project entry)
+    (agent-workspace--removal-heard-h project entry)
     (agent-workspace--pause-heard-h project entry)
     (run-hook-with-args 'agent-workspace-room-post-functions project entry)
     entry))

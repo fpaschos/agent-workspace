@@ -250,15 +250,19 @@ for each request, a second one while the first still waits too.")
     agent-workspace--reader-changed-h agent-workspace--log-changed-h
     agent-workspace--changed-h agent-workspace--dispatch-created-h
     agent-workspace--repositories-changed-h agent-workspace--monitors-changed-h
-    agent-workspace--once-changed-h agent-workspace--scaling-changed-h
-    agent-workspace--scaling-remove-changed-h agent-workspace--pause-changed-h
+    agent-workspace--once-changed-h agent-workspace--queue-changed-h
+    agent-workspace--removal-changed-h agent-workspace--scaling-kept-changed-h
+    agent-workspace--pause-changed-h
     agent-workspace--questions-changed-h agent-workspace--unfinished-changed-h
     agent-workspace--steps-changed-h)
   "Its parts' own handlers:
 called first where `agent-workspace-change-functions' runs.")
 
 (defconst agent-workspace--closing-handlers
-  '(agent-workspace--crew-closing-h agent-workspace--monitors-closing-h
+  ;; A removal called off has the coordinator look again: before its look
+  ;; is stopped.
+  '(agent-workspace--removal-closing-h
+    agent-workspace--crew-closing-h agent-workspace--monitors-closing-h
     agent-workspace--log-closing-h agent-workspace--dispatch-closing-h
     agent-workspace--sidebar-closing-h agent-workspace--minimap-cancel
     agent-workspace--scaling-closing-h agent-workspace--pause-closing-h
@@ -318,7 +322,7 @@ called first where `agent-workspace-offer-skip-functions' runs.")
     agent-workspace--offer-fetched-h agent-workspace--room-issues-h
     agent-workspace--reader-fetched-h agent-workspace--pulse-fetched-h
     agent-workspace--flow-pane-fetched-h agent-workspace--scaling-fetched-h
-    agent-workspace--questions-fetched-h)
+    agent-workspace--questions-fetched-h agent-workspace--left-fetched-h)
   "Its parts' own handlers:
 called first where `agent-workspace-issues-fetched-functions' runs.")
 

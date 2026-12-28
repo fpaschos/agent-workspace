@@ -1,0 +1,279 @@
+;;; agent-workspace-coordinator-queue.el --- The coordinator's queue, role by role  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Yorgos S.
+
+;; Author: Yorgos S.  <https://github.com/smyrgeorge>
+;; Assisted-by: Claude:claude-opus-5-6
+;; URL: https://github.com/smyrgeorge/agent-workspace
+
+;; This file is not part of GNU Emacs.
+
+;; This program is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; What waits for each role of a crew, and who is there for it, as the
+;; coordinator knows it (`agent-workspace-coordinator-queue'): the ready issues
+;; nobody has and since when, those in progress and whose, the agents that are
+;; free, that start, that don't run, that are idle and since when.
+;;
+;; It says what is, and decides nothing: how many agents a role should have is
+;; scaling's (scaling-decide.el), which reads this alone, and no issue.
+;;
+;; A role's queue is what the coordinator would give a free agent of it: an
+;; issue assigned to someone isn't in it, nor one that no agent does (an epic,
+;; one at a step of yours, or at one that code does: a script, a merge), nor
+;; one an agent just took, though the issues were fetched before.
+;;
+;; From what Emacs has already: the issue list as last fetched, the pulse's
+;; histories (since when each issue is ready) and closed issues (a role's
+;; pace), the crew's states.  No bd command is run or waited for; the
+;; histories not read yet are read in the background when asked
+;; (`agent-workspace-coordinator-queue-read').
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'seq)
+(require 'subr-x)
+(require 'agent-workspace)
+(require 'agent-workspace-core)
+(require 'agent-workspace-app)
+(require 'agent-workspace-issues)
+(require 'agent-workspace-pulse)
+(require 'agent-workspace-coordinator)
+
+;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--at-rest-p "agent-workspace-free")
+(declare-function agent-workspace--dispatch-active-p "agent-workspace-dispatch")
+(declare-function agent-workspace--dispatch-get "agent-workspace-dispatch")
+(declare-function agent-workspace-coordinator-leaving-p "agent-workspace-coordinator-agents")
+(declare-function agent-workspace-once-p "agent-workspace-once")
+(declare-function agent-workspace-roles "agent-workspace-roles")
+(defvar agent-workspace--roles-checked)
+
+;; ====== VARIABLES ======
+
+(defconst agent-workspace--queue-rest '(desk done nap asleep)
+  "An agent's states in which it does nothing: it may be idle.")
+
+;; Loaded over a version that named it otherwise (a crew at work): the same
+;; table, so no agent's idle time begins anew.
+(defvar agent-workspace--queue-rested (or (bound-and-true-p agent-workspace--scaling-rested)
+                                          (make-hash-table :test #'eq :weakness 'key))
+  "Since when each agent does nothing: an agent to a `float-time'.")
+
+;; ====== FREE, AND IDLE SINCE ======
+
+(defun agent-workspace--queue-holds-p (agent data)
+  "Non-nil if AGENT holds an issue: its own, or one of DATA's assigned to it.
+DATA: the issues as fetched, those in progress, and those ready (one you
+assigned to it)."
+  (or (agent-workspace-agent-issue agent)
+      (seq-some (lambda (issue) (equal (plist-get issue :assignee) (agent-workspace-agent-name agent)))
+                (append (plist-get data :doing) (plist-get data :ready)))))
+
+(defun agent-workspace--queue-free-p (agent data)
+  "Non-nil if AGENT would be given an issue of its role's queue now.
+Its loop on, at rest (free.el), holding no issue of DATA's, the
+issues as fetched, and not being removed.  Done with its turn, its issue
+still in progress (it asked you something in its reply, say), it isn't: it
+waits for you."
+  (and (agent-workspace--dispatch-active-p agent)
+       (agent-workspace--at-rest-p agent)
+       (not (agent-workspace-coordinator-leaving-p agent))
+       (not (agent-workspace--queue-holds-p agent data))))
+
+(defun agent-workspace--queue-startable-p (agent data)
+  "Non-nil if AGENT doesn't run, and once started again is given an issue.
+Asleep, or stuck (its session didn't start, too many failures), its
+loop on and holding no issue of DATA's.  Not one tried again in a moment."
+  (and (agent-workspace-agent-loop agent)
+       (memq (agent-workspace-agent-state agent) '(asleep stuck))
+       (not (agent-workspace--dispatch-get agent :timer))
+       (not (agent-workspace--queue-holds-p agent data))))
+
+(defun agent-workspace--queue-starting-p (agent)
+  "Non-nil if AGENT starts: waking, or tried again in a moment."
+  (pcase (agent-workspace-agent-state agent)
+    ('waking t)
+    ('stuck (and (not (agent-workspace-agent-issue agent)) (agent-workspace--dispatch-get agent :timer) t))))
+
+(defun agent-workspace--queue-running-p (agent data)
+  "Non-nil if AGENT runs: not asleep, nor stuck and to be started again.
+DATA: the issues as fetched."
+  (not (or (eq (agent-workspace-agent-state agent) 'asleep)
+           (agent-workspace--queue-startable-p agent data))))
+
+(defun agent-workspace--queue-changed-h (agent what)
+  "Keep since when AGENT does nothing, as WHAT (its state, its issue) changes.
+Its session started again at rest doesn't begin it anew: it did nothing
+before.  An issue taken from it does: until then it held one.  In
+`agent-workspace-change-functions'."
+  (let ((state (agent-workspace-agent-state agent)))
+    (pcase what
+      ('state (cond ((memq state agent-workspace--queue-rest)
+                     (agent-workspace--queue-rested-since agent (float-time)))
+                    ((not (eq state 'waking))
+                     (remhash agent agent-workspace--queue-rested))))
+      ('issue (when (memq state agent-workspace--queue-rest)
+                (puthash agent (float-time) agent-workspace--queue-rested))))))
+
+(defun agent-workspace--queue-rested-since (agent now)
+  "Since when AGENT, at rest, does nothing: NOW if it wasn't seen coming to it."
+  (or (gethash agent agent-workspace--queue-rested)
+      (puthash agent now agent-workspace--queue-rested)))
+
+(defun agent-workspace--queue-idle-since (agent data now)
+  "Since when AGENT is idle by NOW, a `float-time', or nil if it isn't.
+Idle: at rest, holding no issue, none of DATA's (the issues as fetched) in
+progress or ready its own."
+  (and (memq (agent-workspace-agent-state agent) agent-workspace--queue-rest)
+       (not (agent-workspace--queue-holds-p agent data))
+       (agent-workspace--queue-rested-since agent now)))
+
+;; ====== THE QUEUE ======
+
+(defun agent-workspace--queue-unknown (project)
+  "Why what waits in PROJECT isn't known, in words, or nil if it is."
+  (if (not (agent-workspace--app project))
+      "its app isn't open in Emacs"
+    (let ((data (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project))))
+      (cond ((not data) "its issues aren't fetched yet")
+            ((plist-get data :error) "bd didn't give its issues")))))
+
+(defun agent-workspace--queue-crew (project)
+  "PROJECT's agents but those gone home."
+  (seq-remove (lambda (agent) (eq (agent-workspace-agent-state agent) 'home))
+              (agent-workspace-agents project)))
+
+(defun agent-workspace--queue-ready (project data agents)
+  "The ready issues of DATA that PROJECT's coordinator may give anyone.
+Nobody's, for an agent to do, and not one of AGENTS' own: it took it since
+DATA was fetched.  Each with its :role, the one it's for by its step."
+  (let ((taken (delq nil (mapcar #'agent-workspace-agent-issue agents))))
+    (seq-keep (lambda (issue)
+                (when-let* (((member (plist-get issue :assignee) '(nil "")))
+                            ((not (member (plist-get issue :id) taken)))
+                            (role (agent-workspace--coordinator-queue-role project issue)))
+                  (plist-put (copy-sequence issue) :role role)))
+              (plist-get data :ready))))
+
+(defun agent-workspace--queue-of (project data agents closed history now)
+  "PROJECT's queue at NOW: `agent-workspace-coordinator-queue''s, known.
+DATA: the issues as fetched; AGENTS: its crew, none gone home; CLOSED:
+the issues closed over the pulse's days, HISTORY: the histories it read,
+nil while either isn't known."
+  (let* ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
+         (lasting (seq-remove #'agent-workspace-once-p agents))
+         (waiting (agent-workspace--queue-ready project data agents))
+         (days (agent-workspace--pulse-days-to now agent-workspace--pulse-week))
+         (flow (agent-workspace--pulse-roles
+                project (list :ready waiting :doing (plist-get data :doing))
+                lasting (agent-workspace--pulse-closed-all closed data) history
+                (agent-workspace--pulse-day now) (- (cdr (car days)) (* 12 3600)) now))
+         ;; Read since it last changed: an older one doesn't know it was
+         ;; handed on, say.
+         (read-p (lambda (id)
+                   (when-let* ((entry (and history (gethash id history))))
+                     (equal (plist-get entry :updated)
+                            (or (alist-get id (plist-get data :updated) nil nil #'equal) "")))))
+         (of-role (lambda (role) (lambda (issue) (equal (plist-get issue :role) role))))
+         (doing (mapcar (lambda (issue)
+                          (plist-put (copy-sequence issue) :role
+                                     (agent-workspace--issue-role project (plist-get issue :labels))))
+                        (plist-get data :doing))))
+    (list
+     :agents agents
+     :running (seq-filter (lambda (agent) (agent-workspace--queue-running-p agent data)) agents)
+     :roles
+     (mapcar
+      (pcase-lambda (`(,role . ,spec))
+        (let ((row (seq-find (lambda (row) (equal (plist-get row :role) role)) flow))
+              (mine (seq-filter (lambda (agent) (equal (agent-workspace-agent-role agent) role)) lasting)))
+          (list :role role :labels (plist-get spec :labels) :leads (plist-get spec :leads) :max (plist-get spec :max)
+                :ready (seq-filter (funcall of-role role) waiting)
+                :since (seq-filter (pcase-lambda (`(,id . ,_)) (funcall read-p id)) (plist-get row :since))
+                :doing (seq-filter (funcall of-role role) doing)
+                :pace (plist-get row :pace)
+                :agents mine
+                :free (seq-filter (lambda (agent) (agent-workspace--queue-free-p agent data)) mine)
+                :starting (seq-filter #'agent-workspace--queue-starting-p mine)
+                :startable (seq-sort-by (lambda (agent) (if (eq (agent-workspace-agent-state agent) 'asleep) 0 1)) #'<
+                                        (seq-filter (lambda (agent) (agent-workspace--queue-startable-p agent data))
+                                                    mine))
+                :idle (seq-sort-by #'cdr #'<
+                                   (seq-keep (lambda (agent)
+                                               (when-let* ((since (agent-workspace--queue-idle-since agent data now)))
+                                                 (cons agent since)))
+                                             mine)))))
+      (agent-workspace-roles project)))))
+
+(defun agent-workspace-coordinator-queue (project &optional now)
+  "What waits for each of PROJECT's roles at NOW, and who is there for it.
+
+NOW: a `float-time', this moment's by default.  Return a plist:
+:unknown, why the issues aren't known, in words (its app isn't open, bd
+failed...), or nil; :agents, the crew's but those gone home; :running,
+those of them that run (not asleep, nor stuck and to be started again);
+:roles, a plist for each role, in the roles' order, its :role alone while
+the issues aren't known:
+
+:role, its name; :labels, :leads and :max, as its file has them;
+:ready, the ready issues for it that nobody has, those sent back too, in
+the issue list's order; :since, since when, ((ID . TIME)...), those alone
+whose history was read since they last changed; :doing, the issues in
+progress with its label, each its :assignee;
+:pace, the seconds one takes, or nil (`agent-workspace--pulse-roles');
+:agents, its own, those made for one job left out: they take no issue of
+its queue; of them, :free, those that would be given an issue now,
+:starting, those that start, :startable, those that don't run, and would
+be given one once started again, those asleep first, and :idle, those
+that do nothing and hold no issue, ((AGENT . SINCE)...), the one idle the
+longest first.
+
+For example, (:role \"builder\" :ready ((:id \"demo-1\" ...)) :since
+\((\"demo-1\" . 1766512800.0)) :doing nil :free (AGENT) ...).
+
+From what Emacs has already: nothing is run, nothing changed."
+  (let* ((now (or now (float-time)))
+         (unknown (agent-workspace--queue-unknown project))
+         (agents (agent-workspace--queue-crew project))
+         (data (agent-workspace-issues-data project)))
+    (if unknown
+        (list :unknown unknown
+              :agents agents
+              :running (seq-filter (lambda (agent) (agent-workspace--queue-running-p agent data)) agents)
+              :roles (mapcar (pcase-lambda (`(,role . ,_)) (list :role role)) (agent-workspace-roles project)))
+      (let ((pulse (agent-workspace--pulse-buffer project)))
+        (agent-workspace--queue-of
+         project
+         (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project))
+         agents
+         (buffer-local-value 'agent-workspace--pulse-closed pulse)
+         ;; Without the closed ones, a blocker closed yesterday isn't known:
+         ;; no wait is.
+         (and (buffer-local-value 'agent-workspace--pulse-closed-day pulse)
+              (buffer-local-value 'agent-workspace--pulse-history pulse))
+         now)))))
+
+(defun agent-workspace-coordinator-queue-read (project)
+  "Read since when each of PROJECT's ready issues waits, in the background.
+Only the histories not read since their issue last changed: the queue's
+:since has them once they're there.  Nothing without a pulse."
+  (agent-workspace--pulse-read-ready project))
+
+(provide 'agent-workspace-coordinator-queue)
+
+;;; agent-workspace-coordinator-queue.el ends here

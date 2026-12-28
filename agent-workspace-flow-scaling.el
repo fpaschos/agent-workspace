@@ -59,6 +59,7 @@
 (require 'agent-workspace-look)
 (require 'agent-workspace-log)
 (require 'agent-workspace-pulse)
+(require 'agent-workspace-coordinator-agents)
 (require 'agent-workspace-scaling)
 (require 'agent-workspace-scaling-act)
 (require 'agent-workspace-scaling-decide)
@@ -66,7 +67,6 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--flow-pane-spot "agent-workspace-flow-pane")
-(declare-function agent-workspace-issues-data "agent-workspace-issues")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 
 ;; ====== VARIABLES ======
@@ -121,14 +121,13 @@ goes by now: one added as ada, renamed bea since, bea."
   "Who goes by DECISION, one of PROJECT's that removes one, at NOW, or nil.
 A wait as `agent-workspace--flow-scaling-waits' has them: the first that
 nothing holds, else the first and why each stays.  nil: they left since."
-  (let* ((data (agent-workspace-issues-data project))
-         (agents (seq-keep (lambda (name) (agent-workspace-agent name project)) (plist-get decision :agents)))
+  (let* ((agents (seq-keep (lambda (name) (agent-workspace-agent name project)) (plist-get decision :agents)))
          (kept (lambda (agent)
                  (when-let* ((kept (gethash agent agent-workspace--scaling-kept))
                              ((> (car kept) now)))
                    kept)))
          (stays (lambda (agent)
-                  (or (agent-workspace--scaling-stays agent data now) (cdr (funcall kept agent)))))
+                  (or (agent-workspace-coordinator-stays agent now) (cdr (funcall kept agent)))))
          (why (lambda (agent) (agent-workspace--scaling-why decision (agent-workspace-agent-name agent)))))
     (when agents
       (if-let* ((goes (seq-find (lambda (agent) (not (funcall stays agent))) agents)))
@@ -139,7 +138,7 @@ nothing holds, else the first and why each stays.  nil: they left since."
                                         (format "; %s stays: %s" (agent-workspace-agent-name agent)
                                                 (funcall stays agent)))
                                       (cdr agents) ""))
-              :until (if (agent-workspace--scaling-stays (car agents) data now)
+              :until (if (agent-workspace-coordinator-stays (car agents) now)
                          t
                        (car (funcall kept (car agents)))))))))
 

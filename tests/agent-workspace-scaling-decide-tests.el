@@ -480,13 +480,19 @@ waits for nothing.  It names the agent that goes then; a limit says itself."
   "Issue ID of ROLE, LABEL its label, filed MINUTES ago, ASSIGNEE's."
   (list :id id :role role :labels (list label) :assignee assignee :created (agent-workspace-test-decide--iso minutes)))
 
+;; What scaling makes of the coordinator's queue, made of these.
+(defun agent-workspace-test-decide--rows (data agents closed history now)
+  "The figures of /p/'s roles at NOW, by the coordinator's queue.
+DATA, AGENTS, CLOSED and HISTORY: as `agent-workspace--queue-of' takes them."
+  (agent-workspace--scaling-rows "/p/" (agent-workspace--queue-of "/p/" data agents closed history now) now))
+
 (defmacro agent-workspace-test-decide (flows &rest body)
   "BODY with the tests' roles and FLOWS, every loop on, none idle yet."
   (declare (indent 1))
   `(cl-letf (((symbol-function 'agent-workspace-roles) (lambda (&optional _) agent-workspace-test-decide--roles))
              ((symbol-function 'agent-workspace-flows) (lambda (&optional _) ,flows))
              ((symbol-function 'agent-workspace--dispatch-active-p) #'agent-workspace-agent-loop)
-             (agent-workspace--scaling-rested (make-hash-table :test #'eq)))
+             (agent-workspace--queue-rested (make-hash-table :test #'eq)))
      ,@body))
 
 (ert-deftest agent-workspace-scaling-decide/its-figures ()
@@ -514,8 +520,8 @@ is there, not running."
            (history (make-hash-table :test #'equal))
            (row (lambda (role history)
                   (seq-find (lambda (row) (equal (plist-get row :role) role))
-                            (agent-workspace--scaling-rows "/p/" data agents nil history
-                                                           agent-workspace-test-decide--now)))))
+                            (agent-workspace-test-decide--rows data agents nil history
+                                                             agent-workspace-test-decide--now)))))
       (cl-letf (((symbol-function 'agent-workspace-once-p) (lambda (agent) (eq agent once))))
         (setf (agent-workspace-agent-loop ken) t)
         ;; b-2 handed on, or sent back, 20 minutes ago; b-3 never; b-4 changed since read.
@@ -547,8 +553,8 @@ more, and as a later role it holds the work up."
            (history (make-hash-table :test #'equal))
            (row (lambda (&rest more)
                   (seq-find (lambda (row) (equal (plist-get row :role) "builder"))
-                            (agent-workspace--scaling-rows "/p/" (append more data) (list ken) nil history
-                                                           agent-workspace-test-decide--now))))
+                            (agent-workspace-test-decide--rows (append more data) (list ken) nil history
+                                                             agent-workspace-test-decide--now))))
            (free (lambda (&rest more) (plist-get (apply row more) :free)))
            (doing (list (agent-workspace-test-decide--issue "b-1" nil "build" 900 "ken"))))
       (puthash "b-2" (list :updated "") history)
@@ -597,8 +603,8 @@ though the issues were fetched before."
                                     (agent-workspace-test-decide--issue "b-2" "builder" "build" 90))))
            (figures (lambda (&rest keys)
                       (let ((row (seq-find (lambda (row) (equal (plist-get row :role) "builder"))
-                                           (agent-workspace--scaling-rows "/p/" data (list ada ken) nil nil
-                                                                          agent-workspace-test-decide--now))))
+                                           (agent-workspace-test-decide--rows data (list ada ken) nil nil
+                                                             agent-workspace-test-decide--now))))
                         (mapcar (lambda (key) (plist-get row key)) keys)))))
       (cl-letf (((symbol-function 'agent-workspace-once-p) #'ignore))
         (should (equal (funcall figures :startable :running :up :count :ready) '(nil 1 1 2 2)))
@@ -621,7 +627,7 @@ it does.  Not at work, or holding an issue."
            (time 0)
            (data nil)
            (idle (lambda ()
-                   (mapcar (lambda (agent) (agent-workspace--scaling-idle-since agent data 1000)) (list ada ken))))
+                   (mapcar (lambda (agent) (agent-workspace--queue-idle-since agent data 1000)) (list ada ken))))
            (goes (lambda (agent at state)
                    (setq time at)
                    (agent-workspace--set-state agent state))))
@@ -629,7 +635,7 @@ it does.  Not at work, or holding an issue."
                 ;; Its own handler alone, where the parts' are called.
                 (agent-workspace--state-change-handlers nil)
                 (agent-workspace--change-handlers
-                 (seq-filter (lambda (handler) (eq handler 'agent-workspace--scaling-changed-h))
+                 (seq-filter (lambda (handler) (eq handler 'agent-workspace--queue-changed-h))
                              agent-workspace--change-handlers)))
         (should agent-workspace--change-handlers)
         (funcall goes ada 100 'done)
@@ -657,7 +663,7 @@ it does.  Not at work, or holding an issue."
         (setq data (list :ready (list (list :id "b-2" :assignee "you"))))
         (should (equal (funcall idle) '(700 500)))
         ;; Never seen coming to rest: from now on.
-        (clrhash agent-workspace--scaling-rested)
+        (clrhash agent-workspace--queue-rested)
         (should (equal (funcall idle) '(1000 1000)))))))
 
 (ert-deftest agent-workspace-scaling-decide/who-goes-of-its-role ()
@@ -667,12 +673,12 @@ or a reviewer's, is idle."
   (agent-workspace-test-decide nil
     (let* ((agents (mapcar (pcase-lambda (`(,name ,state ,since))
                              (let ((agent (agent-workspace-test-decide--agent name "builder" state)))
-                               (puthash agent since agent-workspace--scaling-rested)
+                               (puthash agent since agent-workspace--queue-rested)
                                agent))
                            '(("grace" working 1) ("ivan" nap 400) ("linus" asleep 100) ("joan" desk 200) ("ken" nap 50))))
            (row (lambda (&rest data)
                   (seq-find (lambda (row) (equal (plist-get row :role) "builder"))
-                            (agent-workspace--scaling-rows "/p/" data agents nil nil 1000)))))
+                            (agent-workspace-test-decide--rows data agents nil nil 1000)))))
       (cl-letf (((symbol-function 'agent-workspace-once-p) #'ignore)
                 ((symbol-function 'agent-workspace-pinned-p)
                  (lambda (agent) (equal (agent-workspace-agent-name agent) "ken"))))

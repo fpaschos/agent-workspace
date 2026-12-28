@@ -41,7 +41,8 @@
 ;; issue in progress of its own (bd): the one it had is closed, or handed over.
 ;; A turn that ended with its issue still in progress is done, and gets
 ;; nothing: reminded once to say how its part ended, then you're asked
-;; (unfinished.el).  A raised hand isn't at rest (free.el).
+;; (unfinished.el).  A raised hand isn't at rest (free.el).  One being removed
+;; isn't free from the moment that's accepted (coordinator-agents.el).
 ;;
 ;; A LOOK.  One at a time in a project, for all its free agents: bd's issues in
 ;; progress (whose are they), then its ready ones; which goes to whom; git
@@ -109,6 +110,7 @@
 (declare-function agent-workspace--start-issue-prompt "agent-workspace-start-issue")
 (declare-function agent-workspace--start-issue-undo "agent-workspace-start-issue")
 (declare-function agent-workspace--steps-soon "agent-workspace-steps")
+(declare-function agent-workspace-coordinator-leaving-p "agent-workspace-coordinator-agents")
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 
@@ -200,8 +202,10 @@ not paused."
 
 (defun agent-workspace--dispatch-free-p (agent)
   "Non-nil if AGENT may be given an issue now, if it holds none.
-At rest, nothing on its way to it, no try after a failure to come."
+At rest, nothing on its way to it, no try after a failure to come, not
+being removed (coordinator-agents.el)."
   (and (agent-workspace--dispatch-active-p agent)
+       (not (agent-workspace-coordinator-leaving-p agent))
        (not (agent-workspace--dispatch-get agent :busy))
        (not (agent-workspace--dispatch-get agent :timer))
        (agent-workspace--at-rest-p agent)))

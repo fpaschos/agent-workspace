@@ -8,7 +8,7 @@
 ;; again too; one more after the wait; an asleep one woken first; what's
 ;; said, each once; a role brought up to its min and kept there; a start
 ;; that fails tried again later, the same agent; off, nothing; each thing it
-;; does a line of the crew's log.  Real crews
+;; does a line of the crew's log; no issue read or changed by itself.  Real crews
 ;; of stand-in agents (tests/stand-in.el) on throwaway projects, their issues
 ;; the stand-in bd's; its looks called, not waited for.
 
@@ -260,7 +260,7 @@ Nobody added or removed since it started"))
                              "Last, <1m ago: " name " added by scaling: 3 issues are ready for it, .*\\'")
                      (funcall hover))))
           ;; The issues not known for a while: they wait all the same.
-          (cl-letf (((symbol-function 'agent-workspace--scaling-unknown) (lambda (_project) "bd failed")))
+          (cl-letf (((symbol-function 'agent-workspace--queue-unknown) (lambda (_project) "bd failed")))
             (agent-workspace-test-act--look project))
           (should (eq (funcall face) 'warning))
           (setq updates 0)
@@ -688,21 +688,22 @@ alone, so that their waits are known."
     (agent-workspace-test-act--wait (lambda () (eq (agent-workspace-agent-state agent) 'nap)))
     (agent-workspace-test-act--looked agent)
     (ignore project)
-    (puthash agent (- (float-time) (* 60 (or minutes 120))) agent-workspace--scaling-rested)
+    (puthash agent (- (float-time) (* 60 (or minutes 120))) agent-workspace--queue-rested)
     agent))
 
 (defun agent-workspace-test-act--fetched (project)
-  "Wait for PROJECT's issues, asked for before one goes, if they were."
-  (when-let* ((asked (agent-workspace--scaling-get project :leaving)))
-    (agent-workspace-test-act--wait
-     (lambda () (>= (or (plist-get (agent-workspace-issues-data project) :started) 0) asked)))))
+  "Wait for PROJECT's coordinator to have removed the agent that leaves, or not."
+  (agent-workspace-test-act--wait (lambda () (not (agent-workspace--scaling-leaving-p project)))))
 
 (defun agent-workspace-test-act--fewer (project)
   "Looks at PROJECT's queues till one agent went, or none does: those left.
 Their names, the lead's too."
-  (dotimes (_ 2)
-    (agent-workspace-test-act--look project)
-    (agent-workspace-test-act--fetched project))
+  (let ((names (agent-workspace-test-act--names project)))
+    ;; The first kept by its work, the next one at the next look.
+    (dotimes (_ 2)
+      (when (equal (agent-workspace-test-act--names project) names)
+        (agent-workspace-test-act--look project)
+        (agent-workspace-test-act--fetched project))))
   ;; One that went, its worktree too: then it's said.
   (agent-workspace-test-act--wait (lambda () (hash-table-empty-p agent-workspace--removing)))
   (agent-workspace-test-act--names project))
@@ -713,15 +714,16 @@ Their names, the lead's too."
 
 (defun agent-workspace-test-act--why (project agent)
   "Why AGENT, of PROJECT, stays, or nil."
-  (or (agent-workspace--scaling-stays agent (agent-workspace-issues-data project) (float-time))
-      (agent-workspace--scaling-work agent)))
+  (should (eq (agent-workspace-agent (agent-workspace-agent-name agent) project) agent))
+  (or (agent-workspace-coordinator-stays agent)
+      (agent-workspace--removal-work agent)))
 
 (defun agent-workspace-test-act--kept (project agent)
   "Looks at PROJECT's queues till AGENT went: nil, or why it's still there.
 What its worktrees said at the look, first: asked again, they may not."
-  (let ((work (symbol-function 'agent-workspace--scaling-work))
+  (let ((work (symbol-function 'agent-workspace--removal-work))
         (why nil))
-    (cl-letf (((symbol-function 'agent-workspace--scaling-work)
+    (cl-letf (((symbol-function 'agent-workspace--removal-work)
                (lambda (one)
                  (let ((said (funcall work one)))
                    (when (and said (eq one agent)) (setq why said))
@@ -777,7 +779,7 @@ fetched again first: not at the first look.  The lead, idle as long, never."
   (agent-workspace-test-act "goes"
     (let* ((ken (agent-workspace-test-act--idle project "ken"))
            (dir (agent-workspace-agent-worktree ken)))
-      (puthash (agent-workspace-agent "lea" project) (- (float-time) 90000) agent-workspace--scaling-rested)
+      (puthash (agent-workspace-agent "lea" project) (- (float-time) 90000) agent-workspace--queue-rested)
       (should-not (agent-workspace-scaled-p ken))
       (agent-workspace-test-act--fetch project)
       (agent-workspace-test-act--look project)
@@ -809,7 +811,7 @@ longest first, one at a time; the last one only after the longer time."
       (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken" "ivy")))
       (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
       (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
-      (puthash ken (- (float-time) 3660) agent-workspace--scaling-rested)
+      (puthash ken (- (float-time) 3660) agent-workspace--queue-rested)
       (should (equal (agent-workspace-test-act--fewer project) '("lea"))))))
 
 (ert-deftest agent-workspace-scaling-act/one-at-work-keeps-no-other ()
@@ -843,7 +845,7 @@ its own time is over, and its own why is said."
       (agent-workspace-test-act--fetch project)
       (puthash ken (cons (+ (float-time) 3600) "kept") agent-workspace--scaling-kept)
       (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken" "ivy")))
-      (puthash ivy (- (float-time) 1200) agent-workspace--scaling-rested)
+      (puthash ivy (- (float-time) 1200) agent-workspace--queue-rested)
       (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
       (should (equal (agent-workspace-test-act--logged project)
                      '(("removed" "builder" "ivy"
@@ -864,7 +866,7 @@ to it since, the issue is unassigned, for any of its role."
       (agent-workspace-test-act--run "bd" "update" id "--assignee" "" "--status" "open"
                                      "--remove-label" "build" "--add-label" "review")
       (agent-workspace-test-act--fetch project)
-      (puthash ken (- (float-time) 1200) agent-workspace--scaling-rested)
+      (puthash ken (- (float-time) 1200) agent-workspace--queue-rested)
       (should (equal (agent-workspace-test-act--fewer project) '("lea" "bob")))
       (agent-workspace-test-act--run "bd" "update" id "--assignee" "ken"
                                      "--remove-label" "review" "--add-label" "build")
@@ -919,7 +921,7 @@ long, they stay, the one above it goes.  A limit that stops it: said once."
         (agent-workspace-test-act--settled agent)
         (agent-workspace-test-act--wait (lambda () (eq (agent-workspace-agent-state agent) 'nap)))
         (agent-workspace-test-act--looked agent)
-        (puthash agent (- (float-time) 7200) agent-workspace--scaling-rested))
+        (puthash agent (- (float-time) 7200) agent-workspace--queue-rested))
       (agent-workspace-test-act--idle project "zed" 300)
       (agent-workspace-test-act--fetch project)
       (should (equal (agent-workspace-test-act--fewer project) names))
@@ -943,19 +945,19 @@ long, they stay, the one above it goes.  A limit that stops it: said once."
       (agent-workspace-test-act--fetch project))))
 
 (ert-deftest agent-workspace-scaling-act/stays-given-an-issue-meanwhile ()
-  "Free as it's looked at, given an issue outside Emacs before it goes: the
-issues fetched again say so, and it stays."
+  "Free as it's looked at, given an issue outside Emacs before it goes: bd,
+asked again, says so, and it stays."
   (agent-workspace-test-act "stays-meanwhile"
     (agent-workspace-test-act--idle project "ken")
     (agent-workspace-test-act--fetch project)
-    (let ((refresh (symbol-function 'agent-workspace--issues-refresh))
+    (let ((ask (symbol-function 'agent-workspace--bd-ask))
           (given nil))
-      (cl-letf (((symbol-function 'agent-workspace--issues-refresh)
+      (cl-letf (((symbol-function 'agent-workspace--bd-ask)
                  (lambda (&rest args)
                    (unless given
                      (setq given (agent-workspace-test-act--issue project "one" "build"))
                      (agent-workspace-test-act--run "bd" "update" given "--assignee" "ken" "--status" "in_progress"))
-                   (apply refresh args))))
+                   (apply ask args))))
         (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken"))))
       (should given)
       (should-not (agent-workspace-test-act--said project "removed by scaling")))))
@@ -972,7 +974,7 @@ issues fetched again say so, and it stays."
       (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
       (delete-file file)
       (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
-      (should-not (agent-workspace--scaling-get project :leaving))
+      (should-not (agent-workspace--scaling-leaving-p project))
       (puthash ken (list 0) agent-workspace--scaling-kept)
       (should (equal (agent-workspace-test-act--fewer project) '("lea"))))))
 
@@ -1007,7 +1009,7 @@ on none, checked out alone; the same in a library."
                                          (agent-workspace-agent-worktree ken)
                                        (cdr (agent-workspace-test-act--library ken "feat/ui")))))
               (setq process (start-process "awsc-sleep" nil "sleep" "60"))
-              (agent-workspace-test-act--wait (lambda () (agent-workspace--scaling-command ken)))))
+              (agent-workspace-test-act--wait (lambda () (agent-workspace--removal-command ken)))))
         (when process (delete-process process)))))
   (agent-workspace-test-act--stays "stays-background" "background work"
     (puthash ken (list :commands 1) agent-workspace--background)))
@@ -1087,10 +1089,10 @@ cursor in its session: it stays."
       (set-window-dedicated-p (selected-window) nil)
       (set-window-buffer (selected-window) (agent-workspace-agent-buffer ken))
       (should (string-search "cursor" (agent-workspace-test-act--why project ken))))
-    (puthash ken (- (float-time) 1800) agent-workspace--scaling-rested)
+    (puthash ken (- (float-time) 1800) agent-workspace--queue-rested)
     (should (agent-workspace-test-act--why project ken))
     (setf (agent-workspace-agent-issue ken) "demo-1")
-    (agent-workspace--scaling-remove-changed-h ken 'issue)
+    (agent-workspace--removal-changed-h ken 'issue)
     (setf (agent-workspace-agent-issue ken) nil)
     (should-not (agent-workspace-test-act--why project ken))
     (agent-workspace-room-post project :kind 'you :to "all" :text "Hi")))
@@ -1226,7 +1228,7 @@ who never was in the crew, or of an agent in it, stays theirs."
            (theirs (funcall give "hold: theirs" "somebody"))
            (hers (funcall give "hold: hers" "lea")))
       ;; By the crew's log alone, as after a restart.
-      (clrhash agent-workspace--scaling-left)
+      (clrhash agent-workspace--left)
       (agent-workspace-test-act--fetch project)
       (dotimes (_ 3) (agent-workspace-test-act--look project))
       (agent-workspace-test-act--wait (lambda () (agent-workspace-test-act--said project "was assigned to ken")))
@@ -1239,6 +1241,81 @@ who never was in the crew, or of an agent in it, stays theirs."
         (agent-workspace-test-act--wait (lambda () (equal (agent-workspace-agent-issue new) returned))))
       (should (equal (funcall whose theirs) "somebody"))
       (should (equal (funcall whose hers) "lea")))))
+
+(ert-deftest agent-workspace-scaling-act/work-of-one-that-left-with-scaling-off ()
+  "Scaling off, an issue sent back to an agent you removed: unassigned all the
+same, and another of its role takes it; not while the crew is paused."
+  (agent-workspace-test-act "returned-off"
+    (agent-workspace-crew-setting-set project 'scaling 'enabled nil)
+    (let ((ken (agent-workspace-test-act--idle project "ken"))
+          (bob (agent-workspace-test-act--idle project "bob"))
+          (paused t))
+      (agent-workspace-coordinator-remove ken :asked t)
+      (should-not (agent-workspace-agent "ken" project))
+      (let ((id (agent-workspace-test-act--issue project "hold: back" "build")))
+        (agent-workspace-test-act--run "bd" "update" id "--assignee" "ken")
+        (cl-letf (((symbol-function 'agent-workspace-paused-p) (lambda (_) paused)))
+          (agent-workspace-test-act--fetch project)
+          (should-not (agent-workspace--left-get project :tries))
+          (setq paused nil)
+          (agent-workspace-test-act--fetch project)
+          (agent-workspace-test-act--wait (lambda () (equal (agent-workspace-agent-issue bob) id))))
+        (should (equal (agent-workspace-test-act--said project "was assigned to")
+                       (list (format "%s was assigned to ken, who left the crew: any builder takes it" id))))))))
+
+(ert-deftest agent-workspace-scaling-act/ready-while-one-leaves ()
+  "An issue ready for a role while its one agent is being removed: that one
+stays and takes it, no other is added."
+  (agent-workspace-test-act "ready-leaving"
+    (let ((ken (agent-workspace-test-act--idle project "ken"))
+          (ask (symbol-function 'agent-workspace--bd-ask))
+          (id nil))
+      (agent-workspace-test-act--fetch project)
+      (cl-letf (((symbol-function 'agent-workspace--bd-ask)
+                 (lambda (&rest args)
+                   (unless id (setq id (agent-workspace-test-act--issue project "hold: one" "build")))
+                   (apply ask args))))
+        (agent-workspace-test-act--look project)
+        (should (agent-workspace-coordinator-leaving-p ken))
+        ;; Known as ready meanwhile: none is added beside it.
+        (let ((started nil))
+          (cl-letf (((symbol-function 'agent-workspace--scaling-start) (lambda (&rest _) (setq started t)))
+                    ((symbol-function 'agent-workspace--scaling-decide)
+                     (lambda (&rest _) '((:role "builder" :action add :why "one is ready")))))
+            (agent-workspace-test-act--look project)
+            (should-not started)))
+        (agent-workspace-test-act--wait (lambda () (equal (agent-workspace-agent-issue ken) id))))
+      (should (equal (agent-workspace-test-act--names project) '("lea" "ken")))
+      (should-not (agent-workspace-test-act--said project "by scaling")))))
+
+(ert-deftest agent-workspace-scaling-act/no-longer-one-too-many ()
+  "Scaling turned off while one is being removed, or a min set that needs it:
+it stays."
+  (agent-workspace-test-act "no-longer"
+    (let ((ken (agent-workspace-test-act--idle project "ken")))
+      (dolist (change (list (lambda () (agent-workspace-crew-setting-set project 'scaling 'enabled nil))
+                            (lambda () (agent-workspace-crew-setting-set project 'scaling 'roles '(:builder (:min 1))))))
+        (agent-workspace-crew-setting-set project 'scaling 'enabled t)
+        (agent-workspace-test-act--fetch project)
+        (agent-workspace-test-act--look project)
+        (should (agent-workspace-coordinator-leaving-p ken))
+        (funcall change)
+        (agent-workspace-test-act--fetched project)
+        (should (memq ken (agent-workspace-agents project)))))))
+
+(ert-deftest agent-workspace-scaling-act/reads-and-changes-no-issue ()
+  "No scaling file has the issue list's data, runs bd or gives an issue."
+  (dolist (part '("" "-decide" "-act" "-remove"))
+    (with-temp-buffer
+      (insert-file-contents (locate-library (format "agent-workspace-scaling%s.el" part)))
+      (set-syntax-table emacs-lisp-mode-syntax-table)
+      (dolist (name '("issues-data" "issues-refresh" "--bd" "--issue-" "coordinator-unassign" "coordinator-claim"
+                      "coordinator-give-back" "pulse-read" "agent-workspace-forget" "agent-workspace-create"
+                      "agent-workspace--start"))
+        (goto-char (point-min))
+        (while (search-forward name nil t)
+          ;; In a comment or a docstring alone.
+          (should (syntax-ppss-context (syntax-ppss))))))))
 
 ;; ====== THE PROJECT'S CREW ======
 

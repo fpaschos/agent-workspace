@@ -294,7 +294,7 @@ for."
       (agent-workspace-test-dispatch--all-in crew 'nap)
       (agent-workspace-test-dispatch--quiet ada)
       (cl-loop for agent in (list ken liz ada) for ago in '(300 200 100)
-               do (puthash agent (- (float-time) ago) agent-workspace--scaling-rested))
+               do (puthash agent (- (float-time) ago) agent-workspace--queue-rested))
       (let ((later (agent-workspace-test-dispatch--issue project "hold: later" "build" 2))
             (urgent (agent-workspace-test-dispatch--issue project "hold: urgent" "build" 0)))
         (agent-workspace-test-dispatch--asking

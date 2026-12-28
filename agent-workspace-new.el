@@ -59,6 +59,7 @@
 (declare-function agent-workspace--worktree-agent-name "agent-workspace-worktree")
 (declare-function agent-workspace-branch "agent-workspace-worktree")
 (declare-function agent-workspace-room-post "agent-workspace-room")
+(declare-function agent-workspace-coordinator-add "agent-workspace-coordinator-agents")
 (declare-function agent-workspace-crew-agents-text "agent-workspace-crews")
 (declare-function agent-workspace--crew-flows-offer "agent-workspace-flow-starters")
 (declare-function agent-workspace--crew-spec "agent-workspace-crews")
@@ -700,8 +701,8 @@ picked: the crew as it is saved in .agent-workspace/crew.json
                (name (agent-workspace-read-name project role))
                (more (and more (agent-workspace--read-more project role)))
                (job (and once (agent-workspace--read-job name))))
-          (apply #'agent-workspace-create
-                 :project project :role role :name name :issue issue :issue-title title :issue-type type
+          (apply #'agent-workspace-coordinator-add project role
+                 :name name :issue issue :issue-title title :issue-type type
                  :once once :prompt job :then #'agent-workspace--new-made
                  more)))))))
 

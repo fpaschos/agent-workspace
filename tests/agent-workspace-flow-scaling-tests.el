@@ -76,10 +76,12 @@ and the monitors' bar off."
                           (agent-workspace-agent-state agent) state)
                     nil))
                  ((symbol-function 'agent-workspace--issues-refresh) #'ignore)
+                 ;; One being removed stays so: bd doesn't answer.
+                 ((symbol-function 'agent-workspace--bd-ask) #'ignore)
                  ((symbol-function 'agent-workspace-flows) (lambda (&optional _) flows))
                  ((symbol-function 'agent-workspace--pulse-read) #'ignore)
                  ((symbol-function 'agent-workspace--scaling-rows) (lambda (&rest _) rows))
-                 ((symbol-function 'agent-workspace--scaling-unknown) #'ignore))
+                 ((symbol-function 'agent-workspace--queue-unknown) #'ignore))
          (unwind-protect
              (progn
                (agent-workspace-create :role "lead" :name "lea")
@@ -322,7 +324,7 @@ by what holds it, or its worktree till it's looked at again."
            (ken (agent-workspace-agent "ken" project))
            (stays nil))
       (setq rows (list (agent-workspace-test-flow-scaling--row "builder" :going (list (cons "ken" (- now 7200))))))
-      (cl-letf (((symbol-function 'agent-workspace--scaling-stays) (lambda (&rest _) stays)))
+      (cl-letf (((symbol-function 'agent-workspace-coordinator-stays) (lambda (&rest _) stays)))
         (agent-workspace--scaling-look project)
         (should (equal (cdddr (car (agent-workspace-test-flow-scaling--now project))) '(next)))
         (setq stays "its hand is raised")
@@ -360,7 +362,7 @@ by what holds it, or its worktree till it's looked at again."
         (let ((text (agent-workspace-test-flow-scaling--text pane)))
           (should (string-search "Scaling now: the crew is paused, nobody is added or removed until Resume" text))
           (should-not (string-search "idle for" text))))
-      (cl-letf (((symbol-function 'agent-workspace--scaling-unknown) (lambda (_) "bd didn't give its issues")))
+      (cl-letf (((symbol-function 'agent-workspace--queue-unknown) (lambda (_) "bd didn't give its issues")))
         (agent-workspace--scaling-look project))
       (should (string-search "it waits for the issues: bd didn't give its issues."
                              (agent-workspace-test-flow-scaling--text pane))))))

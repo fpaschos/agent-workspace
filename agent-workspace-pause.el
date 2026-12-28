@@ -96,7 +96,8 @@
 (declare-function agent-workspace--pulse-duration "agent-workspace-pulse")
 (declare-function agent-workspace--queued "agent-workspace-session")
 (declare-function agent-workspace--redraw "agent-workspace-app")
-(declare-function agent-workspace--scaling-cursor-p "agent-workspace-scaling-remove")
+(declare-function agent-workspace--left-pass-on "agent-workspace-coordinator-agents")
+(declare-function agent-workspace--removal-cursor-p "agent-workspace-coordinator-agents")
 (declare-function agent-workspace--scaling-soon "agent-workspace-scaling-act")
 (declare-function agent-workspace--start-asked-texts "agent-workspace-session")
 (declare-function agent-workspace--steps-soon "agent-workspace-steps")
@@ -328,7 +329,7 @@ Seconds: looked at again then; t: until it did something for you."
           ((not (plist-get (agent-workspace--pause-entry agent) :yours)) nil)
           ;; You woke it, or made it: it waits for your word.
           ((not ended) t)
-          ((agent-workspace--scaling-cursor-p agent) agent-workspace--pause-again)
+          ((agent-workspace--removal-cursor-p agent) agent-workspace--pause-again)
           ((< (- (float-time) ended) agent-workspace--pause-linger)
            (max 1 (- agent-workspace--pause-linger (- (float-time) ended)))))))
 
@@ -701,6 +702,7 @@ what bd said of those of the agents interrupted, ((NAME . KNOWN)...)."
                         (agent-workspace--pause-wake agent entry doing))))
                   (append interrupted (seq-difference entries interrupted #'eq)))))
       (agent-workspace--dispatch-soon project)
+      (agent-workspace--left-pass-on project)
       (agent-workspace--beads-watch-update project)
       (agent-workspace--inbox-deliver project)
       (agent-workspace--scaling-soon project)

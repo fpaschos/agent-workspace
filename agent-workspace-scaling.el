@@ -25,7 +25,9 @@
 ;; The options a crew is scaled by its queues with: how long its issues
 ;; wait before an agent is added, how long an agent is idle before it goes,
 ;; and how many there may be.  Only read here: scaling-decide.el
-;; decides by them, scaling-act.el and scaling-remove.el change the crew.
+;; decides by them, on the coordinator's queue; scaling-act.el and
+;; scaling-remove.el have the coordinator add, wake and remove the agents
+;; (coordinator-agents.el).  None of them reads or changes an issue.
 ;; max_test_suites is bin/agent-workspace suite's (request.el), scaling on
 ;; or off.
 ;;

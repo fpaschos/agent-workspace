@@ -51,6 +51,7 @@
 (require 'agent-workspace-core)
 (declare-function agent-workspace-app-commands "agent-workspace-keys")
 (declare-function agent-workspace--pause-mark "agent-workspace-pause")
+(declare-function agent-workspace-coordinator-remove "agent-workspace-coordinator-agents")
 (declare-function agent-workspace-crew-pause-state "agent-workspace-pause")
 (declare-function agent-workspace--pause-hover "agent-workspace-pause")
 
@@ -1871,7 +1872,7 @@ hold and asked (`agent-workspace-forget').  The next agent selected."
                       ('working (format "%s is working: forget it anyway (out of the crew)? " name))
                       ('hand (format "%s has its hand raised: forget it anyway (out of the crew)? " name))
                       (_ (format "Forget %s (out of the crew)? " name))))
-      (agent-workspace-forget agent nil #'ignore)
+      (agent-workspace-coordinator-remove agent :asked t)
       (when next
         (agent-workspace-select next go))
       (message "%s left the crew" name))))

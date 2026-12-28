@@ -445,7 +445,7 @@ Put to sleep by you meanwhile, it's asleep after Resume too."
           (agent-workspace--pause-again 0.1)
           (there t))
       (agent-workspace-crew-pause project)
-      (cl-letf (((symbol-function 'agent-workspace--scaling-cursor-p) (lambda (_agent) there)))
+      (cl-letf (((symbol-function 'agent-workspace--removal-cursor-p) (lambda (_agent) there)))
         (agent-workspace-send ken "hello" :submit t)
         (agent-workspace-test-pause--prompted "ken" "hello")
         (agent-workspace-test-pause--wait (lambda () (gethash ken agent-workspace--turn-ends)))

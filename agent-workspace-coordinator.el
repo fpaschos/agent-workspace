@@ -33,6 +33,12 @@
 ;; (`agent-workspace-coordinator-match', which changes nothing: dispatch.el
 ;; gives them).
 ;;
+;; Two parts of it are files of their own: its queue, what waits for each role
+;; and who is free for it (coordinator-queue.el), and the agents that join and
+;; leave the crew (coordinator-agents.el).  How many agents a role has is never
+;; decided in any of them: that's scaling's, which in turn reads that queue,
+;; calls those functions, and never touches an issue.
+;;
 ;; How each thing is done is other files': reading the flows and an issue's
 ;; steps so far (flows.el), a step's labels (flow-prompt.el),
 ;; the first role of a hands-to that the crew has (handover.el), running bd
@@ -61,11 +67,12 @@
 ;; hand-back is an outcome of every step: the issue is open again, nobody's,
 ;; at the step it was at, for an agent that can't go on.
 ;;
-;; Five changes come of no outcome (CHANGED BY WHAT BECOMES OF ITS AGENT OR
+;; Six changes come of no outcome (CHANGED BY WHAT BECOMES OF ITS AGENT OR
 ;; ITS BRANCH below): an issue claimed for an agent, by the coordinator or as
 ;; you give it; one given back, as its agent can't have it now; an agent's
 ;; issues made its new name's; a merged branch's issue closed; one
-;; claimed for the coordinator itself, at a step that code does (steps.el).
+;; claimed for the coordinator itself, at a step that code does (steps.el);
+;; one that waits for an agent that left the crew made nobody's.
 ;; Each is the same guarded command.  What's said of them, and whether one bd
 ;; failed is tried again, is their callers' (issues.el, worktree.el).
 ;;
@@ -126,6 +133,7 @@
 (declare-function agent-workspace--questions-moved "agent-workspace-questions")
 (declare-function agent-workspace--role-labels "agent-workspace-handover")
 (declare-function agent-workspace--steps-soon "agent-workspace-steps")
+(declare-function agent-workspace-coordinator-leaving-p "agent-workspace-coordinator-agents")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-hands-to "agent-workspace-handover")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
@@ -135,10 +143,10 @@
 (declare-function agent-workspace-room-moved "agent-workspace-room")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (defvar agent-workspace-flows-directory)
-;; issues.el's; roles.el's; scaling-decide.el's.
+;; issues.el's; roles.el's; coordinator-queue.el's.
 (defvar agent-workspace-claim-timeout)
 (defvar agent-workspace--roles-checked)
-(defvar agent-workspace--scaling-rested)
+(defvar agent-workspace--queue-rested)
 
 ;; ====== A FLOW IN MEMORY ======
 
@@ -838,6 +846,20 @@ stops it, CALLBACK then never called."
   (agent-workspace--bd-ask project name (agent-workspace--coordinator-held-args id name (or status "open") "" note)
                            callback))
 
+(defun agent-workspace-coordinator-unassign (project id name callback)
+  "Make issue ID of PROJECT, open and assigned to NAME, nobody's, in bd.
+For one that waits for an agent that left the crew.  Run as the
+coordinator, in the background, once; then CALLBACK with bd's result: 13,
+no longer open or no longer NAME's, nothing changed."
+  (agent-workspace--bd-ask
+   project agent-workspace-coordinator-name
+   (agent-workspace--coordinator-args (list :issue (list :id id :status "open" :assignee name)
+                                            :status "open" :assignee ""))
+   (lambda (result)
+     (when (eql (car-safe result) 0)
+       (agent-workspace-room-moved project id :status 'open :assignee ""))
+     (funcall callback result))))
+
 (defun agent-workspace-coordinator-claim (project id callback)
   "Claim issue ID of PROJECT for the coordinator itself, in bd.
 In progress and its own, if it's open and nobody's: of two that try, one
@@ -1051,13 +1073,14 @@ epic, or one at a step of yours or one that code does."
   "PROJECT's agents that can start on an issue now, the one free longest first.
 At rest, on no issue, whether their loop is on or not.  Since when isn't
 known of one: last.  Free as long: in the crew's order.  Not one made for
-one job: it takes no issue of the queue."
-  (let ((since (lambda (agent) (or (gethash agent agent-workspace--scaling-rested) 1.0e+INF))))
+one job: it takes no issue of the queue; nor one being removed."
+  (let ((since (lambda (agent) (or (gethash agent agent-workspace--queue-rested) 1.0e+INF))))
     (sort (seq-filter (lambda (agent)
                         (and (agent-workspace-live-p agent)
                              (agent-workspace--at-rest-p agent)
                              (not (agent-workspace-agent-issue agent))
-                             (not (agent-workspace-once-p agent))))
+                             (not (agent-workspace-once-p agent))
+                             (not (agent-workspace-coordinator-leaving-p agent))))
                       (agent-workspace-agents project))
           (lambda (a b) (< (funcall since a) (funcall since b))))))
 

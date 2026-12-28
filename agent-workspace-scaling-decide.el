@@ -55,16 +55,18 @@
 ;; WOKEN BEFORE ONE IS ADDED
 ;; An agent that doesn't run clears no issue, so it's no reason to leave them
 ;; waiting: asleep, or stuck holding no issue, its loop on
-;; (`agent-workspace--scaling-startable-p').  A role that needs one gets that
+;; (the queue's :startable).  A role that needs one gets that
 ;; one started again (wake), a new one (add) only with none such.  One whose
 ;; loop is off would take no issue: left as it is.
 ;;
 ;; WHAT IT KNOWS
-;; `agent-workspace--scaling-facts' reads it, from what Emacs has already:
-;; the issue list as last fetched, the pulse's histories (since when each
-;; issue is ready) and closed issues (a role's pace), the crew's states,
-;; the flows.  No bd command is run or waited for.  What isn't known yet
-;; adds nobody: a wait counts once its issue's history is read.
+;; The coordinator's queue, and nothing else of the issues
+;; (`agent-workspace-coordinator-queue', coordinator-queue.el): what's ready
+;; for each role and since when, what's in progress and whose, who is free,
+;; starts, may be started again or is idle.  `agent-workspace--scaling-facts'
+;; makes figures of it, with the flows (where a role's work goes on to) and
+;; the tries that failed.  No bd command is run or waited for.  What isn't
+;; known yet adds nobody: a wait counts once its issue's history is read.
 ;; `agent-workspace--scaling-decide' works on those facts and a time alone.
 
 ;;; Code:
@@ -74,28 +76,20 @@
 (require 'subr-x)
 (require 'agent-workspace)
 (require 'agent-workspace-core)
-(require 'agent-workspace-app)
-(require 'agent-workspace-issues)
 (require 'agent-workspace-pulse)
+(require 'agent-workspace-coordinator-queue)
 (require 'agent-workspace-scaling)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-reached "agent-workspace-flows")
-(declare-function agent-workspace--dispatch-active-p "agent-workspace-dispatch")
-(declare-function agent-workspace--at-rest-p "agent-workspace-free")
-(declare-function agent-workspace--dispatch-get "agent-workspace-dispatch")
 (declare-function agent-workspace--scaling-tried-until "agent-workspace-scaling-act")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-pinned-p "agent-workspace-pins")
 (declare-function agent-workspace-roles "agent-workspace-roles")
-(defvar agent-workspace--roles-checked)
 
 ;; ====== VARIABLES ======
-
-(defconst agent-workspace--scaling-rest '(desk done nap asleep)
-  "An agent's states in which it does nothing: it may be idle.")
 
 (defconst agent-workspace--scaling-sooner-share 0.25
   "The share of the time a role's issues take that one more agent saves.
@@ -108,78 +102,6 @@ sooner.")
 (defconst agent-workspace--scaling-sooner-least 300
   "The seconds one more agent saves, at least, whatever share they are.
 The pulse's forecasts are rounded to as much.")
-
-(defvar agent-workspace--scaling-rested (make-hash-table :test #'eq :weakness 'key)
-  "Since when each agent does nothing: an agent to a `float-time'.")
-
-;; ====== FREE, AND IDLE SINCE ======
-
-(defun agent-workspace--scaling-holds-p (agent data)
-  "Non-nil if AGENT holds an issue: its own, or one of DATA's assigned to it.
-DATA: the issues as fetched, those in progress, and those ready (one you
-assigned to it)."
-  (or (agent-workspace-agent-issue agent)
-      (seq-some (lambda (issue) (equal (plist-get issue :assignee) (agent-workspace-agent-name agent)))
-                (append (plist-get data :doing) (plist-get data :ready)))))
-
-(defun agent-workspace--scaling-free-p (agent data)
-  "Non-nil if AGENT would be given an issue of its role's queue now.
-Its loop on, at rest (free.el), holding no issue of DATA's, the
-issues as fetched.  Done with its turn, its issue still in progress (it
-asked you something in its reply, say), it isn't: it waits for you."
-  (and (agent-workspace--dispatch-active-p agent)
-       (agent-workspace--at-rest-p agent)
-       (not (agent-workspace--scaling-holds-p agent data))))
-
-(defun agent-workspace--scaling-startable-p (agent data)
-  "Non-nil if AGENT doesn't run, and once started again is given an issue.
-Asleep, or stuck (its session didn't start, too many failures), its
-loop on and holding no issue of DATA's.  Not one tried again in a moment."
-  (and (agent-workspace-agent-loop agent)
-       (memq (agent-workspace-agent-state agent) '(asleep stuck))
-       (not (agent-workspace--dispatch-get agent :timer))
-       (not (agent-workspace--scaling-holds-p agent data))))
-
-(defun agent-workspace--scaling-starting-p (agent)
-  "Non-nil if AGENT starts: waking, or tried again in a moment."
-  (pcase (agent-workspace-agent-state agent)
-    ('waking t)
-    ('stuck (and (not (agent-workspace-agent-issue agent)) (agent-workspace--dispatch-get agent :timer) t))))
-
-(defun agent-workspace--scaling-up (agents data)
-  "How many of AGENTS run: not asleep, nor stuck and to be started again.
-DATA: the issues as fetched."
-  (seq-count (lambda (agent)
-               (not (or (eq (agent-workspace-agent-state agent) 'asleep)
-                        (agent-workspace--scaling-startable-p agent data))))
-             agents))
-
-(defun agent-workspace--scaling-changed-h (agent what)
-  "Keep since when AGENT does nothing, as WHAT (its state, its issue) changes.
-Its session started again at rest doesn't begin it anew: it did nothing
-before.  An issue taken from it does: until then it held one.  In
-`agent-workspace-change-functions'."
-  (let ((state (agent-workspace-agent-state agent)))
-    (pcase what
-      ('state (cond ((memq state agent-workspace--scaling-rest)
-                     (agent-workspace--scaling-rested-since agent (float-time)))
-                    ((not (eq state 'waking))
-                     (remhash agent agent-workspace--scaling-rested))))
-      ('issue (when (memq state agent-workspace--scaling-rest)
-                (puthash agent (float-time) agent-workspace--scaling-rested))))))
-
-(defun agent-workspace--scaling-rested-since (agent now)
-  "Since when AGENT, at rest, does nothing: NOW if it wasn't seen coming to it."
-  (or (gethash agent agent-workspace--scaling-rested)
-      (puthash agent now agent-workspace--scaling-rested)))
-
-(defun agent-workspace--scaling-idle-since (agent data now)
-  "Since when AGENT is idle by NOW, a `float-time', or nil if it isn't.
-Idle: at rest, holding no issue, none of DATA's (the issues as fetched) in
-progress or ready its own."
-  (and (memq (agent-workspace-agent-state agent) agent-workspace--scaling-rest)
-       (not (agent-workspace--scaling-holds-p agent data))
-       (agent-workspace--scaling-rested-since agent now)))
 
 ;; ====== WHAT IT KNOWS ======
 
@@ -217,135 +139,78 @@ neither, or each would wait for the other."
               (cons role (seq-remove (lambda (other) (member role (cdr (assoc other onward)))) to)))
             onward)))
 
-(defun agent-workspace--scaling-unknown (project)
-  "Why what waits in PROJECT isn't known, in words, or nil if it is."
-  (if (not (agent-workspace--app project))
-      "its app isn't open in Emacs"
-    (let ((data (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project))))
-      (cond ((not data) "its issues aren't fetched yet")
-            ((plist-get data :error) "bd didn't give its issues")))))
-
-(defun agent-workspace--scaling-rows (project data agents closed history now)
+(defun agent-workspace--scaling-rows (project queue now)
   "What's to know of each of PROJECT's roles at NOW: a plist each.
 
-DATA: the issues as fetched; AGENTS: its crew, none gone home; CLOSED:
-the issues closed over the pulse's days, HISTORY: the histories it read,
-nil while either isn't known.
+QUEUE: the coordinator's, as `agent-workspace-coordinator-queue' gives it,
+its issues known.
 
 :role, its name; :labels, :leads and :max, as its file has them;
 :onward, the roles its work goes on to; :agents, how many it has, asleep
 too, those made for one job left out: they take no issue of its queue;
 :count, how many with those, what a limit counts, and :up, those of them
-that run (`agent-workspace--scaling-up'); :startable, the names of those to
-start again before one is added, those asleep first
-\(`agent-workspace--scaling-startable-p'); :running, those of :agents that
-run, :starting, those starting (`agent-workspace--scaling-starting-p'), and
-:free, those whose loop would take an issue now
-\(`agent-workspace--scaling-free-p'); :tried-until, when its next try may
-be, the last one failed (scaling-act.el), or nil;
-:ready, the issues ready for it that nobody has, those sent back too (one
-assigned to an
-agent is that one's alone, one an agent just took is its, though the
-issues were fetched before); :since, when the oldest of them became ready,
-a `float-time', nil while no history says; :left, those ready and in
-progress, an agent running that isn't free on one too, whatever it does (a
-talk with you, its loop off); :pace, the seconds one takes, or nil
-\(`agent-workspace--pulse-roles'); :idle, how many of :agents are idle
-\(`agent-workspace--scaling-idle-since'); :pinned, how many of :agents are
-pinned, and :going, the idle ones that aren't, each with since when, the
-one idle the longest first: ((\"linus\" . 1766512800.0)...), the order they
-go in."
-  (let* ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
-         (lasting (seq-remove #'agent-workspace-once-p agents))
-         (names (mapcar #'agent-workspace-agent-name lasting))
-         (taken (delq nil (mapcar #'agent-workspace-agent-issue agents)))
-         (days (agent-workspace--pulse-days-to now agent-workspace--pulse-week))
-         (flow (agent-workspace--pulse-roles
-                project
-                ;; The queue a new agent would take from, and what the crew
-                ;; is on: not what you do yourself.
-                (list :ready (seq-filter (lambda (issue)
-                                           (and (member (plist-get issue :assignee) '(nil ""))
-                                                (not (member (plist-get issue :id) taken))))
-                                         (plist-get data :ready))
-                      :doing (seq-filter (lambda (issue) (member (plist-get issue :assignee) names))
-                                         (plist-get data :doing)))
-                lasting (agent-workspace--pulse-closed-all closed data) history
-                (agent-workspace--pulse-day now) (- (cdr (car days)) (* 12 3600)) now))
-         (onward (agent-workspace--scaling-onward project))
-         ;; Read since it last changed: an older one doesn't know it was
-         ;; handed on, say.
-         (read-p (lambda (id)
-                   (when-let* ((entry (and history (gethash id history))))
-                     (equal (plist-get entry :updated)
-                            (or (alist-get id (plist-get data :updated) nil nil #'equal) ""))))))
+that run; :startable, the names of those to start again before one is
+added, those asleep first; :running, those of :agents that run, :starting,
+those starting, and :free, those the coordinator would give an issue now;
+:tried-until, when its next try may be, the last one failed
+\(scaling-act.el), or nil;
+:ready, how many issues are ready for it that nobody has; :since, when the
+oldest of them became ready, a `float-time', nil while no history says;
+:left, those ready and in progress, an agent running that isn't free on one
+too, whatever it does (a talk with you, its loop off), not what you do
+yourself; :pace, the seconds one takes, or nil; :idle, how many of :agents
+are idle; :pinned, how many of :agents are pinned, and :going, the idle
+ones that aren't, each with since when, the one idle the longest first:
+\((\"linus\" . 1766512800.0)...), the order they go in."
+  (let* ((onward (agent-workspace--scaling-onward project))
+         (agents (plist-get queue :agents))
+         (running (plist-get queue :running))
+         (names (mapcar #'agent-workspace-agent-name (seq-remove #'agent-workspace-once-p agents))))
     (mapcar
-     (pcase-lambda (`(,role . ,spec))
-       (let* ((row (seq-find (lambda (row) (equal (plist-get row :role) role)) flow))
-              (mine (plist-get row :members))
-              (ready (or (plist-get row :ready) 0))
-              (startable (seq-filter (lambda (agent) (agent-workspace--scaling-startable-p agent data)) mine))
-              (running (agent-workspace--scaling-up mine data))
-              (idle (seq-keep (lambda (agent)
-                                (when-let* ((since (agent-workspace--scaling-idle-since agent data now)))
-                                  (cons agent since)))
-                              mine))
-              (free (seq-count (lambda (agent) (agent-workspace--scaling-free-p agent data)) mine))
-              (since (seq-keep (pcase-lambda (`(,id . ,time)) (and (funcall read-p id) time)) (plist-get row :since))))
-         (list :role role :labels (plist-get spec :labels) :leads (plist-get spec :leads) :max (plist-get spec :max)
+     (lambda (its)
+       (let* ((role (plist-get its :role))
+              (mine (plist-get its :agents))
+              (all (seq-filter (lambda (agent) (equal (agent-workspace-agent-role agent) role)) agents))
+              (up (lambda (some) (seq-count (lambda (agent) (memq agent running)) some)))
+              (ready (length (plist-get its :ready)))
+              (free (length (plist-get its :free)))
+              (since (mapcar #'cdr (plist-get its :since)))
+              (working (seq-count (lambda (issue) (member (plist-get issue :assignee) names)) (plist-get its :doing)))
+              (idle (plist-get its :idle)))
+         (list :role role :labels (plist-get its :labels) :leads (plist-get its :leads) :max (plist-get its :max)
                :onward (cdr (assoc role onward))
                :agents (length mine)
-               :count (seq-count (lambda (agent) (equal (agent-workspace-agent-role agent) role)) agents)
-               :up (agent-workspace--scaling-up
-                    (seq-filter (lambda (agent) (equal (agent-workspace-agent-role agent) role)) agents) data)
-               :startable (mapcar #'agent-workspace-agent-name
-                                  (seq-sort-by (lambda (agent) (if (eq (agent-workspace-agent-state agent) 'asleep) 0 1))
-                                               #'< startable))
-               :running running
-               :starting (seq-count #'agent-workspace--scaling-starting-p mine)
+               :count (length all)
+               :up (funcall up all)
+               :startable (mapcar #'agent-workspace-agent-name (plist-get its :startable))
+               :running (funcall up mine)
+               :starting (length (plist-get its :starting))
                :tried-until (agent-workspace--scaling-tried-until project role now)
                :free free
                :ready ready
                :since (and since (apply #'min since))
-               :left (+ ready (max (or (plist-get row :working) 0) (- running free)))
-               :pace (plist-get row :pace)
+               :left (+ ready (max working (- (funcall up mine) free)))
+               :pace (plist-get its :pace)
                :idle (length idle)
                :pinned (seq-count #'agent-workspace-pinned-p mine)
-               :going (seq-sort-by #'cdr #'<
-                                   (cl-loop for (agent . since) in idle
-                                            unless (agent-workspace-pinned-p agent)
-                                            collect (cons (agent-workspace-agent-name agent) since))))))
-     (agent-workspace-roles project))))
-
-(defun agent-workspace--scaling-counted (project)
-  "PROJECT's agents max_agents counts: all of them but those gone home."
-  (seq-remove (lambda (agent) (eq (agent-workspace-agent-state agent) 'home))
-              (agent-workspace-agents project)))
+               :going (cl-loop for (agent . since) in idle
+                               unless (agent-workspace-pinned-p agent)
+                               collect (cons (agent-workspace-agent-name agent) since)))))
+     (plist-get queue :roles))))
 
 (defun agent-workspace--scaling-facts (project now)
   "What PROJECT's crew is decided on at NOW, a plist.
 :roles, `agent-workspace--scaling-rows'; :agents, how many the crew has,
-all of them but those gone home, and :up, those of them that run
-\(`agent-workspace--scaling-up'); :unknown, why its queues aren't known, in
-words, nil if they are.  From what Emacs has already: nothing is run."
-  (let ((unknown (agent-workspace--scaling-unknown project))
-        (agents (agent-workspace--scaling-counted project)))
+all of them but those gone home, and :up, those of them that run;
+:unknown, why its queues aren't known, in words, nil if they are.  From the
+coordinator's queue alone (`agent-workspace-coordinator-queue')."
+  (let* ((queue (agent-workspace-coordinator-queue project now))
+         (unknown (plist-get queue :unknown)))
     (list :unknown unknown
-          :agents (length agents)
-          :up (agent-workspace--scaling-up agents (agent-workspace-issues-data project))
-          :roles (if unknown
-                     (mapcar (pcase-lambda (`(,role . ,_)) (list :role role)) (agent-workspace-roles project))
-                   (let ((pulse (agent-workspace--pulse-buffer project)))
-                     (agent-workspace--scaling-rows
-                      project
-                      (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project))
-                      agents
-                      (buffer-local-value 'agent-workspace--pulse-closed pulse)
-                      ;; Without the closed ones, a blocker closed
-                      ;; yesterday isn't known: no wait is.
-                      (and (buffer-local-value 'agent-workspace--pulse-closed-day pulse)
-                           (buffer-local-value 'agent-workspace--pulse-history pulse))
-                      now))))))
+          :agents (length (plist-get queue :agents))
+          :up (length (plist-get queue :running))
+          :roles (if unknown (plist-get queue :roles)
+                   (agent-workspace--scaling-rows project queue now)))))
 
 ;; ====== IN WORDS ======
 
