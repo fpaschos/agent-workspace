@@ -1549,7 +1549,9 @@ and chose to remove: gone."
                           (agent-workspace-test-session--git "checkout" "-q" "--detach"))
                         (agent-workspace-test-session--git "add" ".")
                         (agent-workspace-test-session--git "-c" "user.name=T" "-c" "user.email=t@t"
-                                                           "commit" "-q" "-m" "work"))
+                                                           ;; Its own: two alike, made in the same second,
+                                                           ;; are one commit, which another's branch holds.
+                                                           "commit" "-q" "-m" (concat "work of " name)))
                       (setq notes nil)
                       (agent-workspace-forget agent how #'ignore)
                       (should-not (agent-workspace-agent name project))
