@@ -2,7 +2,8 @@
 
 A **role** is what a kind of agent does and may do. A **crew file** lists the agents a crew should have. Both are
 Markdown files, as Claude Code's own agents are: a front matter, then text. The package ships starters of both, and a
-project adds its own, and you yours.
+project adds its own, and you yours. An agent has one role, or none: a [worker](agents.md#workers) takes the role of
+each issue it's given.
 
 ## The starter roles
 
@@ -64,8 +65,8 @@ Write the tests first, then run them.
 | `deny` | Never offered: Claude Code's `disallowedTools`, another kind's own, or asked ([What holds](#what-holds-kind-by-kind)) | The same; on a kind that doesn't hold it, a warning |
 | `model` | Claude Code's `fable`, `opus`, `sonnet`, `haiku`, or a model's id (`claude-...`); another agent's own. None, or `inherit`: your default model | Claude Code's not one of `agent-workspace-models`, another's not one of its `:models`: a warning |
 | `mode` | Its permission mode: Claude Code's `default`, `acceptEdits` (or `accept-edits`), `plan`, `auto`, `dontAsk`, `bypassPermissions`; another agent's own (Codex's `read-only`...). None: `agent-workspace-permission-mode` (`auto`) for Claude Code; another kind's mode that asks if the role is denied what it doesn't hold, else its own default | Claude Code's not one: an error; another's not one of its `:modes`: a warning |
-| `labels` | The issues it's for: their Beads labels. Its agents loop on them | |
-| `max` | How many of it may run at once. None: as many as you add | Not a whole number above 0: an error |
+| `labels` | The issues it's for: their Beads labels. Its agents loop on them, and a [worker](agents.md#workers) can take the role with one of them (not a role that `leads`) | |
+| `max` | How many of it may run at once, the workers in that role counted. None: as many as you add | Not a whole number above 0: an error |
 | `talks-to` | The roles it may [message](working-together.md#agents-asking-each-other) without your OK while the crew asks | Naming no role of the project's, or its own: a warning |
 | `spawns` | The roles it may make agents of, each [for one job](working-together.md#an-agent-for-one-job) (`spawns: investigator, tester`). None: it makes none. A lead needs none. No starter has it: a project adds it in its own copy | The same |
 | `hands-to` | Where its finished issues [go](working-together.md#work-handed-on-through-issues): roles in order, the first the crew has an agent of; `any`: every role with labels, the agent choosing, or a flow's step, or closed as a duplicate. An issue in a [flow](working-together.md#flows) follows its flow instead | The same |
@@ -198,6 +199,8 @@ making its agent-shell config, and what its adapter does (its ACP server's own w
 - An agent follows its role's kind. Given another role (or when its role file's `kind` changes), it starts again on
   that kind, and its own model and mode are dropped. An agent given its own kind (`:kind` in Lisp, `kind` in
   `crew.json`) keeps it.
+- A [worker](agents.md#workers) has no kind, model or mode of its own: each issue's role says them, and it starts on
+  them. With no issue, it's of the kind `agent-workspace-kind`.
 - An agent whose kind takes no system prompt is told what it is in a crew first in its first message
   ([What an agent is told](getting-started.md#what-an-agent-is-told)).
 

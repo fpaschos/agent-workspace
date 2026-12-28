@@ -53,7 +53,7 @@ agent-workspace suite --name "make test"            # in a script, before its te
 
 | Operation | Arguments | What it does |
 |---|---|---|
-| `new` | `--role ROLE [--name NAME] [--prompt TEXT] [--once]` | Makes an agent: its worktree, its session; NAME left out, one is made for it; TEXT its first message; `--once`: made for that [one job](agents.md#made-for-one-job) |
+| `new` | `--role ROLE\|--worker [--name NAME] [--prompt TEXT] [--once]` | Makes an agent: its worktree, its session; `--worker`: with no role of its own ([Workers](agents.md#workers)); NAME left out, one is made for it; TEXT its first message; `--once`: made for that [one job](agents.md#made-for-one-job) |
 | `done` | `RESULT\|-` | From the session of an agent made for one job: gives its result, and it leaves |
 | `crew` | `NAME` | Makes the agents the crew file NAME has that the crew lacks |
 | `crew-save` | | Saves the crew as it is in `.agent-workspace/crew.json`, the project's crew, for you to commit |
@@ -122,6 +122,7 @@ agent-workspace status --project ~/src/demo/.agent-shell/worktrees/ada   # demo'
 
 ```sh
 agent-workspace new --role ROLE [--name NAME] [--prompt TEXT] [--once]
+agent-workspace new --worker [--name NAME] [--prompt TEXT]
 ```
 
 Makes an agent of ROLE, as `c` does ([Making one](agents.md#making-one)): its worktree, then its session. NAME left
@@ -137,6 +138,10 @@ Emacs makes the worktree in the background, and the command waits: it prints its
 It's refused for a role that isn't one of the project's, or that's at its `max` (if its file sets one), and for a
 name the crew has. If its worktree can't be made, nothing is made. If its session doesn't start, it's made, and stuck:
 `"state": "stuck"`. `branch` is null when none is checked out.
+
+With `--worker`, it has no role of its own, and takes the role of each issue it's given
+([Workers](agents.md#workers)). Its reply has `"role": null` and `"worker": true`. With `--role` or `--once`, it's
+refused.
 
 With `--once`, it's made for one job, TEXT, whatever its role: it doesn't loop, it returns its result with
 [`done`](#done), and leaves the crew ([Made for one job](agents.md#made-for-one-job)). `--once` without `--prompt` is
@@ -280,6 +285,8 @@ The crew as it is. It works from any shell, an agent's too.
 | `state` | `waking`, `desk` (at the desk), `working`, `hand` (hand raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `asleep`, `home` (gone home) |
 | `words` | Its state as its bar says it: working, its issue alone (`""` on none); waiting, what on (`"2 commands"`) |
 | `time` | How long its turn has run (`"4m"`, `"1h 12m"`), or null |
+| `role` | Its role. Null for a [worker](agents.md#workers) with no issue: with one, it's that issue's |
+| `worker` | `true` for a worker. Left out for an agent with a role of its own |
 | `loop` | Whether it loops |
 | `once` | Whether it was [made for one job](agents.md#made-for-one-job) |
 | `made_by` | The agent that made it for that job, or null: you or a script did, or it's in the crew to stay |
@@ -491,12 +498,13 @@ session.
  "state": "working", "issue": "demo-a1b", "prompt": "sent"}
 ```
 
-`prompt` is `sent`, or `queued` after its turn (its fresh start too, once it rests). It's refused, giving nothing, for an
-issue `bd` doesn't know, a closed issue or an epic, another agent's issue, a claim `bd` doesn't make in time
+`prompt` is `sent`, or `queued` after its turn (its fresh start too, once it rests). It's refused, giving nothing, for
+an issue `bd` doesn't know, a closed issue or an epic, another agent's issue, a claim `bd` doesn't make in time
 (`agent-workspace-claim-timeout`), an agent asleep or gone home, an agent whose worktree has uncommitted changes, and in
-a project whose issues Beads doesn't track. An agent to start again fresh is refused too while text is typed at its
-prompt and not sent, which a fresh session would lose, and while another issue given to it waits for its turn's end. So
-is an issue being given already, and an agent being given another one.
+a project whose issues Beads doesn't track. To a [worker](agents.md#workers), an issue is given with its role: it's
+refused for an issue of no role a worker can take, and for a role at its `max`. An agent to start again fresh is refused
+too while text is typed at its prompt and not sent, which a fresh session would lose, and while another issue given to
+it waits for its turn's end. So is an issue being given already, and an agent being given another one.
 
 Emacs asks `bd` in the background, and the command waits: it prints its reply once the issue is given, or refused.
 

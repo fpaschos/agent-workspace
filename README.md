@@ -29,6 +29,7 @@ ready issues by themselves, hand work on to each other through the issues, and w
 - **Crews as Markdown files**: the agents a crew should have, made at once. Three ship with the package.
 - **Any agent agent-shell runs**: Claude Code by default; Codex, Gemini CLI, OpenCode, Qwen Code, Copilot, Goose and
   Cursor too.
+- **Workers**: agents with no role of their own. Each takes the role of the issue it's given, in a fresh session.
 - **Loops**: the crew's coordinator gives each free agent the next ready issue of its role, claimed so two never get the
   same one. An agent naps when nothing is left.
 - **Work handed on through issues**: builder, tester, documenter, reviewer, then merged once approved; changes go

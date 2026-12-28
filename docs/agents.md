@@ -7,16 +7,19 @@ branch of its own for each piece of work. Its role says what it does and may do 
 
 `c` in the app, or `M-x agent-workspace-new` in the project, makes an agent. It asks for its role (or a crew), then its
 name. The agent gets its worktree and its session starts; then it waits for you, or, if its
-[loop](working-together.md#loops) is on, the crew's coordinator gives it the next ready issue of its role.
+[loop](working-together.md#loops) is on, the crew's coordinator gives it the next ready issue of its role. Or make it a
+[worker](#workers), with no role of its own.
 
 | Key or command | Action |
 |---|---|
 | `c` | A new agent, or a [crew](roles.md#crews) |
 | `C-u c` | Also ask for its model, permission mode and colour |
+| `c`, then Worker | A [worker](#workers), which takes the role of each issue it's given |
 | `c`, then For one job | An agent [made for one job](#made-for-one-job) |
 | `c` (on a ready issue) | An agent for that issue |
 | `M-x agent-workspace-new` | A new agent, from the project (the app needn't be open) |
 | `bin/agent-workspace new --role builder [--name ada] [--prompt TEXT]` | A new agent, from the shell ([The command line](command-line.md#new)) |
+| `bin/agent-workspace new --worker [--name bob]` | A [worker](#workers) |
 | `bin/agent-workspace new --role builder --once --prompt TEXT` | An agent [made for one job](#made-for-one-job) |
 
 1. **Its role, or a crew** (`Role or crew:`). Each role is a row, its columns lined up: its icon in its colour, its
@@ -24,9 +27,9 @@ name. The agent gets its worktree and its session starts; then it waits for you,
    (`your default` if it has none), its permission mode (`auto` if it has none), the issues it takes (its labels, then
    how many the app's issue list has ready for it), the role it hands them to, and the one it replaced. The roles are
    grouped by where they come from, each group under a divider: [yours, the project's, the
-   starters](roles.md#where-roles-live), then For one job ([Made for one job](#made-for-one-job)), then the
-   [crews](roles.md#crews), then, while agents run, Save as the project's crew ([The project's
-   crew](#the-projects-crew)), then the role and crew files left out for a mistake.
+   starters](roles.md#where-roles-live), then Worker ([Workers](#workers)), then For one job ([Made for one
+   job](#made-for-one-job)), then the [crews](roles.md#crews), then, while agents run, Save as the project's crew
+   ([The project's crew](#the-projects-crew)), then the role and crew files left out for a mistake.
 
    ```
    ──── local · .agent-shell/agent-workspace/roles ────────────────────────────────────────────────
@@ -34,6 +37,8 @@ name. The agent gets its worktree and its session starts; then it waits for you,
    ──── starters ──────────────────────────────────────────────────────────────────────────────────
    ⚙ builder       builds what you give it           1       your default  auto  build ·3 ready  → tester, documenter, reviewer
    ✎ scribe        writes issues with you            1       your default  auto
+   ──── any role ──────────────────────────────────────────────────────────────────────────────────
+   ▶ Worker        an agent with no role of its own: it takes the role of each issue it's given
    ──── one job ───────────────────────────────────────────────────────────────────────────────────
    ➀ For one job   an agent that does one job, returns its result and leaves: its role, then its job
    ──── crews ─────────────────────────────────────────────────────────────────────────────────────
@@ -84,6 +89,40 @@ its first message ("Work on demo-a1b: ..."):
 ```elisp
 (agent-workspace-create :role "builder" :name "ada" :issue "demo-a1b" :issue-title "Lexer: string escapes")
 ```
+
+### Workers
+
+A **worker** is an agent with no role of its own. It takes the role of each issue it's given: a builder for a build,
+then a reviewer for a review. It works beside agents that have a role, which take their own role's issues as always.
+
+Make one with `c`, Worker: it asks for its name (with `C-u`, its colour too). Or, from the shell:
+
+```sh
+agent-workspace new --worker --name bob
+```
+
+- **Which issues.** Those of any role that has `labels` and doesn't lead. It's given one as any agent is: by the
+  coordinator while its [loop](working-together.md#loops) is on (it is from the start, as `agent-workspace-loop` says),
+  by you (`t`, `agent-workspace give`), or by itself when you ask it to (`agent-workspace take`). Any other issue is
+  refused, saying why: `demo-a1b not given to bob, a worker: it has no role's label: a worker takes its role from its
+  issue`.
+- **A fresh session for each.** Its session starts again for each issue, with that role's prompt, tools, model, mode,
+  kind and [repositories](roles.md#other-repositories): also when it did the issue's step before, so the review of what
+  it built starts from nothing. Only an issue given back to the session that worked on it, in the same role, keeps that
+  session.
+- **Its issue gone** (handed on, closed or given back), it has no role. Its session stays open, to read and to talk to,
+  until its next issue. It keeps the rules it started with, to the end of the turn that handed the issue on and after.
+- **What it's called.** The app, `status` and the messages say `worker` where a role goes, and the role while it holds
+  an issue. With no role, it comes last in the crew's order.
+- **What's for a role** (`send --to '#reviewer'`, a [monitor](monitors.md)'s `#reviewer`) reaches it while it has that
+  role.
+- **Handing on.** A crew with a worker has an agent for every role a worker can take: an issue handed to the reviewers
+  is, with no reviewer in the crew.
+- **A role's `max`** counts the workers in it. At its max, no worker is given an issue of it, and the
+  [flow's pane](the-app.md#the-coordinator-in-the-flows-pane) says so.
+- Its role, mode and model aren't yours to set (`e`): they come with its issue. Its name and colour are.
+- The [saved crew](#the-saved-crew) keeps that it's a worker, and its role while it holds an issue: started again, it
+  goes on with that issue in that role.
 
 ### Made for one job
 
@@ -417,7 +456,7 @@ agent in it again. A project can commit its crew too, in `.agent-workspace/crew.
 It keeps:
 
 - each agent's name, role and colour, its model and permission mode when they aren't its role's, and its kind when it
-  isn't Claude Code;
+  isn't Claude Code. For a [worker](#workers), `"worker": true`, and its role only while it holds an issue;
 - whether it's asleep, whether it [loops](working-together.md#loops), and whether it's [pinned](#pinning-one);
 - the [panels](#its-panels) it has open, by name, never their data;
 - your [favourites](the-app.md#favourites), by name, in the order you marked them, once you've marked or unmarked one.
@@ -515,7 +554,7 @@ again, its worktree is on the branch it was on.
 It's in `crew.json`'s format, with the project's keys only:
 
 - each agent's `name`, `role`, `colour`, `model`, `mode`, `kind`, `loop` and `pinned` (not of those
-  [scaling](#scaling) added, unless you pinned them);
+  [scaling](#scaling) added, unless you pinned them). A [worker](#workers)'s `worker`, never the role it has now;
 - the `favourites`;
 - the layout's `view`, `activity` and `minimap`;
 - the `settings`: `talk` and `sources_off` under `messages`, packages' own, and

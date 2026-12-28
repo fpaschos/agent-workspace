@@ -61,6 +61,9 @@ project whose issues Beads tracks. It stays off for one whose role has none (a s
     issue, or waits for you if it holds one.
 - Its loop is kept in the [saved crew](agents.md#the-saved-crew). A crew started again brings a looping agent back
   awake, and it's given the next ready issue. One you put to sleep (`Z`) stays asleep.
+- A [worker](agents.md#workers), which has no role of its own, is given the ready issues of every role that has `labels`
+  and doesn't lead, each to the agent free longest, a worker or one of its role. One assigned to a worker goes to that
+  worker, whatever its role.
 - A role without `labels` has no issues to be given, and a project without Beads has none either: their agents can't
   loop.
 - If a role's labels go while its agents loop (its file saved mid-edit, or missing on the branch checked out), they
