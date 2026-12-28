@@ -32,24 +32,26 @@
 ;; the minimap as the app does (minimap.el's lanes' window): a lane an agent
 ;; (its avatar, role's icon and ↻ while it loops, its last minutes, │, its
 ;; state's glyph, where it is now: at treemacs's 35 columns no room for it,
-;; more minutes in its place, it on hover), a conflict's line, padded; as wide
-;; as treemacs (one column of side windows), cut to it; as tall as they are, at
-;; most `agent-workspace-minimap-lines' lanes (then they scroll with the
-;; wheel), whatever made it otherwise (treemacs shown again on a workspace
-;; switch, split from it; a border dragged): sized again as its frame's windows
-;; change, against treemacs's window (treemacs gives what it gains and takes
-;; what it frees: another's window under it, a workflow's runs, keeps its
-;; height).  Its header line its own: CREW · PROJECT, the tally at its right.
-;; Never in the crew's own frame (the app has its minimap).  treemacs hidden,
-;; or on a project without a crew: gone.  RET or a click on a lane: the app,
-;; that agent selected; on its header: the app.
+;; more minutes in its place, it on hover), a conflict's line, the
+;; coordinator's lane, padded; as wide as treemacs (one column of side
+;; windows), cut to it; as tall as they are, at most
+;; `agent-workspace-minimap-lines' lanes (then they scroll with the wheel) and
+;; the coordinator's, whatever made it otherwise (treemacs shown again on a
+;; workspace switch, split from it; a border dragged): sized again as its
+;; frame's windows change, against treemacs's window (treemacs gives what it
+;; gains and takes what it frees: another's window under it, a workflow's
+;; runs, keeps its height).  Its header line its own: CREW · PROJECT, the
+;; tally at its right.  Never in the crew's own frame (the app has its
+;; minimap).  treemacs hidden, or on a project without a crew: gone.  RET or
+;; a click on a lane: the app, that agent selected (the coordinator's: the
+;; flow's pane open); on its header: the app.
 ;;
-;; Drawn again as the minimap is (as agents change, a few times a second at
-;; most; once a minute while a lane has something), only while it's shown: no
-;; timer otherwise.  Something changed while it wasn't (its windows another
-;; workspace's): drawn when they're put back, not left as it was.  Whether
-;; it's shown is worked out as a frame's windows change (nothing while no
-;; crew is open) and as treemacs follows another project.
+;; Drawn again as the minimap is (as agents or the coordinator change, a few
+;; times a second at most; once a minute while a lane has something), only
+;; while it's shown: no timer otherwise.  Something changed while it wasn't
+;; (its windows another workspace's): drawn when they're put back, not left
+;; as it was.  Whether it's shown is worked out as a frame's windows change
+;; (nothing while no crew is open) and as treemacs follows another project.
 
 ;;; Code:
 
@@ -64,6 +66,8 @@
 (declare-function agent-workspace--at-right-first "agent-workspace-app-look")
 (declare-function agent-workspace--at-right-room "agent-workspace-app-look")
 (declare-function agent-workspace--fit "agent-workspace-app-look")
+(declare-function agent-workspace--flow-pane-on-p "agent-workspace-flow-pane")
+(declare-function agent-workspace--flow-pane-open "agent-workspace-flow-pane")
 (declare-function agent-workspace--lanes "agent-workspace-minimap")
 (declare-function agent-workspace--lanes-draw "agent-workspace-minimap")
 (declare-function agent-workspace--lanes-size "agent-workspace-minimap")
@@ -324,19 +328,24 @@ checked once a second at most (`agent-workspace--roles-checked')."
     (puthash project (run-at-time seconds nil #'agent-workspace--sidebar-draw project)
              agent-workspace--sidebar-timers)))
 
+(defun agent-workspace--sidebar-soon (project)
+  "PROJECT's lanes under treemacs drawn again in a moment, once for a burst.
+Shown nowhere: when their window is put back."
+  (let ((project (agent-workspace--root project)))
+    (if (not (agent-workspace--sidebar-windows project))
+        (puthash project t agent-workspace--sidebar-stale)
+      (let ((timer (gethash project agent-workspace--sidebar-timers)))
+        (when (and timer (> (- (timer-until timer (current-time))) 0.25))
+          (agent-workspace--sidebar-cancel project)))
+      (agent-workspace--sidebar-later project 0.25))))
+
 (defun agent-workspace--sidebar-changed-h (agent what)
   "AGENT did something, or its crew changed (WHAT):
 its lanes under treemacs drawn again soon, if they're shown, else when
 their window is put back; a crew made or gone, the frames' worked out
 again.  In `agent-workspace-change-functions'."
-  (let ((project (agent-workspace--root (agent-workspace-agent-project agent))))
-    (when (memq what '(activity state created forgotten renamed colour role held loop giving closed))
-      (if (not (agent-workspace--sidebar-windows project))
-          (puthash project t agent-workspace--sidebar-stale)
-        (let ((timer (gethash project agent-workspace--sidebar-timers)))
-          (when (and timer (> (- (timer-until timer (current-time))) 0.25))
-            (agent-workspace--sidebar-cancel project)))
-        (agent-workspace--sidebar-later project 0.25)))))
+  (when (memq what '(activity state created forgotten renamed colour role held loop giving closed))
+    (agent-workspace--sidebar-soon (agent-workspace-agent-project agent))))
 
 
 (defun agent-workspace--sidebar-closing-h (project)
@@ -353,23 +362,30 @@ gone (no timer otherwise).  In `agent-workspace-closing-functions'."
 
 ;; ====== ITS COMMANDS ======
 
-(defun agent-workspace--sidebar-go (project agent)
-  "PROJECT's app, AGENT selected (nil: as it was)."
-  (let ((default-directory project))
-    (agent-workspace-open))
-  (when (and agent (memq agent (agent-workspace-agents project)))
-    (agent-workspace-select agent t)))
+(defun agent-workspace--sidebar-go (project pos)
+  "PROJECT's app, the agent whose lane is at POS selected.
+The coordinator's lane there: the flow's pane open, if PROJECT has one.
+POS nil, or on neither: the app as it was."
+  (let ((agent (and pos (get-text-property pos 'agent-workspace-minimap-agent)))
+        (coordinator (and pos (get-text-property pos 'agent-workspace-minimap-coordinator)))
+        (default-directory project))
+    (agent-workspace-open)
+    (when (and coordinator (agent-workspace--flow-pane-on-p project))
+      (agent-workspace--flow-pane-open (agent-workspace--app project) t))
+    (when (and agent (memq agent (agent-workspace-agents project)))
+      (agent-workspace-select agent t))))
 
 (defun agent-workspace-sidebar-open ()
-  "RET under treemacs: the crew's app, the lane's agent selected."
+  "RET under treemacs: the crew's app, the lane's agent selected.
+On the coordinator's, the flow's pane open."
   (interactive)
   (when agent-workspace--sidebar-project
-    (agent-workspace--sidebar-go agent-workspace--sidebar-project
-                                 (get-text-property (point) 'agent-workspace-minimap-agent))))
+    (agent-workspace--sidebar-go agent-workspace--sidebar-project (point))))
 
 (defun agent-workspace-sidebar-click (event)
   "A click under treemacs (EVENT):
-on a lane, the app with its agent selected; on the header line, the app."
+on a lane, the app with its agent selected (the coordinator's: the flow's
+pane open); on the header line, the app."
   (interactive "e")
   (let* ((posn (event-start event))
          (window (posn-window posn)))
@@ -379,8 +395,7 @@ on a lane, the app with its agent selected; on the header line, the app."
           (agent-workspace--sidebar-go
            agent-workspace--sidebar-project
            (and (not (eq (posn-area posn) 'header-line))
-                (posn-point posn)
-                (get-text-property (posn-point posn) 'agent-workspace-minimap-agent))))))))
+                (posn-point posn))))))))
 
 (provide 'agent-workspace-app-sidebar)
 

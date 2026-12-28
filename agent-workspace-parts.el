@@ -67,6 +67,7 @@
   (require 'agent-workspace-panels)
   (require 'agent-workspace-minimap-activity)
   (require 'agent-workspace-minimap)
+  (require 'agent-workspace-minimap-coordinator)
   (require 'agent-workspace-log)
   (require 'agent-workspace-flows)
   (require 'agent-workspace-flow-parts)

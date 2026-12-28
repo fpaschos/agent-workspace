@@ -106,6 +106,7 @@
     (flow         "nf-md-sitemap_outline"           "⇶")
     (monitor      "nf-md-radar"                     "◎")
     (scaling      "nf-md-swap_vertical"             "⇅")
+    (coordinator  "nf-md-robot"                     "☻")
     (activity     "nf-md-forum_outline"             "≡"))
   "Each glyph: a nerd icon (GUI) and its terminal glyph.
 A role's comes from its file (icon: NERD GLYPH).")
@@ -321,11 +322,12 @@ the text's while it works (shadow was 1.1 to 1.6 contrast on its
 colour's tint), dimmed while it isn't there to work."
   (if-let* ((face (agent-workspace-state-face agent))) (propertize time 'face face) time))
 
-(defun agent-workspace--avatar-box (text initial face &optional dim badge)
+(defun agent-workspace--avatar-box (text initial face &optional dim badge family)
   "TEXT, an avatar's two columns (\"▌A\"), drawn as a box in the GUI.
 INITIAL on a rounded box in FACE's colour (DIM: blended into the
-background), a dot in the face BADGE on its corner, if any.  In a
-terminal, or without SVG, TEXT as it is."
+background), a dot in the face BADGE on its corner, if any.  FAMILY:
+INITIAL's font, a nerd icon's; nil, the text's.  In a terminal, or
+without SVG, TEXT as it is."
   (if (not (and (agent-workspace--graphic-p) (image-type-available-p 'svg)
                 (fboundp 'agent-ui-svg-image)))
       text
@@ -337,7 +339,7 @@ terminal, or without SVG, TEXT as it is."
       (svg-rectangle svg 1 1 (- w 2) (- lh 2) :rx 3.5 :fill (if dim (agent-ui-blend bg colour 0.4) colour))
       (svg-text svg initial :x (/ w 2.0) :y (* 0.74 lh) :text-anchor "middle"
                 :font-size (round (* 0.66 lh)) :font-weight "bold"
-                :font-family (agent-ui-svg-font) :fill bg)
+                :font-family (or family (agent-ui-svg-font)) :fill bg)
       (when badge
         (svg-circle svg (- w 3.5) 3.5 3.2 :fill (agent-ui-color badge) :stroke bg :stroke-width 1.2))
       (propertize text 'display (agent-ui-svg-image svg)))))

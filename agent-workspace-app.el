@@ -1657,8 +1657,9 @@ its crew's app opened, its pane open, the cursor in it."
   "The agent the command is about:
 the bar's, the pane's, the issue's, the minimap's lane's or the branch's
 at point, the canvas's or panel's, else the selected one.  On the
-pulse's, the flow's, the monitors' or the Activity panel's bar, or the
-pane of one of the first three, a user error: it isn't an agent."
+pulse's, the flow's, the monitors' or the Activity panel's bar, the pane
+of one of the first three, or the coordinator's lane, a user error: it
+isn't an agent."
   (or (buffer-local-value 'agent-workspace--bar-of (current-buffer))
       (and agent-workspace--pulse-of
            (user-error "The pulse isn't an agent: that key acts on an agent's bar or pane"))
@@ -1670,6 +1671,9 @@ pane of one of the first three, a user error: it isn't an agent."
            (user-error "The Activity panel isn't an agent: that key acts on an agent's bar or pane"))
       (agent-workspace-buffer-agent)
       (get-text-property (point) 'agent-workspace-minimap-agent)
+      ;; Not the selected one: its loop turned off, say, by L there.
+      (and (get-text-property (point) 'agent-workspace-minimap-coordinator)
+           (user-error "The coordinator isn't an agent: that key acts on an agent's lane, bar or pane"))
       (and (fboundp 'agent-workspace--issues-agent-at) (agent-workspace--issues-agent-at))
       (and (fboundp 'agent-workspace--branches-agent-at) (agent-workspace--branches-agent-at))
       (agent-workspace--side-agent (current-buffer))

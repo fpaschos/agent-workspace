@@ -475,9 +475,9 @@ itself, waking one does."
 ;; THE CREW UNDER TREEMACS (agent-workspace-app-sidebar.el)
 ;; Once you've left the app, while treemacs shows the crew's project (in any
 ;; frame but the crew's), its lanes are under treemacs: a line an agent (its
-;; avatar and role's icon, its last minutes that fit, its state), CREW ·
-;; PROJECT and the tally over them; RET or a click on a lane: the app, that
-;; agent selected. treemacs hidden, or on another project: the mode line
+;; avatar and role's icon, its last minutes that fit, its state), then the
+;; coordinator's, CREW · PROJECT and the tally over them; RET or a click on a
+;; lane: the app, that agent selected (the coordinator's: the flow's pane). treemacs hidden, or on another project: the mode line
 ;; shows the crew's hands raised, done and stuck (` !1 ✓1 `; nothing for
 ;; working agents), a click opening the app. `agent-workspace-sidebar' nil:
 ;; never under treemacs; `agent-workspace-minimap-lines' its most lanes, as

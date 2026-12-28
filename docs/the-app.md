@@ -801,7 +801,7 @@ and an agent's canvas have keys of their own only.
 | `TAB` / `V` / `F` | the Activity panel | Fold it / full size, or the stage again / filter its feed |
 | `RET` / `x` / `p` | the monitors | On a monitor: its file / fire it now / pause or resume it |
 | `j` / `k` | the minimap | The next / previous lane |
-| `RET` / `o` / `d` | the minimap | Its agent's pane / the file it's in, or was last in / its branch's changes |
+| `RET` / `o` / `d` | the minimap | Its agent's pane (on the coordinator's lane, the flow's) / the file it's in, or was last in / its branch's changes |
 | `c` | anywhere | A new agent, or the agents a [crew](roles.md#crews) lacks; on a ready issue, an agent for it |
 | `C-u c` | anywhere | A new agent, asking its model, permission mode and colour too |
 | `i` / `K` / `r` | anywhere | Interrupt it / kill it (gone home) / restart it fresh |
@@ -929,7 +929,7 @@ map that bound those again would nest them a state deeper each time, till `?` an
 ## The minimap
 
 The minimap is under the issues. It shows what each agent did over the last 15 minutes, a line each, in the crew's
-order.
+order, then what the crew's coordinator did.
 
 ```text
  CREW  15 minutes                           where now
@@ -937,11 +937,13 @@ order.
  ▌K ⚙   ··············· │ ○  at the desk
  ▌S ⌕   ··≡≡≡+++>!!!!!! │ !  wants to use npm i…
  ⚠ ada + sam: src/lexer.el
+ ▌☻     ·······→··>>>>> │ ⚙  k4cr at publish
 ```
 
 | Key | Action |
 |---|---|
 | `RET` (on an agent's line) | Select its agent |
+| `RET` (on the coordinator's line) | Open [the flow's pane](#the-flow) |
 | `o` | Open the file it's in, in its worktree at its line (once its turn is over, the one it was last in) |
 | `d` | Its branch's changes |
 | `RET` or `d` (on a `⚠`) | Both agents' changes to that file |
@@ -958,8 +960,7 @@ order.
   lane shows it at once.
 - A `➀` in the `↻`'s place: the agent was [made for one job](agents.md#made-for-one-job), as on its bar. Hover it for
   who made it and the job's first line.
-- While the coordinator does [a merge](working-together.md#a-merge) or [a command](working-together.md#a-command), a
-  line under the lanes says which: `▸ coordinator: demo-1 at merge`. A line for each, when several run at once.
+- The last line is always [the coordinator's](#the-coordinators-lane), with no agents too.
 - While [the crew is paused](working-together.md#pausing-the-crew), its header says so in place of `15 minutes` and
   `where now`: `CREW ⏸ pausing: 2 finishing`, then `CREW ⏸ paused 12m`. Hover it for since when and who still finishes;
   a click resumes the crew, asking first.
@@ -1004,14 +1005,15 @@ order.
   many in every lane, the bars still lined up, and the state's glyph ends the line. Hover over the cells or the glyph for
   the words. The header then says how many minutes the lanes show, without `where now`.
 - The minimap is as tall as its lines, with half a line of space above and below (a blank line below, in a terminal).
-  With no agents, it's one line: `No agents yet.`
-- Past 10 lanes, the lanes scroll (`j`, `k` or the wheel).
-- It's drawn again as the agents do things, and once a minute while a lane has something, only while it's shown.
+  With no agents, it's `No agents yet.` and the coordinator's lane.
+- Past 10 agents, their lanes scroll (`j`, `k` or the wheel). The `⚠` lines and the coordinator's lane stay in sight.
+- It's drawn again as the agents and the coordinator do things, and once a minute while a lane has something, only while
+  it's shown.
 
 | Option | Default | What it does |
 |---|---|---|
 | `agent-workspace-minimap` | `t` | nil hides the minimap in new crews |
-| `agent-workspace-minimap-lines` | `10` | The most lanes shown before they scroll, here and under treemacs |
+| `agent-workspace-minimap-lines` | `10` | The most agents' lanes shown before they scroll, here and under treemacs |
 | `agent-workspace-activity-minutes` | `15` | The minutes a lane shows, a cell each, beside its words |
 | `agent-workspace-minimap-words-width` | `12` | The fewest columns a lane shows its words in; with fewer, it shows more minutes instead |
 | `agent-workspace-reading-commands` | `cat`, `grep`, `git log`... | The commands that only read: running one is reading, not a command |
@@ -1019,27 +1021,55 @@ order.
 Each agent's activity is kept as long as the longest lane can show: `agent-workspace-activity-minutes` and
 `agent-workspace-minimap-words-width` more, 27 minutes.
 
+### The coordinator's lane
+
+The coordinator is the part of the crew that isn't an agent: it gives the issues out and does
+[the merges](working-together.md#a-merge) and [the commands](working-together.md#a-command). Its lane starts with a robot,
+in a grey of its own (the face `agent-workspace-coordinator`), and lines up with the agents'. After the bar, it says what
+it does now, the first of these that holds:
+
+| Its state | Its words | When |
+|---|---|---|
+| A hand, in the warning colour | `asks you: k4cr, no outcome` | It [asks you](working-together.md#no-outcome-reported) something, till you answer |
+| At work | `k4cr at publish`, `k4cr at publish, 7thv at load` | It does a step, or several at once |
+| A pause, dimmed | `paused` | The crew is paused, and no step of its is still running |
+| At the desk, dimmed | `3 issues wait: no worker is free` | Issues are ready, and it can give them to nobody |
+| At the desk, dimmed | `issues unknown` | The issues couldn't be read |
+| At the desk, dimmed | `nothing to do` | None of these |
+
+- Hover over the lane for all of it: each issue's title and its step, the whole question, or which issues wait.
+- A cell shows a hand for a minute it asked you, a play for one it ran a step in, a paper plane for one it gave an issue
+  in (`!`, `>` and `→` in a terminal). Of several in a minute, the first of these shows. A step that runs for several
+  minutes fills each of them.
+- The cells come from [the crew's log](#the-crews-log), so they're still there after a restart. With no log kept
+  (`agent-workspace-log-days` at `0`), they start with Emacs.
+- `RET` opens [the flow's pane](#the-flow), which says more. `o`, `d` and `L` are for an agent's lane: here they only say
+  so.
+
 ## The crew under treemacs
 
 Once you've left the app, the minimap shows under treemacs, while treemacs shows the crew's project. It's as wide as
 treemacs. Without treemacs, there's nothing there.
 
 At treemacs's usual 35 columns there's no room for where each agent is, so a lane shows more minutes instead (21 there),
-and its state's glyph at the edge. Hover over a lane's cells or its glyph for what the minimap would say after it.
+and its state's glyph at the edge. Hover over a lane's cells or its glyph for what the minimap would say after it. [The
+coordinator's lane](#the-coordinators-lane) is the last here too.
 
 ```text
  CREW · demo                 ▶1 !1
  ▌A ⚙ ↻ ≡≡≡++>++++>+++>>+++>> │ ⚙
  ▌S ⌕   ········≡≡≡+++>!!!!!! │ !
+ ▌☻     ·············→··>>>>> │ ⚙
 ```
 
 | Key | Action |
 |---|---|
-| `RET` or a click (on a lane) | Open the app with that agent selected |
+| `RET` or a click (on a lane) | Open the app with that agent selected; on the coordinator's, with the flow's pane open |
 | A click on its header | Open the app |
 | A click on the mode line's tally | Open the app |
 
-- It's as tall as the minimap, and padded alike. It shows at most 10 lanes, then they scroll with the wheel.
+- It's as tall as the minimap, and padded alike. It shows at most 10 agents' lanes, then they scroll with the wheel, the
+  coordinator's staying in sight.
 - It goes when treemacs closes or shows another project. It isn't shown in the crew's own frame, where the minimap shows
   it all.
 - While [the crew is paused](working-together.md#pausing-the-crew), its header says so in place of the project's name:

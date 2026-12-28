@@ -173,10 +173,10 @@ show it elsewhere. They aren't saved: after a restart, those that still hold are
 
 | Function | What it does |
 |---|---|
-| `(agent-workspace-questions PROJECT)` | Its crew's open questions, the oldest first, a plist each: `:id`, a string no other has; `:project`; `:issue`, an issue's id, and `:agent`, an agent's name, those it's about, or nil; `:text`; `:answers`, a plist each, its `:label` and `:help`; `:asked`, when, a `float-time`. |
+| `(agent-workspace-questions PROJECT)` | Its crew's open questions, the oldest first, a plist each: `:id`, a string no other has; `:project`; `:issue`, an issue's id, and `:agent`, an agent's name, those it's about, or nil; `:text`; `:short`, why it asks in a few words (`no outcome`), or nil; `:answers`, a plist each, its `:label` and `:help`; `:asked`, when, a `float-time`. |
 | `(agent-workspace-question ID)` | The open question of that id; nil once it's closed. |
 | `(agent-workspace-question-answer ID LABEL &optional THEN)` | Answers it with its answer LABEL, as you. It's done in the background, then THEN is called with nil, or with why it wasn't done: the question stays open then. A user error if it's closed, or has no such answer. |
-| `(agent-workspace-question-open PROJECT TEXT ANSWERS &key issue agent stands)` | Asks you TEXT. ANSWERS: a plist each, `:label`, `:help` and `:do`, a function called with one to call once it's done, with nil or why it isn't. STANDS: called with ISSUE as each fetch has it, nil once the question no longer holds: it closes. Returns the question. |
+| `(agent-workspace-question-open PROJECT TEXT ANSWERS &key issue agent stands short)` | Asks you TEXT; SHORT, why in a few words, is what [the coordinator's lane](the-app.md#the-coordinators-lane) says of it (nil: TEXT). ANSWERS: a plist each, `:label`, `:help` and `:do`, a function called with one to call once it's done, with nil or why it isn't. STANDS: called with ISSUE as each fetch has it, nil once the question no longer holds: it closes. Returns the question. |
 
 ```elisp
 ;; Give back every issue the crew asks you about.

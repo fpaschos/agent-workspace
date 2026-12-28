@@ -116,6 +116,13 @@ as an error); then the agent workspace's own
   :type '(repeat string)
   :group 'agent-workspace)
 
+;; The coordinator's, no agent's: a grey, told apart from theirs by having no
+;; hue, and lighter than shadow, which an agent not there to work is drawn in.
+(defface agent-workspace-coordinator
+  '((((background light)) :foreground "#666b75") (t :foreground "#a3a8b3"))
+  "The coordinator's colour, on its lane in the minimap."
+  :group 'agent-workspace)
+
 ;; Past the theme's 8 ANSI colours, 13 of our own.  Each is told apart from
 ;; those (doom-one's and doom-one-light's) and from the others, side by side,
 ;; readable on its theme's background, and a colour of its own in a
@@ -324,7 +331,8 @@ called first where `agent-workspace-offer-skip-functions' runs.")
     agent-workspace--offer-fetched-h agent-workspace--room-issues-h
     agent-workspace--reader-fetched-h agent-workspace--pulse-fetched-h
     agent-workspace--flow-pane-fetched-h agent-workspace--scaling-fetched-h
-    agent-workspace--questions-fetched-h agent-workspace--left-fetched-h)
+    agent-workspace--questions-fetched-h agent-workspace--left-fetched-h
+    agent-workspace--coordinator-fetched-h)
   "Its parts' own handlers:
 called first where `agent-workspace-issues-fetched-functions' runs.")
 

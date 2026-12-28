@@ -51,7 +51,7 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--app-buffers "agent-workspace-app")
-(declare-function agent-workspace--flow-pane-coordinator-changed "agent-workspace-flow-pane")
+(declare-function agent-workspace--coordinator-changed "agent-workspace-minimap-coordinator")
 (declare-function agent-workspace--inbox-button "agent-workspace-inbox")
 (declare-function agent-workspace--room-redraw-soon "agent-workspace-room")
 (declare-function agent-workspace-room-post "agent-workspace-room")
@@ -72,7 +72,8 @@ is the label of the answer you gave, nil if it closed by itself.")
   "PROJECT's crew's questions to you that are open, the oldest first.
 Each a plist: :id, a string no other question has; :project; :issue, the id
 of the one it's about, or nil; :agent, the name of the agent it's about, or
-nil; :text, what it asks; :answers, a plist each, its :label, which
+nil; :text, what it asks; :short, that in two or three words, \"no
+outcome\", or nil; :answers, a plist each, its :label, which
 `agent-workspace-question-answer' takes, and :help, what it does, in more
 words, or nil; :asked, when, a `float-time'."
   (let ((root (agent-workspace--root project)))
@@ -82,22 +83,23 @@ words, or nil; :asked, when, a `float-time'."
   "The open question whose id is ID, or nil: it's closed."
   (seq-find (lambda (question) (equal (plist-get question :id) id)) agent-workspace--questions))
 
-(cl-defun agent-workspace-question-open (project text answers &key issue agent stands)
+(cl-defun agent-workspace-question-open (project text answers &key issue agent stands short)
   "Ask you TEXT, about PROJECT's crew, with ANSWERS.  Return the question.
 ANSWERS: a plist each, :label, :help, and :do, a function that does it.
 It's called with a function to call once done: with nil, or with why it
 isn't, a string.  ISSUE, the id of the issue it's about, and AGENT, the name
 of the agent.  STANDS: called with ISSUE as each fetch has it (an issue
-plist, nil if it's gone), nil once the question no longer holds: it closes."
+plist, nil if it's gone), nil once the question no longer holds: it closes.
+SHORT: TEXT in two or three words, for where there's no room for it."
   (let ((question (list :id (format "%x.%d" (truncate (* 1000000 (float-time)))
                                     (cl-incf agent-workspace--question-count))
-                        :project (agent-workspace--root project) :issue issue :agent agent :text text
+                        :project (agent-workspace--root project) :issue issue :agent agent :text text :short short
                         :answers answers :asked (float-time) :stands stands :answering nil :answered nil)))
     ;; Open before its line is drawn: its buttons are.
     (setq agent-workspace--questions (append agent-workspace--questions (list question)))
     (agent-workspace-room-post project :kind 'question :agent agent :issue-id issue :text text
                                :question (plist-get question :id))
-    (agent-workspace--flow-pane-coordinator-changed project)
+    (agent-workspace--coordinator-changed project)
     (run-hook-with-args 'agent-workspace-question-functions question 'opened)
     question))
 
@@ -111,7 +113,7 @@ answered so."
     (setq agent-workspace--questions (remq question agent-workspace--questions))
     (plist-put question :answered (or label (plist-get question :answering)))
     (agent-workspace--question-drawn question)
-    (agent-workspace--flow-pane-coordinator-changed (plist-get question :project))
+    (agent-workspace--coordinator-changed (plist-get question :project))
     (run-hook-with-args 'agent-workspace-question-functions question 'closed)))
 
 (defun agent-workspace--question-drawn (question)

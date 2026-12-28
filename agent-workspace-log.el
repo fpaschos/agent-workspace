@@ -83,8 +83,9 @@
 (require 'agent-workspace-core)
 
 (declare-function agent-shell-subscribe-to "agent-shell")
-(declare-function agent-workspace--flow-pane-coordinator-changed "agent-workspace-flow-pane")
+(declare-function agent-workspace--coordinator-changed "agent-workspace-minimap-coordinator")
 (declare-function agent-workspace--flow-pane-log-read "agent-workspace-flow-pane")
+(declare-function agent-workspace--lanes-soon "agent-workspace-minimap-coordinator")
 (declare-function agent-workspace--pulse-changed "agent-workspace-pulse")
 (declare-function agent-workspace--monitors-log-read "agent-workspace-monitors")
 (defvar agent-shell--state)
@@ -118,6 +119,14 @@ those written while it's read; :reading, the buffer it's read from;
 :pending, the lines to write, newest first; :timer, their write to come;
 :open, non-nil while its crew is open in it; :day, the day it was
 trimmed; :figures, (KEY . FIGURES) as last worked out.")
+
+(defconst agent-workspace--log-unkept-most 200
+  "The coordinator's last lines kept in memory with no log kept, at most.")
+
+(defvar agent-workspace--log-unkept (make-hash-table :test #'equal)
+  "With no log kept, a project's root to its coordinator's last lines.
+As a log's :entries, newest first, its steps' and what else it did alone:
+what its lane in the minimap shows (`agent-workspace--log-recent').")
 
 (defvar agent-workspace--log-turn-issues (make-hash-table :test #'eq :weakness 'key)
   "The issue each agent's turn was on: an agent to its issue's id.")
@@ -228,6 +237,14 @@ While it's read, those read so far."
         (append (plist-get log :fresh) (plist-get log :entries))
       (plist-get log :entries))))
 
+(defun agent-workspace--log-recent (project)
+  "PROJECT's log's entries in memory, the newest first; its file isn't read.
+nil before anything had the log read.  With no log kept
+\(`agent-workspace-log-days' 0), the coordinator's last lines alone."
+  (let ((root (agent-workspace--root project)))
+    (cond ((zerop agent-workspace-log-days) (gethash root agent-workspace--log-unkept))
+          ((gethash root agent-workspace--logs) (agent-workspace-log-entries root)))))
+
 (defun agent-workspace--log-reading-p (project)
   "Non-nil while PROJECT's log is read from its file."
   (and (plist-get (agent-workspace--log-get project) :reading) t))
@@ -275,6 +292,9 @@ again."
           ;; Its flow's parts done are here too, and what scaling did last.
           (when (fboundp 'agent-workspace--flow-pane-log-read)
             (agent-workspace--flow-pane-log-read root))
+          ;; The coordinator's last minutes, on its lane.
+          (when (fboundp 'agent-workspace--lanes-soon)
+            (agent-workspace--lanes-soon root))
           ;; Its monitors were read before it was: their last firings are here.
           (when (fboundp 'agent-workspace--monitors-log-read)
             (agent-workspace--monitors-log-read root)))))))
@@ -283,10 +303,17 @@ again."
   "ENTRY (a plist: :kind, then its keys) written in PROJECT's log.
 Its :time now if it has none.  In memory at once; its line appended to
 the file in a moment, with any others (`agent-workspace--log-flush').
-nil if the log keeps nothing (`agent-workspace-log-days' 0).  Its flow's
-pane, which shows what the coordinator did, drawn again if it's that."
+nil if the log keeps nothing (`agent-workspace-log-days' 0): what the
+coordinator did is in memory alone then (`agent-workspace--log-recent').
+What shows that, its flow's pane and its lane, drawn again if it's that."
   (when (memq (plist-get entry :kind) '(move step coordinator renamed))
-    (agent-workspace--flow-pane-coordinator-changed project))
+    (agent-workspace--coordinator-changed project))
+  (when (and (zerop agent-workspace-log-days) (memq (plist-get entry :kind) '(step coordinator)))
+    (let ((root (agent-workspace--root project)))
+      (puthash root (take agent-workspace--log-unkept-most
+                          (cons (append (list :time (round (float-time))) entry)
+                                (gethash root agent-workspace--log-unkept)))
+               agent-workspace--log-unkept)))
   (when (> agent-workspace-log-days 0)
     (let* ((log (agent-workspace--log-get project))
            (entry (if (plist-member entry :time) entry (append (list :time (round (float-time))) entry)))

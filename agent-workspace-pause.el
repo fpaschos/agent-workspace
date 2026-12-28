@@ -94,6 +94,7 @@
 (declare-function agent-workspace--process-table "agent-workspace-session")
 (declare-function agent-workspace--pulse-duration "agent-workspace-pulse")
 (declare-function agent-workspace--queued "agent-workspace-session")
+(declare-function agent-workspace--lanes-soon "agent-workspace-minimap-coordinator")
 (declare-function agent-workspace--redraw "agent-workspace-app")
 (declare-function agent-workspace--left-pass-on "agent-workspace-coordinator-agents")
 (declare-function agent-workspace--removal-cursor-p "agent-workspace-coordinator-agents")
@@ -444,6 +445,7 @@ asleep: said."
 (defun agent-workspace--pause-show (project)
   "What says PROJECT's crew's pause drawn again: header and mode lines, app."
   (force-mode-line-update t)
+  (agent-workspace--lanes-soon project)
   (when-let* ((app (agent-workspace--app project)))
     (agent-workspace--redraw app)))
 

@@ -418,7 +418,7 @@ EVENTS, AT and AGAIN: as `agent-workspace--unfinished-text' takes them."
                   :do (lambda (end)
                         (agent-workspace--unfinished-put agent :left t)
                         (funcall end nil)))))
-     :issue id :agent name
+     :issue id :agent name :short "no outcome"
      :stands (lambda (now) (agent-workspace--unfinished-stands-p agent now nil labelled)))))
 
 (defun agent-workspace--unfinished-stands-p (agent issue events job)

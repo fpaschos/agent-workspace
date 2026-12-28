@@ -42,23 +42,24 @@
 ;; `agent-workspace-minimap-words-width' columns left: the crew under
 ;; treemacs): none, on hover only, more minutes in their place, every lane
 ;; as many, its state's glyph at the window's edge.  A file two agents
-;; change on a line of its own (⚠ ada + ken: FILE).  The step the coordinator
-;; does itself (coordinator-steps.el), while it does, on a line under the
-;; lanes.  One column a cell on the screen: a nerd icon in a graphical frame,
-;; drawn as large as fits a column; a glyph drawn wider (a font lacking it
-;; draws it from another) replaced by its fallback, measured once a frame; the
-;; │ at its column whatever comes before it; every line evened and cut to its
-;; window's pixels, never past its edge.  Faces only.  As tall as its lines: a
-;; lane each, growing as agents come, at most `agent-workspace-minimap-lines'
-;; (then the lanes scroll, j/k or the wheel: only the lanes shown are drawn, the
-;; window never scrolls); half a line of padding above them and half a line
-;; under them (in a terminal, where a line can't be halved, a blank line under
-;; them).
+;; change on a line of its own (⚠ ada + ken: FILE).  Under them all, always,
+;; the coordinator's lane (minimap-coordinator.el), in the same columns: it
+;; doesn't scroll with them.  One column a cell on the screen: a nerd icon in
+;; a graphical frame, drawn as large as fits a column; a glyph drawn wider (a
+;; font lacking it draws it from another) replaced by its fallback, measured
+;; once a frame; the │ at its column whatever comes before it; every line
+;; evened and cut to its window's pixels, never past its edge.  Faces
+;; only.  As tall as its lines: a lane each, growing as agents come, at most
+;; `agent-workspace-minimap-lines' and the coordinator's (then the lanes
+;; scroll, j/k or the wheel: only the lanes shown are drawn, the window never
+;; scrolls); half a line of padding above them and half a line under them (in
+;; a terminal, where a line can't be halved, a blank line under them).
 ;;
-;; Drawn again as the agents do things and as a loop turns on or off, a few
-;; times a second at most, and once a minute (its cells move on) while a lane
-;; has something (a lane of dots doesn't change); only while it's shown: no
-;; timer otherwise.  Shown or hidden with m, kept in crew.json's layout.
+;; Drawn again as the agents and the coordinator do things and as a loop turns
+;; on or off, a few times a second at most, and once a minute (its cells move
+;; on) while a lane has something (a lane of dots doesn't change); only while
+;; it's shown: no timer otherwise.  Shown or hidden with m, kept in
+;; crew.json's layout.
 
 ;;; Code:
 
@@ -83,7 +84,10 @@
 (declare-function agent-workspace-review "agent-workspace-worktree")
 (declare-function agent-workspace--pause-text "agent-workspace-pause")
 (declare-function agent-workspace--scaling-text "agent-workspace-scaling-act")
-(declare-function agent-workspace-steps-going "agent-workspace-coordinator-steps")
+(declare-function agent-workspace--coordinator-lane "agent-workspace-minimap-coordinator")
+(declare-function agent-workspace--coordinator-minutes "agent-workspace-minimap-coordinator")
+(declare-function agent-workspace--flow-pane-on-p "agent-workspace-flow-pane")
+(declare-function agent-workspace--flow-pane-open "agent-workspace-flow-pane")
 (defvar agent-workspace-activity-minutes)
 
 (declare-function agent-ui-even-glyphs "agent-ui-core")
@@ -104,9 +108,9 @@ crew.json keeps what you chose."
   "The most lanes the minimap, and the crew under treemacs, show at once.
 
 The most lanes the minimap, and the crew under treemacs, show at once (an
-agent's, a file two agents change): past them the lanes scroll.  Their
-header line and padding not counted.  Fewer lanes, they're as tall as they
-are."
+agent's, a file two agents change): past them the lanes scroll.  The
+coordinator's lane, always under them, their header line and padding not
+counted.  Fewer lanes, they're as tall as they are."
   :type 'natnum
   :group 'agent-workspace)
 
@@ -127,8 +131,10 @@ window's edge (`agent-workspace--minimap-cells')."
     (edit   "nf-md-pencil"            "+")
     (run    "nf-md-play"              ">")
     (asked  "nf-md-hand_back_right"   "!")
+    (gave   "nf-md-send"              "→" "^")
     (none   nil                       "·" "."))
   "A cell's glyphs by what the agent did in its minute: (KIND NERD GLYPH...).
+Gave is the coordinator's, an issue; a step it ran is a run.
 In a graphical frame its nerd icon NERD, drawn as large as fits a column
 \(Symbols Nerd Font Mono's are wider: about 0.6 of the text's height);
 without it (no nerd-icons, or its font), and in a terminal, the first of
@@ -186,12 +192,11 @@ lanes.")
   "How many lanes PROJECT's crew shows at once:
 an agent's each, a conflict's each, at most
 `agent-workspace-minimap-lines' (then they scroll:
-`agent-workspace--lanes-draw'); one line with no agents.  One more for each
-step the coordinator does."
-  (+ (max 1 (min agent-workspace-minimap-lines
-                 (+ (length (agent-workspace-agents project))
-                    (length (agent-workspace-conflicts project)))))
-     (length (agent-workspace-steps-going project))))
+`agent-workspace--lanes-draw'); one line with no agents.  One more, the
+coordinator's."
+  (1+ (max 1 (min agent-workspace-minimap-lines
+                  (+ (length (agent-workspace-agents project))
+                     (length (agent-workspace-conflicts project)))))))
 
 (defun agent-workspace--lanes-rows (lines)
   "The rows of a lanes' window LINES tall:
@@ -286,10 +291,12 @@ the windows between keeping their height.  Its height kept as it is then
   "The agent, or the conflict, whose lane TEXT is (a string).
 
 The agent, or the conflict, whose lane TEXT is (a string), or the line
-at POS is in the current buffer (TEXT nil; default point), or nil."
+at POS is in the current buffer (TEXT nil; default point), or nil;
+`coordinator' for the coordinator's."
   (let ((pos (if text 0 (save-excursion (goto-char (or pos (point))) (line-beginning-position)))))
     (or (get-text-property pos 'agent-workspace-minimap-agent text)
-        (get-text-property pos 'agent-workspace-minimap-conflict text))))
+        (get-text-property pos 'agent-workspace-minimap-conflict text)
+        (and (get-text-property pos 'agent-workspace-minimap-coordinator text) 'coordinator))))
 
 (defun agent-workspace--lanes-width (window)
   "The columns of a lanes' WINDOW's lines:
@@ -304,34 +311,36 @@ frame; padded, half a line above them and half a line under them, each
 an empty line that tall (a terminal's line under them the empty one
 after their last newline).  Past `agent-workspace-minimap-lines' lanes,
 only that many, from `agent-workspace--lanes-top': the lanes scroll,
-never the window (it scrolled its padding off with them).  The cursor on
-LANE (from 0: the crew's first) if given, else on the lane of the agent
-or conflict it was on, else on the line it was on, off the padding; its
-lane drawn: where it is, returned.  The wheel on them scrolls them
-\(`agent-workspace-lanes-wheel')."
+never the window (it scrolled its padding off with them), nor the
+coordinator's, under them.  The cursor on LANE (from 0: the crew's first;
+their count: the coordinator's) if given, else on the lane it was on, an
+agent's, a conflict's or the coordinator's, else on the line it was on,
+off the padding; its lane drawn: where it is, returned.  The wheel on them
+scrolls them (`agent-workspace-lanes-wheel')."
   (let* ((pos (window-point window))
          (key (agent-workspace--lanes-key nil pos))
          (line (line-number-at-pos pos))
          (parts (with-selected-frame (window-frame window)
                   (agent-workspace--minimap-parts project (agent-workspace--lanes-width window))))
          (lanes (car parts))
-         (shown (min (length lanes) agent-workspace-minimap-lines))
-         (lane (cond ((null lanes) nil)
-                     (lane (max 0 (min lane (1- (length lanes)))))
+         (count (length lanes))
+         (shown (min count agent-workspace-minimap-lines))
+         (lane (cond (lane (max 0 (min lane count)))
+                     ((eq key 'coordinator) count)
                      (key (seq-position lanes key (lambda (text key)
                                                     (let ((its (agent-workspace--lanes-key text)))
                                                       ;; An agent the same one, a conflict an
                                                       ;; equal one.
                                                       (or (eq its key) (and (consp its) (equal its key)))))))))
-         (top (max 0 (min agent-workspace--lanes-top (- (length lanes) shown))))
+         (top (max 0 (min agent-workspace--lanes-top (- count shown))))
          (pads (agent-workspace--lanes-pads window))
          (inhibit-read-only t)
          first)
-    ;; Its lane among those drawn.
-    (when lane
+    ;; Its lane among those drawn; the coordinator's always is.
+    (when (and lane (< lane count))
       (setq top (max (min top lane) (- lane (1- shown)))))
     (setq agent-workspace--lanes-top top
-          agent-workspace--lanes-count (length lanes))
+          agent-workspace--lanes-count count)
     (erase-buffer)
     (unless (zerop (car pads))
       (insert (agent-workspace--lanes-pad (car pads))))
@@ -341,8 +350,7 @@ lane drawn: where it is, returned.  The wheel on them scrolls them
       (insert (agent-workspace--lanes-pad (cdr pads) t)))
     (put-text-property (point-min) (point-max) 'keymap agent-workspace-lanes-map)
     (if lane
-        (progn (goto-char first)
-               (forward-line (- lane top)))
+        (agent-workspace--lanes-goto lane)
       (goto-char (point-min))
       (forward-line (1- line)))
     (when (or (get-text-property (line-beginning-position) 'agent-workspace-lanes-pad)
@@ -352,27 +360,33 @@ lane drawn: where it is, returned.  The wheel on them scrolls them
 
 (defun agent-workspace--lanes-at ()
   "In a lanes' window's buffer:
-the lane the cursor is on (from 0: the crew's first), or nil (no agents
-yet, the padding)."
-  (when (agent-workspace--lanes-key nil)
-    (save-excursion
-      (beginning-of-line)
-      (let ((n 0))
-        (while (and (zerop (forward-line -1)) (agent-workspace--lanes-key nil))
-          (setq n (1+ n)))
-        (+ agent-workspace--lanes-top n)))))
+the lane the cursor is on (from 0: the crew's first; their count: the
+coordinator's), or nil (no agents yet, the padding)."
+  (pcase (agent-workspace--lanes-key nil)
+    ('nil nil)
+    ('coordinator agent-workspace--lanes-count)
+    (_ (save-excursion
+         (beginning-of-line)
+         (let ((n 0))
+           (while (and (zerop (forward-line -1)) (agent-workspace--lanes-key nil))
+             (setq n (1+ n)))
+           (+ agent-workspace--lanes-top n))))))
 
 (defun agent-workspace--lanes-shown ()
-  "In a lanes' window's buffer: how many lanes it draws at once."
+  "In a lanes' window's buffer: how many lanes it draws at once.
+The coordinator's not counted."
   (min agent-workspace--lanes-count agent-workspace-minimap-lines))
 
 (defun agent-workspace--lanes-goto (lane)
   "In a lanes' window's buffer:
-the cursor on LANE (from 0: the crew's first), drawn."
+the cursor on LANE (from 0: the crew's first; their count: the
+coordinator's), drawn."
   (goto-char (point-min))
-  (when (get-text-property (point) 'agent-workspace-lanes-pad)
-    (forward-line 1))
-  (forward-line (- lane agent-workspace--lanes-top)))
+  (if (>= lane agent-workspace--lanes-count)
+      (goto-char (text-property-any (point) (point-max) 'agent-workspace-minimap-coordinator t))
+    (when (get-text-property (point) 'agent-workspace-lanes-pad)
+      (forward-line 1))
+    (forward-line (- lane agent-workspace--lanes-top))))
 
 (defun agent-workspace--lanes-redraw (window lane)
   "WINDOW's lanes drawn again, the cursor on LANE (scrolled to):
@@ -400,10 +414,11 @@ the minimap's or the crew's under treemacs."
                (new (max 0 (min (- agent-workspace--lanes-count shown) (+ top (if down 1 -1))))))
           (unless (= new top)
             (setq agent-workspace--lanes-top new)
-            ;; The cursor kept on its lane while it's drawn, else on the
-            ;; nearest that is.
+            ;; The cursor kept on its lane while it's drawn (the
+            ;; coordinator's always is), else on the nearest that is.
             (agent-workspace--lanes-redraw
-             window (and at (max new (min at (+ new shown -1)))))))))))
+             window (and at (if (= at agent-workspace--lanes-count) at
+                              (max new (min at (+ new shown -1))))))))))))
 
 ;; ====== ITS BUFFER, ITS WINDOW ======
 
@@ -527,16 +542,20 @@ terminal, where a glyph is its cell (a pixel a column), its first."
   "AGENT's cell for a minute it did KINDS in, the kind it did most first.
 What it did most (a hand raised whatever else): a glyph, in its colour
 \(read dimmer, edit bold), a hand raised in the warning face."
+  (agent-workspace--minimap-cell-in (agent-workspace--fg agent) kinds))
+
+(defun agent-workspace--minimap-cell-in (fg kinds)
+  "A cell for a minute KINDS were done in, in FG, (:foreground COLOUR).
+See `agent-workspace--minimap-cell'."
   (let* ((kind (if (memq 'asked kinds) 'asked (car kinds)))
-         (glyph (agent-workspace--minimap-glyph (or kind 'none)))
-         (fg (agent-workspace--fg agent)))
+         (glyph (agent-workspace--minimap-glyph (or kind 'none))))
     (propertize (car glyph) 'face
                 (append (and (cdr glyph) (list (cdr glyph)))
                         (pcase kind
                           ('nil '(shadow))
                           ('asked '(warning bold))
                           ('edit (list fg 'bold))
-                          ('run (list fg))
+                          ((or 'run 'gave) (list fg))
                           ('read (list (if (fboundp 'agent-ui-blend)
                                            (list :foreground (agent-ui-blend (agent-ui-background)
                                                                              (plist-get fg :foreground) 0.6))
@@ -632,6 +651,19 @@ a width: their │ in a column.  80 columns: (15 . 51); 33: (20)."
         (cons agent-workspace-activity-minutes words)
       (list (max 1 (- width 8 5))))))
 
+(defun agent-workspace--minimap-line (who minutes cells glyph words width &optional hover)
+  "A lane's line, WIDTH columns: WHO, MINUTES, │, GLYPH, WORDS.
+WHO, whose it is, 9 columns with the blank before it; MINUTES, its CELLS
+cells; │ at the lanes' column (a space aligned to it: a cell a pixel off
+can't move it); GLYPH, its state's.  WORDS nil, no room for them: HOVER,
+what they'd say, on hover from its cells on."
+  (let ((tail (concat minutes
+                      (propertize " " 'display `(space :align-to ,(+ (string-width who) cells 1)))
+                      (propertize "│" 'face 'shadow) " " glyph)))
+    (agent-workspace--minimap-fit
+     (concat who (if words (concat tail " " words) (propertize tail 'help-echo hover)))
+     width)))
+
 (defun agent-workspace--minimap-lane (agent width &optional now)
   "AGENT's line, WIDTH columns:
 avatar, role's icon and ↻ while it loops, its minutes up to NOW (a
@@ -642,30 +674,24 @@ words); fitted to WIDTH columns on the screen.  Too narrow for where it is
 \(`agent-workspace--minimap-cells'): more minutes, its state's glyph at
 its end, where it is on hover there, its name and role on its avatar's."
   (pcase-let* ((`(,cells . ,words) (agent-workspace--minimap-cells width))
-               (who (concat " " (agent-workspace--minimap-who agent)))
-               (tail (concat (mapconcat (lambda (kinds) (agent-workspace--minimap-cell agent kinds))
-                                        (agent-workspace-activity-lane agent now cells) "")
-                             (propertize " " 'display `(space :align-to ,(+ (string-width who) cells 1)))
-                             (propertize "│" 'face 'shadow) " "
-                             (agent-workspace-state-glyph agent))))
-    (propertize (agent-workspace--minimap-fit
-                 (concat who
-                         (if words
-                             (concat tail " " (agent-workspace--minimap-where agent words))
-                           (propertize tail 'help-echo (substring-no-properties
-                                                        (agent-workspace--minimap-where
-                                                         agent most-positive-fixnum)))))
-                 width)
+               (where (agent-workspace--minimap-where agent (or words most-positive-fixnum))))
+    (propertize (agent-workspace--minimap-line
+                 (concat " " (agent-workspace--minimap-who agent))
+                 (mapconcat (lambda (kinds) (agent-workspace--minimap-cell agent kinds))
+                            (agent-workspace-activity-lane agent now cells) "")
+                 cells (agent-workspace-state-glyph agent) (and words where) width
+                 (substring-no-properties where))
                 'agent-workspace-minimap-agent agent)))
 
 (defun agent-workspace--minimap-busy-p (project)
   "Non-nil if a lane of PROJECT's crew has something in it:
-an agent did something in the minutes its longest lane shows
-\(`agent-workspace--activity-kept': a narrow one's), its cells moving on
-as minutes pass (a lane of dots doesn't change)."
-  (seq-some (lambda (agent)
-              (seq-some #'identity (agent-workspace-activity-lane agent nil (agent-workspace--activity-kept))))
-            (agent-workspace-agents project)))
+an agent, or the coordinator, did something in the minutes its longest
+lane shows (`agent-workspace--activity-kept': a narrow one's), its cells
+moving on as minutes pass (a lane of dots doesn't change)."
+  (or (seq-some (lambda (agent)
+                  (seq-some #'identity (agent-workspace-activity-lane agent nil (agent-workspace--activity-kept))))
+                (agent-workspace-agents project))
+      (seq-some #'identity (agent-workspace--coordinator-minutes project nil (agent-workspace--activity-kept)))))
 
 (defun agent-workspace--minimap-conflict (conflict width)
   "CONFLICT (FILE AGENT...), a file several agents change: its line.
@@ -678,17 +704,6 @@ WIDTH wide."
             (propertize (car conflict) 'face 'warning))
     width)
    'agent-workspace-minimap-conflict conflict))
-
-(defun agent-workspace--minimap-step (step width)
-  "The line of STEP, one of `agent-workspace-steps-going', WIDTH wide.
-\"▸ coordinator: demo-1 at merge\", the issue's title on hover."
-  (pcase-let (((map :id :title :job) step))
-    (propertize
-     (agent-workspace--minimap-fit
-      (concat " " (propertize "▸" 'face 'shadow) " " (propertize agent-workspace-coordinator-name 'face 'bold)
-              (propertize ": " 'face 'shadow) (format "%s at %s" id job))
-      width)
-     'help-echo (format "The coordinator does the step %s of %s" job title))))
 
 (defun agent-workspace--minimap-header ()
   "The minimap's header line: its lanes' minutes, where now over their words.
@@ -720,8 +735,8 @@ all, where now goes, then the minutes (the pause's own words, paused)."
 (defun agent-workspace--minimap-parts (project width &optional now)
   "PROJECT's minimap, WIDTH columns, up to NOW:
 \(LANES . UNDER), its lanes (an agent's, a conflict's) and the lines
-under them: one saying so with no agents, and one for each step the
-coordinator does itself, while it does (`agent-workspace--minimap-step')."
+under them, which don't scroll: one saying so with no agents, and the
+coordinator's lane (`agent-workspace--coordinator-lane')."
   (let ((agents (agent-workspace--stage-ordered project))
         (conflicts (agent-workspace-conflicts project)))
     ;; Every agent a lane, in the stage's order (its favourites first), its
@@ -730,8 +745,7 @@ coordinator does itself, while it does (`agent-workspace--minimap-step')."
                   (mapcar (lambda (conflict) (agent-workspace--minimap-conflict conflict width)) conflicts))
           (append (unless agents
                     (list (propertize "  No agents yet." 'face 'shadow)))
-                  (mapcar (lambda (step) (agent-workspace--minimap-step step width))
-                          (agent-workspace-steps-going project))))))
+                  (list (agent-workspace--coordinator-lane project width now))))))
 
 (defun agent-workspace-minimap-text (project width &optional now)
   "PROJECT's minimap, WIDTH columns, up to NOW:
@@ -815,11 +829,12 @@ in a frame too low for it, not shown, saying so."
 
 (defun agent-workspace--minimap-at ()
   "The lane's agent or the conflict at point: (agent . AGENT), (conflict .
-\(FILE AGENT...)), or a user error."
+\(FILE AGENT...)), (coordinator) on its lane, or a user error."
   (or (when-let* ((agent (get-text-property (point) 'agent-workspace-minimap-agent)))
         (cons 'agent agent))
       (when-let* ((conflict (get-text-property (point) 'agent-workspace-minimap-conflict)))
         (cons 'conflict conflict))
+      (and (get-text-property (point) 'agent-workspace-minimap-coordinator) (list 'coordinator))
       (user-error "No agent on this line")))
 
 (defun agent-workspace-minimap-next (&optional n)
@@ -827,21 +842,23 @@ in a frame too low for it, not shown, saying so."
 
 The next line with an agent or a conflict (N: that many; back if
 negative), its lanes scrolled to it (past
-`agent-workspace-minimap-lines')."
+`agent-workspace-minimap-lines'); after the last, the coordinator's."
   (interactive "p")
   (let* ((n (or n 1))
          (at (agent-workspace--lanes-at))
          (top agent-workspace--lanes-top)
          (shown (agent-workspace--lanes-shown))
          (from (cond (at)
-                     ;; On the padding above them: on to the first.
-                     ((save-excursion (beginning-of-line) (bobp)) (and (> n 0) (1- top)))
+                     ;; On the padding above them, or there are no agents: on
+                     ;; to the first.
+                     ((text-property-any (point) (point-max) 'agent-workspace-minimap-coordinator t)
+                      (and (> n 0) (1- top)))
                      ;; Under them (the padding): back to the last.
-                     ((< n 0) (+ top shown))))
-         (to (and from (> shown 0) (max 0 (min (1- agent-workspace--lanes-count) (+ from n))))))
+                     ((< n 0) (1+ agent-workspace--lanes-count))))
+         (to (and from (max 0 (min agent-workspace--lanes-count (+ from n))))))
     (cond
      ((or (null to) (eql to at)))
-     ((and (>= to top) (< to (+ top shown)))
+     ((or (= to agent-workspace--lanes-count) (and (>= to top) (< to (+ top shown))))
       (agent-workspace--lanes-goto to))
      ((when-let* ((window (if (eq (window-buffer) (current-buffer))
                               (selected-window)
@@ -855,9 +872,15 @@ negative), its lanes scrolled to it (past
 
 (defun agent-workspace-minimap-select ()
   "The lane's agent selected, its pane open, the cursor in it;
-on a conflict, both agents' changes to its file."
+on a conflict, both agents' changes to its file; on the coordinator's
+lane, the flow's pane, which says all it does."
   (interactive)
   (pcase (agent-workspace--minimap-at)
+    ('(coordinator)
+     (let ((app (agent-workspace--here-or-error)))
+       (unless (agent-workspace--flow-pane-on-p (agent-workspace--app-project app))
+         (user-error "The coordinator has no pane here: the flow's says what it does, and this project has no flows"))
+       (agent-workspace--flow-pane-open app t)))
     (`(agent . ,agent) (agent-workspace-select agent t))
     (`(conflict . ,conflict) (agent-workspace-minimap-conflict-diff conflict))))
 
@@ -869,6 +892,7 @@ worktree, at its line (where you came from: the app left, the crew going
 on)."
   (interactive)
   (pcase (agent-workspace--minimap-at)
+    ('(coordinator) (user-error "The coordinator is in no file: o is for an agent's lane"))
     (`(agent . ,agent)
      (let* ((location (or (plist-get (agent-workspace-activity agent) :location)
                           (user-error "%s is in no file yet" (agent-workspace-agent-name agent))))
@@ -888,6 +912,7 @@ on)."
 on a conflict, both agents' changes to its file."
   (interactive)
   (pcase (agent-workspace--minimap-at)
+    ('(coordinator) (user-error "The coordinator has no branch: d is for an agent's lane"))
     (`(agent . ,agent)
      (when (agent-workspace-frame-p) (agent-workspace-leave t))
      (agent-workspace-review agent))

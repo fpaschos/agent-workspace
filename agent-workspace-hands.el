@@ -780,10 +780,12 @@ its options picked from, or, for a question in its session with a free
 answer, your own typed.  Of several things it asks, the latest; that one
 no longer asked by the time you pick: nothing answered, said."
   (interactive)
-  ;; On the pulse, the flow or the monitors' bar (no agent), the next hand.
+  ;; On the pulse, the flow, the monitors' bar or the coordinator's lane (no
+  ;; agent), the next hand.
   (let ((agent (unless (or (bound-and-true-p agent-workspace--pulse-of)
                            (bound-and-true-p agent-workspace--flow-pane-of)
-                           (bound-and-true-p agent-workspace--monitors-of))
+                           (bound-and-true-p agent-workspace--monitors-of)
+                           (get-text-property (point) 'agent-workspace-minimap-coordinator))
                  (agent-workspace--current))))
     (unless (and agent (eq (agent-workspace-agent-state agent) 'hand))
       (agent-workspace-next-hand)

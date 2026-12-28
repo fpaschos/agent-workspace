@@ -14,154 +14,21 @@
 ;;; Code:
 
 (require 'agent-workspace-test-helper)
-
-(setenv "GIT_CONFIG_GLOBAL" "/dev/null")
-(setenv "GIT_CONFIG_NOSYSTEM" "1")
-
-;; ====== HELPERS ======
-
-(defun agent-workspace-test-minimap--git (&rest args)
-  (with-temp-buffer
-    (unless (eql 0 (apply #'call-process "git" nil t nil args))
-      (error "git %S: %s" args (buffer-string)))
-    (string-trim (buffer-string))))
-
-(defun agent-workspace-test-minimap--project (name)
-  "A git repository NAME in the temp folder, with a commit (README,
-src/a.el): its folder."
-  (let ((dir (file-name-as-directory (expand-file-name (concat "awm/" name) agent-workspace-test-tmp))))
-    (when (file-exists-p dir) (delete-directory dir t))
-    (make-directory (expand-file-name "src" dir) t)
-    (let ((default-directory dir))
-      (agent-workspace-test-minimap--git "init" "-q" "-b" "main")
-      (write-region "hello\n" nil "README")
-      (write-region "(a)\n(b)\n(c)\n(d)\n" nil "src/a.el")
-      (agent-workspace-test-minimap--git "add" ".")
-      (agent-workspace-test-minimap--git "-c" "user.name=Test" "-c" "user.email=test@example.com" "commit" "-q" "-m" "first"))
-    (file-name-as-directory (file-truename dir))))
-
-(defmacro agent-workspace-test-minimap (name &rest body)
-  "BODY in a new project NAME (`project'), a frame 220x40, no app or crew
-before or after; agents' sessions plain buffers, at the desk; bd not run;
-the minimap shown (as by default)."
-  (declare (indent 1))
-  `(agent-workspace-test-with-reset
-     (let* ((project (agent-workspace-test-minimap--project ,name))
-            (default-directory project)
-            (agent-workspace--crews (make-hash-table :test #'equal))
-            (agent-workspace--apps (make-hash-table :test #'equal))
-            (agent-workspace--activity (make-hash-table :test #'eq :weakness 'key))
-            (agent-workspace--minimap-shown (make-hash-table :test #'equal))
-            (agent-workspace--minimap-measured (make-hash-table :test #'eq :weakness 'key))
-            (agent-workspace-minimap t))
-       (agent-workspace-test-frame-size 220 40)
-       (cl-letf (((symbol-function 'agent-workspace--start)
-                  (lambda (agent)
-                    (let ((buffer (get-buffer-create (agent-workspace-buffer-name agent))))
-                      (with-current-buffer buffer (setq agent-workspace--agent agent))
-                      (setf (agent-workspace-agent-buffer agent) buffer
-                            (agent-workspace-agent-state agent) 'desk)
-                      (agent-workspace--changed agent 'session)
-                      buffer)))
-                 ((symbol-function 'agent-workspace--stop)
-                  (lambda (agent state &rest _)
-                    (when (buffer-live-p (agent-workspace-agent-buffer agent))
-                      (kill-buffer (agent-workspace-agent-buffer agent)))
-                    (setf (agent-workspace-agent-buffer agent) nil
-                          (agent-workspace-agent-state agent) state)
-                    nil))
-                 ((symbol-function 'agent-workspace--issues-refresh) #'ignore))
-         (unwind-protect (progn ,@body)
-           (when (agent-workspace--app project) (agent-workspace--close-app project))
-           (agent-workspace-close-all))))))
-
-(defun agent-workspace-test-minimap--windows ()
-  "The frame's windows: (BUFFER-NAME WIDTH HEIGHT), from its first."
-  (mapcar (lambda (window) (list (buffer-name (window-buffer window))
-                                 (window-total-width window) (window-total-height window)))
-          (window-list nil 'nomini (frame-first-window))))
-
-(defun agent-workspace-test-minimap--text (project)
-  "PROJECT's minimap as drawn, without properties."
-  (with-current-buffer (agent-workspace--minimap-buffer project)
-    (buffer-substring-no-properties (point-min) (point-max))))
-
-(defun agent-workspace-test-minimap--tool (agent kind &optional file line)
-  "AGENT's tool call of KIND (ACP's), at FILE (in its worktree) and LINE."
-  (agent-workspace--activity-event
-   agent `((:event . tool-call-update)
-           (:data . ((:tool-call . ((:kind . ,kind)
-                                    (:locations . ,(and file (vector `((path . ,(expand-file-name
-                                                                                 file (agent-workspace-agent-worktree agent)))
-                                                                       (line . ,line))))))))))))
-
-(defun agent-workspace-test-minimap--turn (agent &optional since)
-  "AGENT at work, its turn started SINCE (a `float-time', default now), as a
-prompt sent starts it: its tool calls' files from then on shown."
-  (agent-workspace--set-state agent 'working)
-  (setf (agent-workspace-agent-since agent) (or since (float-time))))
-
-(defun agent-workspace-test-minimap--event (agent event &optional data)
-  "AGENT's session emits EVENT (agent-shell's) with DATA: its state follows
-\(core.el's handler: a prompt sent starts its turn)."
-  (agent-workspace--event agent `((:event . ,event) (:data . ,data))))
-
-(defmacro agent-workspace-test-minimap--wide (&rest body)
-  "BODY with ✎ drawn a column wider than it is (a font without it: another
-font's, wider), its cells' glyphs measured afresh."
-  (declare (indent 0))
-  `(let ((agent-workspace--minimap-measured (make-hash-table :test #'eq :weakness 'key)))
-     (cl-letf* ((width (symbol-function 'string-pixel-width))
-                ((symbol-function 'string-pixel-width)
-                 (lambda (text &rest args)
-                   (+ (apply width text args) (* (frame-char-width) (cl-count ?✎ text))))))
-       ,@body)))
-
-(defun agent-workspace-test-minimap--bar (lane)
-  "LANE's │: how far in it's drawn (the space before it aligned), and that
-space's display."
-  (let ((at (string-search "│" lane)))
-    (list (string-pixel-width (substring lane 0 at)) (get-text-property (1- at) 'display lane))))
-
-(defun agent-workspace-test-minimap--goto (project text)
-  "Point (and the minimap's window's) at the line with TEXT in PROJECT's
-minimap; its buffer current."
-  (set-buffer (agent-workspace--minimap-buffer project))
-  (goto-char (point-min))
-  (should (search-forward text nil t))
-  (beginning-of-line)
-  (when-let* ((window (get-buffer-window (current-buffer))))
-    (set-window-point window (point))))
-
-(defconst agent-workspace-test-minimap--twelve
-  '(("ada" "builder") ("sam" "investigator") ("kim" "reviewer") ("bo" "builder")
-    ("cy" "builder") ("di" "builder") ("ed" "investigator") ("fay" "reviewer")
-    ("gus" "tester") ("hal" "tester") ("ivy" "designer") ("jo" "planner"))
-  "Twelve agents (NAME ROLE), no role past its most.")
-
-(defun agent-workspace-test-minimap--crew (n &optional from)
-  "The first N of `agent-workspace-test-minimap--twelve' made, but the
-FROM first (made already): the agents made."
-  (mapcar (lambda (spec) (agent-workspace-create :role (cadr spec) :name (car spec)))
-          (nthcdr (or from 0) (seq-take agent-workspace-test-minimap--twelve n))))
-
-(defun agent-workspace-test-minimap--rows (project)
-  "The rows of PROJECT's minimap's window."
-  (window-total-height (get-buffer-window (agent-workspace--minimap-buffer project))))
+(require 'agent-workspace-minimap-helper)
 
 ;; ====== TESTS ======
 
 (ert-deftest agent-workspace-minimap/under-the-issues ()
-  "Under the issue list, as tall as its lines (one agent: its lane, its
-header line and padding, nothing under the lane); m hides it (the issues the whole column) and shows it again;
+  "Under the issue list, as tall as its lines (one agent: its lane, the
+coordinator's, its header line and padding); m hides it (the issues the whole column) and shows it again;
 crew.json keeps it hidden, and a crew started again from it opens without
 it."
   (agent-workspace-test-minimap "under"
     (agent-workspace-create :role "builder" :name "ada")
     (agent-workspace-open t)
     (let ((windows (agent-workspace-test-minimap--windows)))
-      (should (equal (nth 0 windows) '("*issues · under*" 50 36)))
-      (should (equal (nth 1 windows) '("*minimap · under*" 50 3))))
+      (should (equal (nth 0 windows) '("*issues · under*" 50 35)))
+      (should (equal (nth 1 windows) '("*minimap · under*" 50 4))))
     (with-current-buffer (agent-workspace--issues-buffer project)
       (agent-workspace-minimap-toggle))
     (should (equal (nth 0 (agent-workspace-test-minimap--windows)) '("*issues · under*" 50 39)))
@@ -172,7 +39,7 @@ it."
                                               (buffer-string))))
     (with-current-buffer (agent-workspace--issues-buffer project)
       (agent-workspace-minimap-toggle))
-    (should (equal (nth 1 (agent-workspace-test-minimap--windows)) '("*minimap · under*" 50 3)))
+    (should (equal (nth 1 (agent-workspace-test-minimap--windows)) '("*minimap · under*" 50 4)))
     (with-current-buffer (agent-workspace--issues-buffer project)
       (agent-workspace-minimap-toggle))
     ;; Closed, then started again from crew.json: hidden as it was.
@@ -194,17 +61,18 @@ frame (`agent-workspace-issues-share'), 71 columns in a frame 237 wide,
       (agent-workspace-test-frame-size 237 40)
       (agent-workspace-open t)
       (let ((windows (agent-workspace-test-minimap--windows)))
-        (should (equal (nth 0 windows) '("*issues · share*" 71 36)))
-        (should (equal (nth 1 windows) '("*minimap · share*" 71 3))))
+        (should (equal (nth 0 windows) '("*issues · share*" 71 35)))
+        (should (equal (nth 1 windows) '("*minimap · share*" 71 4))))
       (agent-workspace-test-frame-size 160 40)
       (agent-workspace-layout (agent-workspace--app project))
       (let ((windows (agent-workspace-test-minimap--windows)))
-        (should (equal (nth 0 windows) '("*issues · share*" 50 36)))
-        (should (equal (nth 1 windows) '("*minimap · share*" 50 3)))))))
+        (should (equal (nth 0 windows) '("*issues · share*" 50 35)))
+        (should (equal (nth 1 windows) '("*minimap · share*" 50 4)))))))
 
 (ert-deftest agent-workspace-minimap/no-room-for-it ()
   "m in a frame too low for the minimap (a terminal's 24 rows, twelve
-agents, none at work: its 10 lanes, header line and padding): refused,
+agents, none at work: its 10 lanes, the coordinator's, header line and
+padding): refused,
 saying how many rows it needs, nothing changed; hiding it works anywhere
 \(doom-pbk.87, doom-pbk.130)."
   (agent-workspace-test-minimap "no-room"
@@ -216,18 +84,19 @@ saying how many rows it needs, nothing changed; hiding it works anywhere
     (agent-workspace-test-frame-size 80 24)
     (agent-workspace-layout (agent-workspace--app project))
     (with-current-buffer (agent-workspace--issues-buffer project)
-      (should (string-match-p "\\`No room for the minimap: it needs 24 rows, the frame has [0-9]+\\'"
+      (should (string-match-p "\\`No room for the minimap: it needs 26 rows, the frame has [0-9]+\\'"
                               (cadr (should-error (agent-workspace-minimap-toggle) :type 'user-error)))))
     (should-not (agent-workspace-minimap-shown-p project))))
 
 (ert-deftest agent-workspace-minimap/as-tall-as-its-lines ()
   "The minimap as tall as its lines, its header line above them, a blank
 line under them (a terminal's padding: none above, its first line a lane):
-no agents, its one line; a lane an agent, growing as they come and shrinking
-as one's forgotten; nothing under them, quiet agents' too; at most
+no agents, one line saying so and the coordinator's lane, always the last;
+a lane an agent, growing as they come and shrinking as one's forgotten;
+nothing under them, quiet agents' too; at most
 `agent-workspace-minimap-lines' lanes (10), then they scroll, only those
-shown drawn, nothing under them. Its own change: the
-app's sizes taken, not a border dragged (doom-pbk.123, doom-pbk.125,
+shown drawn, the coordinator's under them.  Its own change: the app's
+sizes taken, not a border dragged (doom-pbk.123, doom-pbk.125,
 doom-pbk.130, doom-pbk.139)."
   (agent-workspace-test-minimap "tall"
     (let ((app (agent-workspace-open t)))
@@ -235,54 +104,36 @@ doom-pbk.130, doom-pbk.139)."
                   (agent-workspace--minimap-draw project)
                   (should (equal (agent-workspace--app-sizes app) (agent-workspace--sizes-now (selected-frame))))
                   (agent-workspace-test-minimap--rows project)))
-        (should (= (agent-workspace-test-minimap--rows project) 3))
-        (should (equal (agent-workspace-test-minimap--text project) "  No agents yet.\n"))
+        (should (= (agent-workspace-test-minimap--rows project) 4))
+        (should (string-match-p "\\`  No agents yet\\.\n ▌☻     ·+ │ ○  .*\n\\'" (agent-workspace-test-minimap--text project)))
         (let ((agents (agent-workspace-test-minimap--crew 3)))
-          ;; Three quiet: their lanes of dots, nothing under them.
-          (should (= (drawn) 5))
-          (should (equal (agent-workspace-test-minimap--shown project) '("ADA" "sam" "kim")))
+          ;; Three quiet: their lanes of dots, the coordinator's under them.
+          (should (= (drawn) 6))
+          (should (equal (agent-workspace-test-minimap--shown project) '("ADA" "sam" "kim" "coordinator")))
           ;; ada reads: as tall.
           (agent-workspace-test-minimap--tool (car agents) "read" "README" 1)
-          (should (= (drawn) 5))
-          (should (equal (agent-workspace-test-minimap--shown project) '("ADA" "sam" "kim"))))
-        ;; Twelve: 10 lanes drawn, nothing under them, the rest scrolled to.
+          (should (= (drawn) 6))
+          (should (equal (agent-workspace-test-minimap--shown project) '("ADA" "sam" "kim" "coordinator"))))
+        ;; Twelve: 10 lanes drawn, the coordinator's under them, the rest
+        ;; scrolled to.
         (agent-workspace-test-minimap--crew 12 3)
         (should (= (length (agent-workspace-agents project)) 12))
-        (should (= (drawn) 12))
-        (should (= (agent-workspace--lanes project) 10))
+        (should (= (drawn) 13))
+        (should (= (agent-workspace--lanes project) 11))
         (with-current-buffer (agent-workspace--minimap-buffer project)
-          (should (= (count-lines (point-min) (point-max)) 10)))
-        (should (= (length (agent-workspace-test-minimap--shown project)) 10))
-        ;; Four forgotten: 8 lanes.
+          (should (= (count-lines (point-min) (point-max)) 11)))
+        (should (= (length (agent-workspace-test-minimap--shown project)) 11))
+        ;; Four forgotten: 8 lanes and the coordinator's.
         (dolist (name '("fay" "gus" "hal" "ivy"))
           (agent-workspace-forget (agent-workspace-agent name project) 'keep))
-        (should (= (drawn) 10))))))
-
-(defun agent-workspace-test-minimap--shown (project)
-  "PROJECT's minimap's lines as drawn: a lane its agent's name, the
-cursor's in capitals; any other line not blank, trimmed (an axis or a
-legend under the lanes)."
-  (with-current-buffer (agent-workspace--minimap-buffer project)
-    (let ((at (window-point (get-buffer-window (current-buffer))))
-          (lines nil))
-      (save-excursion
-        (goto-char (point-min))
-        (while (not (eobp))
-          (let ((agent (get-text-property (point) 'agent-workspace-minimap-agent))
-                (text (string-trim (buffer-substring-no-properties (point) (line-end-position)))))
-            (cond (agent (push (if (= (line-number-at-pos at) (line-number-at-pos))
-                                   (upcase (agent-workspace-agent-name agent))
-                                 (agent-workspace-agent-name agent))
-                               lines))
-                  ((not (string-empty-p text)) (push text lines))))
-          (forward-line 1)))
-      (nreverse lines))))
+        (should (= (drawn) 11))))))
 
 (ert-deftest agent-workspace-minimap/past-10-lanes-they-scroll ()
-  "Twelve agents: 10 lanes drawn, nothing under them, the window never
-scrolled (it scrolled them all, its padding off its top), in the crew's
+  "Twelve agents: 10 lanes drawn, the coordinator's under them whichever
+they are, the window never scrolled (it scrolled them all, its padding off its top), in the crew's
 order. j past the tenth: the lanes from the second, the cursor
-on the eleventh; to the last and back to the first; drawn again, the cursor's agent's lanes
+on the eleventh; to the last, then the coordinator's, the lanes as they
+were, and back to the first; drawn again, the cursor's agent's lanes
 kept. The wheel scrolls them a lane a notch, the cursor kept on its lane,
 on the nearest shown if it's gone; at either end, nothing (doom-pbk.139)."
   (agent-workspace-test-minimap "scroll"
@@ -293,9 +144,10 @@ on the nearest shown if it's gone; at either end, nothing (doom-pbk.139)."
            (order (mapcar #'agent-workspace-agent-name (agent-workspace--ordered project))))
       (cl-flet ((names (from to at)
                   ;; The crew's names, in its order, from FROM to TO, the AT-th
-                  ;; in capitals.
-                  (seq-map-indexed (lambda (name i) (if (= (+ from i) at) (upcase name) name))
-                                   (seq-subseq order from to)))
+                  ;; in capitals, then the coordinator (the 12th).
+                  (append (seq-map-indexed (lambda (name i) (if (= (+ from i) at) (upcase name) name))
+                                           (seq-subseq order from to))
+                          (list (if (= at 12) "COORDINATOR" "coordinator"))))
                 (wheel (event)
                   (agent-workspace-lanes-wheel
                    `(,event (,window ,(window-point window) (0 . 0) 0)))))
@@ -306,7 +158,16 @@ on the nearest shown if it's gone; at either end, nothing (doom-pbk.139)."
           (agent-workspace-minimap-next)
           (should (equal (agent-workspace-test-minimap--shown project) (names 1 11 10)))
           (should (= (window-start window) (point-min)))
-          (agent-workspace-minimap-next 5)
+          (agent-workspace-minimap-next)
+          (should (equal (agent-workspace-test-minimap--shown project) (names 2 12 11)))
+          ;; j again: the coordinator's lane, the last, the others as they were;
+          ;; k: back to the last agent's.
+          (agent-workspace-minimap-next)
+          (should (equal (agent-workspace-test-minimap--shown project) (names 2 12 12)))
+          (agent-workspace-minimap-next)
+          (agent-workspace--minimap-draw project)
+          (should (equal (agent-workspace-test-minimap--shown project) (names 2 12 12)))
+          (agent-workspace-minimap-previous)
           (should (equal (agent-workspace-test-minimap--shown project) (names 2 12 11)))
           ;; Drawn again (an agent did something): as it was.
           (agent-workspace--minimap-draw project)
@@ -315,7 +176,16 @@ on the nearest shown if it's gone; at either end, nothing (doom-pbk.139)."
           (should (equal (agent-workspace-test-minimap--shown project) (names 0 10 0)))
           ;; k on the first, nowhere to go.
           (agent-workspace-minimap-previous)
-          (should (equal (agent-workspace-test-minimap--shown project) (names 0 10 0))))
+          (should (equal (agent-workspace-test-minimap--shown project) (names 0 10 0)))
+          ;; From the coordinator's, k scrolls to the last; the wheel there
+          ;; leaves the cursor on it.
+          (agent-workspace-minimap-next 50)
+          (should (equal (agent-workspace-test-minimap--shown project) (names 0 10 12)))
+          (wheel 'wheel-down)
+          (should (equal (agent-workspace-test-minimap--shown project) (names 1 11 12)))
+          (agent-workspace-minimap-previous)
+          (should (equal (agent-workspace-test-minimap--shown project) (names 2 12 11)))
+          (agent-workspace-minimap-previous 11))
         ;; The wheel: the first lane scrolled off, the cursor on the second.
         (wheel 'wheel-up)
         (should (equal (agent-workspace-test-minimap--shown project) (names 0 10 0)))
@@ -366,7 +236,7 @@ icon, and the issue list too, the flag on its role's issues gone
 avatar and role's icon, a cell a minute (what it did most), its state's
 glyph, where it is now (its file and line, what it asks); a quiet one its
 cells all ·, no name (on hover only), its state in words; a file two agents
-changed, ⚠, the last line: nothing under it (doom-pbk.91, doom-pbk.130)."
+changed, ⚠, the last line but the coordinator's (doom-pbk.91, doom-pbk.130)."
   (agent-workspace-test-minimap "lanes"
     (let* ((ada (agent-workspace-create :role "builder" :name "ada"))
            (sam (agent-workspace-create :role "investigator" :name "sam"))
@@ -406,9 +276,10 @@ changed, ⚠, the last line: nothing under it (doom-pbk.91, doom-pbk.130)."
           (should (string-match-p "▌S ⌕   ·+> │ !  ?wants to use npm i…" (nth 2 lines)))
           (should (string-match-p "⚠ ada \\+ sam: src/a\\.el" (nth 3 lines)))
           (should-not (string-search "quiet" (agent-workspace-test-minimap--text project)))
+          (should (string-match-p "\\` ▌☻     ·+ │ ○ " (nth 4 lines)))
           ;; Its padding, a terminal's: a blank line under them.
-          (should (equal (nth 4 lines) ""))
-          (should (= (length lines) 5)))
+          (should (equal (nth 5 lines) ""))
+          (should (= (length lines) 6)))
         ;; Every line's │ at the same column, a space aligned to it.
         (let ((lanes (with-current-buffer (agent-workspace--minimap-buffer project)
                        (split-string (buffer-string) "\n"))))
@@ -961,7 +832,7 @@ alone (doom-ijuj.6)."
   "Every agent on a line of its own, the quiet ones too: n/p reach each,
 RET selects its agent, o says it's in no file yet (its agent, not \"No
 agent on this line\"); five quiet agents in a 48-column minimap, all shown,
-their lanes dots, nothing under them, none cut (doom-pbk.91,
+their lanes dots, the coordinator's under them, none cut (doom-pbk.91,
 doom-pbk.130)."
   (agent-workspace-test-minimap "quiet"
     (let* ((ada (agent-workspace-create :role "builder" :name "ada"))
@@ -986,7 +857,7 @@ doom-pbk.130)."
                                     ("max" "reviewer") ("zoe" "investigator")))
       (agent-workspace-create :role role :name name))
     (let ((lines (agent-workspace-minimap-text project 48)))
-      (should (= (length lines) 5))
+      (should (= (length lines) 6))
       (dolist (line lines)
         (should-not (string-suffix-p "…" line)))
       (dolist (line (seq-take lines 5))

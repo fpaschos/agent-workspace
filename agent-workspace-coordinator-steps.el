@@ -118,7 +118,7 @@
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
 (declare-function agent-workspace--log-write "agent-workspace-log")
 (declare-function agent-workspace--beads-watch-update "agent-workspace-issues-watch")
-(declare-function agent-workspace--minimap-soon "agent-workspace-minimap")
+(declare-function agent-workspace--lanes-soon "agent-workspace-minimap-coordinator")
 (declare-function agent-workspace--pulse-duration "agent-workspace-pulse")
 (declare-function agent-workspace--unfinished-title "agent-workspace-coordinator-unfinished")
 (declare-function agent-workspace-flows "agent-workspace-flows")
@@ -461,9 +461,9 @@ free."
             ((numberp seconds) (agent-workspace--steps-soon project seconds))))))
 
 (defun agent-workspace--steps-drawn (project)
-  "PROJECT's steps at work changed: its issue list and its minimap drawn again."
+  "PROJECT's steps at work changed: its issue list and its lanes drawn again."
   (agent-workspace--issues-refresh-soon project nil 0)
-  (agent-workspace--minimap-soon project))
+  (agent-workspace--lanes-soon project))
 
 (defun agent-workspace--steps-say (project id job state text)
   "Say TEXT, of issue ID of PROJECT at its step JOB, in the room and the log.
@@ -826,7 +826,7 @@ The issue stays the coordinator's meanwhile.  Return the question."
   (pcase-let (((map :project :id :job) work))
     (agent-workspace--steps-say project id job "asked" text)
     (prog1 (agent-workspace-question-open
-            project text answers :issue id :agent agent-workspace-coordinator-name
+            project text answers :issue id :agent agent-workspace-coordinator-name :short (concat "at " job)
             :stands (lambda (issue) (agent-workspace--steps-stands-p project issue job)))
       (agent-workspace--steps-over work))))
 
@@ -926,7 +926,7 @@ It goes on meanwhile, and the question closes once it ends."
                           (funcall end nil)))
               (list :label "Stop it" :help "It ends, no failure counted, and you're asked what now"
                     :do (lambda (end) (funcall end (agent-workspace--steps-stop work)))))
-        :issue id :agent agent-workspace-coordinator-name
+        :issue id :agent agent-workspace-coordinator-name :short (format "still at %s" job)
         ;; Its issue moved by hand, it runs all the same, the others waiting.
         :stands (lambda (_) (agent-workspace--steps-on-p work)))))))
 
