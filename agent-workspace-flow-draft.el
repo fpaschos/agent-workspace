@@ -85,14 +85,16 @@ too, which get nothing while it has the first."
 
 (defun agent-workspace--draft-edges (flow starters)
   "Who hands to whom in FLOW, one of STARTERS: (FROM on|back TO) each.
-By its agents' roles, the user's steps passed over: of build-with-approval,
+By its agents' roles, the steps no agent has (the user's, a merge) passed
+over.  Of build-with-approval:
 \((\"builder\" on \"reviewer\") (\"reviewer\" back \"builder\"))."
-  (let ((edges nil))
+  (let ((edges nil)
+        (agent-s (lambda (role) (and role (not (equal role "user"))))))
     (cl-labels ((lead (from does flow job seen)
                   (let ((role (plist-get (agent-workspace--flow-job flow job) :role)))
-                    (cond ((not (equal role "user"))
+                    (cond ((funcall agent-s role)
                            (unless (equal role from) (cl-pushnew (list from does role) edges :test #'equal)))
-                          ;; The user's: on to what follows it.
+                          ;; No agent's: on to what follows it.
                           ((not (member job seen)) (follow from flow job '(on) (cons job seen))))))
                 (follow (from flow job kinds seen)
                   (pcase-dolist (`(,_ ,does . ,targets) (agent-workspace--flow-ways flow job))
@@ -101,7 +103,7 @@ By its agents' roles, the user's steps passed over: of build-with-approval,
                              (lead from 'on (cdr (assoc (car target) starters)) (cadr target) seen))
                             ((memq does kinds) (lead from does flow target seen)))))))
       (pcase-dolist (`(,job . ,spec) (plist-get flow :jobs))
-        (unless (equal (plist-get spec :role) "user")
+        (when (funcall agent-s (plist-get spec :role))
           (follow (plist-get spec :role) flow job '(on back) nil))))
     (nreverse edges)))
 
@@ -117,7 +119,7 @@ Those with the fewest steps of the user's first."
                                 when (plist-get move :next) collect (list role 'on (plist-get move :next))
                                 when (plist-get move :back) collect (list role 'back (plist-get move :back)))))
          (parts (lambda (flow)
-                  (list (seq-remove (lambda (role) (equal role "user"))
+                  (list (seq-remove (lambda (role) (member role '(nil "user")))
                                     (mapcar (lambda (job) (plist-get (cdr job) :role)) (plist-get flow :jobs)))
                         (agent-workspace--draft-edges flow starters))))
          (same (lambda (names)
