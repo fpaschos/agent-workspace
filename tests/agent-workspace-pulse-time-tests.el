@@ -44,7 +44,7 @@ none by agent."
                            "▶ builder         ███ ╌╌╌ ▓▓▓ ··· "
                            "◉ reviewer        ▒▒▒ ╌╌╌ ··· ░░░ "
                            "old               ▒▒▒ ╌╌╌ ··· ··· "
-                           "⚙ coordinator     ░░░ ╌╌╌ ··· ··· "
+                           "☻ coordinator     ░░░ ╌╌╌ ··· ··· "
                            "! waiting on you  ··· ╌╌╌ ▓▓▓ ··· "
                            "                  0 ░ ▒ ▓ █  2 at work  ╌  closed")))
     (should (equal (plist-get map :row-colors) '(nil nil nil nil "warning")))))
@@ -101,7 +101,7 @@ one takes in its title."
     (should (equal (plist-get box :title) "Where an issue's time goes · 27 issues in 7 days · 1h 4m each"))
     (should (equal (mapcar (lambda (row) (mapcar #'substring-no-properties (seq-take row 3))) rows)
                    '(("▶ builder waits on its commands" "25m" "39%") ("▶ builder works" "20m" "31%")
-                     ("○ nobody on it" "9m" "14%") ("⚙ publish, merge and load" "9m" "14%")
+                     ("○ nobody on it" "9m" "14%") ("☻ publish, merge and load" "9m" "14%")
                      ("! waiting on you" "1m" "2%") ("◉ reviewer works" "<1m" "<1%"))))
     (let ((bars (mapcar (lambda (row) (nth 3 row)) rows)))
       (should (= (string-width (nth 0 bars)) 43))
