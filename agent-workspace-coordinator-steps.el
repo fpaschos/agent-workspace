@@ -186,19 +186,22 @@ names of the variables of its environment that mean something there too:
 
 It returns a command for bash here, run in the folder whose files the other
 machine needs, with those variables set.  It runs there and ends as it ends:
-with its exit status, or with 124 when it took too long there and 125 when it
-couldn't be run there, which ask you.  Told to end (SIGTERM), it stops the
-other first, in `agent-workspace--steps-grace' seconds.  A user error says
-why it can't: you're asked.  nil, no extension set it: you're asked too.  The
-command never runs here instead.")
+with its exit status, or with 124 when it took too long there, 125 when it
+couldn't be run there and 130 when it was stopped there, which ask you.  Told
+to end (SIGTERM), it stops the other first, in `agent-workspace--steps-grace'
+seconds.  A user error says why it can't: you're asked.  nil, no extension
+set it: you're asked too.  The command never runs here instead.")
 
 (defconst agent-workspace--steps-grace 60
   "Seconds a command that runs on another machine gets to stop there.
 Killed at once, it would go on there.")
 
 (defconst agent-workspace--steps-machine-statuses
-  '((124 . "it took too long there (exit status 124)") (125 . "it couldn't be run there (exit status 125)"))
-  "How a command ends when the machine it ran on failed, not itself.")
+  '((124 . "it took too long there (exit status 124)")
+    (125 . "it couldn't be run there (exit status 125)")
+    (130 . "it was stopped there (exit status 130)"))
+  "How a command ends when the machine it ran on failed, not itself.
+Or when you had it stopped there.")
 
 (defconst agent-workspace--steps-timeout (* 365 24 60 60)
   "Seconds Agent workflow lets a merge's suite run: a year, so never its end.

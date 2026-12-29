@@ -473,8 +473,9 @@ machines and what a command finds there.
   come back.
 - **Its environment** has `BRANCH` and `MAIN_BRANCH` for a merge, and `AGENT_WORKSPACE_ISSUE`, `AGENT_WORKSPACE_BRANCH` and
   `AGENT_WORKSPACE_STEP` for a `run`. The variables that hold a path here aren't there.
-- **Its exit status** means what it means here, but for two. 124 is a command that took too long for the machine, and 125
-  one that couldn't run there: no machine has the label, or none can be reached. You're asked, `Try again` or `Leave it to
+- **Its exit status** means what it means here, but for three. 124 is a command that took too long for the machine, 125
+  one that couldn't run there (no machine has the label, or none can be reached), and 130 one that you stopped there, by
+  cancelling its job in the machines' pane for example. You're asked, `Try again` or `Leave it to
   me`, for a merge too, and it isn't a failure of the step.
 - **It never runs here instead.** Without a package that runs it there, you're asked too.
 - **Stopping the step** stops the command on the machine first. It's killed here if that takes over a minute.

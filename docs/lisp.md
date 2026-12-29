@@ -181,7 +181,8 @@ run. It's a function of four arguments:
 It returns a command for bash, which is run here in COMMAND's place, in the folder whose files the machine needs, with
 VARIABLES set. A `user-error` says why it can't, and asks you. The command it returns:
 
-- ends with COMMAND's exit status, or with 124 when COMMAND took too long there, or 125 when it couldn't run there;
+- ends with COMMAND's exit status, or with 124 when COMMAND took too long there, 125 when it couldn't run there, or 130
+  when you had it stopped there;
 - stops COMMAND there when it gets `SIGTERM`, and then ends with 130. It's killed after a minute. `exec` your program, so
   that it's the one that gets the signal.
 

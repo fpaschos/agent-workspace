@@ -165,8 +165,8 @@ jobs:
     merge's worktree. A `run` gets a copy of the main checkout, so don't give it to one that publishes, or changes files here.
   - The copy has no `.git`, and of what git ignores only what the project's `crew.json` names
     (`settings.remote.send`).
-  - The machine failing (not reached, no such label, too long there: exit status 125 or 124) asks the user, and is no
-    failure of the step. The command never runs on the user's computer instead.
+  - The machine failing (not reached, no such label, too long there: exit status 125 or 124), or the user cancelling its
+    job there (130), asks the user, and is no failure of the step. The command never runs on the user's computer instead.
 - Neither a `suite` nor a `run` is stopped for taking long: after an hour (`agent-workspace-step-limit`) the user is
   asked whether to wait or stop it. Stopped, it's no failure, and the issue waits for the user's answer.
 - A `suite` or a `run` runs only if the user trusts the flow's file. Changed, the file waits for their yes again: tell

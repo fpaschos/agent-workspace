@@ -1470,6 +1470,7 @@ the issue; its machine's failure asks, no failure counted; 0 is done."
     (agent-workspace-test-steps--publish "Lexer")
     (pcase-dolist (`(,status ,how) '((125 "it couldn't be run there (exit status 125)")
                                      (124 "it took too long there (exit status 124)")
+                                     (130 "it was stopped there (exit status 130)")
                                      (3 "exit status 3")))
       (setq agent-workspace-runs-on-function
             (agent-workspace-test-steps--there (format "echo no machine; exit %d" status)))
@@ -1507,7 +1508,8 @@ there.  It fails there: returned.  Its machine does: you're asked."
     (setq agent-workspace-runs-on-function (agent-workspace-test-steps--there "run it there"))
     (let ((id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")))
       (pcase-dolist (`(,status ,how) '((125 "it couldn't be run there (exit status 125)")
-                                       (124 "it took too long there (exit status 124)")))
+                                       (124 "it took too long there (exit status 124)")
+                                       (130 "it was stopped there (exit status 130)")))
         (setq agent-workspace-test-steps--results
               `((:result suite-failed :status ,status :log "/log" :output "buildbox can't be reached\n")))
         (when (agent-workspace-questions project)
