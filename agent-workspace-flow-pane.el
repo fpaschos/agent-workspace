@@ -63,7 +63,9 @@
 ;; while the app is shown, again only once it changed.  While it's read
 ;; again, the issue stays where it was: new labels with an old history
 ;; would put it off its flow's path for a moment.  Drawn again, only the
-;; parts that changed are.
+;; parts that changed are.  The issue list's own that wait for you
+;; (issues.el) have their time from here too, in a project without flows as
+;; well: the histories of those labelled human are read with the others.
 
 ;;; Code:
 
@@ -249,16 +251,20 @@ the second of the one before shows in ISSUE's labels, status or assignee."
 
 (defun agent-workspace--flow-pane-read (buffer)
   "The histories BUFFER's flow (its pane's) lacks read: bd, in the background.
-Those of the open issues in a flow, not read since they last changed; the
-others' forgotten.  While its app is shown.
+Those of the open issues in a flow, and of those that wait for you in the
+issue list (alone, with no flow's bar), not read since they last changed;
+the others' forgotten.  While its app is shown.
 Its role files checked once (`agent-workspace--roles-checked')."
   (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
     (with-current-buffer buffer
       (when-let* ((project agent-workspace--flow-pane-of)
                   (data (agent-workspace--flow-pane-data project)))
-        (let ((issues (cl-loop for issue in (agent-workspace--flow-pane-open-issues data)
-                               when (car (agent-workspace--flow-of project (plist-get issue :labels)))
-                               collect (cons (plist-get issue :id) (agent-workspace--flow-pane-stamp data issue)))))
+        (let* ((on (agent-workspace--flow-pane-on-p project))
+               (yours (mapcar (lambda (issue) (plist-get issue :id)) (plist-get data :yours)))
+               (issues (cl-loop for issue in (agent-workspace--flow-pane-open-issues data)
+                                when (or (member (plist-get issue :id) yours)
+                                         (and on (car (agent-workspace--flow-of project (plist-get issue :labels)))))
+                                collect (cons (plist-get issue :id) (agent-workspace--flow-pane-stamp data issue)))))
           (dolist (table (list agent-workspace--flow-pane-history agent-workspace--flow-pane-places))
             (dolist (id (hash-table-keys table))
               (unless (assoc id issues)
@@ -271,6 +277,35 @@ Its role files checked once (`agent-workspace--roles-checked')."
                             issues))
           (agent-workspace--flow-pane-read-sources buffer project data)
           (agent-workspace--flow-pane-read-next buffer))))))
+
+(defun agent-workspace--flow-pane-read-yours (project)
+  "The histories of PROJECT's issues that wait for you read, where they lack."
+  (agent-workspace--flow-pane-read (agent-workspace--flow-pane-buffer project)))
+
+(defun agent-workspace--flow-pane-yours-since (project issue)
+  "Since when ISSUE, one of PROJECT's issue list's :yours, waits for you.
+At a step of yours, since it came to it, as the flow's pane has it.  Else
+since it got the label human, the last time; since it was created, if its
+history doesn't say.  nil while its history isn't read.  Nothing run for it."
+  (when-let* ((pane (agent-workspace--flow-pane-find project 'agent-workspace-flow-mode))
+              (data (agent-workspace--flow-pane-data project))
+              (id (plist-get issue :id))
+              (its (seq-find (lambda (other) (equal (plist-get other :id) id)) (plist-get data :issues))))
+    (with-current-buffer pane
+      (let* ((read (gethash id agent-workspace--flow-pane-history))
+             (stamp (agent-workspace--flow-pane-stamp data its))
+             (now (equal (car read) stamp)))
+        (if (stringp (plist-get issue :step))
+            ;; Being read again: where it was, if that's the step it's at.
+            (let ((at (if now
+                          (agent-workspace--flow-pane-place project its stamp (agent-workspace-flows project))
+                        (cdr (gethash id agent-workspace--flow-pane-places)))))
+              (and (equal (plist-get at :job) (plist-get issue :step))
+                   (plist-get (car (last (plist-get at :steps))) :since)))
+          (or (plist-get (car (last (seq-filter (lambda (change) (member "human" (plist-get change :added)))
+                                                (agent-workspace--flow-changes (cdr read)))))
+                         :time)
+              (and now (agent-workspace--reader-time (plist-get its :created)))))))))
 
 (defun agent-workspace--flow-pane-sources ()
   "The flow's pane's table of the issues others may have come from.
@@ -394,11 +429,13 @@ the flow's pane."
 
 (defun agent-workspace--flow-pane-kind (at &optional blocked)
   "How the issue AT its step (`agent-workspace-issue-flow') is counted.
-yours, waiting for you; blocked, BLOCKED non-nil (the issue list has it
-among its blocked ones) and no agent on it, sent back or not; back, sent
+yours, waiting for you, as the issue list has it too
+\(`agent-workspace--flow-yours-p'); blocked, BLOCKED non-nil (the issue, its
+:blocked-by the open ones it waits for) and no agent on it, sent back or not,
+or at a step of yours; back, sent
 back to this step, taken again or not; moving, an agent on it; queued,
 nobody yet."
-  (cond ((eq (plist-get at :state) 'user) 'yours)
+  (cond ((agent-workspace--flow-yours-p at (plist-get blocked :blocked-by)) 'yours)
         ((and blocked (not (eq (plist-get at :state) 'working))) 'blocked)
         ((plist-get at :returned) 'back)
         ((eq (plist-get at :state) 'working) 'moving)
@@ -431,8 +468,8 @@ issues it waits for, if it's blocked, :agent, the name of who has it, or
 nil, :part, the part of the step it's in, PART, :since, when it came to the
 step (nil: not known, or not yet), :round, :guess, :off (nil until its
 history is read), and :stalled, for how many seconds its agent's work has,
-among STALLS, or nil.  BLOCKED, ISSUE among the issue list's blocked ones
-\(`agent-workspace--issues-parse'), or nil."
+among STALLS, or nil.  BLOCKED, ISSUE with what it waits for, or nil
+\(`agent-workspace--flow-pane-blocked')."
   (list :id (plist-get issue :id) :title (plist-get issue :title)
         :flow (plist-get at :flow) :job (plist-get at :job)
         :kind (agent-workspace--flow-pane-kind at blocked)
@@ -447,6 +484,17 @@ among STALLS, or nil.  BLOCKED, ISSUE among the issue list's blocked ones
         :off (and (plist-get (car (last (plist-get at :steps))) :since) (plist-get at :off))
         :stalled (plist-get (seq-find (lambda (stall) (equal (plist-get stall :issue) (plist-get issue :id))) stalls)
                             :seconds)))
+
+(defun agent-workspace--flow-pane-blocked (data issue at)
+  "DATA's ISSUE, AT its step, with what it waits for (:blocked-by), or nil.
+Among the issue list's blocked ones (`agent-workspace--issues-parse'), or at
+a step of yours, an agent on it, and another open issue blocks it."
+  (or (seq-find (lambda (other) (equal (plist-get other :id) (plist-get issue :id))) (plist-get data :blocked))
+      (when-let* (((eq (plist-get at :state) 'user))
+                  (blockers (agent-workspace--issue-blockers
+                             issue (mapcar (lambda (other) (plist-get other :id))
+                                           (agent-workspace--flow-pane-open-issues data)))))
+        (append (list :blocked-by blockers) issue))))
 
 (defun agent-workspace--flow-pane-longest-first (rows)
   "ROWS, those longest at their step first, those not known since when last."
@@ -482,8 +530,7 @@ fetched; :now.  Called in the flow's pane.  Its role files checked once
             (push (append (agent-workspace--flow-pane-row
                            project issue at stalls
                            (and runs (agent-workspace--flow-pane-part flows issue at runs))
-                           (seq-find (lambda (other) (equal (plist-get other :id) (plist-get issue :id)))
-                                     (plist-get data :blocked)))
+                           (agent-workspace--flow-pane-blocked data issue at))
                           (list :from (agent-workspace--flow-pane-from project data (plist-get issue :id) at flows)))
                   rows)))))
     (let* ((rows (agent-workspace--flow-pane-longest-first (nreverse rows)))
@@ -531,7 +578,7 @@ warnings: \"4 moving · 1 warning\"."
                           (:yours "waiting" warning "waiting for you: its pane has them first")
                           (:back "sent back" warning "sent back to a step they had been at")
                           (:queued "queued" shadow "at an agent's step, nobody on them yet")
-                          (:blocked "blocked" shadow "at an agent's step: its pane says what blocks them"))
+                          (:blocked "blocked" shadow "nobody can go on with them yet: its pane says what blocks them"))
                         ;; Figures from before the package was loaded again may lack one.
                         for n = (or (plist-get figures key) 0)
                         when (> n 0)
@@ -1186,7 +1233,8 @@ stays there: what comes to wait for you shows."
 
 (defun agent-workspace--flow-pane-draw-soon (buffer)
   "BUFFER's flow (its pane's) worked out and drawn again in a moment:
-once for a few histories coming in."
+once for a few histories coming in.  The issue list too, if how long one
+waits for you is known now."
   (with-current-buffer buffer
     (unless (timerp agent-workspace--flow-pane-soon)
       (setq agent-workspace--flow-pane-soon
@@ -1196,7 +1244,9 @@ once for a few histories coming in."
                                        (setq agent-workspace--flow-pane-soon nil))
                                      (when-let* ((app (agent-workspace--app
                                                        (buffer-local-value 'agent-workspace--flow-pane-of buffer))))
-                                       (agent-workspace--flow-pane-redraw app)))))))))
+                                       (agent-workspace--flow-pane-redraw app)
+                                       (agent-workspace--issues-yours-look
+                                        (agent-workspace--issues-buffer (agent-workspace--app-project app)))))))))))
 
 ;; ====== DRAWN AGAIN ======
 
@@ -1292,7 +1342,8 @@ flows).  Nothing drawn while its app isn't shown."
 
 (defun agent-workspace--flow-pane-fetched-h (project data)
   "PROJECT's issues just fetched (DATA): its flow drawn again, or its bar put up.
-The histories it lacks read.  The stage tiled again if its bar came or
+The histories it lacks read, those of what waits for you in a project without
+flows too.  The stage tiled again if its bar came or
 went (the first flow's file made, the last one's gone).  In
 `agent-workspace-issues-fetched-functions'."
   (when-let* (((not (plist-get data :error)))
@@ -1301,10 +1352,12 @@ went (the first flow's file made, the last one's gone).  In
     (unless (equal (agent-workspace--plan app) (agent-workspace--app-plan app))
       (with-selected-frame (agent-workspace--app-frame app)
         (agent-workspace--retile app)))
-    (when (agent-workspace--flow-pane-on-p project)
+    (let ((on (agent-workspace--flow-pane-on-p project)))
       ;; Read first: an issue being read again stays where it was.
-      (agent-workspace--flow-pane-read (agent-workspace--flow-pane-buffer project))
-      (agent-workspace--flow-pane-redraw app))))
+      (when (or on (plist-get data :yours))
+        (agent-workspace--flow-pane-read (agent-workspace--flow-pane-buffer project)))
+      (when on
+        (agent-workspace--flow-pane-redraw app)))))
 
 ;; ====== ON THE STAGE ======
 

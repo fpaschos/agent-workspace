@@ -303,8 +303,9 @@ The bar's figures those of the pane's rows; a closed issue in neither."
 (ert-deftest agent-workspace-flow-pane/blocked-counted-apart ()
   "Blocked at an agent's step, by bd's status or by another open issue: not
 queued, nor sent back; the table names what blocks it, the graph has its
-mark.  One of yours still waits for you, one with an agent still moves.
-Unblocked, it's queued, or sent back, with the next fetch."
+mark.  One of yours by its status alone waits for you, by another open issue
+it's blocked, an agent on it or not; one with an agent at its own step still
+moves.  Unblocked, it's queued, or sent back, with the next fetch."
   (agent-workspace-test-flow-pane "blocked"
     (agent-workspace-test-flow-pane--crew)
     (let* ((pane (agent-workspace-test-flow-pane--open project))
@@ -324,29 +325,116 @@ Unblocked, it's queued, or sent back, with the next fetch."
                      (funcall issue "p-4" "open" "flow:workspace-change step:decide"
                               'dependencies (funcall needs "p-6"))
                      (funcall issue "p-5" "open" "flow:verify test" 'dependencies (funcall needs "p-6"))
-                     (funcall issue "p-6" "open" "build")))
-      (should (equal (funcall kinds)
-                     '(("p-1" moving) ("p-2" blocked) ("p-3" yours) ("p-5" blocked) ("p-4" yours))))
-      (should (string-search "flow · 1 moving · 2 waiting · 2 blocked" (funcall line)))
+                     (funcall issue "p-6" "open" "build")
+                     (funcall issue "p-7" "in_progress" "flow:workspace-change step:decide"
+                              'assignee "rex" 'dependencies (funcall needs "p-6"))))
+      (should (equal (sort (funcall kinds) (lambda (a b) (string< (car a) (car b))))
+                     '(("p-1" moving) ("p-2" blocked) ("p-3" yours) ("p-4" blocked) ("p-5" blocked) ("p-7" blocked))))
+      (should (string-search "flow · 1 moving · 1 waiting · 4 blocked" (funcall line)))
       (should-not (string-search "queued" (funcall line)))
-      (should (memq 'shadow (ensure-list (get-text-property (string-search "2 blocked" (funcall line))
+      (should (memq 'shadow (ensure-list (get-text-property (string-search "4 blocked" (funcall line))
                                                             'face (funcall line)))))
-      (should (equal (agent-workspace-test-flow-pane--rows pane 'waiting) '("4" "3")))
+      (should (equal (agent-workspace-test-flow-pane--rows pane 'waiting) '("3")))
+      (should (string-match-p "│ *4 .* blocked by 6 .*Title of p-4" (funcall part 'issues)))
       (should (string-match-p "│ *2 .* blocked  .*Title of p-2" (funcall part 'issues)))
       (should (string-match-p "│ *5 .* blocked by 6 .*Title of p-5" (funcall part 'issues)))
       (should (string-match-p "│ *3 .* waits for you .*Title of p-3" (funcall part 'issues)))
       (should (string-search "⊘ 2 · " (funcall part 'graph)))
       (should (string-search "⊘ 5 · " (funcall part 'graph)))
       (should (string-search "● 1 · ken" (funcall part 'graph)))
-      ;; p-2 opened again; p-6, which p-5 waited for, closed.
+      ;; p-2 opened again; p-6, which p-4 and p-5 waited for, closed.
       (agent-workspace-test-flow-pane--fetched
        project (list moving
                      (funcall issue "p-2" "open" "flow:ticket build")
+                     (funcall issue "p-4" "open" "flow:workspace-change step:decide"
+                              'dependencies (funcall needs "p-6"))
                      (funcall issue "p-5" "open" "flow:verify test" 'dependencies (funcall needs "p-6"))))
-      (should (equal (funcall kinds) '(("p-1" moving) ("p-2" back) ("p-5" queued))))
-      (should (string-search "flow · 1 moving · 1 sent back · 1 queued" (funcall line)))
+      (should (equal (funcall kinds) '(("p-1" moving) ("p-2" back) ("p-5" queued) ("p-4" yours))))
+      (should (string-search "flow · 1 moving · 1 waiting · 1 sent back · 1 queued" (funcall line)))
       (should-not (string-search "blocked" (funcall line)))
       (should (string-search "○ 5 · " (funcall part 'graph))))))
+
+;; ====== THE ISSUE LIST'S THAT WAIT FOR YOU ======
+
+(defun agent-workspace-test-flow-pane--yours (project)
+  "PROJECT's issue list's rows under WAITING FOR YOU, spaces squeezed."
+  (with-current-buffer (agent-workspace--issues-buffer project)
+    (save-excursion
+      (when (agent-workspace--issues-goto-section 'yours)
+        (cl-loop while (and (= (forward-line 1) 0) (get-text-property (point) 'agent-workspace-issue))
+                 collect (string-join (split-string (buffer-substring-no-properties (point) (line-end-position)))
+                                      " "))))))
+
+(defun agent-workspace-test-flow-pane--listed (project issues)
+  "PROJECT's ISSUES fetched, its list drawn once their histories are in."
+  (agent-workspace-test-flow-pane--fetched project issues)
+  (agent-workspace--issues-redraw project)
+  (agent-workspace--issues-yours-look (agent-workspace--issues-buffer project))
+  (agent-workspace-test-flow-pane--yours project))
+
+(ert-deftest agent-workspace-flow-pane/the-list-s-that-wait-for-you ()
+  "The longest wait first, each its step and its time there, the time the
+pane has; one labelled human, since it got the label the last time, else
+since it was created; at a step of yours too, the step's."
+  (agent-workspace-test-flow-pane "list-yours"
+    (agent-workspace-test-flow-pane--crew)
+    (let ((issue #'agent-workspace-test-flow-pane--issue)
+          (history #'agent-workspace-test-flow-pane--history))
+      (agent-workspace-open t)
+      (setq histories
+            (append (list (cons "h-1" (funcall history '(180 "sam" created) '(170 "sam" "+human")
+                                               '(160 "sam" "-human") '(20 "sam" "+human")))
+                          (cons "h-2" nil)
+                          (cons "h-3" (funcall history '(180 "sam" created "+flow:ticket" "+step:approve")
+                                               '(5 "sam" "+human"))))
+                    histories))
+      (should (equal (agent-workspace-test-flow-pane--listed
+                      project (list (funcall issue "p-3" "blocked" "flow:ticket review step:approve")
+                                    (funcall issue "h-1" "open" "human")
+                                    (funcall issue "p-4" "blocked" "flow:workspace-change step:decide")
+                                    (funcall issue "h-2" "open" "human" 'created_at
+                                             (agent-workspace-test-flow-pane--ago (* 50 60)))
+                                    (funcall issue "h-3" "blocked" "flow:ticket step:approve human")))
+                     '("◆ t h-2 Title of h-2 to do · 2d" "◆ t h-3 Title of h-3 approve · 3h"
+                       "◆ t p-4 Title of p-4 decide · 2h" "◆ t p-3 Title of p-3 approve · 1h"
+                       "◆ t h-1 Title of h-1 to do · 20m")))
+      ;; The pane's own, at a step: as long.
+      (should (equal (mapcar (lambda (row) (plist-get row :id))
+                             (plist-get (agent-workspace--flow-pane-figures-of project) :waiting))
+                     '("h-3" "p-4" "p-3"))))))
+
+(ert-deftest agent-workspace-flow-pane/the-list-s-times-without-flows ()
+  "In a project without flows, no bar of its flow's: a human issue's history
+read all the same, … till then, and the list drawn once it's in, by itself;
+drawn again as its time changes, not before.  No other issue's read."
+  (agent-workspace-test-flow-pane "list-no-flows"
+    (setq flows nil held t)
+    (agent-workspace-test-flow-pane--crew)
+    (agent-workspace-open t)
+    (let ((issues (list (agent-workspace-test-flow-pane--issue "h-1" "open" "human")
+                        (agent-workspace-test-flow-pane--issue "p-3" "blocked" "flow:ticket step:approve"))))
+      (should (equal (agent-workspace-test-flow-pane--listed project issues) '("◆ t h-1 Title of h-1 to do · …")))
+      (should (equal (mapcar #'car asked) '("h-1")))
+      (funcall (cdar asked) (agent-workspace-test-flow-pane--history '(180 "sam" created) '(62 "sam" "+human")))
+      (should (agent-workspace-test-wait-for
+               (lambda () (equal (agent-workspace-test-flow-pane--yours project) '("◆ t h-1 Title of h-1 to do · 1h")))))
+      (with-current-buffer (agent-workspace--issues-buffer project)
+        (should (timerp agent-workspace--issues-yours-timer))
+        (let ((draws 0) (redraw (symbol-function 'agent-workspace--issues-redraw)) (now (float-time)))
+          (cl-letf (((symbol-function 'agent-workspace--issues-redraw)
+                     (lambda (&rest args) (cl-incf draws) (apply redraw args))))
+            (agent-workspace--issues-yours-look (current-buffer))
+            (should (= draws 0))
+            (should (timerp agent-workspace--issues-yours-timer))
+            (cl-letf (((symbol-function 'float-time)
+                       (let ((real (symbol-function 'float-time)))
+                         (lambda (&optional time) (if time (funcall real time) (+ now 3600))))))
+              (agent-workspace--issues-yours-look (current-buffer)))
+            (should (= draws 1)))))
+      (should (equal (agent-workspace-test-flow-pane--yours project) '("◆ t h-1 Title of h-1 to do · 2h")))
+      ;; None: no look to come.
+      (should-not (agent-workspace-test-flow-pane--listed project (cdr issues)))
+      (should-not (buffer-local-value 'agent-workspace--issues-yours-timer (agent-workspace--issues-buffer project))))))
 
 ;; ====== WAITING FOR YOU ======
 

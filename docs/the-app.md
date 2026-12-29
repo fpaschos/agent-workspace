@@ -50,6 +50,13 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
   <img src="images/issues.png" width="300" alt="The issues: in progress by role with their agents, ready by role and epic, blocked, done today, each section with its count; below the list, an issue read: who holds it, the roles it went through, its acceptance criteria and its story">
 </p>
 
+- **Waiting for you:** what only you can move forward, at the top, and not there with none. The issues at a
+  [step of yours](working-together.md#flows) that no agent holds, and those labelled `human`, bd's label for work that
+  needs a person. One list, the longest wait first, each marked `◆`, with its step (`to do` for a `human` one at no step
+  of yours) and how long it has waited on its right: `approve · 2h`. That's since it came to the step, or got the label
+  (since it was created, if its history doesn't say), and `…` until its history is read. `x` moves one at a step
+  [on](#moving-an-issue-on-from-a-step-of-yours). One that another open issue blocks is under Blocked until that one is
+  closed. One an agent holds, asking you, is under In progress.
 - **In progress:** grouped by the role of the agent on it, which says the step the issue is at, then by epic, as under
   Ready. Each role's heading has its icon and how many of its issues are there, as under Ready, in the same order. Each
   issue has its agent's avatar on the left; the agent's state is in the [minimap](#the-minimap). An issue of somebody
@@ -62,7 +69,8 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
   goes under its nearest epic, and issues of no epic come last, under `no epic`. A role whose issues have no open epic
   has no epics' headings.
 - **Blocked:** grouped by the role they're for, then by epic, as under Ready. Those of no role come last, under `no
-  role`. What blocks an issue is on its right, and a click on its id reads it. bd's `blocked` status counts too.
+  role`. What blocks an issue is on its right, and a click on its id reads it. bd's `blocked` status counts too,
+  except at a step of yours, where every issue has it: only another open issue blocks one there.
 - **Deferred:** put off with bd's `deferred` status, by priority. Folded when the app opens, and not there with none.
   No agent is given one: opened again (`bd undefer ID`), it's under Ready.
 - **Done today:** who closed each, and when. Folded when the app opens: its heading alone, with its count
@@ -102,7 +110,8 @@ Resizing the frame lays the app out again.
 They're read with `bd`, in the background: when the app opens, on `gr`, after an agent's `bd` command, at the end of
 each turn, and when the project's `.beads` changes, whoever changed it (you in a shell, an agent of another session).
 A burst of changes reads them once, a second after the last. After `gr`, the echo area says when they're in, changed or
-not: `Issues refreshed: 1 in progress, 2 ready, 3 blocked, 3 deferred`, or why they aren't. A project whose
+not: `Issues refreshed: 1 in progress, 2 ready, 3 blocked, 3 deferred` (`2 waiting for you` first, if any do), or why
+they aren't. A project whose
 issues Beads doesn't track says so there.
 
 ### An issue, below the list or in the stage's place
@@ -132,7 +141,8 @@ It's the same reader in both places, with the same keys: what follows holds for 
 while the issue is fetched. The text starts with:
 
 - Its title, whole, in bold, wrapped to the window.
-- Its badges: its status (`◐ in progress`), its type and its priority (`P1 high`).
+- Its badges: its status (`◐ in progress`; at a step of yours, `◆ waits for you, at approve`, unless an agent has it or
+  another open issue blocks it), its type and its priority (`P1 high`).
 - Its labels as chips: the one that says which role it's for in that role's colour, named
   (`[agent-workspace · for the maintainers]`), the others dimmed.
 - Who holds it: an agent of the crew with its avatar, name and role, what it's doing now (working, where in its turn:
@@ -460,8 +470,9 @@ did](#scaling-in-the-flows-pane).
 ```
 
 - Folded, it shows how many issues are moving (an agent on them), waiting for you, sent back to a step they had been
-  at, queued (at an agent's step, nobody on them yet), and blocked (at an agent's step, nobody on them, waiting for
-  another open issue or with bd's `blocked` status, as in [the issue list](#the-issues)); none, left out. Each issue is
+  at, queued (at an agent's step, nobody on them yet), and blocked (waiting for another open issue, at a step of yours
+  too, or at an agent's step with bd's `blocked` status, nobody on them, as in [the issue list](#the-issues)); none,
+  left out. Each issue is
   counted once: one sent back, then blocked, as blocked. On its right, the one that has waited for you longest, if it
   fits.
 - After them, how many errors and warnings the flows' files have, if any (`· 1 error · 2 warnings`). Its pane lists
@@ -485,7 +496,7 @@ did](#scaling-in-the-flows-pane).
 
 | Part | What it shows |
 |---|---|
-| Waiting for you | The issues at a step of yours, across all the flows, the longest first: each its flow, its step, the issue it came from, for how long, its title. It's there whether their flows are folded or not, and an issue leaves it once you act (`x` [moves it on](#moving-an-issue-on-from-a-step-of-yours)). Nothing waiting: no list |
+| Waiting for you | The issues at a step of yours that no other open issue blocks, across all the flows, the longest first: each its flow, its step, the issue it came from, for how long, its title. It's there whether their flows are folded or not, and an issue leaves it once you act (`x` [moves it on](#moving-an-issue-on-from-a-step-of-yours)). Nothing waiting: no list |
 | The flows | One graph: each flow with its steps, whose each is, the arrows between them named by their outcomes, and each issue under the step it's at. Folded, a flow is a box with its count of issues. The arrows from flow to flow are dashed (`╌▷` as text): the issue closes, and new ones linked to it start there. A line under the graph says so, when it has such an arrow. A step of yours is marked `◆`, in the warning colour. A step that's an Agent workflow workflow shows that workflow's jobs, from its file (not its runs) |
 | Coordinator now | [What the coordinator does and waits for](#the-coordinator-in-the-flows-pane), and why |
 | Scaling now | With scaling on, [what it waits for](#scaling-in-the-flows-pane) |

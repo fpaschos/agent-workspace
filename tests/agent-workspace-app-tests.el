@@ -2018,6 +2018,102 @@ section)."
       (should (equal (mapcar (lambda (issue) (plist-get issue :id)) (plist-get data :ready)) '("t-2")))
       (should-not (plist-get data :doing)))))
 
+(defconst agent-workspace-test-app--yours
+  (let ((after '((dependencies . (((depends_on_id . "t-1") (type . "blocks")))))))
+    `(:all (((id . "t-1") (title . "Being built") (status . "in_progress") (assignee . "ada") (labels "build"))
+            ((id . "y-1") (title . "Approve it") (status . "blocked") (labels "flow:ticket" "review" "step:approve"))
+            ((id . "y-2") (title . "Open it") (status . "open") (labels "flow:ticket" "step:open"))
+            ((id . "y-3") (title . "Buy it") (status . "open") (labels "human"))
+            ((id . "y-4") (title . "Sign it") (status . "blocked") (labels "human" "build"))
+            ((id . "y-5") (title . "Approve later") (status . "blocked") (labels "flow:ticket" "step:approve") ,@after)
+            ((id . "y-6") (title . "Buy later") (status . "open") (labels "human") ,@after)
+            ((id . "y-7") (title . "Asked") (status . "in_progress") (assignee . "rex")
+             (labels "flow:ticket" "step:approve"))
+            ((id . "y-8") (title . "Buy never") (status . "deferred") (labels "human"))
+            ((id . "b-1") (title . "Stuck") (status . "blocked") (labels "flow:ticket" "build"))
+            ((id . "r-1") (title . "Build it") (status . "open") (labels "flow:ticket" "build")))
+      :ready (((id . "y-2")) ((id . "y-3")) ((id . "r-1"))) :done nil))
+  "What bd answers: issues at a step of the flow ticket's of yours, others
+labelled human, each waiting for you, blocked by t-1, held or deferred.")
+
+(defun agent-workspace-test-app--sections (data)
+  "The ids of DATA's sections: ((SECTION ID...)...)."
+  (mapcar (lambda (section) (cons section (mapcar (lambda (issue) (plist-get issue :id)) (plist-get data section))))
+          '(:yours :doing :ready :blocked :deferred)))
+
+(ert-deftest agent-workspace-app/the-issues-that-wait-for-you ()
+  "At a step of yours, whatever its status and the labels it kept, or
+labelled human: waiting for you, not blocked nor ready; under BLOCKED with
+what blocks it while another open issue does; one an agent holds in
+progress.  Blocked at an agent's step: blocked.  Without flows, a step: label
+says nothing."
+  (agent-workspace-test-app "yours"
+    (agent-workspace-test-flows agent-workspace-test-flows--data
+      (let ((data (agent-workspace--issues-parse project agent-workspace-test-app--yours)))
+        (should (equal (agent-workspace-test-app--sections data)
+                       '((:yours "y-1" "y-2" "y-3" "y-4") (:doing "t-1" "y-7") (:ready "r-1")
+                         (:blocked "y-5" "y-6" "b-1") (:deferred "y-8"))))
+        (should (equal (mapcar (lambda (issue) (plist-get issue :step)) (plist-get data :yours))
+                       '("approve" "open" human human)))
+        (should (equal (mapcar (lambda (issue) (plist-get issue :blocked-by)) (plist-get data :blocked))
+                       '(("t-1") ("t-1") nil)))))
+    (agent-workspace-test-flows nil
+      (should (equal (agent-workspace-test-app--sections
+                      (agent-workspace--issues-parse project agent-workspace-test-app--yours))
+                     '((:yours "y-3" "y-4") (:doing "t-1" "y-7") (:ready "y-2" "r-1")
+                       (:blocked "y-1" "y-5" "y-6" "b-1") (:deferred "y-8")))))))
+
+(ert-deftest agent-workspace-app/the-issues-that-wait-for-you-drawn ()
+  "WAITING FOR YOU first, flat, ◆ before each; the keys on it as on the
+others: j and k, RET, n and p in the reader, TAB; folded as the app opens if
+`agent-workspace-issues-folded' says; nothing waiting, no section."
+  (agent-workspace-test-app "yours-drawn"
+    (agent-workspace-test-flows agent-workspace-test-flows--data
+      (agent-workspace-test-app--crew '("ada" "builder"))
+      (let ((agent-workspace-issues-folded '(yours deferred done)))
+        (agent-workspace-open t))
+      (with-current-buffer "*issues · yours-drawn*"
+        (cl-flet ((show (answers)
+                    (setq agent-workspace--issues-data (agent-workspace--issues-parse project answers))
+                    (agent-workspace--issues-redraw project))
+                  (at () (or (plist-get (get-text-property (point) 'agent-workspace-issue) :id)
+                             (get-text-property (point) 'agent-workspace-section))))
+          (show agent-workspace-test-app--yours)
+          (should (equal (agent-workspace-test-app--heading 'yours) "▸ WAITING FOR YOU (4)"))
+          (should-not (string-search "Approve it" (buffer-string)))
+          ;; The first section; TAB opens it.
+          (goto-char (point-min))
+          (should (eq (at) 'yours))
+          (agent-workspace-issue-fold)
+          (should (equal (agent-workspace-test-app--heading 'yours) "▾ WAITING FOR YOU (4)"))
+          (should (string-match-p "◆ +· y-1 Approve it +approve · … *\n +◆ +· y-2 Open it +open · … *\n\
+ +◆ +· y-3 Buy it +to do · … *\n +◆ +· y-4 Sign it +⇶ +to do · … *\n\n +▾ IN PROGRESS"
+                                  (buffer-substring-no-properties (point-min) (point-max))))
+          (agent-workspace--issues-goto-section 'yours)
+          (pcase-dolist (`(,key . ,id) '(("j" . "y-1") ("j" . "y-2") ("k" . "y-1")))
+            (call-interactively (key-binding key))
+            (should (equal (at) id)))
+          ;; RET reads one; n and p there, the next and the previous.
+          (let ((read nil))
+            (cl-letf (((symbol-function 'agent-workspace--reader-show) (lambda (_ id &rest _) (setq read id)))
+                      ((symbol-function 'agent-workspace--reader-here) (lambda () (cons project read))))
+              (call-interactively (key-binding (kbd "RET")))
+              (should (equal read "y-1"))
+              (pcase-dolist (`(,key . ,id) '(("n" . "y-2") ("n" . "y-3") ("p" . "y-2") ("p" . "y-1")))
+                (call-interactively (lookup-key agent-workspace-reader-mode-map key))
+                (should (equal read id)))))
+          (agent-workspace--issues-goto-id "y-1")
+          (agent-workspace-issue-fold)
+          (should (eq (at) 'yours))
+          (should (equal (agent-workspace-test-app--heading 'yours) "▸ WAITING FOR YOU (4)"))
+          ;; gr's words.
+          (cl-letf (((symbol-function 'message) #'format))
+            (should (equal (agent-workspace--issues-say-refreshed agent-workspace--issues-data)
+                           "Issues refreshed: 4 waiting for you, 2 in progress, 1 ready, 3 blocked, 1 deferred")))
+          (show agent-workspace-test-app--bd)
+          (should-not (agent-workspace-test-app--heading 'yours))
+          (should-not (string-search "WAITING" (buffer-string))))))))
+
 (ert-deftest agent-workspace-app/the-issues ()
   "In progress (its agent's avatar and state), ready by the role it's for
 (one nobody in the crew takes, flagged), blocked (by what), done today; a

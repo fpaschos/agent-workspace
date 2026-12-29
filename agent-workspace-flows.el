@@ -638,6 +638,25 @@ in a project without flows."
            (agent-workspace--issue-role project labels)
            "no flow: label"))))
 
+(defun agent-workspace--flow-yours-p (at blockers)
+  "Non-nil if an open issue AT its step waits for you there.
+AT: (:job JOB :role ROLE), as `agent-workspace--flow-place' or
+`agent-workspace-issue-flow' has it.  Its step yours, and BLOCKERS, the open
+issues it waits for, none: bd's status, blocked at every step of yours,
+doesn't say."
+  (and (plist-get at :job) (equal (plist-get at :role) "user") (null blockers)))
+
+(defun agent-workspace--flow-yours (project issue blockers)
+  "The step of yours that ISSUE of PROJECT, an open one, waits for you at.
+\"approve\"; `human' for one at none that has bd's label human, for work that
+needs a person.  nil if it doesn't wait for you, or BLOCKERS, the open
+issues it waits for, aren't none."
+  (let* ((labels (plist-get issue :labels))
+         (flow (car (agent-workspace--flow-of project labels)))
+         (at (and flow (agent-workspace--flow-place project flow labels))))
+    (cond ((agent-workspace--flow-yours-p at blockers) (plist-get at :job))
+          ((and (null blockers) (seq-contains-p labels "human")) 'human))))
+
 (defun agent-workspace--flow-place (project flow labels &optional last)
   "Where LABELS say an issue of PROJECT is in FLOW: (:job JOB :role ROLE).
 Its role alone, no :job, when FLOW is nil or has no step of that role; nil

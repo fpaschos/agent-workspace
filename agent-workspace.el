@@ -446,7 +446,8 @@ itself, waking one does."
 ;; commit yet) says why (`agent-workspace-no-crew-function' can offer
 ;; more). The first time, the stage is empty: c makes an agent, or a crew (see
 ;; CREWS). Two columns: - the issues
-;; (agent-workspace-issues.el), on the left: in progress by the role of the
+;; (agent-workspace-issues.el), on the left: those that wait for you, when
+;; there are any, the longest first; in progress by the role of the
 ;; agent on it (each with its agent),
 ;; ready by the role they're for then by epic (its heading, its issues under
 ;; it, those of none last), blocked, deferred, done today, each its type

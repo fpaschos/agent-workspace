@@ -122,6 +122,20 @@ as you, open and nobody's."
       (agent-workspace-test-flow-move--bd "ken" "ready" "--label-any" "build" "--claim")
       (should (equal (seq-take (agent-workspace-test-flow-move--issue) 2) '("in_progress" "ken"))))))
 
+(ert-deftest agent-workspace-flow-move/gone-from-those-waiting-in-the-list ()
+  "In the issue list, under WAITING FOR YOU till it's moved on: then ready."
+  (agent-workspace-test-flow-move agent-workspace-test-flows--data
+    (agent-workspace-test-flow-move--file "flow:ticket,step:open")
+    (cl-flet ((sections ()
+                (let ((data (agent-workspace--issues-parse
+                             project (list :all (agent-workspace--flow-bd project nil "list" "--json" "--limit" "0")
+                                           :ready (agent-workspace--flow-bd project nil "ready" "--json" "--limit" "0")
+                                           :done nil))))
+                  (mapcar (lambda (key) (length (plist-get data key))) '(:yours :ready :blocked)))))
+      (should (equal (sections) '(1 0 0)))
+      (agent-workspace-flow-follow)
+      (should (equal (sections) '(0 1 0))))))
+
 (ert-deftest agent-workspace-flow-move/declined ()
   "No: nothing changes."
   (agent-workspace-test-flow-move agent-workspace-test-flows--data
