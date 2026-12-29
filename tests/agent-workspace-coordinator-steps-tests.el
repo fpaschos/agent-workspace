@@ -212,6 +212,8 @@ Its id."
   "Wait until PREDICATE returns non-nil.  Its value, or nil."
   ;; The most it waits is for a hang: a merge in several repositories runs
   ;; dozens of processes, 5 s on a busy machine, over 20 on a busier one.
+  ;; What a test waits to see killed must live far longer than this, or it
+  ;; ends by itself in time, killed or not: sleep 600, not 60.
   (agent-workspace-test-wait-for predicate 90))
 
 (defun agent-workspace-test-steps--rest (project)
@@ -818,7 +820,7 @@ asked, however often, and no failure is counted."
 too, and runs again as the crew starts."
   (agent-workspace-test-steps
     (setq flows (agent-workspace-test-steps--runs
-                 project file "echo $$ >> ran; [ -e again ] && exit 0; sleep 60 & echo $! > child; wait"))
+                 project file "echo $$ >> ran; [ -e again ] && exit 0; sleep 600 & echo $! > child; wait"))
     (agent-workspace-test-steps--publish "Lexer")
     (agent-workspace--steps-changed-h ken 'created)
     (should (agent-workspace-test-steps--wait (lambda () (agent-workspace-test-steps--lines "child"))))
@@ -977,7 +979,7 @@ failure counted, and the next one's merge begins."
 it started, its issue waits with a question, and the next one's begins."
   (agent-workspace-test-steps
     (setq flows (agent-workspace-test-steps--runs
-                 project file "[ $AGENT_WORKSPACE_ISSUE = demo-2 ] && exit 0; echo $$ > pids; echo begun; sleep 60 & echo $! >> pids; wait"))
+                 project file "[ $AGENT_WORKSPACE_ISSUE = demo-2 ] && exit 0; echo $$ > pids; echo begun; sleep 600 & echo $! >> pids; wait"))
     (agent-workspace-test-steps--publish "Lexer")
     (agent-workspace-test-steps--publish "Parser")
     (cl-flet ((stop (id answer)
@@ -1442,7 +1444,7 @@ trial worktree left, nothing merged."
     (agent-workspace-test-steps
       (let* ((agent-workspace-step-limit 0.003)
              (pids (expand-file-name "pids" project))
-             (suite (format "echo $$ > %s; sleep 60 & echo $! >> %s; wait" pids pids)))
+             (suite (format "echo $$ > %s; sleep 600 & echo $! >> %s; wait" pids pids)))
         (cl-letf (((symbol-function 'agent-workflow-merge-branch) merge)
                   ((symbol-function 'agent-workflow-merge-stop) stop)
                   ((plist-get (cdr (assoc "merge" (plist-get (cdar flows) :jobs))) :suite) suite))
