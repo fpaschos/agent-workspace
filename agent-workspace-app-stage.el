@@ -82,6 +82,9 @@
 (declare-function agent-workspace--monitors-show "agent-workspace-monitors-pane")
 (declare-function agent-workspace--activity-pane-line-of "agent-workspace-room-pane")
 (declare-function agent-workspace--activity-pane-show "agent-workspace-room-pane")
+(declare-function agent-workspace--extra-line-of "agent-workspace-extra-pane")
+(declare-function agent-workspace--extra-help "agent-workspace-extra-pane")
+(declare-function agent-workspace--extra-show "agent-workspace-extra-pane")
 (defvar agent-workspace--pulse-help)
 (defvar agent-workspace--flow-pane-help)
 (defvar agent-workspace--monitors-help)
@@ -168,8 +171,8 @@ keys, never in their place."
 
 (defun agent-workspace--bar-draw (window)
   "WINDOW's bar drawn again, as wide as WINDOW.
-Its agent's, the pulse's, the flow's, the monitors' or the Activity
-panel's."
+Its agent's, the pulse's, the flow's, the monitors', an extension's
+pane's or the Activity panel's."
   (with-current-buffer (window-buffer window)
     (agent-workspace--in-drawing-frame
       (when-let* ((line (cond (agent-workspace--bar-of
@@ -191,6 +194,12 @@ panel's."
                                 (agent-workspace--monitors-line-of agent-workspace--monitors-of
                                                                    (window-body-width window) nil t)
                                 agent-workspace-line-map nil agent-workspace--monitors-help))
+                              (agent-workspace--extra-of
+                               (agent-workspace--clickable
+                                (agent-workspace--extra-line-of agent-workspace--extra-name agent-workspace--extra-of
+                                                                (window-body-width window) nil t)
+                                agent-workspace-line-map nil
+                                (agent-workspace--extra-help agent-workspace--extra-name)))
                               (agent-workspace--activity-pane-of
                                (agent-workspace--clickable
                                 (agent-workspace--activity-pane-line-of agent-workspace--activity-pane-of
@@ -381,16 +390,19 @@ the window had (a window's wins over its buffer's)."
 
 (defun agent-workspace--stack-entries (agents rows)
   "What the stage stacks in ROWS rows: AGENTS, then its project's panels.
-:pulse, :flow, :monitors and :activity, each if it's on, always in view:
+:pulse, :flow, :monitors, the extensions' panes (their names) and
+:activity, each if it's on, always in view:
 AGENTS more than fit with them, those past the rows left out (a crew of
 30 in 25 rows, no flows: its first 22, then the pulse, the monitors, the
 Activity panel).  None on (`agent-workspace--pulse-on-p',
 `agent-workspace--flow-pane-on-p', `agent-workspace--monitors-on-p',
-`agent-workspace--activity-pane-on-p'): AGENTS."
+`agent-workspace--extra-on', `agent-workspace--activity-pane-on-p'):
+AGENTS."
   (if-let* ((project (and agents (agent-workspace-agent-project (car agents))))
             (last (append (and (agent-workspace--pulse-on-p project) (list :pulse))
                           (and (agent-workspace--flow-pane-on-p project) (list :flow))
                           (and (agent-workspace--monitors-on-p project) (list :monitors))
+                          (agent-workspace--extra-on project)
                           (and (agent-workspace--activity-pane-on-p project) (list :activity)))))
       (append (seq-take agents (max 0 (- rows (length last)))) last)
     agents))
@@ -405,11 +417,11 @@ Activity panel).  None on (`agent-workspace--pulse-on-p',
 
 AGENTS' panes stacked in window AREA, all folded but OPEN's (its side
 area in it, or full size): their windows.  The pulse's, the flow's, the
-monitors' and the Activity panel last, if they're on
-\(`agent-workspace--stack-entries'): OPEN :pulse, :flow, :monitors or
-:activity, its pane (the Activity panel's two windows, its feed and its compose
-line).  A folded pane's window has its `agent-workspace-bar' parameter: a
-row, kept one (`agent-workspace--bars-fit')."
+monitors', the extensions' panes and the Activity panel last, if they're
+on (`agent-workspace--stack-entries'): OPEN :pulse, :flow, :monitors, an
+extension's pane's name or :activity, its pane (the Activity panel's two
+windows, its feed and its compose line).  A folded pane's window has its
+`agent-workspace-bar' parameter: a row, kept one (`agent-workspace--bars-fit')."
   (let* ((window-min-height 1)
          (window-resize-pixelwise t)       ; else a split's pixels round to lines
          (entries (agent-workspace--stack-entries agents (window-total-height area)))
@@ -456,6 +468,9 @@ row, kept one (`agent-workspace--bars-fit')."
                          (setq below (agent-workspace--activity-pane-show
                                       w (agent-workspace-agent-project (car agents))
                                       (> rows agent-workspace--folded-rows))))
+                        ((symbolp agent)
+                         (agent-workspace--extra-show w agent (agent-workspace-agent-project (car agents))
+                                                      (> rows agent-workspace--folded-rows)))
                         ((<= rows agent-workspace--folded-rows)
                          (agent-workspace--show-bar w agent))
                         (t

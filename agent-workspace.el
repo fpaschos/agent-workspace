@@ -560,6 +560,55 @@ On in every buffer while `agent-workspace-mode' is, each key bound only
 in the app's own windows, in its frame.  Its keys are bound once the rest
 of the agent workspace is loaded (agent-workspace-app-keys.el).")
 
+;; ====== AN EXTENSION'S PANE ON THE STAGE ======
+
+;; Another package's pane, a bar on the stage as the monitors'
+;; (agent-workspace-extra-pane.el): added here, so that adding one as
+;; Emacs starts loads nothing.
+(defvar agent-workspace--extra-panes nil
+  "The panes other packages add to every app's stage: ((NAME . PANE)...).
+In the stage's order.  PANE is a plist, see `agent-workspace-pane-add'.")
+
+(declare-function agent-workspace--extra-added "agent-workspace-extra-pane")
+(declare-function agent-workspace--extra-removed "agent-workspace-extra-pane")
+
+(defun agent-workspace-pane-add (name &rest pane)
+  "Add a pane NAME (a symbol) to every crew's app, a bar on its stage.
+The bar comes after the monitors', before the Activity panel's; its key
+opens the pane, the keys of the pulse's bar work on it.  Added again, it's
+replaced.  PANE is a plist:
+
+:title     its name on its bar, \"Machines\"
+:icon      the letter in its icon, \"M\"
+:mode      its buffer's major mode, derived from `special-mode'.  The
+           variable MODE-map holds its own keys, bound before the pane is
+           added; the app's keys go under them
+:key       the key that opens it anywhere in the app, \"H\"
+:command   what that key runs: your command, which calls
+           (agent-workspace-pane-open NAME)
+:label     what ? says of that key, \"the machines\"
+:labels    what ? says of its own keys: ((COMMAND . \"cancel it\")...)
+:line      a function of the project: the rest of its line, (LEFT .
+           RIGHT), two strings, RIGHT cut to what fits
+:components  a function of the project and of Agent UI's context: the
+           components it shows
+:shown, :hidden  functions of the project: its pane now in a window, no
+           longer in any.  Read what it shows only between the two
+
+Call `agent-workspace-pane-changed' when what it shows changes."
+  (declare (indent 1))
+  (setq agent-workspace--extra-panes
+        (append (assq-delete-all name agent-workspace--extra-panes) (list (cons name pane))))
+  (when (featurep 'agent-workspace-parts)
+    (agent-workspace--extra-added name)))
+
+(defun agent-workspace-pane-remove (name)
+  "Remove the pane NAME from every crew's app, its key unbound."
+  (when-let* ((pane (alist-get name agent-workspace--extra-panes)))
+    (setq agent-workspace--extra-panes (assq-delete-all name agent-workspace--extra-panes))
+    (when (featurep 'agent-workspace-parts)
+      (agent-workspace--extra-removed name pane))))
+
 ;; ====== WHERE IT IS ======
 
 (defconst agent-workspace--directory
@@ -584,7 +633,7 @@ Its references/ beside it: writing an issue, a role, a monitor, a flow.")
 ;; asks whether there's a crew (`agent-workspace-frame-p',
 ;; `agent-workspace-agents'...) isn't autoloaded: ask it once
 ;; `agent-workspace-core' is loaded (`featurep'), or it loads it all.
-(dolist (fn '(agent-workspace-request agent-workspace-select))
+(dolist (fn '(agent-workspace-request agent-workspace-select agent-workspace-pane-open))
   (autoload fn "agent-workspace-parts"))
 (dolist (command '(agent-workspace-open agent-workspace-open-here agent-workspace-new
                    agent-workspace-check-roles agent-workspace-copy-role agent-workspace-add-flow))

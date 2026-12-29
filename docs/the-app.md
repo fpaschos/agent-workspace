@@ -226,7 +226,8 @@ then is read anew.
 The stage is beside the issues. Every agent has a pane there: your [favourites](#favourites) first, then
 the others in role order. The selected agent's pane is open, and the others are folded to a bar. After them comes
 [the crew's pulse](#the-pulse), a bar of its own, then, while the project has any, [its flows](#the-flow) and
-[the monitors](#the-monitors). The flows' bar is there while [scaling](#scaling-in-the-flows-pane) is on too.
+[the monitors](#the-monitors). The flows' bar is there while [scaling](#scaling-in-the-flows-pane) is on too. A pane
+that [an extension adds](lisp.md#an-extensions-pane) has its bar after these.
 
 <p align="center">
   <img src="images/stage.png" width="480" alt="The stage: ada's session at work on her issue, her plan on her canvas below it, ken's bar, sam's bar with its hand raised and its buttons, then the pulse's, the monitors' and the Activity panel's bars">
@@ -732,7 +733,8 @@ every agent's, and it opens like an agent's pane.
 - Folded, its bar shows the hands raised, the crew's questions to you and the events waiting for their agents, if any,
   and on its right the feed's latest line. Its icon (`≡` in a terminal) stands where an agent's avatar is, so it isn't read as an agent: its name
   starts in the agents' names' column.
-- It's always the last bar, and always in view, after the pulse's and the monitors', while the crew has agents.
+- It's always the last bar, and always in view, after the pulse's, the monitors' and the extensions', while the crew
+  has agents.
 - `RET`, `TAB` or a click on its bar opens it in place, the bars above it, its line as the feed's header line: the
   feed's filter after its name, its keys on the right. `TAB` in the feed (not on a thread) folds it again; selecting an
   agent, opening the pulse or the monitors, or killing the feed's buffer folds it too.
@@ -740,7 +742,7 @@ every agent's, and it opens like an agent's pane.
   the stage back, the panel open there.
 - `#` anywhere in the app opens it, the cursor in its compose line (`#ada ` in it, on ada). Where the stage has no room
   for it (a frame too low), it opens full size.
-- `j` and `k` on the bars reach it: after the monitors, before the first agent. `M-]` and `M-[` skip it.
+- `j` and `k` on the bars reach it: after the monitors and the extensions' panes, before the first agent. `M-]` and `M-[` skip it.
 - It isn't an agent: on its bar, the keys that act on one say so, and do nothing.
 - The crew keeps it open, folded or full size ([The saved crew](agents.md#the-saved-crew)).
 

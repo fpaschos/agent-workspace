@@ -96,9 +96,11 @@ GRAPHIC non-nil: in a graphical frame only.")
 
 (defun agent-workspace-app-commands ()
   "The commands every buffer of the app has keys for: ? tells them apart.
-Its views' (`agent-workspace-app-keys'), then those of everywhere in it,
-an agent's session too (M-], M-[, M-\\=`, M-*)."
+Its views' (`agent-workspace-app-keys'), those opening an extension's
+pane, then those of everywhere in it, an agent's session too (M-], M-[,
+M-\\=`, M-*)."
   (append (mapcar #'cdr agent-workspace-app-keys)
+          (mapcar (lambda (pane) (plist-get (cdr pane) :command)) agent-workspace--extra-panes)
           (mapcar #'cadr agent-workspace--stage-keys)))
 
 (defconst agent-workspace--view-keys
@@ -216,9 +218,11 @@ APP non-nil: the app's keys (`agent-workspace-app-keys') under its own.")
       (agent-workspace--bind map agent-workspace-app-keys))
     (agent-workspace--bind map keys)))
 
-(defconst agent-workspace-keymaps (mapcar #'car agent-workspace--view-keys)
+(defvar agent-workspace-keymaps nil
   "The app's views' maps (variables), each its keys bound:
-to add Vim's states from (`agent-workspace-keymap-bindings').")
+to add Vim's states from (`agent-workspace-keymap-bindings').  Those of
+the extensions' panes too, once added (`agent-workspace-pane-add').")
+(setq agent-workspace-keymaps (mapcar #'car agent-workspace--view-keys))
 
 ;; Evil binds a map's keys in a state in a map of its own, in the map under
 ;; an event named for the state (<normal-state>): walked into, its keys would
@@ -250,6 +254,53 @@ nor those of evil's states, which evil keeps in MAP (under
                        (append '(("]" . agent-workspace-next) ("[" . agent-workspace-previous)
                                  ("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle))
                                agent-workspace-app-keys))
+
+;; An extension's pane (`agent-workspace-pane-add'): the app's keys in its
+;; map, under its own; its key in every map with the app's keys, the
+;; Activity panel's feed, the events and a session's prefix map, where
+;; that key isn't bound to something else already.
+(defconst agent-workspace--extra-more-maps
+  '(agent-workspace-room-mode-map agent-workspace-inbox-mode-map agent-workspace-session-map)
+  "The maps with an extension's pane's key but not all the app's (variables).")
+
+(defun agent-workspace--extra-map (pane)
+  "The variable of the map of PANE's mode: MODE-map."
+  (intern (format "%s-map" (plist-get pane :mode))))
+
+(defun agent-workspace--extra-maps ()
+  "The maps (variables) an extension's pane's key is bound in."
+  (append (cl-loop for (variable app) in agent-workspace--view-keys when app collect variable)
+          agent-workspace--extra-more-maps
+          (mapcar (lambda (pane) (agent-workspace--extra-map (cdr pane))) agent-workspace--extra-panes)))
+
+(defun agent-workspace--bind-under (map keys)
+  "KEYS ((KEY . COMMAND)...) bound in MAP, but those it binds itself."
+  (let ((own (mapcar #'car (agent-workspace-keymap-bindings map))))
+    (agent-workspace--bind map (seq-remove (lambda (key) (member (vconcat (kbd (car key))) own)) keys))))
+
+(defun agent-workspace--extra-bind ()
+  "The extensions' panes' keys bound: in their maps, and each one's own."
+  (pcase-dolist (`(,_ . ,pane) agent-workspace--extra-panes)
+    (let ((variable (agent-workspace--extra-map pane)))
+      (add-to-list 'agent-workspace-keymaps variable t)
+      (agent-workspace--bind-under (symbol-value variable)
+                                   (append '(("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle))
+                                           agent-workspace-app-keys))))
+  (dolist (variable (agent-workspace--extra-maps))
+    (agent-workspace--bind-under (symbol-value variable)
+                                 (mapcar (lambda (pane)
+                                           (cons (plist-get (cdr pane) :key) (plist-get (cdr pane) :command)))
+                                         agent-workspace--extra-panes))))
+
+(defun agent-workspace--extra-unbind (pane)
+  "PANE's key unbound in the app's maps, its own map no longer the app's."
+  (setq agent-workspace-keymaps (delq (agent-workspace--extra-map pane) agent-workspace-keymaps))
+  (let ((key (kbd (plist-get pane :key))))
+    (dolist (variable (agent-workspace--extra-maps))
+      (when (eq (lookup-key (symbol-value variable) key) (plist-get pane :command))
+        (define-key (symbol-value variable) key nil t)))))
+
+(agent-workspace--extra-bind)
 
 ;; Everywhere in the app (`agent-workspace--stage-keys' above).
 (defun agent-workspace--in-app (command)

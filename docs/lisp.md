@@ -530,6 +530,42 @@ hand, they're read again with `gR`; each change, yours or by hand, is said to `a
               (my-bot-apply-mode project (agent-workspace-crew-setting project 'my-bot 'mode "loud")))))
 ```
 
+## An extension's pane
+
+A package of yours can have a pane of its own on every crew's stage, as the [monitors](the-app.md#the-monitors) have:
+a bar after theirs, before the Activity panel's, that opens into its pane. Agent workspace draws it, folds it and
+binds its key; the package says what it shows.
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-pane-add NAME &rest PANE)` | Adds the pane NAME, a symbol, or replaces it. PANE is a plist, below. It loads nothing: call it as Emacs starts. |
+| `(agent-workspace-pane-remove NAME)` | Removes it, its key unbound. |
+| `(agent-workspace-pane-open NAME)` | Opens it on the stage of the app you're in, the cursor in it: what your `:command` calls. |
+| `(agent-workspace-pane-changed PROJECT NAME)` | What it shows changed: its bar and its pane are drawn again in a moment, once for several changes. |
+| `(agent-workspace-pane-shown-p PROJECT NAME)` | Non-nil while a window shows it, open. |
+
+| Key of PANE | What it is |
+|---|---|
+| `:title`, `:icon` | Its name on its bar (`"Gauges"`), and the letter in its icon (`"G"`). |
+| `:mode` | Its buffer's major mode, derived from `special-mode`. The variable MODE-map holds its own keys; bind them before you add the pane. The app's keys are bound there too, where it has none of its own. |
+| `:key`, `:command`, `:label` | The key that opens it from anywhere in the app, the command it runs, and what `?` says of it. A key a view already has stays the view's. |
+| `:labels` | What `?` says of its own keys: `((COMMAND . "reset it")...)`. |
+| `:line` | A function of the project: the rest of its line, `(LEFT . RIGHT)`, two strings. RIGHT is cut to what fits. |
+| `:components` | A function of the project and of Agent UI's context (`:width`, `:graphic`...): the components it shows. |
+| `:shown`, `:hidden` | Functions of the project, called as its pane comes into a window, and once it's in none any more: folded, killed, the app left or closed. Read what it shows only between the two. |
+
+```elisp
+(defvar my-gauges-mode-map (make-sparse-keymap))
+(define-derived-mode my-gauges-mode special-mode "Gauges" "The gauges' pane.")
+(defun my-gauges () "Open the gauges' pane." (interactive) (agent-workspace-pane-open 'gauges))
+
+(agent-workspace-pane-add 'gauges
+  :title "Gauges" :icon "G" :mode 'my-gauges-mode
+  :key "H" :command 'my-gauges :label "the gauges"
+  :line (lambda (_project) (cons "2 up" "all well"))
+  :components (lambda (_project _ctx) (list '(:type "text" :text "Nothing to see."))))
+```
+
 ## Monitors
 
 | Function | What it does |
