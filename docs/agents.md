@@ -408,8 +408,8 @@ a worktree of that repository too, as it has its own:
   uncommitted changes on another branch, or the issue's branch is checked out elsewhere. A branch another agent of the
   crew has is taken from it (its worktree of the repository removed, the branch kept) if that agent is at rest or works
   on another issue, with nothing uncommitted there and no command running in that worktree. Such a command is any
-  process whose folder is in it, or a shell's command that names it; not a terminal's idle shell. When the system
-  doesn't list its processes, the branch stays where it is for now.
+  process whose folder is in it, or a shell's command that names it; not a terminal's idle shell. When `lsof` (on
+  macOS) or the system's list of processes fails, the branch stays where it is for now.
 - An agent that can't edit gets one only where the issue's branch is there already.
 - An agent whose issue turns out to change another repository adds it with
   [`agent-workspace repository NAME`](command-line.md#repository): the label goes on the issue, its worktree is made at
@@ -760,14 +760,16 @@ A worker stays while anything of its is unfinished:
   answer;
 - an agent it made for one job is at work, or a temporary monitor it made runs;
 - its worktree, or its [worktree of another repository](#its-worktrees-of-other-repositories), has uncommitted changes,
-  a commit no other branch holds, or a command running (or the system doesn't list its processes, so that isn't known);
+  a commit no other branch holds, or a command running (or git, `lsof` or the system's list of processes fails, so that
+  isn't known);
 - you're in a conversation with it: the cursor is in its session, text is typed at its prompt, or you wrote to it since
   its last issue, and haven't seen its answer yet or its turn ended less than an hour ago.
 
 The next worker goes instead, once its own time is over.
 
-The coordinator removes it. From the moment it accepts to, it gives the agent no more issues. It then reads the issues
-again and checks all of the above again. The agent stays, and may get issues as before, if:
+The coordinator removes it. From the moment it accepts to, it gives the agent no more issues. It then looks at the
+agent's worktrees and reads the issues again, in the background: Emacs goes on meanwhile. Right before the agent goes,
+it checks the rest of the above again. The agent stays, and may get issues as before, if:
 
 - it was given an issue meanwhile, did something, or you woke it;
 - an issue became ready that a worker takes: the coordinator gives that out instead;

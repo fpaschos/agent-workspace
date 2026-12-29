@@ -1407,7 +1407,8 @@ nil when what runs isn't known (`agent-workspace--system-processes')."
 (defvar agent-workspace--processes-listed nil
   "Each pid's children's, just listed in the background, or nil.
 Bound while the coordinator starts its session again
-\(`agent-workspace--processes-then'): the one it stops finds its processes
+\(`agent-workspace--processes-then'), or removes its agent
+\(`agent-workspace--removal-end'): the one it stops finds its processes
 there, the system's not asked one by one while Emacs waits.")
 
 (defun agent-workspace--processes-then (function)

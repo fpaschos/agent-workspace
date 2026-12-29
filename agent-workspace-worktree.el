@@ -178,22 +178,27 @@ its output, or a user error with what git said."
 ;; What takes several git commands, each by what the last one said, is
 ;; written once, as steps: a generator that yields a command's arguments (in
 ;; the project; :in DIR before them, in DIR) and gets what it did, (STATUS .
-;; OUTPUT). `agent-workspace--git-run' runs them while Emacs waits;
+;; OUTPUT). Another program's, :program before it (`agent-workspace--at-work-steps':
+;; lsof, ps). `agent-workspace--git-run' runs them while Emacs waits;
 ;; `agent-workspace--git-go' in the background, where what they found may have
 ;; changed at each command: an agent whose branch they change is asked again
 ;; right before (`agent-workspace--branch-held-steps'), and its turn waits for
 ;; them (`agent-workspace--opening').
 
 (defun agent-workspace--git-where (args project)
-  "Where a step's ARGS run and the command alone, (DIR . COMMAND).
-\(:in \"/p/\" \"status\") is (\"/p/\" \"status\"); without :in, in PROJECT."
-  (if (eq (car args) :in) (cdr args) (cons project args)))
+  "Where a step's ARGS run and the whole command, (DIR PROGRAM . ARGS).
+\(:in \"/p/\" \"status\") is (\"/p/\" \"git\" \"status\"); without :in, in PROJECT.
+\(:program \"ps\" \"-A\") is (\"/\" \"ps\" \"-A\"): at work in no worktree."
+  (pcase args
+    (`(:program . ,command) (cons "/" command))
+    (`(:in ,dir . ,args) `(,dir "git" . ,args))
+    (_ `(,project "git" . ,args))))
 
 (iter-defun agent-workspace--git-step (&rest args)
   "A step: git run with ARGS, its output; a user error with what it said."
   (pcase-let ((`(,status . ,output) (iter-yield args)))
     (unless (eql status 0)
-      (user-error "Git %s: %s" (cadr (agent-workspace--git-where args nil)) output))
+      (user-error "Git %s: %s" (nth 2 (agent-workspace--git-where args nil)) output))
     output))
 
 (defun agent-workspace--git-run (steps project)
@@ -201,10 +206,10 @@ its output, or a user error with what git said."
   (let ((result nil))
     (condition-case end
         (while t
-          (pcase-let ((`(,default-directory . ,args)
+          (pcase-let ((`(,default-directory ,program . ,args)
                        (agent-workspace--git-where (iter-next steps result) project)))
             (setq result (with-temp-buffer
-                           (let ((status (apply #'process-file "git" nil t nil args)))
+                           (let ((status (apply #'process-file program nil t nil args)))
                              (cons status (string-trim (buffer-string))))))))
       (iter-end-of-sequence (cdr end)))))
 
@@ -224,11 +229,11 @@ tells them added (`agent-workspace--git-known')."
                   (funcall then (error-message-string end) nil))))
        (run (step)
          (pcase-let*
-               ((`(,default-directory . ,args) (agent-workspace--git-where step project))
+               ((`(,default-directory . ,command) (agent-workspace--git-where step project))
                 (output (generate-new-buffer " *agent-workspace-git*" t))
                 (process
                  (condition-case err
-                     (make-process :name "agent-workspace-git" :buffer output :command (cons "git" args)
+                     (make-process :name "agent-workspace-git" :buffer output :command command
                                    :connection-type 'pipe :noquery t :file-handler t
                                    :sentinel (lambda (process _event)
                                                (unless (process-live-p process)

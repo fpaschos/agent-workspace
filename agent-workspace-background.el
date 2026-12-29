@@ -66,7 +66,9 @@
 ;;
 ;; A folder's commands are looked for too (AT WORK IN A FOLDER), whoever's
 ;; they are: a worktree one still runs in isn't taken
-;; (worktree-repositories.el).
+;; (worktree-repositories.el), nor its agent removed (coordinator-agents.el).
+;; What runs is listed once for all the folders, by lsof and ps in processes
+;; of their own: a second or more, on a busy machine, that Emacs doesn't wait.
 ;;
 ;; Waiting, it isn't free for an issue (it's given none:
 ;; coordinator-dispatch.el), but a message or an event reaches it as one at the
@@ -75,6 +77,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'generator)
 (require 'seq)
 (require 'subr-x)
 (require 'agent-workspace-core)
@@ -331,26 +334,91 @@ by core.el at input-submitted."
 
 ;; ====== AT WORK IN A FOLDER ======
 
-(defun agent-workspace--process-folders (pids)
-  "The folder each process works in: ((PID . DIR)...), DIR its true name.
-From /proc where there's one (Linux), those of PIDS, else lsof's (macOS);
-those of your own processes, none without either."
-  (if (file-directory-p "/proc/self")
-      (cl-loop for pid in pids
-               for dir = (file-symlink-p (format "/proc/%d/cwd" pid))
-               when dir collect (cons pid dir))
-    ;; /usr/sbin, where macOS has it, may not be on Emacs's path.
-    (when-let* ((lsof (let ((exec-path (append exec-path '("/usr/sbin")))) (executable-find "lsof"))))
-      (with-temp-buffer
-        ;; Its exit status says nothing: 1 once a process ended meanwhile.
-        (let ((default-directory "/"))
-          (call-process lsof nil '(t nil) nil "-w" "-S" "2" "-a" "-u" (number-to-string (user-uid)) "-d" "cwd" "-Fpn"))
-        (let (pid folders)
-          (dolist (line (split-string (buffer-string) "\n" t))
-            (pcase (aref line 0)
-              (?p (setq pid (string-to-number (substring line 1))))
-              (?n (push (cons pid (substring line 1)) folders))))
-          folders)))))
+(defconst agent-workspace--at-work-ps '("ps" "-A" "-ww" "-o" "pid=" "-o" "ppid=" "-o" "args=")
+  "The command listing the system's processes.
+A pid, its parent's and its command line a line.")
+
+(defconst agent-workspace--at-work-tries 5
+  "How many times the system's processes are asked for, while it lists none.
+macOS fails to list them now and then, while many start.")
+
+(defun agent-workspace--at-work-read (text)
+  "TEXT, the lines of `agent-workspace--at-work-ps': a plist, or nil for none.
+:pids, every process's; :children, a hash table of a pid to its
+children's, as `agent-workspace--background-children''s; :shells, the pids of the shells
+running a command (`agent-workspace--background-shell-command-p')."
+  (let ((children (make-hash-table))
+        pids shells)
+    (dolist (line (split-string text "\n" t))
+      (when (string-match "\\` *\\([0-9]+\\) +\\([0-9]+\\) +\\(.*\\)" line)
+        (let ((pid (string-to-number (match-string 1 line)))
+              (parent (string-to-number (match-string 2 line)))
+              (args (match-string 3 line)))
+          (push pid pids)
+          (push pid (gethash parent children))
+          (when (agent-workspace--background-shell-command-p args)
+            (push pid shells)))))
+    (when pids
+      (list :pids pids :shells shells :children children))))
+
+(defun agent-workspace--at-work-proc ()
+  "The system's processes as `agent-workspace--at-work-ps' prints them.
+Read by Emacs from /proc, quickly: for a Linux without that ps."
+  (mapconcat (lambda (pid)
+               (if-let* ((attributes (process-attributes pid)))
+                   (format "%d %d %s\n" pid (or (alist-get 'ppid attributes) 0)
+                           (string-replace "\n" " " (agent-workspace--process-args attributes)))
+                 ""))
+             (agent-workspace--system-processes)))
+
+(defun agent-workspace--proc-folders (pids)
+  "The folder each of PIDS works in, from /proc: ((PID . DIR)...)."
+  (cl-loop for pid in pids
+           for dir = (file-symlink-p (format "/proc/%d/cwd" pid))
+           when dir collect (cons pid dir)))
+
+(defun agent-workspace--lsof-folders (text)
+  "The folder each process works in, from TEXT, lsof's: ((PID . DIR)...)."
+  (let (pid folders)
+    (dolist (line (split-string text "\n" t))
+      (cond ((string-match-p "\\`p[0-9]+\\'" line) (setq pid (string-to-number (substring line 1))))
+            ((and pid (string-prefix-p "n/" line)) (push (cons pid (substring line 1)) folders))))
+    folders))
+
+(iter-defun agent-workspace--at-work-steps ()
+  "The steps listing what runs, for `agent-workspace--folder-command'.
+Run as git's are (`agent-workspace--git-go'), for any number of folders.
+They return a plist, `agent-workspace--at-work-read''s with :folders, the
+folder each process works in, its true name: ((PID . DIR)...), from /proc
+where there's one (Linux), else lsof's (macOS), your own processes'.  A
+user error when either isn't known."
+  (let ((proc (file-directory-p "/proc/self"))
+        (tries agent-workspace--at-work-tries)
+        folders listed)
+    ;; The folders first: what a session starts in between is in the listing,
+    ;; known as its own.
+    (unless proc
+      ;; /usr/sbin, where macOS has it, may not be on Emacs's path.
+      (let ((lsof (let ((exec-path (append exec-path '("/usr/sbin")))) (executable-find "lsof"))))
+        (unless lsof
+          (user-error "What runs in its worktree is unknown: there's no lsof"))
+        (pcase-let ((`(,status . ,output)
+                     (iter-yield (list :program lsof "-w" "-S" "2" "-a" "-u" (number-to-string (user-uid))
+                                       "-d" "cwd" "-Fpn"))))
+          ;; 1 too, once a process ended meanwhile.
+          (setq folders (and (memql status '(0 1)) (agent-workspace--lsof-folders output)))
+          (unless folders
+            (user-error "What runs in its worktree is unknown: lsof lists no folder")))))
+    (while (and (not listed) (> tries 0) (executable-find (car agent-workspace--at-work-ps)))
+      (setq tries (1- tries))
+      (pcase-let ((`(,status . ,output) (iter-yield (cons :program agent-workspace--at-work-ps))))
+        (setq listed (and (eql status 0) (agent-workspace--at-work-read output)))))
+    (when (and proc (not listed))
+      (setq listed (agent-workspace--at-work-read (agent-workspace--at-work-proc))))
+    (unless listed
+      (user-error "What runs in its worktree is unknown: the system lists no process"))
+    (append (list :folders (if proc (agent-workspace--proc-folders (plist-get listed :pids)) folders))
+            listed)))
 
 (defun agent-workspace--idle-shell-p (args)
   "Non-nil if ARGS, a process's command line, is a shell given nothing to run.
@@ -368,25 +436,23 @@ share.  It stays in the folder of the command that opened it (a git
 fetch, over by then), for minutes, doing nothing there."
   (string-match-p "\\`ssh: .+ \\[mux\\]" args))
 
-(defun agent-workspace--folder-command (dir &optional but)
+(defun agent-workspace--folder-command (dir at-work &optional but)
   "A command at work in the folder DIR, in words, or nil.
 \"process 4242: make test\": a process whose folder is DIR or one in it
 \(not a terminal's shell, idle, nor a shared connection's ssh), or a
 shell running a command that names DIR (\"zsh -c git -C ~/dev/ui gc\").
-BUT: the pids of those not counted.  A user error when what runs isn't
-known (`agent-workspace--system-processes')."
-  (let* ((pids (or (agent-workspace--system-processes)
-                   (user-error "What runs in %s is unknown: the system lists no process"
-                               (abbreviate-file-name (directory-file-name dir)))))
-         (folder (file-name-as-directory (file-truename dir)))
+AT-WORK: what runs, just listed (`agent-workspace--at-work-steps').  BUT:
+the pids of those not counted.  Only those it may be are looked at again:
+one over since isn't at work."
+  (let* ((folder (file-name-as-directory (file-truename dir)))
          (named (concat (regexp-opt (delete-dups (mapcar #'directory-file-name
                                                          (list folder (expand-file-name dir)
                                                                (abbreviate-file-name (expand-file-name dir))))))
                         "\\(?:[^[:alnum:]_.-]\\|\\'\\)"))
          (inside (seq-keep (lambda (process)
                              (and (string-prefix-p folder (file-name-as-directory (cdr process))) (car process)))
-                           (agent-workspace--process-folders pids))))
-    (cl-loop for pid in (seq-difference pids (cons (emacs-pid) but))
+                           (plist-get at-work :folders))))
+    (cl-loop for pid in (seq-difference (seq-union inside (plist-get at-work :shells)) (cons (emacs-pid) but))
              for attributes = (process-attributes pid)
              for args = (agent-workspace--process-args attributes)
              when (and attributes

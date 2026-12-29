@@ -556,6 +556,10 @@ for next would find it."
     (delete-process process)
     (should (agent-workspace-test-wait-for (lambda () (not (process-attributes pid)))))))
 
+(defun agent-workspace-test-background--at-work (dir)
+  "A command at work in DIR, in words, or nil: what runs listed now."
+  (agent-workspace--folder-command dir (agent-workspace--git-run (agent-workspace--at-work-steps) dir)))
+
 (ert-deftest agent-workspace-background/a-command-at-work-in-a-folder ()
   "A process whose folder is in it, or a shell running a command that names
 it; not one of a folder whose name only starts the same, nor one ended."
@@ -566,39 +570,53 @@ it; not one of a folder whose name only starts the same, nor one ended."
                     (unwind-protect
                         ;; Its command line its own once it's started.
                         (when-let* ((said (agent-workspace-test-wait-for
-                                           (lambda () (agent-workspace--folder-command dir)) 2)))
+                                           (lambda () (agent-workspace-test-background--at-work dir)) 2)))
                           (should (string-prefix-p (format "process %d: " (process-id process)) said))
                           t)
                       (agent-workspace-test-background--end process))))))
     (make-directory (expand-file-name "sub" dir) t)
     (make-directory beside t)
-    (should-not (agent-workspace--folder-command dir))
+    (should-not (agent-workspace-test-background--at-work dir))
     (should (funcall found (expand-file-name "sub/" dir) "sleep" "60"))
     (should (funcall found temporary-file-directory "sh" "-c" (format "sleep 60; ls %s" (directory-file-name dir))))
     (should-not (funcall found beside "sleep" "60"))
     (should-not (funcall found temporary-file-directory "sh" "-c" (format "sleep 60; ls %s" beside)))
-    (should-not (agent-workspace--folder-command dir))))
+    (should-not (agent-workspace-test-background--at-work dir))))
 
 (ert-deftest agent-workspace-background/a-command-found-though-no-process-is-listed ()
   "The system listing no process once: asked again, the command at work is
 found.  Never listing one: an error, not \"no command\"."
   (let* ((dir (file-name-as-directory (expand-file-name "awb-unlisted" agent-workspace-test-tmp)))
-         (list-processes (symbol-function 'list-system-processes))
-         (empty nil)
+         (once (expand-file-name "awb-unlisted-once" agent-workspace-test-tmp))
          (process (progn (make-directory dir t)
                          (let ((default-directory dir)) (start-process "awb-unlisted" nil "sleep" "60")))))
     (unwind-protect
         (progn
-          (should (agent-workspace-test-wait-for (lambda () (agent-workspace--folder-command dir)) 5))
-          (cl-letf (((symbol-function 'list-system-processes)
-                     (lambda () (if empty (setq empty nil) (funcall list-processes)))))
-            (setq empty t)
+          (should (agent-workspace-test-wait-for (lambda () (agent-workspace-test-background--at-work dir)) 5))
+          (write-region "" nil once nil 'silent)
+          (let ((agent-workspace--at-work-ps
+                 (list "sh" "-c" (format "if [ -e '%s' ]; then rm '%s'; else exec %s; fi" once once
+                                         (string-join agent-workspace--at-work-ps " ")))))
             (should (string-prefix-p (format "process %d: " (process-id process))
-                                     (or (agent-workspace--folder-command dir) "")))
-            (should-not empty))
-          (cl-letf (((symbol-function 'list-system-processes) #'ignore))
-            (should-error (agent-workspace--folder-command dir) :type 'user-error)))
+                                     (or (agent-workspace-test-background--at-work dir) "")))
+            (should-not (file-exists-p once)))
+          (let ((agent-workspace--at-work-ps '("true")))
+            (cl-letf (((symbol-function 'list-system-processes) #'ignore))
+              (should-error (agent-workspace-test-background--at-work dir) :type 'user-error))))
       (delete-process process))))
+
+(ert-deftest agent-workspace-background/what-runs-read ()
+  "What ps and lsof print, read: each process, its children, the shells
+running a command; the folder of each.  Nothing printed: nil, not known."
+  (let ((read (agent-workspace--at-work-read
+               "    1     0 /sbin/launchd\n   10     1 zsh -lc make test\n   11    10 make test\n   12     1 -zsh\n")))
+    (should (equal (sort (copy-sequence (plist-get read :pids)) #'<) '(1 10 11 12)))
+    (should (equal (plist-get read :shells) '(10)))
+    (should (equal (sort (copy-sequence (gethash 1 (plist-get read :children))) #'<) '(10 12)))
+    (should (equal (gethash 10 (plist-get read :children)) '(11))))
+  (should-not (agent-workspace--at-work-read ""))
+  (should (equal (agent-workspace--lsof-folders "p10\nfcwd\nn/p/ui\nlsof: WARNING\np11\nfcwd\nn/\n")
+                 '((11 . "/") (10 . "/p/ui")))))
 
 (ert-deftest agent-workspace-background/a-shared-ssh-connection-is-no-command ()
   "The ssh that ControlPersist leaves in the folder of the git fetch that
@@ -621,10 +639,10 @@ opened it isn't a command at work there; an ssh at work there is."
     (make-directory dir t)
     (let ((default-directory dir))
       (funcall called "ssh: /home/ada/.ssh/sockets/git@github.com:22 [mux]"
-               (lambda () (should-not (agent-workspace--folder-command dir))))
+               (lambda () (should-not (agent-workspace-test-background--at-work dir))))
       (funcall called "ssh git@github.com git-upload-pack demo.git"
                (lambda () (should (string-match-p "\\`process [0-9]+: ssh git@github"
-                                                  (agent-workspace--folder-command dir))))))))
+                                                  (agent-workspace-test-background--at-work dir))))))))
 
 (ert-deftest agent-workspace-background/a-command-line-as-the-process-has-it ()
   "Linux's, a backslash before each space and backslash of an argument:
@@ -649,7 +667,7 @@ its name is at work there, said as it was given to the shell."
                            (start-process "awb-space" nil "sh" "-c" command)))))
     (unwind-protect
         (should (string-match-p (format "\\`process %d: .*sh -c sleep 60; ls '/" (process-id process))
-                                (or (agent-workspace-test-wait-for (lambda () (agent-workspace--folder-command dir)) 5)
+                                (or (agent-workspace-test-wait-for (lambda () (agent-workspace-test-background--at-work dir)) 5)
                                     "")))
       (delete-process process))))
 

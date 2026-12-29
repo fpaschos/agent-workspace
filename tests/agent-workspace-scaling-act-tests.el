@@ -849,18 +849,17 @@ Their names, the lead's too."
   "Why AGENT, of PROJECT, stays, or nil."
   (should (eq (agent-workspace-agent (agent-workspace-agent-name agent) project) agent))
   (or (agent-workspace-coordinator-stays agent)
-      (agent-workspace--removal-work agent)))
+      (car (agent-workspace--git-run (agent-workspace--removal-work-steps agent) project))))
 
 (defun agent-workspace-test-act--kept (project agent)
   "Looks at PROJECT's queues till AGENT went: nil, or why it's still there.
 What its worktrees said at the look, first: asked again, they may not."
-  (let ((work (symbol-function 'agent-workspace--removal-work))
+  (let ((off (symbol-function 'agent-workspace--removal-off))
         (why nil))
-    (cl-letf (((symbol-function 'agent-workspace--removal-work)
-               (lambda (one)
-                 (let ((said (funcall work one)))
-                   (when (and said (eq one agent)) (setq why said))
-                   said))))
+    (cl-letf (((symbol-function 'agent-workspace--removal-off)
+               (lambda (one state said)
+                 (when (and (eq state 'work) (eq one agent)) (setq why said))
+                 (funcall off one state said))))
       (agent-workspace-test-act--fewer project))
     (and (memq agent (agent-workspace-agents project))
          (or why (agent-workspace-test-act--why project agent) "nothing holds it, but no look removed it"))))
@@ -1141,39 +1140,65 @@ on none, checked out alone; the same in a library."
                                          (agent-workspace-agent-worktree ken)
                                        (cdr (agent-workspace-test-act--library ken "feat/ui")))))
               (setq process (start-process "awsc-sleep" nil "sleep" "60"))
-              (agent-workspace-test-act--wait (lambda () (agent-workspace--removal-command ken)))))
+              (agent-workspace-test-act--wait (lambda ()
+                                               (agent-workspace--removal-command
+                                                ken (agent-workspace--git-run (agent-workspace--at-work-steps) project))))))
         (when process (delete-process process)))))
   (agent-workspace-test-act--stays "stays-background" "background work"
     (puthash ken (list :commands 1) agent-workspace--background)))
 
 (ert-deftest agent-workspace-scaling-act/goes-though-no-process-is-listed-once ()
-  "The system listing no process once, as its own session's are looked for:
-none of them is taken for a command running in its worktree, and it goes."
+  "The system listing no process once: asked again, none of its session's
+own is taken for a command running in its worktree, and it goes."
   (agent-workspace-test-act "unlisted-once"
-    (let ((ken (agent-workspace-test-act--idle project "ken"))
-          (table (symbol-function 'agent-workspace--process-table))
-          (list-processes (symbol-function 'list-system-processes))
-          (empty nil)
-          (emptied 0))
+    (let* ((ken (agent-workspace-test-act--idle project "ken"))
+           (once (expand-file-name ".agent-shell/once" project))
+           (agent-workspace--at-work-ps
+            (list "sh" "-c" (format "if [ -e '%s' ]; then rm '%s'; else exec %s; fi" once once
+                                    (string-join agent-workspace--at-work-ps " ")))))
       (agent-workspace-test-act--fetch project)
-      (cl-letf (((symbol-function 'agent-workspace--process-table)
-                 (lambda () (setq empty t) (funcall table)))
-                ((symbol-function 'list-system-processes)
-                 (lambda ()
-                   (if (not empty) (funcall list-processes)
-                     (cl-incf emptied)
-                     (setq empty nil)))))
-        (should-not (agent-workspace-test-act--kept project ken)))
-      (should (> emptied 0)))))
+      (write-region "" nil once nil 'silent)
+      (should-not (agent-workspace-test-act--kept project ken))
+      (should-not (file-exists-p once)))))
 
 (ert-deftest agent-workspace-scaling-act/stays-with-no-process-listed ()
   "The system never listing a process: what runs in its worktree isn't known,
 and it stays."
-  (let ((list-processes (symbol-function 'list-system-processes)))
+  (let ((list-processes (symbol-function 'list-system-processes))
+        (ps agent-workspace--at-work-ps))
     (unwind-protect
         (agent-workspace-test-act--stays "unlisted" "is unknown: the system lists no process"
+          (setq agent-workspace--at-work-ps '("true"))
           (fset 'list-system-processes #'ignore))
+      (setq agent-workspace--at-work-ps ps)
       (fset 'list-system-processes list-processes))))
+
+(defun agent-workspace-test-act--lsof (bin script)
+  "An lsof in the folder BIN that notes it ran in BIN/lsofs, then runs SCRIPT.
+SCRIPT: sh's, \"$@\" its arguments."
+  (let ((file (expand-file-name "lsof" bin)))
+    (write-region (format "#!/bin/sh\necho ran >>'%s'\n%s\n" (expand-file-name "lsofs" bin) script)
+                  nil file nil 'silent)
+    (set-file-modes file #o755)))
+
+(ert-deftest agent-workspace-scaling-act/stays-when-git-or-lsof-fails ()
+  "Git not saying what its worktree holds, or lsof what runs there: it stays."
+  (agent-workspace-test-act "stays-failing"
+    (let ((ken (agent-workspace-test-act--idle project "ken")))
+      (agent-workspace-test-act--fetch project)
+      (agent-workspace-test-with-slow-git (0 "status --porcelain")
+        (failing t)
+        (should (string-search "disk on fire" (or (agent-workspace-test-act--kept project ken) "")))
+        (failing nil)
+        ;; Linux's folders come from /proc.
+        (unless (file-directory-p "/proc/self")
+          (remhash ken agent-workspace--scaling-kept)
+          (agent-workspace-test-act--lsof bin "exit 1")
+          (should (string-search "is unknown: lsof lists no folder"
+                                 (or (agent-workspace-test-act--kept project ken) ""))))
+        (delete-file (expand-file-name "lsof" bin))
+        (remhash ken agent-workspace--scaling-kept)
+        (should-not (agent-workspace-test-act--kept project ken))))))
 
 (ert-deftest agent-workspace-scaling-act/stays-with-its-hand-raised ()
   "It asks you something."
@@ -1242,6 +1267,75 @@ cursor in its session: it stays."
              (list :maker ken) agent-workspace--once)))
 
 ;; ====== EMACS NEVER WAITS FOR ITS REMOVAL ======
+
+(ert-deftest agent-workspace-scaling-act/emacs-never-waits-for-the-checks ()
+  "A git status and an lsof that take a second each: a removal waits for
+neither, nor asks the system for its processes one by one.  lsof runs once,
+for its worktree and a library's."
+  (agent-workspace-test-act "never-waits-checks"
+    (let ((ken (agent-workspace-test-act--idle project "ken"))
+          (table (symbol-function 'agent-workspace--process-table))
+          (call (symbol-function 'call-process))
+          (tables 0)
+          (called nil))
+      (agent-workspace-test-act--library ken "feat/ui")
+      (agent-workspace-test-act--fetch project)
+      (agent-workspace-test-with-slow-git (1 "status --porcelain")
+        (agent-workspace-test-act--lsof bin (format "sleep 1; exec '%s' \"$@\""
+                                                    (let ((exec-path (append (cdr exec-path) '("/usr/sbin"))))
+                                                      (or (executable-find "lsof") "false"))))
+        (cl-letf (((symbol-function 'agent-workspace--process-table)
+                   (lambda () (cl-incf tables) (funcall table)))
+                  ((symbol-function 'call-process)
+                   (lambda (program &rest args)
+                     (push (file-name-nondirectory program) called)
+                     (apply call program args))))
+          (should-not (agent-workspace-test-act--kept project ken))
+          (should (= (asked "status --porcelain") 2))
+          (should (= (waited "status") 0))
+          (should (= (waited "rev-list") 0))
+          (should-not (seq-intersection called '("lsof" "ps")))
+          (should (= tables 0))
+          (unless (file-directory-p "/proc/self")
+            (should (equal (with-temp-buffer
+                             (insert-file-contents (expand-file-name "lsofs" bin))
+                             (buffer-string))
+                           "ran\n"))))))))
+
+(ert-deftest agent-workspace-scaling-act/stays-with-what-comes-while-it-s-checked ()
+  "An issue, a message or a turn that comes while its worktree is looked at:
+it stays, no longer leaving."
+  (agent-workspace-test-act "stays-checked"
+    (let ((ken (agent-workspace-test-act--idle project "ken")))
+      (agent-workspace-test-act--fetch project)
+      (agent-workspace-test-with-slow-git (1 "status --porcelain")
+        (pcase-dolist (`(,come . ,go)
+                       (list (cons (lambda ()
+                                     (setf (agent-workspace-agent-issue ken) "demo-1")
+                                     (agent-workspace--changed ken 'issue))
+                                   (lambda ()
+                                     (setf (agent-workspace-agent-issue ken) nil)))
+                             (cons (lambda ()
+                                     (puthash ken '((:message (:from "lea" :to "ken") :step pending))
+                                              agent-workspace--awaiting-answer))
+                                   (lambda () (remhash ken agent-workspace--awaiting-answer)))
+                             (cons (lambda () (agent-workspace--set-state ken 'working))
+                                   (lambda () (agent-workspace--set-state ken 'nap)))))
+          (let ((before (asked "status --porcelain"))
+                (over nil))
+            (should-not (agent-workspace-coordinator-remove
+                         ken :then (lambda (_agent state _more) (setq over state))))
+            (agent-workspace-test-act--wait (lambda () (> (asked "status --porcelain") before)))
+            (should (agent-workspace-coordinator-leaving-p ken))
+            (funcall come)
+            (agent-workspace-test-act--wait (lambda () over))
+            (should (eq over 'busy))
+            (should-not (agent-workspace-coordinator-leaving-p ken))
+            ;; The look still under way ends, and removes nobody.
+            (agent-workspace-test-sleep 1.5)
+            (should (eq (agent-workspace-agent "ken" project) ken))
+            (funcall go)
+            (puthash ken (- (float-time) 7200) agent-workspace--queue-rested)))))))
 
 (ert-deftest agent-workspace-scaling-act/emacs-never-waits-for-a-removal ()
   "Worktrees that take a second to remove, its project's and a library's: a

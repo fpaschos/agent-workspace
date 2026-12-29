@@ -77,6 +77,7 @@
 (declare-function agent-workspace--borrow-for "agent-workspace-worktree-borrow")
 (declare-function agent-workspace--branch-yours-steps "agent-workspace-worktree-borrow" t t)
 (declare-function agent-workspace--change-file "agent-workspace-worktree-borrow")
+(declare-function agent-workspace--at-work-steps "agent-workspace-background" t t)
 (declare-function agent-workspace--folder-command "agent-workspace-background")
 (declare-function agent-workspace--flow-bd "agent-workspace-flow-prompt")
 (declare-function agent-workspace-send "agent-workspace-session")
@@ -318,9 +319,12 @@ still running there, or what runs there not known."
                     ((agent-workspace--repository-at-work-p other (plist-get item :branch)) "it's working on it")
                     ((iter-yield-from (agent-workspace--changes-steps dir)) "its worktree has changes not committed")
                     ((condition-case err
-                         (when-let* ((command (agent-workspace--folder-command dir)))
+                         (when-let* ((command (agent-workspace--folder-command
+                                                  dir (iter-yield-from (agent-workspace--at-work-steps)))))
                            (format "a command still runs in its worktree (%s)" command))
-                       (user-error (error-message-string err)))))))
+                       (user-error (error-message-string err))))
+                    ;; Its turn started while git and lsof looked.
+                    ((agent-workspace--repository-at-work-p other (plist-get item :branch)) "it's working on it"))))
     (agent-workspace--repository-held-text item other why)))
 
 (iter-defun agent-workspace--repositories-held (agent issue type title labels)

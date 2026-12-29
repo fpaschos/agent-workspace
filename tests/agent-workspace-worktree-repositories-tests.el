@@ -316,12 +316,41 @@ there, the system listing no process (what runs isn't known), that other issue w
                                             (process-id process))
                                     (funcall refused)))
           (delete-process process)))
-      (cl-letf (((symbol-function 'list-system-processes) #'ignore))
+      (cl-letf ((agent-workspace--at-work-ps '("true"))
+                ((symbol-function 'list-system-processes) #'ignore))
         (should (string-match-p "\\`What runs in .* is unknown" (funcall refused)))
         (should (string-prefix-p held (or (agent-workspace--git-run (agent-workspace--issue-held-steps ada one "task" "Lexer" '("ui")) project) ""))))
       (agent-workspace-give ada one "Lexer" "task")
       (should-not (file-exists-p hers))
       (should (file-exists-p (expand-file-name "lexer" (agent-workspace-test-repositories--dir ada ui)))))))
+
+(ert-deftest agent-workspace-worktree-repositories/taken-with-no-wait-for-lsof ()
+  "Whether a command runs in another agent's worktree, asked in the
+background: Emacs waits for neither git nor lsof nor ps."
+  (agent-workspace-test-repositories--with "no-wait" (agent-workspace-test-repositories--lib ui flow)
+    (let* ((grace (agent-workspace-test-repositories--agent project "grace"))
+           (ada (agent-workspace-test-repositories--agent project "ada"))
+           (one (agent-workspace-test-repositories--issue project "Lexer" "ui"))
+           (hers (agent-workspace-test-repositories--dir grace ui))
+           (process nil)
+           (waited nil))
+      (agent-workspace-give grace one "Lexer" "task")
+      (setq process (let ((default-directory hers)) (start-process "awr-there" nil "sleep" "60")))
+      (unwind-protect
+          (let ((said 'none)
+                (run (symbol-function 'process-file))
+                (call (symbol-function 'call-process)))
+            (cl-letf (((symbol-function 'process-file)
+                       (lambda (&rest args) (push (car args) waited) (apply run args)))
+                      ((symbol-function 'call-process)
+                       (lambda (&rest args) (push (car args) waited) (apply call args))))
+              (agent-workspace--git-go (agent-workspace--issue-held-steps ada one "task" "Lexer" '("ui")) project
+                                       (lambda (why held) (setq said (or why held))))
+              (should (agent-workspace-test-wait-for (lambda () (not (eq said 'none))) 30)))
+            (should (string-match-p (format "a command still runs in its worktree (process %d: " (process-id process))
+                                    (or said "")))
+            (should-not waited))
+        (delete-process process)))))
 
 (ert-deftest agent-workspace-worktree-repositories/one-that-can-t-edit ()
   "An agent that can't edit: a worktree only where the issue's branch is

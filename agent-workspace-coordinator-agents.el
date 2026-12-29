@@ -40,9 +40,10 @@
 ;; ONE REMOVED
 ;; Refused at once, saying why, if it isn't free (WHO STAYS below).  Accepted,
 ;; it's leaving from then on (`agent-workspace-coordinator-leaving-p'): the
-;; coordinator gives it no issue.  Then bd is asked, in the background, what's
-;; ready and what's in progress, and all of it is checked again on that, its
-;; worktrees too.  It goes, or it stays, no longer leaving, and why is said to
+;; coordinator gives it no issue.  Then, in the background, Emacs waiting for
+;; none of it, its worktrees are looked at, and bd is asked what's ready and
+;; what's in progress; what Emacs knows is checked again on that, right before
+;; it goes.  It goes, or it stays, no longer leaving, and why is said to
 ;; whoever asked:
 ;; - it holds an issue by then, or did something, or you woke it;
 ;; - it's a worker, and an issue is ready that it may have: the coordinator
@@ -56,7 +57,7 @@
 ;; asked, as before.  It's given no issue while you are.
 ;;
 ;; WHO STAYS (`agent-workspace--removal-stays', then
-;; `agent-workspace--removal-work', slower: git and the system's processes)
+;; `agent-workspace--removal-work-steps', slower: git, lsof and ps)
 ;; - A pinned one (pins.el), a lead, one made for one job, the crew's last.
 ;; - One with something unfinished: an issue, its hand raised, a prompt, an
 ;;   event or a message waiting, an answer it waits for, a one-job agent or a
@@ -78,6 +79,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'generator)
 (require 'seq)
 (require 'subr-x)
 (require 'agent-workspace)
@@ -89,7 +91,9 @@
 (require 'agent-workspace-coordinator-queue)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--at-work-steps "agent-workspace-background" t t)
 (declare-function agent-workspace--background-p "agent-workspace-background")
+(declare-function agent-workspace--background-under "agent-workspace-background")
 (declare-function agent-workspace--bd-ask "agent-workspace-issues")
 (declare-function agent-workspace--dispatch-get "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--dispatch-soon "agent-workspace-coordinator-dispatch")
@@ -102,8 +106,6 @@
 (declare-function agent-workspace--messages-load "agent-workspace-messages")
 (declare-function agent-workspace--monitors-state "agent-workspace-monitors")
 (declare-function agent-workspace--once-get "agent-workspace-once")
-(declare-function agent-workspace--process-table "agent-workspace-session")
-(declare-function agent-workspace--process-tree "agent-workspace-session")
 (declare-function agent-workspace--queued-p "agent-workspace-free")
 (declare-function agent-workspace--session-process "agent-workspace-session")
 (declare-function agent-workspace--start "agent-workspace-session")
@@ -122,6 +124,7 @@
 (defvar agent-workspace--event-turns)
 (defvar agent-workspace--given)
 (defvar agent-workspace--messages-waiting)
+(defvar agent-workspace--processes-listed)
 
 ;; ====== VARIABLES ======
 
@@ -231,7 +234,7 @@ A message of yours, to one agent or all.  Called by
 (defun agent-workspace--removal-stays (agent data now)
   "Why AGENT isn't removed at NOW, in words, or nil if nothing holds it.
 DATA: the issues as fetched.  From what Emacs knows: its worktree's
-apart (`agent-workspace--removal-work')."
+apart (`agent-workspace--removal-work-steps')."
   (let* ((project (agent-workspace-agent-project agent))
          (name (agent-workspace-agent-name agent))
          (agents (agent-workspace-agents project))
@@ -263,55 +266,54 @@ its worktrees hold is looked at only as it's removed."
   (agent-workspace--removal-stays agent (agent-workspace-issues-data (agent-workspace-agent-project agent))
                                   (or now (float-time))))
 
-(defun agent-workspace--removal-lone-commit-p (dir &optional branch)
-  "Non-nil if the worktree DIR's HEAD holds a commit on no branch but BRANCH.
-See `agent-workspace--lone-commit-steps'."
-  (agent-workspace--git-run (agent-workspace--lone-commit-steps dir branch) dir))
-
-(defun agent-workspace--removal-command (agent)
+(defun agent-workspace--removal-command (agent at-work)
   "A command running in AGENT's worktrees, in words, or nil.
-Not its session's own processes (its agent's, its shell buffer's): what
-those run is its background work.  A user error when what runs isn't
-known: its own can't be told from the others."
+AT-WORK: what runs, just listed (`agent-workspace--at-work-steps').  Not its
+session's own processes (its agent's, its shell buffer's): what those run
+is its background work."
   (let* ((buffer (agent-workspace-agent-buffer agent))
          (roots (delq nil (mapcar (lambda (process) (and (process-live-p process) (process-id process)))
                                   (delq nil (cons (agent-workspace--session-process buffer)
                                                   (and buffer
                                                        (seq-filter (lambda (process) (eq (process-buffer process) buffer))
                                                                    (process-list))))))))
-         (table (and roots
-                     (or (agent-workspace--process-table)
-                         (user-error "What runs in its worktree is unknown: the system lists no process"))))
-         (own (mapcan (lambda (pid) (mapcar #'car (agent-workspace--process-tree pid table))) roots)))
+         (own (mapcan (lambda (pid)
+                        (cons pid (mapcar #'car (agent-workspace--background-under pid (plist-get at-work :children)))))
+                      roots)))
     (seq-some (lambda (dir)
-                (and dir (file-directory-p dir) (agent-workspace--folder-command dir own)))
+                (and dir (file-directory-p dir) (agent-workspace--folder-command dir at-work own)))
               (list (agent-workspace--worktree-live agent) (agent-workspace--repositories-dir agent)))))
 
-(defun agent-workspace--removal-work (agent)
-  "Why AGENT's worktrees keep it, in words, or nil if nothing there does.
-Changes not committed, a commit no other branch holds, a command running;
-git failing, or the system listing no process, too: what they hold isn't
-known."
+(iter-defun agent-workspace--removal-work-steps (agent)
+  "The steps saying why AGENT's worktrees keep it: (WHY . CHILDREN).
+WHY, in words, or nil if nothing there does: changes not committed, a
+commit no other branch holds, a command running; git or lsof failing, or
+the system listing no process, too: what they hold isn't known.  CHILDREN:
+each pid's children's, as just listed, for its session's end."
   (condition-case err
       (let* ((project (agent-workspace-agent-project agent))
              (own (agent-workspace-branch (agent-workspace-agent-name agent)))
-             (branch (let ((default-directory project)) (and (agent-workspace--branch-p own) own)))
-             (dir (agent-workspace--worktree-live agent)))
-        (or (and dir
-                 (cond ((agent-workspace--changes dir) "its worktree has changes not committed")
-                       ((agent-workspace--removal-lone-commit-p dir branch)
-                        "its worktree has a commit no other branch holds")))
-            (seq-some (lambda (worktree)
-                        (let ((dir (plist-get worktree :worktree))
-                              (name (plist-get worktree :name)))
-                          (cond ((agent-workspace--changes dir)
-                                 (format "its worktree of %s has changes not committed" name))
-                                ((agent-workspace--removal-lone-commit-p dir)
-                                 (format "its worktree of %s has a commit no other branch holds" name)))))
-                      (agent-workspace-agent-repositories agent))
-            (when-let* ((command (agent-workspace--removal-command agent)))
-              (concat "a command runs in its worktree, " command))))
-    (error (error-message-string err))))
+             (branch (and (iter-yield-from (agent-workspace--branch-p-steps project own)) own))
+             (dir (agent-workspace--worktree-live agent))
+             (places (append (and dir (list (list "its worktree" dir branch)))
+                             (mapcar (lambda (worktree)
+                                       (list (concat "its worktree of " (plist-get worktree :name))
+                                             (plist-get worktree :worktree) nil))
+                                     (agent-workspace-agent-repositories agent))))
+             (why nil)
+             (at-work nil))
+        (while (and places (not why))
+          (pcase-let ((`(,place ,dir ,branch) (pop places)))
+            (setq why (cond ((iter-yield-from (agent-workspace--changes-steps dir))
+                             (concat place " has changes not committed"))
+                            ((iter-yield-from (agent-workspace--lone-commit-steps dir branch))
+                             (concat place " has a commit no other branch holds"))))))
+        (unless why
+          (setq at-work (iter-yield-from (agent-workspace--at-work-steps)))
+          (when-let* ((command (agent-workspace--removal-command agent at-work)))
+            (setq why (concat "a command runs in its worktree, " command))))
+        (cons why (plist-get at-work :children)))
+    (error (list (error-message-string err)))))
 
 ;; ====== ONE REMOVED ======
 
@@ -324,11 +326,12 @@ known."
 Return nil if it's accepted, or why it's refused, in words: it isn't free
 \(\"it holds an issue\"), or it's being removed already.
 
-Accepted, AGENT gets no issue from now on.  The issues are asked of bd in
-the background, then it's all checked again: it goes, its worktrees with
-it, or it stays and may get issues as before.  WANTED, a function of no
-argument, is called last: nil, it stays too.  THEN is called with AGENT,
-STATE and MORE once that's over.  STATE is one of:
+Accepted, AGENT gets no issue from now on.  What its worktrees hold is
+looked at in the background, the issues asked of bd, then all that Emacs
+knows is checked again: it goes, its worktrees with it, or it stays and may
+get issues as before.  WANTED, a function of no argument, is called last:
+nil, it stays too.  THEN is called with AGENT, STATE and MORE once that's
+over.  STATE is one of:
 left, it went, git done: MORE, its branches with work that stay, in words;
 busy, it stays, by what it does or an issue ready for its role: MORE, why;
 work, its worktrees keep it: MORE, why;
@@ -346,16 +349,30 @@ you quitting, it stays."
    ((agent-workspace-coordinator-stays agent))
    (t (let ((entry (list :then then :wanted wanted :stop nil :going nil)))
         (puthash agent entry agent-workspace--removals)
-        ;; What's ready first: an issue AGENT holds that's claimed in between
-        ;; is in the second answer.
-        (agent-workspace--removal-bd
-         agent entry '("ready" "--json" "--limit" "0")
-         (lambda (ready)
-           (agent-workspace--removal-bd
-            agent entry '("list" "--status" "in_progress" "--json" "--limit" "0")
-            (lambda (doing)
-              (agent-workspace--removal-end agent entry (list :ready ready :doing doing))))))
+        ;; The slowest first: what bd says is new as it goes.
+        (agent-workspace--git-go
+         (agent-workspace--removal-work-steps agent) (agent-workspace-agent-project agent)
+         (lambda (failed found)
+           (when (eq entry (gethash agent agent-workspace--removals))
+             (if-let* ((why (or failed (car found))))
+                 (agent-workspace--removal-off agent 'work why)
+               (condition-case err
+                   (agent-workspace--removal-ask agent entry (cdr found))
+                 (error (agent-workspace--removal-failed agent entry (error-message-string err))))))))
         nil))))
+
+(defun agent-workspace--removal-ask (agent entry children)
+  "Bd asked what's ready and in progress, for AGENT's removal ENTRY.
+Then its end, CHILDREN given it (`agent-workspace--removal-end')."
+  ;; What's ready first: an issue AGENT holds that's claimed in between is
+  ;; in the second answer.
+  (agent-workspace--removal-bd
+   agent entry '("ready" "--json" "--limit" "0")
+   (lambda (ready)
+     (agent-workspace--removal-bd
+      agent entry '("list" "--status" "in_progress" "--json" "--limit" "0")
+      (lambda (doing)
+        (agent-workspace--removal-end agent entry (list :ready ready :doing doing) children))))))
 
 (defun agent-workspace--removal-asked (agent worktree then)
   "AGENT, that you remove, out of its crew: `agent-workspace-forget'.
@@ -426,10 +443,12 @@ keeps waiting (coordinator-pool.el).  Only a worker is given one."
                                  (agent-workspace--queue-ready project data agents))))
       (format "%s is ready for a %s" (plist-get issue :id) (plist-get issue :role)))))
 
-(defun agent-workspace--removal-end (agent entry data)
+(defun agent-workspace--removal-end (agent entry data children)
   "AGENT out of its crew, or not: its removal ENTRY checked again on DATA.
 DATA: the issues ready and in progress, as bd just said.  Nothing of Emacs
-runs between the checks and its leaving."
+runs between these checks and its leaving.  Nothing in its worktrees kept
+it, before bd was asked; what git finds there since, it doesn't remove.
+CHILDREN: each pid's children's, listed then, for its session's end."
   (let* ((project (agent-workspace-agent-project agent))
          (now (float-time))
          (wanted (plist-get entry :wanted))
@@ -437,19 +456,18 @@ runs between the checks and its leaving."
          (busy (cond ((agent-workspace-paused-p project) "the crew is paused")
                      ((agent-workspace--removal-stays agent data now))
                      ((agent-workspace--removal-ready agent data))
-                     ((and wanted (not (funcall wanted))) "it's no longer one too many")))
-         (work (and (not busy) (agent-workspace--removal-work agent))))
+                     ((and wanted (not (funcall wanted))) "it's no longer one too many"))))
     (cond
      (busy
       (agent-workspace--removal-off agent 'busy busy)
       ;; The issue list may not know what bd just said.
       (agent-workspace--issues-refresh project))
-     (work (agent-workspace--removal-off agent 'work work))
      (t
       (plist-put entry :going t)
-      (agent-workspace-forget agent 'tidy
-                              ;; A worktree git doesn't remove is said there.
-                              (lambda (agent _failed stay) (when then (funcall then agent 'left stay))))
+      (let ((agent-workspace--processes-listed children))
+        (agent-workspace-forget agent 'tidy
+                                ;; A worktree git doesn't remove is said there.
+                                (lambda (agent _failed stay) (when then (funcall then agent 'left stay)))))
       (remhash agent agent-workspace--removals)
       ;; Emacs stopped right after: it isn't started again.
       (agent-workspace-crew-save project)))))
