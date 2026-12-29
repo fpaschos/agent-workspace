@@ -42,21 +42,20 @@
 ;;
 ;; Its pane, drawn with Agent UI's components: the figures (closed today
 ;; and over 7 days, the busiest day, claimed → closed and filed → closed,
-;; their median and p90), the agents stalled (each its issue, what it's on,
-;; for how long), the flow by role (its agents busy of all, its
-;; issues ready, in progress and closed today, its median, its oldest
-;; waiting since it became ready, when its issues clear at its pace, with
-;; one more agent too; a row for you: the hands raised, the
-;; longest waiting), the agents (one a row, those that need you first:
-;; its role, its state in words, its issue, how long it has been in its
-;; state by the crew's log, its loop), waiting on you (the hands raised, how
-;; long they waited for an answer, the longest waiting now), at work hour by
-;; hour (how many agents of each role on average, the coordinator's steps,
-;; the hands raised; pulse-time.el) and where an issue's time goes (over the
-;; last 7 days; there too), the issues closed a day over the last 14, the
-;; tokens and cost by role, per issue and per day, and the issues sent back to
-;; a role that had them before (their labels going back, in bd's history) over
-;; the last 7.
+;; their median and p90), waiting on you (the hands raised, how long they
+;; waited for an answer, the longest waiting now), the agents stalled (each
+;; its issue, what it's on, for how long), the flow by role (its agents
+;; busy of all, its issues ready, in progress and closed today, its median,
+;; its oldest waiting since it became ready, when its issues clear at its
+;; pace, with one more agent too), the agents (one a row, those that need
+;; you first: its role, its state in words, its issue, how long it has been
+;; in its state by the crew's log, its loop), at work hour by hour (how many
+;; agents of each role on average, the coordinator's steps, the hands
+;; raised; pulse-time.el) and where an issue's time goes (over the last 7
+;; days; there too), the issues closed a day over the last 14, the tokens
+;; and cost by role, per issue (the roles that worked on it) and per day,
+;; and the issues sent back to a role that had them before (their labels
+;; going back, in bd's history) over the last 7.
 ;;
 ;; From bd alone, in the background, never holding Emacs: the issue list's
 ;; fetch (issues.el, as it opens, gr, after an agent's bd command, when
@@ -1436,15 +1435,14 @@ The last 14 days each; their titles the busiest day, the cost over them."
 
 (defun agent-workspace--pulse-cost-boxes (figures prefix)
   "The tokens and cost, from FIGURES: two boxes.
-By role (a table: its agents' avatars, today, over 7 days, then all of
-them), per issue (a table: the 10 that cost the most over 7 days, the
-avatars of the agents whose turns they were, PREFIX left out of their
-ids, their titles whole, wrapped)."
+By role (a table: today, over 7 days, then all of them), per issue (a
+table: the 10 that cost the most over 7 days, the roles whose turns they
+were, PREFIX left out of their ids, their titles whole, wrapped).  Roles,
+not agents: agents come and go."
   (let* ((usage (plist-get (plist-get figures :log) :usage))
          (currency (plist-get usage :currency))
          (money (lambda (cost) (agent-workspace--pulse-money cost currency)))
          (roles (plist-get usage :roles))
-         (agents (plist-get figures :agents))
          (specs (plist-get figures :specs))
          (reading (if (plist-get figures :log-reading) " · reading the log…" ""))
          (none (lambda (id) (list :type "text" :id id :face "muted"
@@ -1457,16 +1455,15 @@ ids, their titles whole, wrapped)."
               reading)
       (if roles
           (list :type "table" :id "cost-roles" :fill t
-                :columns '("Role" "Agents" "Tokens today" "Cost today" "Tokens, 7 days" "Cost, 7 days")
-                :align '("left" "left" "right" "right" "right" "right")
+                :columns '("Role" "Tokens today" "Cost today" "Tokens, 7 days" "Cost, 7 days")
+                :align '("left" "right" "right" "right" "right")
                 :rows (append
-                       (mapcar (pcase-lambda (`(,role ,tokens-today ,cost-today ,tokens ,cost ,names))
+                       (mapcar (pcase-lambda (`(,role ,tokens-today ,cost-today ,tokens ,cost ,_))
                                  (list (agent-workspace--pulse-role-label role specs)
-                                       (agent-workspace--pulse-avatars names agents)
                                        (agent-workspace--pulse-tokens tokens-today) (funcall money cost-today)
                                        (agent-workspace--pulse-tokens tokens) (funcall money cost)))
                                roles)
-                       (list (list (propertize "all" 'face 'bold) ""
+                       (list (list (propertize "all" 'face 'bold)
                                    (agent-workspace--pulse-tokens (apply #'+ (mapcar #'cadr roles)))
                                    (funcall money (apply #'+ (mapcar #'caddr roles)))
                                    (agent-workspace--pulse-tokens (apply #'+ (mapcar #'cadddr roles)))
@@ -1477,12 +1474,13 @@ ids, their titles whole, wrapped)."
       (if-let* ((costs (plist-get figures :costs)))
           ;; Its titles whole, wrapped: a title is what tells the issues apart.
           (list :type "table" :id "cost-issues" :fill "Title"
-                :columns '("Issue" "Agents" "Tokens" "Cost" "Title")
+                :columns '("Issue" "Roles" "Tokens" "Cost" "Title")
                 :align '("left" "left" "right" "right" "left")
-                :rows (mapcar (pcase-lambda (`(,id ,title ,tokens ,cost ,names))
+                :rows (mapcar (pcase-lambda (`(,id ,title ,tokens ,cost ,_))
                                 (list (if id (substring-no-properties (agent-workspace--short-id id prefix))
                                         (propertize "–" 'face 'shadow))
-                                      (agent-workspace--pulse-avatars names agents)
+                                      (mapconcat (lambda (role) (agent-workspace--pulse-role-label role specs))
+                                                 (cdr (assoc id (plist-get usage :issue-roles))) " ")
                                       (agent-workspace--pulse-tokens tokens) (funcall money cost)
                                       (if id title (propertize "on no issue" 'face 'shadow))))
                               costs))
@@ -1515,17 +1513,17 @@ When, the issue (PREFIX left out of its id), from which role to which
 
 (defun agent-workspace--pulse-components (figures prefix &optional width)
   "The pulse's pane from FIGURES, as Agent UI's components (plists).
-Its tiles on top (`agent-workspace--pulse-tiles'), then its boxes: the
-agents stalled, the flow by role, the agents, waiting on you, at work by
-role hour by hour, where an issue's time goes (drawn WIDTH wide, 100 if
+Its tiles on top (`agent-workspace--pulse-tiles'), then its boxes:
+waiting on you, the agents stalled, the flow by role, the agents, at work
+by role hour by hour, where an issue's time goes (drawn WIDTH wide, 100 if
 nil), closed and cost a day side by side, the tokens and cost by role and
 per issue, sent back.
 PREFIX: the project's issue prefix, left out of the ids."
   (append (list (agent-workspace--pulse-tiles figures)
+                (agent-workspace--pulse-you-box figures)
                 (agent-workspace--pulse-stalls-box figures prefix)
                 (agent-workspace--pulse-flow-box figures)
                 (agent-workspace--pulse-crew-box figures prefix)
-                (agent-workspace--pulse-you-box figures)
                 (agent-workspace--pulse-hours-box figures)
                 (agent-workspace--pulse-time-box figures (or width 100))
                 (agent-workspace--pulse-charts figures width))

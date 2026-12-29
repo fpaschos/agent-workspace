@@ -366,6 +366,7 @@ role (today, 7 days), per issue (7 days, on none too), a day over 14."
       (should (equal (plist-get usage :roles) '(("builder" 1000 0.5 6000 2.5 ("ada"))
                                                  ("reviewer" 2000 1.25 2000 1.25 ("bea")))))
       (should (equal (plist-get usage :issues) '(("p-1" 6000 2.5 ("ada")) ("p-2" 2000 1.0 ("bea")) (nil 0 0.25 ("bea")))))
+      (should (equal (plist-get usage :issue-roles) '(("p-1" "builder") ("p-2" "reviewer") (nil "reviewer"))))
       (should (equal (plist-get usage :days) '(("2026-12-15" . 2.0) ("2026-12-18" . 1.75))))
       (should (equal (plist-get usage :currency) "USD")))
     ;; Today's alone, from the newest: tokens, cost, its currency.
@@ -425,6 +426,31 @@ for a step, (ISSUE STEP STATE . MORE); else a plist.  Newest first."
                                       (nthcdr 3 keys)))
                        (_ keys))))
            lines)))
+
+(ert-deftest agent-workspace-log/its-issues-roles ()
+  "The roles an issue's turns were done in, from its lines, each once, in
+the order they came: two agents', one worker's in both; the turns on no
+issue too; a turn over 7 days old not counted.  The issues' rows as they
+were, by agent."
+  (let* ((usage (lambda (time agent role issue)
+                  (list :time (agent-workspace-test-log--time time) :kind 'usage :agent agent :role role :issue issue
+                        :tokens 1000 :cost 1.0)))
+         ;; Newest first, as a log's.
+         (entries (reverse (list (funcall usage "2026-12-01 10:00" "ada" "planner" "p-1")
+                                 (funcall usage "2026-12-18 10:00" "ada" "builder" "p-1")
+                                 (funcall usage "2026-12-18 11:00" "bea" "reviewer" "p-1")
+                                 (funcall usage "2026-12-18 12:00" "ada" "builder" "p-1")
+                                 (funcall usage "2026-12-18 13:00" "ken" "builder" "p-2")
+                                 (funcall usage "2026-12-18 14:00" "ken" "reviewer" "p-2")
+                                 (funcall usage "2026-12-18 15:00" "ken" "reviewer" nil)
+                                 (funcall usage "2026-12-18 16:00" "ada" "lead" nil))))
+         ;; None of them in the crew now.
+         (figures (plist-get (agent-workspace--log-figures entries (agent-workspace-test-log--time "2026-12-18 18:30") nil)
+                             :usage)))
+    (should (equal (plist-get figures :issue-roles)
+                   '(("p-1" "builder" "reviewer") ("p-2" "builder" "reviewer") (nil "reviewer" "lead"))))
+    (should (equal (assoc "p-1" (plist-get figures :issues)) '("p-1" 3000 3.0 ("ada" "bea"))))
+    (should (equal (assoc "p-2" (plist-get figures :issues)) '("p-2" 2000 2.0 ("ken"))))))
 
 (ert-deftest agent-workspace-log/its-hours-by-role ()
   "Two builders at work all hour, 2, the longest at work first; an agent's

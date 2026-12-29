@@ -548,11 +548,14 @@ today and over the last 7 days, the time they took to be answered over
 these (a hand ended by its crew closing, its agent stopped or stuck,
 not answered);
 :usage, (:today (TOKENS . COST) :roles ((ROLE TOKENS-TODAY COST-TODAY
-TOKENS COST NAMES)...) :issues ((ISSUE TOKENS COST NAMES)...) :days ((DAY
-. COST)...) :currency \"USD\"): today's, by role (today and over 7 days),
-per issue over 7 days (the costliest first; nil the turns on none), a day
-over 14 days (DAY \"2026-12-18\"); NAMES the agents whose turns they
-were, in the order they came;
+TOKENS COST NAMES)...) :issues ((ISSUE TOKENS COST NAMES)...)
+:issue-roles ((ISSUE ROLE...)...) :days ((DAY . COST)...) :currency
+\"USD\"): today's, by role (today and over 7 days), per issue over 7
+days (the costliest first; nil the turns on none), a day over 14 days
+\(DAY \"2026-12-18\"); NAMES the agents whose turns they were, in the
+order they came; ROLE..., the roles an issue's turns were done in, in
+that order (\"builder\" \"reviewer\"), its agents gone or in another
+role since;
 :agents, each agent's, by its name now: ((NAME :state STATE :since TIME
 :tokens N :cost C)...), by name.  STATE its last state line's, SINCE
 when its run of that state began.  A restart doesn't start it again: the
@@ -583,7 +586,7 @@ and C its usage today, nil when none."
          (day (cons nil 0))
          (hands (make-hash-table :test #'equal))
          (raised-today 0) (raised-week 0) (answers nil)
-         (usage-today (cons 0 0)) (roles nil) (issues nil) (days nil) (currency nil)
+         (usage-today (cons 0 0)) (roles nil) (issues nil) (issue-roles nil) (days nil) (currency nil)
          ;; An agent's state and when its run of it began, (STATE TIME
          ;; BEFORE), BEFORE the run it was in before it was woken while
          ;; it wakes; its usage today, (TOKENS . COST): a name to each.
@@ -693,6 +696,10 @@ and C its usage today, nil when none."
                    (cl-incf (nth 2 cell) cost)
                    (unless (member name (nth 3 cell))
                      (setcar (nthcdr 3 cell) (append (nth 3 cell) (list name)))))
+                 (let ((cell (or (assoc (plist-get entry :issue) issue-roles)
+                                 (car (push (list (plist-get entry :issue)) issue-roles)))))
+                   (unless (member (plist-get entry :role) (cdr cell))
+                     (setcdr cell (append (cdr cell) (list (plist-get entry :role))))))
                  (let ((cell (or (assoc (plist-get entry :role) roles)
                                  (car (push (list (plist-get entry :role) 0 0 0 0 nil) roles))))
                        (name (funcall name-of (plist-get entry :agent))))
@@ -741,6 +748,7 @@ and C its usage today, nil when none."
             :usage (list :today usage-today
                          :roles (seq-sort-by (lambda (row) (nth 4 row)) #'> roles)
                          :issues (seq-sort-by (lambda (row) (nth 2 row)) #'> issues)
+                         :issue-roles (nreverse issue-roles)
                          :days (nreverse days)
                          :currency (or currency "USD"))
             :agents (mapcar (lambda (name)

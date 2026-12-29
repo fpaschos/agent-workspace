@@ -329,15 +329,15 @@ in its colour, a role as its icon and name in its colour, what's secondary muted
 | Part | What it shows |
 |---|---|
 | The tiles | The issues closed today (and over 7 days), claimed → closed and filed → closed (median and p90, over 7 days), the hands waiting on you (the longest), what the turns cost today (their tokens) |
+| Waiting on you | The hands raised today and over 7 days, how long they waited for your answer (median and p90, over 7 days); the hands raised now, each its agent, what it asks and how long it has waited |
 | Stalled | The agents whose work has stalled, the longest first: each its avatar and name, its issue, for how long, what it's on (a command run long: how long it usually takes); none, a line saying so |
 | Flow by role | Each role, its agents' avatars and how many are busy, its issues ready, in progress and closed today, its median claimed → closed, its oldest ready issue's wait, when its issues clear (`~1h 10m, ~35m with 2`: with one more agent too; below); `⚠` marks the bottleneck. The hands raised are in Waiting on you |
 | Agents | Who does what now. Each agent, a row: its avatar and name, its role, its state in words (`working on a1b`, `waiting on 1 command`), the issue it holds (its title on hover; more than one, each, in the warning colour: the one given it, then those it claimed itself), how long it has been in its state, whether it loops. Those that need you first (a hand raised, stuck), then those working or waiting on their background work, then the rest, each in the stage's order. What was done and what it cost are by role, in Flow by role and in Tokens and cost by role: agents come and go |
-| Waiting on you | The hands raised today and over 7 days, how long they waited for your answer (median and p90, over 7 days); the hands raised now, each its agent, what it asks and how long it has waited |
 | At work by role | The last 24 hours, an hour a tile, a role a row: how many of its agents were at work on average ([below](#at-work-by-role)) |
 | Where an issue's time goes | What the time of an issue is made of on average, over the issues whose flow ended in the last 7 days ([below](#where-an-issues-time-goes)) |
 | Closed a day, cost a day | Side by side (one under the other in a pane under 100 columns), the last 14 days each, as bars: the issues closed (the busiest day in its title), what the turns cost |
-| Tokens and cost by role | Each role, the avatars of its agents whose turns they were, its tokens and cost today and over 7 days, then all of them |
-| Cost per issue | The 10 issues whose turns cost the most over 7 days, and the turns on none, each with the avatars of the agents whose turns they were and its title whole, a long one wrapped onto the lines under it |
+| Tokens and cost by role | Each role, its tokens and cost today and over 7 days, then all of them |
+| Cost per issue | The 10 issues whose turns cost the most over 7 days, and the turns on none, each with the roles whose turns they were (its builder's and its reviewer's, whoever they were) and its title whole, a long one wrapped onto the lines under it |
 | Sent back | The issues returned over the last 7 days to a role that had them before (a reviewer's back to its builder), from their labels' changes in `bd`'s history: when, the issue, from which role to which |
 
 - Its figures come from `bd` alone, in the background, never holding Emacs: the issue list's fetch (as the app opens,

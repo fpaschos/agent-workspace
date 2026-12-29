@@ -556,6 +556,8 @@ usage, the issues closed, sent back; the agents' rows, rex first."
                      :usage (list :today '(3000 . 1.75)
                                   :roles '(("builder" 1000 0.5 6000 2.5 ("ada" "ken")) ("reviewer" 2000 1.25 2000 1.25 ("rex")))
                                   :issues '(("p-1" 6000 2.5 ("ada")) (nil 0 0.25 ("rex")))
+                                  ;; ken, a reviewer on p-1 too; one gone since.
+                                  :issue-roles '(("p-1" "builder" "reviewer") (nil "reviewer"))
                                   :days '(("2026-12-18" . 1.75)) :currency "USD"))
           :spent '(3000 1.75 "USD")
           :costs '(("p-1" "Lex it" 6000 2.5 ("ada")) (nil nil 0 0.25 ("rex")))
@@ -570,19 +572,19 @@ usage, the issues closed, sent back; the agents' rows, rex first."
 (ert-deftest agent-workspace-pulse/its-pane-tiles-boxes-and-avatars ()
   "Its pane as agent-workflow's run pane: tiles on top (closed today,
 claimed → closed, filed → closed, waiting on you, spent today), then a box
-for each part titled with what it is and how many: the flow by role (a
-role its icon and name, ⚠ the bottleneck's, its agents' avatars and how
-many are busy), waiting on you (the hands, answered in, the hands raised
-now with their agents' avatars), at work by role hour by hour, where an
+for each part titled with what it is and how many: waiting on you first
+\(the hands, answered in, the hands raised now with their agents'
+avatars), the flow by role (a role its icon and name, ⚠ the bottleneck's,
+its agents' avatars and how many are busy), at work by role hour by hour, where an
 issue's time goes, closed and cost a day side by side, the tokens and cost by role and per issue (the
-avatars of those whose turns they were), sent back.  Each drawn by Agent
+roles whose turns they were, no agent), sent back.  Each drawn by Agent
 UI; its log not read yet, \"…\"."
   (let* ((figures (agent-workspace-test-pulse--figures))
          (components (agent-workspace--pulse-components figures "p-" 100))
          (find (lambda (id) (seq-some (lambda (c) (agent-workspace-test-pulse--child c id)) components)))
          (cell (lambda (id row column) (substring-no-properties (nth column (nth row (plist-get (funcall find id) :rows)))))))
     (should (equal (mapcar (lambda (c) (plist-get c :id)) components)
-                   '("figures" "stalls-box" "flow-box" "crew-box" "you-box" "hours-box" "time-box" "charts" "cost-roles-box"
+                   '("figures" "you-box" "stalls-box" "flow-box" "crew-box" "hours-box" "time-box" "charts" "cost-roles-box"
                      "cost-issues-box" "returns-box")))
     (should (equal (mapcar (lambda (figure) (list (plist-get figure :label) (plist-get figure :value) (plist-get figure :change)))
                            (plist-get (funcall find "figures") :figures))
@@ -601,20 +603,36 @@ UI; its log not read yet, \"…\"."
     (should (equal (funcall cell "flow" 0 1) "▌A ▌K 1/2"))
     (should (= (length (plist-get (funcall find "flow") :rows)) 2))
     (should (equal (funcall cell "hands" 0 0) "▌R rex"))
-    (should (equal (funcall cell "cost-roles" 0 1) "▌A ▌K"))
-    (should (equal (funcall cell "cost-issues" 1 1) "▌R"))
+    ;; Roles, no agents: the "all" row as long as the others.
+    (should (equal (plist-get (funcall find "cost-roles") :columns)
+                   '("Role" "Tokens today" "Cost today" "Tokens, 7 days" "Cost, 7 days")))
+    (should (equal (mapcar (lambda (row) (mapcar #'substring-no-properties row)) (plist-get (funcall find "cost-roles") :rows))
+                   '(("▶ builder" "1k" "$0.50" "6k" "$2.50") ("◉ reviewer" "2k" "$1.25" "2k" "$1.25")
+                     ("all" "3k" "$1.75" "8k" "$3.75"))))
+    (should (equal (plist-get (funcall find "cost-issues") :columns) '("Issue" "Roles" "Tokens" "Cost" "Title")))
+    (should (equal (funcall cell "cost-issues" 0 1) "▶ builder ◉ reviewer"))
+    (should (equal (funcall cell "cost-issues" 1 1) "◉ reviewer"))
     (should (equal (funcall cell "cost-issues" 1 4) "on no issue"))
     (should (equal (funcall cell "returns" 0 2) "◉ reviewer → ▶ builder"))
     (should (equal (plist-get (funcall find "cost-days") :values) '(0.0 1.75)))
     (dolist (c components)
       (should (stringp (agent-ui-render c (agent-ui-context :width 100)))))
+    ;; Waiting on you first under the tiles with no hand raised too, and
+    ;; with agents stalled.
+    (dolist (figures (list (plist-put (copy-sequence figures) :raised nil)
+                           (plist-put (copy-sequence figures) :stalls
+                                      (list (list :agent (car (plist-get figures :agents)) :issue "p-1" :on "Read lexer.el"
+                                                  :seconds 1320)))))
+      (should (equal (mapcar (lambda (c) (plist-get c :id))
+                             (seq-take (agent-workspace--pulse-components figures "p-" 100) 3))
+                     '("figures" "you-box" "stalls-box"))))
     ;; Its log not read yet (its pane not shown when last worked out): "…".
     (let ((components (agent-workspace--pulse-components (plist-put (copy-sequence figures) :log nil) "p-" 100)))
       (should (equal (plist-get (seq-some (lambda (c) (agent-workspace-test-pulse--child c "hours")) components) :text)
                      "…")))))
 
 (ert-deftest agent-workspace-pulse/its-stalls-box ()
-  "The agents stalled in a box of their own, after the tiles: an agent a
+  "The agents stalled in a box of their own, after your hands': an agent a
 row, the longest first, its avatar and name, its issue (its prefix left
 out), for how long in the warning colour, what it's on (a command run
 long: how long it usually takes); none, a line saying so (the set time
@@ -843,12 +861,14 @@ The pane's other tables still cut a long cell, a row a line."
          (figures (plist-put (agent-workspace-test-pulse--figures) :costs
                              (list (list "p-1" "Lex it" 6000 2.5 '("ada")) (list "p-2" title 3000 1.0 '("ken"))
                                    (list nil nil 0 0.25 '("rex"))))))
+    (setf (plist-get (plist-get (plist-get figures :log) :usage) :issue-roles)
+          '(("p-1" "reviewer") ("p-2" "builder") (nil "reviewer")))
     (dolist (width '(100 60))
       (let* ((components (agent-workspace--pulse-components figures "p-" width))
              (box (seq-some (lambda (c) (agent-workspace-test-pulse--child c "cost-issues-box")) components))
              (lines (split-string (substring-no-properties (agent-ui-render box (agent-ui-context :width width)))
                                   "\n"))
-             ;; A line's cells: the box's border, Issue, Agents, Tokens, Cost, Title.
+             ;; A line's cells: the box's border, Issue, Roles, Tokens, Cost, Title.
              (cells (lambda (line) (mapcar #'string-trim (split-string line "│"))))
              (at (cl-position-if (lambda (line) (string-search "Agent workspace:" line)) lines))
              ;; Its row's lines: its first, then those with no issue of their own.
@@ -859,7 +879,7 @@ The pane's other tables still cut a long cell, a row a line."
         (should-not (seq-some (lambda (line) (string-search "…" line)) lines))
         (should (cdr row))
         (should (equal (mapconcat (lambda (line) (nth 5 (funcall cells line))) row " ") title))
-        (should (equal (seq-subseq (funcall cells (car row)) 1 5) '("2" "▌K" "3k" "$1.00")))
+        (should (equal (seq-subseq (funcall cells (car row)) 1 5) '("2" "▶ builder" "3k" "$1.00")))
         (dolist (line (cdr row))
           (should (equal (seq-subseq (funcall cells line) 1 5) '("" "" "" ""))))
         ;; The short title a line, the next row's right under it; the turns on
