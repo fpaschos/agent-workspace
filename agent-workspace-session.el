@@ -912,13 +912,13 @@ engine's highest tier, above yours, held in any mode.  Gemini CLI
 ignores it when your system's admin policies folder has one
 \(/Library/Application Support/GeminiCli/policies on macOS).  Its tools
 aren't given: in a mode that asks, its requests are answered by them."
-  (if-let* ((policy (agent-workspace--gemini-cli-policy (plist-get rules :deny))))
+  (if-let* ((policy (agent-workspace--gemini-cli-policy (plist-get rules :deny)))
+            ;; Its flag naming a file that isn't there, Gemini CLI denies nothing.
+            ((or (not agent-workspace--place)
+                 (error "Gemini CLI reads what its role is denied in a file here: it can't run on another machine"))))
       (let ((file (if agent-workspace--starting
                       (agent-workspace--gemini-cli-policy-file agent-workspace--starting)
                     (make-temp-file "agent-workspace-gemini-cli-" nil ".toml"))))
-        ;; Its flag naming a file that isn't there, Gemini CLI denies nothing.
-        (when agent-workspace--place
-          (error "Gemini CLI reads what its role is denied in a file here: it can't run on another machine"))
         (make-directory (file-name-directory file) t)
         (let ((coding-system-for-write 'utf-8-unix))
           (write-region policy nil file nil 'silent))

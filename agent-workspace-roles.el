@@ -97,8 +97,9 @@
 ;; one label.  Warnings: an unknown key, a key given twice, a model not one
 ;; there is, an icon no nerd icon, a tools or deny {word} not a placeholder,
 ;; or {worktree:NAME} naming none of its repositories, a tool both allowed
-;; and denied, no instructions, a talks-to, spawns, hands-to or returns-to naming no role
-;; of the project's (or its own).  M-x agent-workspace-check-roles lists them all.
+;; and denied, no instructions, a talks-to, spawns, hands-to or returns-to
+;; naming no role of the project's (or its own).  M-x
+;; agent-workspace-check-roles lists them all.
 
 ;;; Code:
 

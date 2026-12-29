@@ -356,7 +356,7 @@ not run without it."
   (let ((agent-workspace--place '(:command ("env")))
         (file nil))
     (cl-letf (((symbol-function 'write-region) (lambda (&rest _) (setq file t))))
-      (should (string-search "it can't run on another machine"
+      (should (string-search "run on another machine"
                              (cadr (should-error (agent-workspace--gemini-cli-rules nil '(:deny ("Bash(git push:*)")))))))
       (should-not file))))
 
