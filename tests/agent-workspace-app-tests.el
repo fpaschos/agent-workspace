@@ -1462,7 +1462,7 @@ width; a layout while the minibuffer is open done once it closes
 
 (ert-deftest agent-workspace-app/the-issue-list-a-share-of-its-frame ()
   "The issue list as wide as `agent-workspace-issues-share' of its frame
-\(0.35 by default: 65 columns of 186), `agent-workspace-issues-width' at
+\(0.4 by default: 74 columns of 186), `agent-workspace-issues-width' at
 least, the stage 60 columns at least (the list 24 at least); another
 share, its width; nil, `agent-workspace-issues-width'. The frame resized:
 laid out again to its share (doom-pbk.202)."
@@ -1477,25 +1477,26 @@ laid out again to its share (doom-pbk.202)."
                                                       (agent-workspace-agent "ada" project)))))
                        (list (window-total-width (agent-workspace-test-app--issues-window project))
                              (window-total-width stage))))))
-      (should (= agent-workspace-issues-share 0.35))
-      ;; 35% of a wide frame; 50 in one under about 143 columns; what leaves
+      (should (= agent-workspace-issues-share 0.4))
+      ;; 40% of a wide frame; 50 in one under about 125 columns; what leaves
       ;; the stage 60 in one under 110, the list 24 at least.
-      (should (equal (funcall widths 237) '(83 154)))
-      (should (equal (funcall widths 220) '(77 143)))
-      (should (equal (funcall widths 186) '(65 121)))
-      (should (equal (funcall widths 160) '(56 104)))
-      (should (equal (funcall widths 143) '(50 93)))
-      (should (equal (funcall widths 140) '(50 90)))
+      (should (equal (funcall widths 237) '(95 142)))
+      (should (equal (funcall widths 220) '(88 132)))
+      (should (equal (funcall widths 186) '(74 112)))
+      (should (equal (funcall widths 160) '(64 96)))
+      (should (equal (funcall widths 140) '(56 84)))
+      (should (equal (funcall widths 125) '(50 75)))
+      (should (equal (funcall widths 120) '(50 70)))
       (should (equal (funcall widths 110) '(50 60)))
       (should (equal (funcall widths 100) '(40 60)))
       (should (equal (funcall widths 80) '(24 56)))
       ;; Its least width wider: that, in a frame whose share is less.
       (let ((agent-workspace-issues-width 60))
-        (should (equal (funcall widths 160) '(60 100)))
-        (should (equal (funcall widths 237) '(83 154))))
+        (should (equal (funcall widths 140) '(60 80)))
+        (should (equal (funcall widths 237) '(95 142))))
       ;; Another share; none.
-      (let ((agent-workspace-issues-share 0.4))
-        (should (equal (funcall widths 237) '(95 142)))
+      (let ((agent-workspace-issues-share 0.3))
+        (should (equal (funcall widths 237) '(71 166)))
         (should (equal (funcall widths 120) '(50 70))))
       (let ((agent-workspace-issues-share nil))
         (should (equal (funcall widths 237) '(50 187)))
@@ -1505,11 +1506,11 @@ laid out again to its share (doom-pbk.202)."
       (agent-workspace-test-frame-size 237 40)
       (agent-workspace--resized-h (selected-frame))
       (should (= (agent-workspace-test-app--relayouts) 1))
-      (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 83))
+      (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 95))
       (agent-workspace-test-frame-size 140 40)
       (agent-workspace--resized-h (selected-frame))
       (should (= (agent-workspace-test-app--relayouts) 1))
-      (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 50)))))
+      (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 56)))))
 
 (declare-function +popup/quit-window "ui/popup/+hacks")
 

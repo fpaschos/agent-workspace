@@ -106,8 +106,8 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
   reads `its issue list`. With no epic of it open, its parent's title gives the lead (open, or closed today). A title
   that would be empty without it stays whole.
 
-The list takes 35% of the frame's width (`agent-workspace-issues-share`), 50 columns at least
-(`agent-workspace-issues-width`): 65 in a frame 186 columns wide, 50 in one under about 143. The minimap under it is as
+The list takes 40% of the frame's width (`agent-workspace-issues-share`), 50 columns at least
+(`agent-workspace-issues-width`): 74 in a frame 186 columns wide, 50 in one under about 125. The minimap under it is as
 wide. In a frame under 110 columns it takes less, so that the stage keeps 60 for an agent's pane: 40 in a frame of 100.
 Resizing the frame lays the app out again.
 
