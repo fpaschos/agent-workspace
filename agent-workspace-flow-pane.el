@@ -487,14 +487,17 @@ among STALLS, or nil.  BLOCKED, ISSUE with what it waits for, or nil
 
 (defun agent-workspace--flow-pane-blocked (data issue at)
   "DATA's ISSUE, AT its step, with what it waits for (:blocked-by), or nil.
-Among the issue list's blocked ones (`agent-workspace--issues-parse'), or at
-a step of yours, an agent on it, and another open issue blocks it."
+Among the issue list's blocked ones (`agent-workspace--issues-parse'); or at
+a step of yours, an agent on it, and another open issue blocks it; or by its
+own status, one that the list has waiting for you, as it's labelled human:
+nobody takes it at an agent's step."
   (or (seq-find (lambda (other) (equal (plist-get other :id) (plist-get issue :id))) (plist-get data :blocked))
       (when-let* (((eq (plist-get at :state) 'user))
                   (blockers (agent-workspace--issue-blockers
                              issue (mapcar (lambda (other) (plist-get other :id))
                                            (agent-workspace--flow-pane-open-issues data)))))
-        (append (list :blocked-by blockers) issue))))
+        (append (list :blocked-by blockers) issue))
+      (and (eq (plist-get issue :status) 'blocked) issue)))
 
 (defun agent-workspace--flow-pane-longest-first (rows)
   "ROWS, those longest at their step first, those not known since when last."

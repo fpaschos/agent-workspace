@@ -471,10 +471,9 @@ did](#scaling-in-the-flows-pane).
 
 - Folded, it shows how many issues are moving (an agent on them), waiting for you, sent back to a step they had been
   at, queued (at an agent's step, nobody on them yet), and blocked (waiting for another open issue, at a step of yours
-  too, or at an agent's step with bd's `blocked` status, nobody on them, as in [the issue list](#the-issues)); none,
-  left out. Each issue is
-  counted once: one sent back, then blocked, as blocked. On its right, the one that has waited for you longest, if it
-  fits.
+  too, or at an agent's step with bd's `blocked` status, nobody on them, as in [the issue list](#the-issues), but for
+  those labelled `human`: they wait for you there); none, left out. Each issue is counted once: one sent back, then
+  blocked, as blocked. On its right, the one that has waited for you longest, if it fits.
 - After them, how many errors and warnings the flows' files have, if any (`· 1 error · 2 warnings`). Its pane lists
   them.
 - Then how many questions of the coordinator's wait for you, if any (`· 2 questions`), in the warning colour. [Its

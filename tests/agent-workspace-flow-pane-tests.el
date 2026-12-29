@@ -303,9 +303,10 @@ The bar's figures those of the pane's rows; a closed issue in neither."
 (ert-deftest agent-workspace-flow-pane/blocked-counted-apart ()
   "Blocked at an agent's step, by bd's status or by another open issue: not
 queued, nor sent back; the table names what blocks it, the graph has its
-mark.  One of yours by its status alone waits for you, by another open issue
-it's blocked, an agent on it or not; one with an agent at its own step still
-moves.  Unblocked, it's queued, or sent back, with the next fetch."
+mark.  So is one labelled human, by bd's status, though the issue list has it
+waiting for you.  One of yours by its status alone waits for you, by another
+open issue it's blocked, an agent on it or not; one with an agent at its own
+step still moves.  Unblocked, it's queued, or sent back, with the next fetch."
   (agent-workspace-test-flow-pane "blocked"
     (agent-workspace-test-flow-pane--crew)
     (let* ((pane (agent-workspace-test-flow-pane--open project))
@@ -327,16 +328,19 @@ moves.  Unblocked, it's queued, or sent back, with the next fetch."
                      (funcall issue "p-5" "open" "flow:verify test" 'dependencies (funcall needs "p-6"))
                      (funcall issue "p-6" "open" "build")
                      (funcall issue "p-7" "in_progress" "flow:workspace-change step:decide"
-                              'assignee "rex" 'dependencies (funcall needs "p-6"))))
+                              'assignee "rex" 'dependencies (funcall needs "p-6"))
+                     (funcall issue "p-8" "blocked" "flow:ticket build human")))
       (should (equal (sort (funcall kinds) (lambda (a b) (string< (car a) (car b))))
-                     '(("p-1" moving) ("p-2" blocked) ("p-3" yours) ("p-4" blocked) ("p-5" blocked) ("p-7" blocked))))
-      (should (string-search "flow · 1 moving · 1 waiting · 4 blocked" (funcall line)))
+                     '(("p-1" moving) ("p-2" blocked) ("p-3" yours) ("p-4" blocked) ("p-5" blocked) ("p-7" blocked)
+                       ("p-8" blocked))))
+      (should (string-search "flow · 1 moving · 1 waiting · 5 blocked" (funcall line)))
       (should-not (string-search "queued" (funcall line)))
-      (should (memq 'shadow (ensure-list (get-text-property (string-search "4 blocked" (funcall line))
+      (should (memq 'shadow (ensure-list (get-text-property (string-search "5 blocked" (funcall line))
                                                             'face (funcall line)))))
       (should (equal (agent-workspace-test-flow-pane--rows pane 'waiting) '("3")))
       (should (string-match-p "│ *4 .* blocked by 6 .*Title of p-4" (funcall part 'issues)))
       (should (string-match-p "│ *2 .* blocked  .*Title of p-2" (funcall part 'issues)))
+      (should (string-match-p "│ *8 .* blocked  .*Title of p-8" (funcall part 'issues)))
       (should (string-match-p "│ *5 .* blocked by 6 .*Title of p-5" (funcall part 'issues)))
       (should (string-match-p "│ *3 .* waits for you .*Title of p-3" (funcall part 'issues)))
       (should (string-search "⊘ 2 · " (funcall part 'graph)))
