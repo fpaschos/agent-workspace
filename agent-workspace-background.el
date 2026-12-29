@@ -343,10 +343,11 @@ A pid, its parent's and its command line a line.")
 macOS fails to list them now and then, while many start.")
 
 (defun agent-workspace--at-work-read (text)
-  "TEXT, the lines of `agent-workspace--at-work-ps': a plist, or nil for none.
+  "What runs, from TEXT, `agent-workspace--at-work-ps''s lines: a plist.
 :pids, every process's; :children, a hash table of a pid to its
-children's, as `agent-workspace--background-children''s; :shells, the pids of the shells
-running a command (`agent-workspace--background-shell-command-p')."
+children's, as `agent-workspace--background-children' has it; :shells, the
+pids of the shells running a command
+\(`agent-workspace--background-shell-command-p').  nil for no process."
   (let ((children (make-hash-table))
         pids shells)
     (dolist (line (split-string text "\n" t))

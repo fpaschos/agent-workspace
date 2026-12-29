@@ -187,7 +187,8 @@ its output, or a user error with what git said."
 
 (defun agent-workspace--git-where (args project)
   "Where a step's ARGS run and the whole command, (DIR PROGRAM . ARGS).
-\(:in \"/p/\" \"status\") is (\"/p/\" \"git\" \"status\"); without :in, in PROJECT.
+\(:in \"/p/\" \"status\") is (\"/p/\" \"git\" \"status\"); without :in, in
+PROJECT.
 \(:program \"ps\" \"-A\") is (\"/\" \"ps\" \"-A\"): at work in no worktree."
   (pcase args
     (`(:program . ,command) (cons "/" command))
