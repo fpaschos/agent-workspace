@@ -75,6 +75,7 @@
 (require 'agent-workspace-issues)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace-agent-folder "agent-workspace-worktree-borrow")
 (declare-function agent-workspace--branch-counts "agent-workspace-worktree-branches")
 (declare-function agent-workspace--branch-merges "agent-workspace-worktree-branches")
 (declare-function agent-workspace--branch-tips "agent-workspace-worktree-branches")
@@ -555,7 +556,7 @@ when."
                 (if where
                     (concat sep (agent-workspace--reader-link (format "%s:%s" (car where) (or (cdr where) 1))
                                                               'file (cons (expand-file-name (car where)
-                                                                                            (agent-workspace-agent-worktree agent))
+                                                                                            (agent-workspace-agent-folder agent))
                                                                           (or (cdr where) 1))))
                   "")
                 (if time (concat sep time) "")

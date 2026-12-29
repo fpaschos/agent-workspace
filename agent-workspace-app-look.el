@@ -54,6 +54,7 @@
 (require 'agent-workspace-core)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace-agent-folder "agent-workspace-worktree-borrow")
 (declare-function agent-workspace-mode-of "agent-workspace-session")
 
 (declare-function nerd-icons-mdicon "ext:nerd-icons")
@@ -604,7 +605,7 @@ branch."
                                         (propertize (concat (agent-workspace-glyph 'branch 'agent-workspace-label) branch)
                                                     'help-echo (format "Its worktree: %s"
                                                                        (abbreviate-file-name
-                                                                        (or (agent-workspace-agent-worktree agent) ""))))))
+                                                                        (or (agent-workspace-agent-folder agent) ""))))))
                               " ")))))
          (line (agent-workspace--at-right left right width t)))
     (agent-ui-even-glyphs

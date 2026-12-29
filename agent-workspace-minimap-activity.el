@@ -61,6 +61,7 @@
 (require 'agent-workspace-core)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace-agent-folder "agent-workspace-worktree-borrow")
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
 (declare-function agent-workspace--stalls-tool-call "agent-workspace-stalls")
 (declare-function agent-workspace--stalls-answered "agent-workspace-stalls")
@@ -379,7 +380,7 @@ In it by its name first, the file system not asked
 \(`file-in-directory-p' is, its truenames and inodes: on a busy machine
 it once said no, the path kept whole); else by its truename (a link's
 name)."
-  (let* ((worktree (agent-workspace-agent-worktree agent))
+  (let* ((worktree (agent-workspace-agent-folder agent))
          (dir (and worktree (file-name-as-directory (expand-file-name worktree))))
          (path (and (stringp path) (expand-file-name path worktree))))
     (cond ((not path) nil)
@@ -459,7 +460,7 @@ them: its branch's against the main checkout's branch, and its uncommitted
 ones (relative to its worktree).  With them, its branch's commit and those
 of the branches it contains (`agent-workspace--merged-tips').  Only the
 latest run's answer is noted."
-  (when-let* ((dir (agent-workspace-agent-worktree agent))
+  (when-let* ((dir (agent-workspace-agent-folder agent))
               ((file-directory-p dir)))
     (let* ((project (agent-workspace-agent-project agent))
            (main (or (agent-workspace--main-head project)

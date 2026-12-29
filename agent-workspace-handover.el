@@ -63,6 +63,8 @@
 (require 'agent-workspace-core)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--borrow-ask "agent-workspace-worktree-borrow")
+(declare-function agent-workspace--give-check "agent-workspace-issues")
 (declare-function agent-workspace--inbox-button "agent-workspace-inbox")
 (declare-function agent-workspace-issues-data "agent-workspace-issues")
 (declare-function agent-workspace--ordered "agent-workspace-app")
@@ -361,16 +363,22 @@ another meanwhile, its offer's button gone."
   "PROJECT's ready issue ID given to the agent NAME: free, it takes it now;
 working, after its turn.  Claimed for it in bd at once, its branch for it
 first (`agent-workspace-give-issue'), bd asked in the background: refused,
-said, if another agent has it, or its worktree has changes not committed."
-  (let ((issue (or (agent-workspace--still-ready project id name) (user-error "%s is not ready any more" id)))
-        (agent (or (agent-workspace-agent name project) (user-error "%s is not in the crew now" name))))
+said, if another agent has it, or its worktree has changes not committed.
+Its branch checked out in a worktree of yours: you're asked whether the
+agent may borrow that one (`agent-workspace--borrow-ask')."
+  (let* ((issue (or (agent-workspace--still-ready project id name) (user-error "%s is not ready any more" id)))
+         (agent (or (agent-workspace-agent name project) (user-error "%s is not in the crew now" name)))
+         (borrow (progn (agent-workspace--give-check agent id)
+                        (agent-workspace--borrow-ask project id (plist-get issue :type) (plist-get issue :title)
+                                                     agent))))
     (agent-workspace-give-issue
      agent id (plist-get issue :title) (plist-get issue :type)
      (lambda (_how why)
        (if why
            (agent-workspace--give-refused agent why)
          (agent-workspace--ready-given project id name)
-         (agent-workspace-room-post project :kind 'issue :agent name :text (format "given %s (you)" id)))))))
+         (agent-workspace-room-post project :kind 'issue :agent name :text (format "given %s (you)" id))))
+     borrow)))
 
 (defun agent-workspace--room-offer-line (project entry)
   "An offer's button while its issue is still ready.

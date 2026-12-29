@@ -41,6 +41,8 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--worktree-tidy "agent-workspace-worktree")
+(declare-function agent-workspace--borrow-noted "agent-workspace-worktree-borrow")
+(defvar agent-workspace--borrows)
 (declare-function agent-workspace--branch-say "agent-workspace-worktree")
 (declare-function agent-workspace--worktrees-go "agent-workspace-worktree")
 ;; Steps (iter-defun), no defun to find.
@@ -373,7 +375,7 @@ called first where `agent-workspace-session-functions' runs.")
   '(agent-workspace--roles-context agent-workspace--skill-context
     agent-workspace--handover-context agent-workspace--flow-context
     agent-workspace--message-context agent-workspace--once-spawns-context
-    agent-workspace--once-context)
+    agent-workspace--once-context agent-workspace--borrow-context)
   "Its parts' own handlers:
 called first where `agent-workspace-context-functions' runs.")
 
@@ -1616,7 +1618,7 @@ Nor for ONCE, one job.  Each comes with an issue's role, or needs one."
     (user-error "An agent for one job needs a role: a worker has none")))
 
 (cl-defun agent-workspace-create (&key role name colour model mode prompt issue issue-title
-                                       issue-type project kind once maker worker then)
+                                       issue-type project kind once maker worker borrow then)
   "Make an agent in PROJECT's crew (default: the current project's)
 and start it: ROLE (its name, required but for WORKER), NAME (required), COLOUR
 \(default: its role's while free, else a free one), MODEL and MODE
@@ -1633,6 +1635,9 @@ looping worker takes it meanwhile).  ONCE: it's made for one job, PROMPT
 it's done (once.el).  WORKER: it's a worker, which takes the role of each
 issue it's given (workers.el): made without ROLE, MODEL, MODE, KIND, ISSUE
 and ONCE.  Return the agent.
+
+BORROW: the worktree of yours ISSUE's branch is checked out in, which you let
+it borrow (`agent-workspace--borrow-ask'): its session starts there.
 
 THEN, a function: ISSUE is claimed, then its worktree made, in the
 background, Emacs not waiting for them, the agent in the crew at once,
@@ -1687,6 +1692,8 @@ session not started, it's stuck saying why, in the crew."
                   :model model :mode mode
                   :project (agent-workspace--root project))))
       (agent-workspace--worker-set agent worker)
+      (when borrow
+        (puthash agent borrow agent-workspace--borrows))
       (if then
           (agent-workspace--create-go agent then prompt issue issue-title issue-type once maker)
         (when-let* ((why (and issue (agent-workspace--bd-claim agent issue))))
@@ -2150,7 +2157,8 @@ a fetch of the issues started before it may not have its claim yet.")
 none.  Its branch as it is (an issue it claimed itself:
 coordinator-dispatch.el).  The one it had, if it left it with changes not
 committed, waits for it (`agent-workspace--issue-left').  A worker has ISSUE's
-role from then on, none with none."
+role from then on, none with none.  A worktree of yours borrowed for the one
+it had is handed back."
   (let ((had (agent-workspace-agent-issue agent))
         (role (agent-workspace-agent-role agent)))
     (when (agent-workspace-worker-p agent)
@@ -2162,6 +2170,7 @@ role from then on, none with none."
     (agent-workspace--changed agent 'issue)
     (unless (equal role (agent-workspace-agent-role agent))
       (agent-workspace--changed agent 'role))
+    (agent-workspace--borrow-noted agent issue)
     (unless (equal had issue)
       (agent-workspace--issue-left agent had))))
 

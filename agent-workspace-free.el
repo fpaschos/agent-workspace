@@ -44,6 +44,8 @@
 (require 'agent-workspace-core)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--borrow-leave "agent-workspace-worktree-borrow")
+(declare-function agent-workspace--borrow-misplaced-p "agent-workspace-worktree-borrow")
 (declare-function agent-shell--input "agent-shell")
 (declare-function agent-workspace--background-p "agent-workspace-background")
 (declare-function agent-workspace--give-due "agent-workspace-issues-give")
@@ -115,7 +117,9 @@ prompt.  Its state asked apart."
 (defun agent-workspace--rested (agent)
   "AGENT at rest, its turn's end's look at its background work finding none.
 The coordinator looks for its next issue; one you gave it meanwhile gets
-its fresh session.  Both waited for that look (background.el)."
+its fresh session.  Both waited for that look (background.el).  A worktree
+of yours handed back meanwhile: it leaves it."
+  (run-at-time 0 nil #'agent-workspace--borrow-leave agent)
   (when (agent-workspace-agent-loop agent)
     (agent-workspace--dispatch-soon (agent-workspace-agent-project agent)))
   (when (gethash agent agent-workspace--given)
@@ -132,20 +136,25 @@ its fresh session.  Both waited for that look (background.el)."
   "Non-nil if issue ID, given AGENT, needs a fresh session.
 Its session had a turn, none on ID: ID coming back to the session that
 worked on it keeps that session, its work there.  A worker's is kept only if
-it started in the role that ID has now, for ID or with a turn on it since."
+it started in the role that ID has now, for ID or with a turn on it since.
+Always, if it runs in another folder than ID's: a worktree of yours borrowed
+for ID, or handed back."
   (let ((worked (and (agent-workspace--used-p agent)
                      (member id (cdr (gethash agent agent-workspace--turned))))))
-    (if (agent-workspace-worker-p agent)
-        (pcase-let ((`(,role . ,issue) (agent-workspace--session-started agent)))
-          (not (and role
-                    (equal role (agent-workspace--role-name-on agent id))
-                    (or worked (equal issue id)))))
-      (and (agent-workspace--used-p agent) (not worked)))))
+    (cond ((agent-workspace--borrow-misplaced-p agent))
+          ((agent-workspace-worker-p agent)
+           (pcase-let ((`(,role . ,issue) (agent-workspace--session-started agent)))
+             (not (and role
+                       (equal role (agent-workspace--role-name-on agent id))
+                       (or worked (equal issue id))))))
+          (t (and (agent-workspace--used-p agent) (not worked))))))
 
 (defun agent-workspace--next-fresh-p (agent)
   "Non-nil if AGENT's session starts again for its next issue.
-It had a turn; a worker's always: it starts with that issue's role."
-  (or (agent-workspace-worker-p agent) (agent-workspace--used-p agent)))
+It had a turn, or runs in a worktree of yours handed back; a worker's
+always: it starts with that issue's role."
+  (or (agent-workspace-worker-p agent) (agent-workspace--used-p agent)
+      (agent-workspace--borrow-misplaced-p agent)))
 
 (defun agent-workspace--note-turn (agent)
   "AGENT's turn starts: its session noted as used, on its issue if it has one."

@@ -41,6 +41,7 @@
   (require 'agent-ui-parts)
   (require 'agent-workspace-core)
   (require 'agent-workspace-worktree)
+  (require 'agent-workspace-worktree-borrow)
   (require 'agent-workspace-worktree-repositories)
   (require 'agent-workspace-session)
   (require 'agent-workspace-background)

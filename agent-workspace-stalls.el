@@ -63,6 +63,7 @@
 (require 'agent-workspace-log)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace-agent-folder "agent-workspace-worktree-borrow")
 (declare-function agent-workspace--worktree-git-path "agent-workspace-worktree")
 (declare-function agent-workspace--background-words "agent-workspace-background")
 (declare-function agent-workspace--flow-parts-answered "agent-workspace-flow-parts")
@@ -201,7 +202,7 @@ mid-command ends none), its commands running.  In
   "When AGENT's branch last moved, a `float-time', or nil.
 Its worktree's HEAD's (a commit, a checkout, a reset): its reflog's time,
 read from its files, git not run."
-  (when-let* ((dir (agent-workspace-agent-worktree agent))
+  (when-let* ((dir (agent-workspace-agent-folder agent))
               (reflog (agent-workspace--worktree-git-path dir "logs/HEAD"))
               (attributes (file-attributes reflog)))
     (float-time (file-attribute-modification-time attributes))))

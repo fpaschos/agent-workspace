@@ -217,7 +217,8 @@ A crew's agent is told, in its system prompt, after agent-shell's (`agent-shell-
 - who it is: `You are grace, the builder in a crew of coding agents the user runs at once on demo, from Emacs`;
 - that it works for you: its work comes from you, in its session, the Activity panel or an issue you give it;
 - where it works: its own worktree, never your checkout; on the branch made for it, never switching, making or renaming
-  one; its `bd` commands run as itself (`BEADS_ACTOR`);
+  one; its `bd` commands run as itself (`BEADS_ACTOR`). In a worktree of yours it
+  [borrows](agents.md#borrowing-a-worktree-of-yours): that it's yours, for that issue alone, and what you had there;
 - that it holds one issue at a time: the one the crew gave it (the coordinator, or you with `t` or `give`). It never
   takes another itself while it holds one. When another must come first, it says so, in its answer or with its hand
   raised: it finishes the one it holds or hands it back ([`finish --outcome hand-back`](command-line.md#finish)), and

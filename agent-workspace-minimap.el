@@ -73,6 +73,7 @@
 (require 'agent-workspace-app-look)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace-agent-folder "agent-workspace-worktree-borrow")
 (declare-function agent-workspace-activity "agent-workspace-minimap-activity")
 (declare-function agent-workspace--activity-kept "agent-workspace-minimap-activity")
 (declare-function agent-workspace-activity-lane "agent-workspace-minimap-activity")
@@ -901,7 +902,7 @@ on)."
     (`(agent . ,agent)
      (let* ((location (or (plist-get (agent-workspace-activity agent) :location)
                           (user-error "%s is in no file yet" (agent-workspace-agent-name agent))))
-            (file (expand-file-name (car location) (agent-workspace-agent-worktree agent))))
+            (file (expand-file-name (car location) (agent-workspace-agent-folder agent))))
        (unless (file-exists-p file)
          (user-error "No %s in %s's worktree" (car location) (agent-workspace-agent-name agent)))
        (pop-to-buffer (find-file-noselect file))
@@ -910,7 +911,7 @@ on)."
          (forward-line (1- (cdr location))))))
     (`(conflict . ,conflict)
      (let ((agent (car (cdr conflict))))
-       (pop-to-buffer (find-file-noselect (expand-file-name (car conflict) (agent-workspace-agent-worktree agent))))))))
+       (pop-to-buffer (find-file-noselect (expand-file-name (car conflict) (agent-workspace-agent-folder agent))))))))
 
 (defun agent-workspace-minimap-diff ()
   "The lane's agent's branch's changes;
@@ -938,7 +939,7 @@ branch (what each would merge), one after the other in a diff buffer."
         (erase-buffer)
         (dolist (agent agents)
           (insert (format "# %s (%s)\n" (agent-workspace-agent-name agent) (agent-workspace-agent-branch agent)))
-          (let ((default-directory (agent-workspace-agent-worktree agent)))
+          (let ((default-directory (agent-workspace-agent-folder agent)))
             (call-process "git" nil t nil "diff" "--merge-base" main "--" file))
           (insert "\n"))
         (diff-mode)

@@ -105,8 +105,8 @@
 ;; project's keys only (each agent's name, role, colour, model, mode, kind,
 ;; loop and pin; the favourites; the layout's view, activity and minimap; the
 ;; settings, talk and sources_off in them), without the agents scaling added
-;; that you didn't pin.  What's a machine's (an agent's asleep, scaled and
-;; panels, the monitors, the layout's selected and open) is ignored there.
+;; that you didn't pin.  What's a machine's (an agent's asleep, scaled,
+;; panels and borrowed, the monitors, the layout's selected and open) is ignored there.
 ;; crew.json is read over it (`agent-workspace--crew-merge'): its agents
 ;; whole (one that says nothing of a pin is pinned as the project's is; one
 ;; you unpinned says "pinned": false), then the project's it lacks, unless
@@ -135,6 +135,9 @@
 (defvar agent-workspace--crew-reading)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--borrow-entry "agent-workspace-worktree-borrow")
+(declare-function agent-workspace--borrow-entry-problem "agent-workspace-worktree-borrow")
+(declare-function agent-workspace--borrow-restore "agent-workspace-worktree-borrow")
 (declare-function agent-workspace--inbox-set-sources-off "agent-workspace-inbox")
 (declare-function agent-workspace--minimap-set "agent-workspace-minimap")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
@@ -392,8 +395,9 @@ the others (selected, open) are this machine's.")
 TEXT, a crew file of PROJECT's, read as JSON (never evaluated): (CREW .
 PROBLEMS), CREW as `agent-workspace-crew-read' gives it, nil if TEXT
 isn't JSON or isn't a crew; PROBLEMS, each \"NAME: what\".  SHARED: the
-project's crew file, whose agents' asleep, scaled and panels, monitors,
-removed, and its layout's selected and open, this machine's, are ignored."
+project's crew file, whose agents' asleep, scaled, panels and borrowed,
+monitors, removed, and its layout's selected and open, this machine's, are
+ignored."
   (let* ((problems nil)
          (agents nil)
          (left-out nil)
@@ -432,7 +436,7 @@ removed, and its layout's selected and open, this machine's, are ignored."
          (lambda (entry i)
            (let* ((entry (if (and shared (consp entry) (keywordp (car entry)))
                              (cl-loop for (key value) on entry by #'cddr
-                                      unless (memq key '(:asleep :scaled :panels)) append (list key value))
+                                      unless (memq key '(:asleep :scaled :panels :borrowed)) append (list key value))
                            entry))
                   (why (let ((agent-workspace--crew-reading project))
                          (agent-workspace--crew-entry-problem entry agents)))
@@ -613,13 +617,14 @@ ones read already), or nil.  Its mode is checked against its kind's
           ((let ((panels (plist-get entry :panels)))
              (not (and (or (null panels) (vectorp panels))
                        (seq-every-p (lambda (name) (and (stringp name) (not (string-empty-p name)))) panels))))
-           (format "its panels %s aren't a list of names" (funcall shown (plist-get entry :panels)))))))
+           (format "its panels %s aren't a list of names" (funcall shown (plist-get entry :panels))))
+          ((agent-workspace--borrow-entry-problem (plist-get entry :borrowed))))))
 
 (defun agent-workspace--crew-entry-read (entry)
   "ENTRY, a right agent of crew.json, as the code takes it:
 only what it says (nothing false or null, but a pin: unpinned here goes
 over the project's), its kind a symbol, its panels a list."
-  (cl-loop for key in '(:name :worker :role :colour :model :mode :asleep :loop :scaled :pinned :kind :panels)
+  (cl-loop for key in '(:name :worker :role :colour :model :mode :asleep :loop :scaled :pinned :kind :panels :borrowed)
            for value = (plist-get entry key)
            when (or (and value (not (equal value [])))
                     (and (eq key :pinned) (plist-member entry key)))
@@ -727,7 +732,9 @@ one of them that isn't here says so."
               (list :kind (symbol-name (agent-workspace-agent-kind agent))))
             (let ((panels (or (agent-workspace-agent-panel-names agent)
                               (gethash agent agent-workspace--crew-panels))))
-              (and panels (list :panels (vconcat panels)))))))
+              (and panels (list :panels (vconcat panels))))
+            (let ((borrowed (agent-workspace--borrow-entry agent)))
+              (and borrowed (list :borrowed borrowed))))))
 
 (defun agent-workspace--crew-kept-entry (entry)
   "ENTRY, an agent of a kept crew as `agent-workspace-crew-read' read it.
@@ -960,7 +967,7 @@ In `agent-workspace-change-functions'."
     (let ((project (agent-workspace-agent-project agent)))
       (when (member (agent-workspace-agent-name agent) (agent-workspace--crew-project-names project))
         (agent-workspace--crew-removed-set project (agent-workspace-agent-name agent) t))))
-  (when (or (memq what '(created renamed colour role settings loop favourite pinned forgotten))
+  (when (or (memq what '(created renamed colour role settings loop favourite pinned borrowed forgotten))
             ;; A panel opened or closed; not one closing as its crew closes
             ;; (the agent out of it already): crew.json keeps what was open.
             (and (eq what 'panels)
@@ -1083,18 +1090,18 @@ PACKAGE can't be kept."
 PROJECT's crew as it is now, as its project crew file
 \(`agent-workspace-project-crew-file') has it: crew.json's text
 \(`agent-workspace-crew-text') with only the project's keys: its agents,
-those scaling added left out unless they're pinned, without asleep and
-panels, nor the role a worker has now, a pin only if they have it; its
-favourites if they're a list (marked here, else the project file's); its layout
-without selected and open; its settings, its messages' as they are now,
-the others crew.json's over the project file's, but those of
+those scaling added left out unless they're pinned, without asleep,
+panels and borrowed, nor the role a worker has now, a pin only if they have
+it; its favourites if they're a list (marked here, else the project file's);
+its layout without selected and open; its settings, its messages' as they
+are now, the others crew.json's over the project file's, but those of
 `agent-workspace--crew-project-kept', as the project file has them on disk
 \(`agent-workspace--crew-project-setting'); no monitors, no removed."
   (let* ((root (agent-workspace--root project))
          (kept (gethash root agent-workspace--crew-kept))
          (entries (mapcar (lambda (entry)
                             (cl-loop for (key value) on entry by #'cddr
-                                     unless (or (memq key '(:asleep :panels :scaled))
+                                     unless (or (memq key '(:asleep :panels :scaled :borrowed))
                                                 (and (eq key :role) (eq (plist-get entry :worker) t))
                                                 (and (eq key :pinned) (not (eq value t))))
                                      append (list key value)))
@@ -1222,6 +1229,7 @@ with the issue it held, if that's still one: it goes on with it."
     (agent-workspace--worker-set agent worker)
     (agent-workspace--scaled-set agent (plist-get entry :scaled))
     (agent-workspace--pinned-set agent (plist-get entry :pinned))
+    (agent-workspace--borrow-restore agent (plist-get entry :borrowed))
     (puthash key (append (gethash key agent-workspace--crews) (list agent)) agent-workspace--crews)
     (agent-workspace--crew-lock-take key)
     (cond

@@ -72,6 +72,9 @@
 (require 'agent-workspace-app-look)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--borrow-ask "agent-workspace-worktree-borrow")
+(declare-function agent-workspace--borrow-set "agent-workspace-worktree-borrow")
+(defvar agent-workspace--borrows)
 (declare-function agent-workspace--flow-missing "agent-workspace-flows")
 (declare-function agent-workspace--flow-yours "agent-workspace-flows")
 (declare-function agent-workspace--flow-yours-order "agent-workspace-flows")
@@ -662,7 +665,9 @@ before the rest."
               ((not (plist-get data :error))))
     (let ((issues (plist-get data :issues)))
       (dolist (agent (agent-workspace-agents project))
-        (when-let* ((id (agent-workspace-agent-issue agent))
+        (when-let* ((id (or (agent-workspace-agent-issue agent)
+                            ;; Its crew started again: noted by none yet.
+                            (plist-get (gethash agent agent-workspace--borrows) :issue)))
                     ((> started (gethash agent agent-workspace--issue-noted 0))))
           (let ((issue (seq-find (lambda (issue) (equal (plist-get issue :id) id)) issues)))
             (when (or (not issue)
@@ -1622,7 +1627,7 @@ longer AGENT's; or AGENT is given ID again (`agent-workspace--bd-claim',
     (plist-put entry :timer (run-at-time agent-workspace-loop-retry nil #'agent-workspace--give-back-run entry))
     (agent-workspace--give-back-tried entry)))
 
-(defun agent-workspace-give-issue (agent id title &optional type then)
+(defun agent-workspace-give-issue (agent id title &optional type then borrow)
   "Issue ID (its TITLE, TYPE: bd's issue_type)
 given to AGENT by you (t, an offer's button): claimed in bd as AGENT at
 once, so no other agent is given it meanwhile; its branch for it
@@ -1638,6 +1643,9 @@ is called with HOW and WHY: `sent' or `queued', and nil; or nil and why ID
 wasn't given.  Without THEN, they're waited for: HOW returned, a user
 error for WHY.
 
+BORROW: the worktree of yours ID's branch is checked out in, which you let
+it borrow (`agent-workspace--borrow-ask': its session starts again there).
+
 Not given: AGENT gone or asleep by then, the claim refused (another agent
 has it) or not made, bd not answering in time
 \(`agent-workspace-coordinator-claim-for'), its branch not opened (changes not
@@ -1650,9 +1658,9 @@ sent once it's gone (`queued').  Asleep because its crew is paused, it's
 woken for it."
   (agent-workspace--give-check agent id)
   (if then
-      (agent-workspace--give-ask agent id title type then)
+      (agent-workspace--give-ask agent id title type then borrow)
     (let ((answer nil))
-      (agent-workspace--give-ask agent id title type (lambda (how why) (setq answer (list how why))))
+      (agent-workspace--give-ask agent id title type (lambda (how why) (setq answer (list how why))) borrow)
       (while (not answer)
         (accept-process-output nil 0.05))
       (or (car answer) (user-error "%s" (cadr answer))))))
@@ -1675,13 +1683,13 @@ woken for it."
       (user-error "%s not given to %s: its prompt has text typed, not sent, that its fresh session would lose: \
 send it or clear it first" id name))))
 
-(defun agent-workspace--give-ask (agent id title type then)
+(defun agent-workspace--give-ask (agent id title type then &optional borrow)
   "Issue ID (its TITLE, TYPE) given to AGENT, or not.
 A worker's role with it asked of bd first.  THEN called with HOW and WHY, as
-`agent-workspace-give-issue' says."
+`agent-workspace-give-issue' says; BORROW as it has it."
   (agent-workspace--giving-put agent id)
   (if (not (agent-workspace-worker-p agent))
-      (agent-workspace--give-claim agent id title type then)
+      (agent-workspace--give-claim agent id title type then borrow)
     (agent-workspace--bd-ask
      (agent-workspace-agent-project agent) (agent-workspace-agent-name agent) (list "show" id "--json")
      (lambda (result)
@@ -1690,11 +1698,12 @@ A worker's role with it asked of bd first.  THEN called with HOW and WHY, as
                         (format "its role isn't known, bd show %s failed" id))))
            (agent-workspace--give-end
             agent then nil (format "%s not given to %s, a worker: %s" id (agent-workspace-agent-name agent) why))
-         (agent-workspace--give-claim agent id title type then))))))
+         (agent-workspace--give-claim agent id title type then borrow))))))
 
-(defun agent-workspace--give-claim (agent id title type then)
+(defun agent-workspace--give-claim (agent id title type then &optional borrow)
   "Issue ID (its TITLE, TYPE) claimed for AGENT, then given it, or not.
-THEN called with HOW and WHY, as `agent-workspace-give-issue' says."
+THEN called with HOW and WHY, as `agent-workspace-give-issue' says; BORROW
+as it has it."
   (agent-workspace-coordinator-claim-for
    agent id
    (lambda (why issue)
@@ -1706,7 +1715,7 @@ THEN called with HOW and WHY, as `agent-workspace-give-issue' says."
         (lambda (known)
           ;; Its session starting again, bd asked first: once it's there.
           (agent-workspace--once-started
-           agent (lambda () (agent-workspace--give-now agent id title type known then)))))))))
+           agent (lambda () (agent-workspace--give-now agent id title type known then borrow)))))))))
 
 (defun agent-workspace--give-end (agent then how why)
   "AGENT no longer being given an issue: THEN called with HOW and WHY.
@@ -1716,15 +1725,17 @@ Not given, its loop on: the coordinator looks for its next one."
     (agent-workspace--dispatch-soon (agent-workspace-agent-project agent)))
   (funcall then how why))
 
-(defun agent-workspace--give-now (agent id title type known then)
+(defun agent-workspace--give-now (agent id title type known then &optional borrow)
   "Issue ID (its TITLE, TYPE), claimed for AGENT, given it.
 KNOWN: what bd said of it (`agent-workspace--issue-known').  Its branch
 opened in the background, then AGENT sent it: THEN called with HOW and WHY,
 as `agent-workspace-give-issue' says.  Not given, ID given back: AGENT
-asleep or gone since, its branch not opened, its session not started."
+asleep or gone since, its branch not opened, its session not started.
+BORROW: as `agent-workspace-give-issue' has it."
   (condition-case err
       (let ((agent-workspace--issue-known known))
         (agent-workspace--give-still agent id)
+        (agent-workspace--borrow-set agent borrow)
         (agent-workspace--giving-for agent "opening its branch")
         (agent-workspace--issue-branch-then
          agent id type title
@@ -1801,7 +1812,8 @@ its role's, then the workers with none): free, it takes it now; working,
 after its turn.  Claimed for it
 in bd at once, its branch for it first (`agent-workspace-give-issue'), bd
 and git asked in the background: refused, said, if another agent has it, or
-its worktree has changes not committed."
+its worktree has changes not committed.  Its branch checked out in a
+worktree of yours: you're asked whether the agent may borrow that one."
   (interactive)
   (agent-workspace--issue-give-to
    agent-workspace--issues-project
@@ -1830,7 +1842,9 @@ ready, blocked, waiting for you or open."
     (unless names (user-error "No agents yet: c makes one"))
     (let* ((name (completing-read (format "Give %s to: " (plist-get issue :id)) names nil t nil nil (car names)))
            (agent (agent-workspace-agent name project))
-           (id (plist-get issue :id)))
+           (id (plist-get issue :id))
+           (borrow (progn (agent-workspace--give-check agent id)
+                          (agent-workspace--borrow-ask project id (plist-get issue :type) (plist-get issue :title) agent))))
       (agent-workspace-give-issue
        agent id (plist-get issue :title) (plist-get issue :type)
        (lambda (how why)
@@ -1838,7 +1852,8 @@ ready, blocked, waiting for you or open."
              (agent-workspace--give-refused agent why)
            ;; Its until fetched again: offered to no other agent meanwhile.
            (agent-workspace--ready-given project id name)
-           (message (if (eq how 'queued) "%s gets %s after its turn (busy)" "%s works on %s") name id))))
+           (message (if (eq how 'queued) "%s gets %s after its turn (busy)" "%s works on %s") name id)))
+       borrow)
       (agent-workspace-select agent))))
 
 (defun agent-workspace-issue-type (project id)

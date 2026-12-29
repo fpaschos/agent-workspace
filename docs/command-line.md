@@ -262,7 +262,7 @@ The crew as it is. It works from any shell, an agent's too.
              "loop": true, "once": false, "made_by": null, "scaled": false, "pinned": false,
              "issue": "demo-a1b", "issue_title": "Lexer: string escapes",
              "branch": "feat/demo-a1b-lexer-string-escapes", "held": null,
-             "worktree": "/home/you/src/demo/.agent-shell/worktrees/ada",
+             "worktree": "/home/you/src/demo/.agent-shell/worktrees/ada", "borrowed": false,
              "repositories": [{"name": "agent-ui", "repository": "/home/you/dev/agent-ui",
                                "worktree": "/home/you/src/demo/.agent-shell/repositories/ada/agent-ui",
                                "branch": "feat/demo-a1b-lexer-string-escapes"}],
@@ -295,7 +295,8 @@ The crew as it is. It works from any shell, an agent's too.
 | `scaled` | Whether [scaling](agents.md#scaling) added it |
 | `pinned` | Whether it's [pinned](agents.md#pinning-one): scaling never removes it |
 | `issue`, `issue_title` | The issue it works on, or null |
-| `branch`, `worktree` | The branch its worktree is on, and its worktree |
+| `branch`, `worktree` | The branch its worktree is on, and its worktree: where it works |
+| `borrowed` | Whether that worktree is one of yours, [borrowed](agents.md#borrowing-a-worktree-of-yours) for its issue |
 | `held` | Why it rests behind your branch, unable to follow it, or null: `"stays on agent/ada, behind main: it holds commits main hasn't"`, the `⚠` on its bar ([Its branches](agents.md#its-branches)) |
 | `repositories` | Its worktrees of other repositories ([Its worktrees of other repositories](agents.md#its-worktrees-of-other-repositories)): each its `name` (its repository's folder's), its `repository`, its `worktree` and the `branch` it's on (null: none) |
 | `changed` | The files it changed: its branch's and uncommitted |

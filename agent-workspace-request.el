@@ -183,6 +183,8 @@
 (require 'agent-workspace-core)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace-agent-folder "agent-workspace-worktree-borrow")
+(declare-function agent-workspace-borrowing-p "agent-workspace-worktree-borrow")
 (declare-function agent-workspace-crew-make "agent-workspace-crews")
 (declare-function agent-workspace-crew-save-project "agent-workspace-saved")
 (declare-function agent-workspace-no-crew-reason "agent-workspace-worktree")
@@ -333,8 +335,8 @@ reply, a plist."
          :role (agent-workspace--request-or-null (agent-workspace-agent-role agent)))
    (agent-workspace--request-worker agent)
    (list :worktree (agent-workspace--request-or-null
-                    (and (agent-workspace-agent-worktree agent)
-                         (directory-file-name (agent-workspace-agent-worktree agent))))
+                    (and (agent-workspace-agent-folder agent)
+                         (directory-file-name (agent-workspace-agent-folder agent))))
          ;; None checked out (a rebase, a commit): null, not {}.
          :branch (agent-workspace--request-or-null (agent-workspace-agent-branch agent))
          :state (symbol-name (agent-workspace-agent-state agent)))))
@@ -465,8 +467,9 @@ NAMED: DIRECTORY was named with --project, and the error names it:
            :held (agent-workspace--request-or-null
                   (and (fboundp 'agent-workspace--held) (agent-workspace--held agent)))
            :worktree (agent-workspace--request-or-null
-                      (and (agent-workspace-agent-worktree agent)
-                           (directory-file-name (agent-workspace-agent-worktree agent))))
+                      (and (agent-workspace-agent-folder agent)
+                           (directory-file-name (agent-workspace-agent-folder agent))))
+           :borrowed (if (agent-workspace-borrowing-p agent) t :false)
            :repositories (vconcat (mapcar (lambda (worktree)
                                             (list :name (plist-get worktree :name)
                                                   :repository (directory-file-name (plist-get worktree :repository))

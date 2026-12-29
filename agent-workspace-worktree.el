@@ -56,11 +56,17 @@
 (declare-function agent-workspace--repositories-given "agent-workspace-worktree-repositories")
 (declare-function agent-workspace--repositories-move "agent-workspace-worktree-repositories")
 (declare-function agent-workspace--repositories-move-blocker "agent-workspace-worktree-repositories")
+(declare-function agent-workspace-agent-folder "agent-workspace-worktree-borrow")
+(declare-function agent-workspace--borrow-enter "agent-workspace-worktree-borrow")
+(declare-function agent-workspace--borrow-for "agent-workspace-worktree-borrow")
+(declare-function agent-workspace--borrow-undo "agent-workspace-worktree-borrow")
+(declare-function agent-workspace--folder-live "agent-workspace-worktree-borrow")
 (defvar agent-workspace-claim-timeout)
 (declare-function agent-workspace--repositories-changed-h "agent-workspace-worktree-repositories")
 (declare-function agent-workspace--repositories-late "agent-workspace-worktree-repositories")
 (declare-function agent-workspace--issue-branch-p "agent-workspace-worktree-repositories")
 ;; Steps (iter-defun), no defun to find.
+(declare-function agent-workspace--branch-yours-steps "agent-workspace-worktree-borrow" t t)
 (declare-function agent-workspace--repositories-check "agent-workspace-worktree-repositories" t t)
 (declare-function agent-workspace--repositories-gone-steps "agent-workspace-worktree-repositories" t t)
 (declare-function agent-workspace--repositories-held "agent-workspace-worktree-repositories" t t)
@@ -512,10 +518,16 @@ if any."
     (agent-workspace-agent-worktree agent)))
 
 (defun agent-workspace--worktree-for-session (agent)
-  "AGENT's worktree as its session starts: its folder.
-`agent-workspace-worktree-ensure''s.  Brought to its folder from another:
-what's open there closed first, opened again after (changed `moved', or
-`unmoved': it stays)."
+  "AGENT's worktree as its session starts: the folder it runs in.
+`agent-workspace-worktree-ensure''s, or one of yours it borrows
+\(`agent-workspace--borrow-enter'), its own there meanwhile."
+  (let ((own (agent-workspace--worktree-own-for-session agent)))
+    (or (agent-workspace--borrow-enter agent) own)))
+
+(defun agent-workspace--worktree-own-for-session (agent)
+  "AGENT's own worktree as its session starts: its folder.
+Brought there from another: what's open there closed first, opened again
+after (changed `moved', or `unmoved': it stays)."
   (if (not (agent-workspace--worktree-elsewhere-p agent))
       (agent-workspace-worktree-ensure agent)
     (let ((was (agent-workspace-agent-worktree agent))
@@ -878,10 +890,12 @@ agent/NAME).  Its branch slot set, said."
   "AGENT's branch slot as its worktree is (BRANCH: the one it's on, known).
 
 AGENT's branch slot as its worktree is (BRANCH: the one it's on, known),
-said to `agent-workspace-change-functions' (`branch') if it changed.  Off
+or the one of yours it works in (`agent-workspace-agent-folder'), said to
+`agent-workspace-change-functions' (`branch') if it changed.  Off
 agent/NAME, no longer held (see AT REST, AT MAIN'S TIP)."
-  (when-let* ((dir (agent-workspace--worktree-live agent)))
-    (let ((branch (or branch (agent-workspace--worktree-head dir))))
+  (when-let* ((dir (agent-workspace--folder-live agent)))
+    (let ((branch (or (and (equal dir (agent-workspace-agent-worktree agent)) branch)
+                      (agent-workspace--worktree-head dir))))
       (unless (equal branch (agent-workspace-agent-branch agent))
         (setf (agent-workspace-agent-branch agent) branch)
         ;; Back on agent/NAME later, the next session or turn start says
@@ -1018,8 +1032,8 @@ that agent is done there: no failure of AGENT's."
     (when-let* ((elsewhere (iter-yield-from (agent-workspace--branch-elsewhere-steps agent branch))))
       (let ((other (cdr elsewhere)))
         (unless other
-          (user-error "%s is checked out in %s" branch
-                      (abbreviate-file-name (directory-file-name (car elsewhere)))))
+          (user-error "%s" (iter-yield-from (agent-workspace--branch-yours-steps
+                                             (agent-workspace-agent-project agent) branch))))
         (when-let* ((why (iter-yield-from (agent-workspace--branch-held-steps other branch))))
           (user-error "%s" why))
         (iter-yield-from (agent-workspace--opening-steps other (agent-workspace--rest-steps other)))))
@@ -1085,14 +1099,21 @@ THAT CAN'T EDIT)."
 
 The steps putting AGENT's worktree on the branch of ISSUE, of TYPE, titled
 TITLE (`agent-workspace--issue-branch-for-steps'), made from the main
-checkout's branch if need be; none for it: at rest, on agent/NAME.  Then its
+checkout's branch if need be; none for it, or a worktree of yours that has it
+borrowed (worktree-borrow.el): at rest, on agent/NAME.  Then its
 worktrees of the other repositories ISSUE's labels name, on its branch
 there (worktree-repositories.el): each checked first, nothing changed if one
 can't be had."
   (let ((branch (iter-yield-from (agent-workspace--issue-branch-for-steps agent issue type title)))
         (project (agent-workspace-agent-project agent))
         (plan (iter-yield-from (agent-workspace--repositories-check agent issue type title))))
-    (cond (branch
+    (cond ((agent-workspace--borrow-for agent issue)
+           ;; Its own waits for it: as it is, if it holds work.
+           (unless (or (equal (agent-workspace--worktree-head (agent-workspace-agent-worktree agent))
+                              (agent-workspace-branch (agent-workspace-agent-name agent)))
+                       (iter-yield-from (agent-workspace--branch-blocker-steps agent)))
+             (iter-yield-from (agent-workspace--rest-steps agent))))
+          (branch
            (iter-yield-from (agent-workspace--branch-open-steps
                              agent branch (iter-yield-from (agent-workspace--main-branch-steps project)))))
           ((not (equal (agent-workspace--worktree-head (agent-workspace-agent-worktree agent))
@@ -1186,7 +1207,9 @@ changing for a turn that starts: it goes back to the one AGENT was on."
   "AGENT, ISSUE's branch opened for it, didn't get ISSUE: its worktree rests.
 In the background (`agent-workspace-rest'), its worktrees of other
 repositories tidied after.  As it is, if it isn't on that
-branch, holds changes not committed, or AGENT is in a turn."
+branch, holds changes not committed, or AGENT is in a turn.  A worktree of
+yours borrowed for ISSUE: no longer."
+  (agent-workspace--borrow-undo agent issue)
   (when-let* ((dir (agent-workspace--worktree-live agent))
               ((not (agent-workspace--in-turn-p agent)))
               ((not (equal (agent-workspace-agent-issue agent) issue)))
@@ -1384,7 +1407,9 @@ PROMPT's quiet mark taken."
 
 (defun agent-workspace--turn-branch-1 (agent prompt)
   "`agent-workspace--turn-branch' for AGENT's turn that starts, with PROMPT."
-  (when-let* ((dir (agent-workspace--worktree-live agent))
+  (when-let* (((agent-workspace--worktree-live agent))
+              ;; One of yours, borrowed: on its issue's branch, never moved.
+              (dir (agent-workspace--folder-live agent))
               (was (or (agent-workspace--opening-wait agent) t)))
     (condition-case err
         (let* ((project (agent-workspace-agent-project agent))

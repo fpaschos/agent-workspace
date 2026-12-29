@@ -345,6 +345,39 @@ out for such an agent: a reviewer reviews there.
 - An agent whose worktree has uncommitted changes can't take an issue: you're told which branch has them.
 - A branch it leaves holding nothing (a question answered, an investigation) is deleted.
 
+### Borrowing a worktree of yours
+
+Git has a branch checked out in one worktree at a time. When you give an issue (`t`, `c` on it, the Activity panel's
+`[Give it to ken]`) whose branch is in a worktree you made yourself, you're asked whether the agent may borrow that one:
+
+```
+feat/demo-a1b-lexer is checked out in ~/lexer, a worktree of yours, with 2 changes not committed.
+Let ada borrow it for demo-a1b? (y or n)
+```
+
+- **Yes:** its session starts in that folder, on that branch, the files as they are. The agent is told that the folder
+  is yours, and which changes there were yours before it came: it leaves them out of its commits.
+- **No:** nothing is given, nor made. You're told how to free the branch, in the echo area and the Activity panel:
+  `git -C ~/lexer switch --detach`, or `git worktree remove ~/lexer`. Give the issue again after that.
+
+The folder stays yours. It's never switched to another branch, moved, locked or removed: not when the issue is done or
+its branch merged, nor when the agent is renamed or forgotten. Its branch isn't deleted either, nor listed as the
+agent's among [the branches to merge](the-app.md#the-branches-to-merge); `d` and `M` on the agent take it.
+
+- It's borrowed for that issue. The agent's own worktree waits on `agent/ada` meanwhile, or as it is if it holds
+  uncommitted changes.
+- Once the issue leaves the agent (closed, handed on, given back), the folder is handed back, and the Activity panel
+  says so. A session still running there starts again, fresh, in the agent's own worktree as soon as it rests with
+  nothing typed or queued.
+- It lasts while the agent sleeps and wakes, and when Emacs starts again.
+- Switch the folder to another branch, or remove it, and the borrow is over: the agent's next session starts in its own
+  worktree, and the issue's branch is opened there as its next turn starts.
+
+Never borrowed, only told how to free the branch: your main checkout, a folder another agent still works in, and a
+worktree of [another repository](#its-worktrees-of-other-repositories). You're asked only when you give the issue in
+Emacs. The coordinator, `agent-workspace give` and an agent that [takes](command-line.md#take) an issue don't borrow:
+they give the same reason. So an issue handed on to another role waits until you free its branch.
+
 ### Its worktrees of other repositories
 
 A role whose work changes repositories besides the project lists them, each with the label that selects it
@@ -519,7 +552,8 @@ It keeps:
 - other packages' settings for the crew, by package (`"settings": {"telegram": {"threads": "on-demand"}}`): set by
   hand or by the package ([Lisp](lisp.md#the-saved-crew)), read with the rest and written back as they are, never
   run. The [options for scaling](#its-options-for-scaling) are there too, under `scaling`, and
-  [the coordinator's](#the-coordinators-options), under `coordinator`.
+  [the coordinator's](#the-coordinators-options), under `coordinator`;
+- the worktree of yours an agent [borrows](#borrowing-a-worktree-of-yours), and for which issue (`borrowed`).
 
 It doesn't keep an agent's session, state, issue or branch, nor an agent [made for one job](#made-for-one-job). Started
 again, its worktree is on the branch it was on.
@@ -608,8 +642,8 @@ It's in `crew.json`'s format, with the project's keys only:
   [scaling's options](#its-options-for-scaling) and [the coordinator's](#the-coordinators-options), which only you write
   there.
 
-An agent's `asleep`, `scaled` and `panels`, the monitors paused, and the layout's `selected` and `open` are each machine's: in
-the project's file, they're ignored.
+An agent's `asleep`, `scaled`, `panels` and `borrowed`, the monitors paused, and the layout's `selected` and `open` are
+each machine's: in the project's file, they're ignored.
 
 Your `crew.json` is read over it:
 

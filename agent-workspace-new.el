@@ -53,6 +53,7 @@
 (require 'agent-workspace-core)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--borrow-ask "agent-workspace-worktree-borrow")
 (declare-function agent-workspace--branch-p "agent-workspace-worktree")
 (declare-function agent-workspace--check-room "agent-workspace-roles")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
@@ -680,7 +681,9 @@ made for it); MORE (a prefix argument): its model, permission mode and
 colour too.  ROLE is offered first.  ISSUE (with its TITLE, TYPE): the
 issue it's for, its first message (no crews offered).  ISSUE is claimed,
 its worktree made, in the background, its session starts, then it waits
-for you.  Return it (ISSUE another's, its worktree not made: said, and
+for you.  ISSUE's branch checked out in a worktree of yours: you're asked
+first whether the agent may borrow that one for it (worktree-borrow.el); no:
+nothing is made.  Return it (ISSUE another's, its worktree not made: said, and
 it's gone).  For one job picked: its role is asked, its name, then its job,
 its first message; it leaves once that's done (once.el).  A worker
 picked: its name, and with MORE its colour; it takes the role of each
@@ -693,9 +696,10 @@ crew picked: the crew as it is saved in .agent-workspace/crew.json
   (let ((project (agent-workspace-project)))
     (when-let* ((reason (agent-workspace-no-crew-reason)))
       (user-error "No crew here: %s" reason))
-    (let ((picked (if issue
-                      (agent-workspace-read-role project role)
-                    (agent-workspace-read-role-or-crew project role))))
+    (let* ((borrow (and issue (agent-workspace--borrow-ask project issue type title)))
+           (picked (if issue
+                       (agent-workspace-read-role project role)
+                     (agent-workspace-read-role-or-crew project role))))
       (cond
        ((eq picked 'save) (agent-workspace-crew-save-project project))
        ((eq (car-safe picked) 'crew)
@@ -717,7 +721,7 @@ crew picked: the crew as it is saved in .agent-workspace/crew.json
                (more (and more (agent-workspace--read-more project role)))
                (job (and once (agent-workspace--read-job name))))
           (apply #'agent-workspace-coordinator-add project role
-                 :name name :issue issue :issue-title title :issue-type type
+                 :name name :issue issue :issue-title title :issue-type type :borrow borrow
                  :once once :prompt job :then #'agent-workspace--new-made
                  more)))))))
 

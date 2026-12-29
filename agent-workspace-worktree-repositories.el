@@ -74,6 +74,9 @@
 (require 'agent-workspace-core)
 (require 'agent-workspace-worktree)
 
+(declare-function agent-workspace--borrow-for "agent-workspace-worktree-borrow")
+(declare-function agent-workspace--branch-yours-steps "agent-workspace-worktree-borrow" t t)
+(declare-function agent-workspace--change-file "agent-workspace-worktree-borrow")
 (declare-function agent-workspace--folder-command "agent-workspace-background")
 (declare-function agent-workspace--flow-bd "agent-workspace-flow-prompt")
 (declare-function agent-workspace-send "agent-workspace-session")
@@ -375,8 +378,7 @@ See `agent-workspace--repositories-blocker'."
         (cond
          ((not holder) nil)
          ((not other)
-          (format "%s of %s is checked out in %s" branch repository
-                  (abbreviate-file-name (directory-file-name holder))))
+          (iter-yield-from (agent-workspace--branch-yours-steps path branch repository)))
          (t (iter-yield-from (agent-workspace--repository-held item holder other)))))))))
 
 (iter-defun agent-workspace--repository-lock-steps (repository dir reason)
@@ -740,24 +742,30 @@ CHANGES: non-nil once it's known to have left changes not committed.")
 
 (iter-defun agent-workspace--issue-changes-steps (agent issue &optional holds)
   "The steps finding what AGENT hasn't committed on ISSUE's branch.
-In its worktree, then in those of other repositories: (DIR . FILES) for each
-that has some, FILES as git names them.  HOLDS: AGENT has ISSUE, so its own
-worktree counts whatever its branch, as those of others on none."
+In the folder it works in, then in those of other repositories: (DIR .
+FILES) for each that has some, FILES as git names them.  HOLDS: AGENT has
+ISSUE, so its own worktree counts whatever its branch, as those of others on
+none.  In a worktree of yours it borrows, not what you had there as it was
+borrowed."
   (let ((on-p (lambda (branch) (and branch (agent-workspace--issue-branch-p branch issue))))
         (own (agent-workspace--worktree-live agent))
+        (borrow (agent-workspace--borrow-for agent issue))
         (dirs nil))
-    (when (and own (or holds (funcall on-p (agent-workspace--worktree-head own))))
-      (push own dirs))
+    (cond (borrow (push (plist-get borrow :dir) dirs))
+          ((and own (or holds (funcall on-p (agent-workspace--worktree-head own))))
+           (push own dirs)))
     (dolist (worktree (agent-workspace-agent-repositories agent))
       (let ((branch (plist-get worktree :branch)))
         (when (or (funcall on-p branch) (and holds (not branch)))
           (push (plist-get worktree :worktree) dirs))))
     (let ((found nil))
       (dolist (dir (nreverse dirs))
-        (when-let* ((lines (iter-yield-from (agent-workspace--changes-steps dir))))
-          ;; " M lexer.el", the first without its space; "?? notes/".
-          (push (cons dir (mapcar (lambda (line) (replace-regexp-in-string "\\`[ MTADRCU?!]\\{1,2\\} +" "" line)) lines))
-                found)))
+        (when-let* ((files (mapcar #'agent-workspace--change-file
+                                   (iter-yield-from (agent-workspace--changes-steps dir))))
+                    (files (if (equal dir (plist-get borrow :dir))
+                               (seq-difference files (plist-get borrow :changes))
+                             files)))
+          (push (cons dir files) found)))
       (nreverse found))))
 
 (defun agent-workspace--issue-changes-text (changes)
