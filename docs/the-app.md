@@ -55,12 +55,15 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
   needs a person. Grouped by their state: the step they're at, whichever their flow, or `to do` for a `human` one at no
   step of yours. Each group's heading has its name and how many issues it has. The steps with the fewest left to the end
   of their flow come first (`approve` before `approve-fix`), those with as many left by name, and `to do` last. The
-  order doesn't depend on the issues, so a group keeps its place. In each group, the one that came to wait for you last
-  is first. Each is marked `◆`, with how long it has waited on its right: `2h`. That's since it came to the step, or got
-  the label (since it was created, if its history doesn't say). Until its history is read, it's `…`, and the issue is
-  last in its group. `x` moves one at a step
-  [on](#moving-an-issue-on-from-a-step-of-yours). One that another open issue blocks is under Blocked until that one is
-  closed. One an agent holds, asking you, is under In progress.
+  order doesn't depend on the issues, so a group keeps its place.
+  - In each group, by epic, under the same headings as in the lists below, the most urgent first. In an epic, that's by
+    priority, then the one that came to wait for you last. The epics go by their first issue, and so does `no epic`,
+    which isn't always last here. A group whose issues have no open epic has no epics' headings.
+  - Each issue is marked `◆`, with `P0` or `P1` and how long it has waited on its right: `P0 2h`. That's since it came
+    to the step, or got the label (since it was created, if its history doesn't say). Until its history is read, it's
+    `…`, and the issue comes after the others of its priority.
+  - `x` moves one at a step [on](#moving-an-issue-on-from-a-step-of-yours). One that another open issue blocks is under
+    Blocked until that one is closed. One an agent holds, asking you, is under In progress.
 - **In progress, Ready and Blocked:** the three work the same way. Each shows its heading and count, `(0)` and nothing
   under it with no issues.
   - Grouped by the role they're for (a role whose labels they have), whoever has them, in the roles' order. Each role's

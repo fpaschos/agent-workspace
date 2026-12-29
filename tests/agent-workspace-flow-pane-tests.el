@@ -410,6 +410,133 @@ the last time, else since it was created; at a step of yours too, the step's."
                              (plist-get (agent-workspace--flow-pane-figures-of project) :waiting))
                      '("h-3" "p-4" "p-3"))))))
 
+(defun agent-workspace-test-flow-pane--urgent ()
+  "Issues that wait for you at open and to do, of two epics and of none."
+  (let ((issue #'agent-workspace-test-flow-pane--issue)
+        (open "flow:ticket step:open"))
+    (list (funcall issue "e-1" "open" "" 'issue_type "epic" 'title "Lexer: its faults")
+          (funcall issue "e-2" "open" "" 'issue_type "epic" 'title "The parser")
+          (funcall issue "a-1" "blocked" open 'parent "e-1" 'priority 3)
+          (funcall issue "a-2" "blocked" open 'parent "e-1")
+          (funcall issue "a-3" "blocked" open 'parent "e-1" 'priority 1)
+          (funcall issue "a-4" "blocked" open 'parent "e-1")
+          (funcall issue "b-1" "blocked" open 'parent "e-2")
+          (funcall issue "n-1" "blocked" open 'priority 0)
+          (funcall issue "n-2" "blocked" open)
+          (funcall issue "h-1" "open" "human" 'parent "e-1")
+          (funcall issue "h-2" "open" "human"))))
+
+(defun agent-workspace-test-flow-pane--urgent-histories ()
+  "When each of `agent-workspace-test-flow-pane--urgent' came to wait."
+  (append
+   (cl-loop for (id . minutes) in '(("a-1" . 1) ("a-2" . 50) ("a-3" . 120) ("a-4" . 20) ("b-1" . 5)
+                                    ("n-1" . 60) ("n-2" . 2))
+            collect (cons id (agent-workspace-test-flow-pane--history
+                              `(,minutes "sam" created "+flow:ticket" "+step:open"))))
+   (cl-loop for (id . minutes) in '(("h-1" . 9) ("h-2" . 3))
+            collect (cons id (agent-workspace-test-flow-pane--history `(,minutes "sam" created "+human"))))))
+
+(ert-deftest agent-workspace-flow-pane/the-list-s-by-epic-the-most-urgent-first ()
+  "Each group by epic, under their headings with their counts; in an epic by
+priority, then the most recent first; the epics by their first issue, no epic
+too, first or last.  P0 and P1 before the time, no other priority.  A group
+with no epic: no such headings."
+  (agent-workspace-test-flow-pane "list-urgent"
+    (agent-workspace-test-flow-pane--crew)
+    (agent-workspace-open t)
+    (setq histories (agent-workspace-test-flow-pane--urgent-histories))
+    (let ((issues (agent-workspace-test-flow-pane--urgent)))
+      (should (equal (agent-workspace-test-flow-pane--listed project issues)
+                     '("open 7"
+                       "no epic 2" "◆ t n-1 Title of n-1 P0 1h" "◆ t n-2 Title of n-2 2m"
+                       "e e-1 Lexer: its faults 4" "◆ t a-3 Title of a-3 P1 2h" "◆ t a-4 Title of a-4 20m"
+                       "◆ t a-2 Title of a-2 50m" "◆ t a-1 Title of a-1 1m"
+                       "e e-2 The parser 1" "◆ t b-1 Title of b-1 5m"
+                       "to do 2"
+                       "no epic 1" "◆ t h-2 Title of h-2 3m"
+                       "e e-1 Lexer: its faults 1" "◆ t h-1 Title of h-1 9m")))
+      ;; As urgent: the epic of the newest first, no epic last if it's the oldest.
+      (should (equal (agent-workspace-test-flow-pane--listed
+                      project (cons (agent-workspace-test-flow-pane--issue "n-1" "blocked" "flow:ticket step:open")
+                                    (seq-filter (lambda (issue) (member (alist-get 'id issue) '("e-1" "e-2" "a-4" "b-1")))
+                                                issues)))
+                     '("open 3" "e e-2 The parser 1" "◆ t b-1 Title of b-1 5m"
+                       "e e-1 Lexer: its faults 1" "◆ t a-4 Title of a-4 20m"
+                       "no epic 1" "◆ t n-1 Title of n-1 1h")))
+      (should (equal (agent-workspace-test-flow-pane--listed
+                      project (seq-filter (lambda (issue) (member (alist-get 'id issue) '("n-1" "n-2" "h-2"))) issues))
+                     '("open 2" "◆ t n-1 Title of n-1 P0 1h" "◆ t n-2 Title of n-2 2m"
+                       "to do 1" "◆ t h-2 Title of h-2 3m"))))))
+
+(ert-deftest agent-workspace-flow-pane/the-list-s-urgent-ones-not-known-since-when ()
+  "Their histories not read yet: by priority all the same, … after P0 or P1."
+  (agent-workspace-test-flow-pane "list-urgent-held"
+    (agent-workspace-test-flow-pane--crew)
+    (agent-workspace-open t)
+    (setq held t)
+    (should (equal (agent-workspace-test-flow-pane--listed project (agent-workspace-test-flow-pane--urgent))
+                   '("open 7"
+                     "no epic 2" "◆ t n-1 Title of n-1 P0 …" "◆ t n-2 Title of n-2 …"
+                     "e e-1 Lexer: its faults 4" "◆ t a-3 Title of a-3 P1 …" "◆ t a-2 Title of a-2 …"
+                     "◆ t a-4 Title of a-4 …" "◆ t a-1 Title of a-1 …"
+                     "e e-2 The parser 1" "◆ t b-1 Title of b-1 …"
+                     "to do 2"
+                     "e e-1 Lexer: its faults 1" "◆ t h-1 Title of h-1 …"
+                     "no epic 1" "◆ t h-2 Title of h-2 …")))))
+
+(ert-deftest agent-workspace-flow-pane/the-list-s-urgent-one-as-drawn ()
+  "P0 and P1 in the other lists' colours, the time in its own; 2 columns
+further in under an epic's heading; a long title wrapped clear of both."
+  (agent-workspace-test-flow-pane "list-urgent-drawn"
+    (cl-flet ((rows (priority)
+                (agent-workspace--issue-lines
+                 project (list :id "p-1" :title "A title long enough to need two rows" :type "task" :status 'yours
+                               :priority priority :waited "12m")
+                 40 2)))
+      (pcase-dolist (`(,priority ,label ,face) '((0 "P0" error) (1 "P1" warning)))
+        (let ((row (car (rows priority))))
+          (should (string-prefix-p "   ◆  t p-1 A title long enough" row))
+          (should (string-match (concat "[^ ] +" label " 12m *\\'") row))
+          (should (eq (get-text-property (string-search label row) 'face row) face))
+          (should (eq (get-text-property (string-search "12m" row) 'face row) 'shadow))))
+      (should (equal (mapcar (lambda (line) (string-trim (substring-no-properties line))) (cdr (rows 0)))
+                     '("to need two rows")))
+      (should-not (string-search "P2" (car (rows 2)))))))
+
+(ert-deftest agent-workspace-flow-pane/the-list-s-epics-headings ()
+  "An epic's heading under two states: drawn again, the cursor stays on the
+one it was on; j and k go over them; RET, and a click on its id, read the
+epic."
+  (agent-workspace-test-flow-pane "list-headings"
+    (agent-workspace-test-flow-pane--crew)
+    (agent-workspace-open t)
+    (setq histories (agent-workspace-test-flow-pane--urgent-histories))
+    (agent-workspace-test-flow-pane--listed project (agent-workspace-test-flow-pane--urgent))
+    (with-current-buffer (agent-workspace--issues-buffer project)
+      (let ((window (get-buffer-window (current-buffer) t))
+            (lines nil) (read nil))
+        (goto-char (point-min))
+        (while (not (eobp))
+          (when (equal (plist-get (get-text-property (point) 'agent-workspace-epic) :id) "e-1")
+            (push (line-number-at-pos) lines))
+          (forward-line 1))
+        (should (= (length lines) 2))
+        (cl-letf (((symbol-function 'agent-workspace--reader-show) (lambda (_ id &rest _) (push id read))))
+          (dolist (line lines)
+            (goto-char (point-min))
+            (forward-line (1- line))
+            (set-window-point window (point))
+            (agent-workspace--issues-redraw project)
+            (should (= (line-number-at-pos) line))
+            (agent-workspace-issue-open)
+            (search-forward "e-1")
+            (agent-workspace--issues-follow (get-text-property (1- (point)) 'agent-workspace-issues-link))))
+        (should (equal read '("e-1" "e-1" "e-1" "e-1")))
+        (agent-workspace--issues-goto-id "n-2")
+        (pcase-dolist (`(,step . ,id) '((1 . "a-3") (-1 . "n-2") (5 . "b-1") (1 . "h-2") (1 . "h-1")))
+          (agent-workspace-issue-next step)
+          (should (equal (plist-get (get-text-property (point) 'agent-workspace-issue) :id) id)))))))
+
 (ert-deftest agent-workspace-flow-pane/the-list-s-groups-keep-their-places ()
   "Steps of the same name in two flows, one group; one whose time isn't known
 yet last in its group, in its place once its history is read, the cursor kept
