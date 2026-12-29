@@ -542,7 +542,7 @@ nothing on it moves an issue.
 | Mouse or key, on the chart | Action |
 |---|---|
 | Drag | Move it |
-| Pinch, or `Ctrl`+wheel | Zoom at the pointer |
+| Pinch, or `Ctrl`+wheel (`Cmd`+wheel on macOS) | Zoom at the pointer |
 | `+` / `-` / `0` | Zoom in / zoom out / show all of it |
 | `h` / `j` / `k` / `l` | Move left / down / up / right, while there's more to see that way. At its edge, `j` goes on to the next line |
 | Click on a flow's title, or its folded box | Fold it, or unfold it |
