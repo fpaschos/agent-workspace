@@ -434,6 +434,39 @@ back to it."
                   (setq queue (append queue (list target))))))))))
     (nreverse reached)))
 
+(defun agent-workspace--flow-left (flow job)
+  "How many steps are left after JOB to the end of FLOW, the fewest.
+By the outcomes that lead on: one that closes the issue early (approve-fix's
+rejected: end) isn't the flow's end while another leads on.  Of the ticket
+flow's build, 3: review, approve, publish.  nil if they only lead round."
+  (let ((at (list job))
+        (seen nil)
+        (left 0)
+        (end nil))
+    (while (and at (not end))
+      (let ((nexts (mapcar (lambda (job)
+                             (seq-mapcat (pcase-lambda (`(,_ ,does . ,targets)) (and (eq does 'on) targets))
+                                         (agent-workspace--flow-ways flow job)))
+                           at)))
+        (if (memq nil nexts)
+            (setq end left)
+          (setq seen (append at seen)
+                at (seq-difference (seq-uniq (apply #'append nexts)) seen)
+                left (1+ left)))))
+    end))
+
+(defun agent-workspace--flow-yours-order (project)
+  "The names of the steps of yours in PROJECT's flows, in their order.
+Those with the fewest steps left to the end of their flow first
+\(`agent-workspace--flow-left'), as many left by name; a name in several
+flows once, where the fewest are left: (\"approve\" \"approve-fix\")."
+  (let ((steps (cl-loop for (_ . flow) in (agent-workspace-flows project)
+                        append (cl-loop for (job . spec) in (plist-get flow :jobs)
+                                        when (equal (plist-get spec :role) "user")
+                                        collect (cons job (or (agent-workspace--flow-left flow job)
+                                                              most-positive-fixnum))))))
+    (seq-uniq (mapcar #'car (seq-sort-by #'cdr #'< (seq-sort-by #'car #'string< steps))))))
+
 (defun agent-workspace--flow-before-p (flow job other)
   "Non-nil if FLOW's JOB comes before OTHER, by what they need."
   (let ((queue (copy-sequence (plist-get (agent-workspace--flow-job flow other) :needs)))

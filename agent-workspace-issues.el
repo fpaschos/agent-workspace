@@ -30,10 +30,11 @@
 ;; issue prefix (pbk.196 for doom-pbk.196): first those that wait for you,
 ;; when there are any (at a step of yours that nobody holds, or labelled
 ;; human, bd's label for work that needs a person; not one another open issue
-;; blocks): one list, the longest wait first, each its step and for how long
-;; (from its history, which flow-pane.el reads); in progress (grouped by the
-;; role of the agent on it, each with its avatar; somebody not in the crew's,
-;; by the role its labels are for), ready (grouped by the role they're for: a
+;; blocks), grouped by their state (their step, those nearest the end of their
+;; flow first; to do, at none, last), the most recent first in each, each for
+;; how long (from its history, which flow-pane.el reads); in progress (grouped
+;; by the role of the agent on it, each with its avatar; somebody not in the
+;; crew's, by the role its labels are for), ready (grouped by the role they're for: a
 ;; role whose labels they have; a role nobody in the crew has, flagged),
 ;; blocked (by what; grouped by the role they're for too), deferred (when
 ;; there are any), done today (who, when).  In progress, ready and blocked,
@@ -71,8 +72,8 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--flow-missing "agent-workspace-flows")
 (declare-function agent-workspace--flow-yours "agent-workspace-flows")
+(declare-function agent-workspace--flow-yours-order "agent-workspace-flows")
 (declare-function agent-workspace--flow-pane-for "agent-workspace-flow-pane")
-(declare-function agent-workspace--flow-pane-longest-first "agent-workspace-flow-pane")
 (declare-function agent-workspace--flow-pane-read-yours "agent-workspace-flow-pane")
 (declare-function agent-workspace--flow-pane-yours-since "agent-workspace-flow-pane")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
@@ -658,21 +659,37 @@ before the rest."
     (cond ((< m 1) "now") ((< m 60) (format "%dm" m)) (t (format "%dh" (/ m 60))))))
 
 (defun agent-workspace--issues-yours (project data)
-  "DATA's issues that wait for you in PROJECT, the longest first.
-Each with :since, when it came to its step, or got the label human (nil: not
-known yet), and :waited, how long ago that is, in words: \"2h\"."
-  (let ((now (float-time)))
-    (mapcar (lambda (issue) (append (list :waited (agent-workspace--flow-pane-for issue now t)) issue))
-            (agent-workspace--flow-pane-longest-first
-             (mapcar (lambda (issue)
-                       (append (list :since (agent-workspace--flow-pane-yours-since project issue)) issue))
-                     (plist-get data :yours))))))
+  "DATA's issues that wait for you in PROJECT, by state: ((STATE ISSUE...)...).
+STATE: the step of yours they're at (\"approve\"), in the order of
+`agent-workspace--flow-yours-order', whatever the issues; \"to do\", those at
+none, last.  In each, the last that came to wait first, those not known since
+when last.  Each issue with :since, when it came to its step, or got the label
+human (nil: not known yet), and :waited, how long ago that is, in words:
+\"2h\"."
+  (when-let* ((yours (plist-get data :yours)))
+    (let* ((now (float-time))
+           (groups (seq-group-by (lambda (issue) (plist-get issue :step))
+                                 (mapcar (lambda (issue)
+                                           (let ((issue (append (list :since (agent-workspace--flow-pane-yours-since
+                                                                              project issue))
+                                                                issue)))
+                                             (append (list :waited (agent-workspace--flow-pane-for issue now t)) issue)))
+                                         yours)))
+           ;; A step no longer in the flows (their files changed since the
+           ;; fetch), after the others.
+           (steps (seq-uniq (append (agent-workspace--flow-yours-order project)
+                                    (sort (seq-filter #'stringp (mapcar #'car groups)) #'string<)))))
+      (cl-loop for step in (append steps '(human))
+               for issues = (cdr (assoc step groups))
+               when issues
+               collect (cons (if (stringp step) step "to do")
+                             (seq-sort-by (lambda (issue) (or (plist-get issue :since) 0)) #'> issues))))))
 
 (defun agent-workspace--issues-yours-times (project data)
   "How long DATA's issues that wait for you in PROJECT have, as they're drawn.
-\((ID . WAITED)...), the longest first."
+\((ID . WAITED)...), in the list's order."
   (mapcar (lambda (issue) (cons (plist-get issue :id) (plist-get issue :waited)))
-          (agent-workspace--issues-yours project data)))
+          (seq-mapcat #'cdr (agent-workspace--issues-yours project data))))
 
 (defun agent-workspace--issues-yours-look (buffer)
   "BUFFER's issue list drawn again if how long one waits for you changed.
@@ -728,9 +745,8 @@ kept); its type (`agent-workspace-type-glyph', a column of its own), its
 id (a link: a click reads it), its title without the lead it shares with
 its epic's (:lead): \" ▌A f p-1 Fix the parser\"; on the right, in
 progress, the name of one not in the crew; waiting for you (◆ in place of
-the avatar), its step and for how long (\"approve · 2h\", \"to do · 1h\"
-at no step); else what blocks it (their ids links too), its priority, or
-when it was done; before that, the flow's
+the avatar), for how long (\"2h\"); else what blocks it (their ids links
+too), its priority, or when it was done; before that, the flow's
 glyph, in the warning face, if it's in none of its project's flows
 \(:no-flow, why: said under the mouse); its title on
 `agent-workspace-issues-title-rows' rows at most, each after
@@ -751,9 +767,8 @@ out of its id and its blockers' (`agent-workspace--short-id')."
          (right (pcase status
                   ('in_progress (if agent ""
                                   (propertize (or (plist-get issue :assignee) "") 'face 'shadow)))
-                  ('yours (propertize (format "%s · %s" (if (stringp (plist-get issue :step)) (plist-get issue :step) "to do")
-                                              (plist-get issue :waited))
-                                      'face 'shadow))
+                  ;; Under its state's heading already.
+                  ('yours (propertize (plist-get issue :waited) 'face 'shadow))
                   ;; Under BLOCKED already: only what blocks it.
                   ('blocked (mapconcat (lambda (id) (agent-workspace--issues-id-link id prefix 'shadow))
                                        (plist-get issue :blocked-by) " "))
@@ -806,8 +821,9 @@ their order."
 
 (defun agent-workspace--issues-lines (project data width &optional folded)
   "PROJECT's issue list's lines from DATA, WIDTH wide:
-each carrying its issue (and its agent).  WAITING FOR YOU, if any do, is one
-list, the longest wait first.  IN PROGRESS, READY and BLOCKED
+each carrying its issue (and its agent).  WAITING FOR YOU, if any do, is
+grouped by state (`agent-workspace--issues-yours'), each group under its
+heading, \"approve  2\", the most recent first.  IN PROGRESS, READY and BLOCKED
 are grouped by role, in the roles' order, each group under its heading
 \(carrying its role): \"⚙ builders  2\"; the role the issue's labels are
 for (:role), but in progress, first the role of the agent on it, the
@@ -896,8 +912,10 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
       (if-let* ((error (plist-get data :error)))
           (note error)
         (when-let* ((yours (agent-workspace--issues-yours project data)))
-          (when (head 'yours "WAITING FOR YOU" (length yours))
-            (mapc #'add yours))
+          (when (head 'yours "WAITING FOR YOU" (length (plist-get data :yours)))
+            (pcase-dolist (`(,state . ,issues) yours)
+              (role-head nil (length issues) state)
+              (mapc #'add issues)))
           (push "" lines))
         (let ((doing (plist-get data :doing)))
           (when (head 'doing "IN PROGRESS" (length doing))

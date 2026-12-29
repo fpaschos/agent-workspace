@@ -52,9 +52,13 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
 
 - **Waiting for you:** what only you can move forward, at the top, and not there with none. The issues at a
   [step of yours](working-together.md#flows) that no agent holds, and those labelled `human`, bd's label for work that
-  needs a person. One list, the longest wait first, each marked `◆`, with its step (`to do` for a `human` one at no step
-  of yours) and how long it has waited on its right: `approve · 2h`. That's since it came to the step, or got the label
-  (since it was created, if its history doesn't say), and `…` until its history is read. `x` moves one at a step
+  needs a person. Grouped by their state: the step they're at, whichever their flow, or `to do` for a `human` one at no
+  step of yours. Each group's heading has its name and how many issues it has. The steps with the fewest left to the end
+  of their flow come first (`approve` before `approve-fix`), those with as many left by name, and `to do` last. The
+  order doesn't depend on the issues, so a group keeps its place. In each group, the one that came to wait for you last
+  is first. Each is marked `◆`, with how long it has waited on its right: `2h`. That's since it came to the step, or got
+  the label (since it was created, if its history doesn't say). Until its history is read, it's `…`, and the issue is
+  last in its group. `x` moves one at a step
   [on](#moving-an-issue-on-from-a-step-of-yours). One that another open issue blocks is under Blocked until that one is
   closed. One an agent holds, asking you, is under In progress.
 - **In progress:** grouped by the role of the agent on it, which says the step the issue is at, then by epic, as under

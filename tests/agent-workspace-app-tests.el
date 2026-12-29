@@ -2064,7 +2064,7 @@ says nothing."
                        (:blocked "y-1" "y-5" "y-6" "b-1") (:deferred "y-8")))))))
 
 (ert-deftest agent-workspace-app/the-issues-that-wait-for-you-drawn ()
-  "WAITING FOR YOU first, flat, ◆ before each; the keys on it as on the
+  "WAITING FOR YOU first, by step, ◆ before each; the keys on it as on the
 others: j and k, RET, n and p in the reader, TAB; folded as the app opens if
 `agent-workspace-issues-folded' says; nothing waiting, no section."
   (agent-workspace-test-app "yours-drawn"
@@ -2086,8 +2086,8 @@ others: j and k, RET, n and p in the reader, TAB; folded as the app opens if
           (should (eq (at) 'yours))
           (agent-workspace-issue-fold)
           (should (equal (agent-workspace-test-app--heading 'yours) "▾ WAITING FOR YOU (4)"))
-          (should (string-match-p "◆ +· y-1 Approve it +approve · … *\n +◆ +· y-2 Open it +open · … *\n\
- +◆ +· y-3 Buy it +to do · … *\n +◆ +· y-4 Sign it +⇶ +to do · … *\n\n +▾ IN PROGRESS"
+          (should (string-match-p "(4)\n  approve  1\n +◆ +· y-1 Approve it +… *\n  open  1\n +◆ +· y-2 Open it +… *\n\
+  to do  2\n +◆ +· y-3 Buy it +… *\n +◆ +· y-4 Sign it +⇶ +… *\n\n +▾ IN PROGRESS"
                                   (buffer-substring-no-properties (point-min) (point-max))))
           (agent-workspace--issues-goto-section 'yours)
           (pcase-dolist (`(,key . ,id) '(("j" . "y-1") ("j" . "y-2") ("k" . "y-1")))

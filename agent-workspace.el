@@ -447,8 +447,8 @@ itself, waking one does."
 ;; more). The first time, the stage is empty: c makes an agent, or a crew (see
 ;; CREWS). Two columns: - the issues
 ;; (agent-workspace-issues.el), on the left: those that wait for you, when
-;; there are any, the longest first; in progress by the role of the
-;; agent on it (each with its agent),
+;; there are any, by the step they're at, the most recent first in each; in
+;; progress by the role of the agent on it (each with its agent),
 ;; ready by the role they're for then by epic (its heading, its issues under
 ;; it, those of none last), blocked, deferred, done today, each its type
 ;; before its id (its icon, `agent-workspace-issue-types'; its first letter in

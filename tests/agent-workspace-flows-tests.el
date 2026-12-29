@@ -733,6 +733,39 @@ with its line, its flow left out."
      (should-not (assoc "change" (agent-workspace-flows project)))
      (should (string-search "change.yml:6: " (format "%S" (agent-workspace-flow-problems project)))))))
 
+(ert-deftest agent-workspace-flows/the-steps-of-yours-in-order ()
+  "The fewest steps left to the end of their flow first, by the outcomes that
+lead on: not one that closes the issue early, nor one that sends it back; as
+many left, by name; a name in two flows once, where the fewest are left; an
+agent's step of that name aside, one that only leads round last."
+  (agent-workspace-test-flows
+      '(("ticket" :name "ticket"
+         :jobs (("approve-fix" :role "user" :outcomes (("approved" . continue) ("rejected" . end)))
+                ("build" :needs ("approve-fix") :role "builder" :outcomes (("done" . continue)))
+                ("review" :needs ("build") :role "reviewer"
+                 :outcomes (("ok" goto "merge") ("ask" . continue) ("changes" rerun "build")))
+                ("approve" :needs ("review") :role "user"
+                 :outcomes (("approved" . continue) ("changes" rerun "build") ("dropped" . end)))
+                ("merge" :needs ("approve") :role "user" :outcomes (("merged" . end) ("changes" rerun "build")))))
+        ("small" :name "small"
+         :jobs (("accept" :role "user" :outcomes (("done" . continue)))
+                ("approve-fix" :needs ("accept") :role "user" :outcomes (("done" . continue)))
+                ("check" :needs ("approve-fix") :role "user" :outcomes (("done" . continue)))
+                ("review" :needs ("check") :role "user" :outcomes (("filed" flow ("ticket" "build"))))))
+        ("round" :name "round"
+         :jobs (("ask" :role "user" :outcomes (("done" . continue)))
+                ("again" :needs ("ask") :role "user" :outcomes (("done" goto "ask"))))))
+    (let ((flows (agent-workspace-flows "/p/")))
+      (cl-flet ((left (flow job) (agent-workspace--flow-left (cdr (assoc flow flows)) job)))
+        (should (equal (mapcar (lambda (job) (left "ticket" job)) '("approve-fix" "build" "review" "approve" "merge"))
+                       '(3 2 1 1 0)))
+        (should (equal (left "small" "approve-fix") 2))
+        (should-not (left "round" "ask"))))
+    (should (equal (agent-workspace--flow-yours-order "/p/")
+                   '("merge" "review" "approve" "check" "approve-fix" "accept" "again" "ask"))))
+  (agent-workspace-test-flows nil
+    (should-not (agent-workspace--flow-yours-order "/p/"))))
+
 (ert-deftest agent-workspace-flows/how-a-new-issue-is-filed ()
   "Its labels and status at each step it may start at: step: only when its
 role's label doesn't say which, blocked at a step of the user's."
