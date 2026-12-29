@@ -44,6 +44,7 @@
   (require 'agent-workspace-worktree-borrow)
   (require 'agent-workspace-worktree-repositories)
   (require 'agent-workspace-session)
+  (require 'agent-workspace-place)
   (require 'agent-workspace-background)
   (require 'agent-workspace-roles)
   (require 'agent-workspace-crews)

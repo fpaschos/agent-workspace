@@ -67,6 +67,8 @@
 ;;                                   each LABEL: PATH: an issue labelled
 ;;                                   LABEL gets its agent a worktree of PATH
 ;;                                   (worktree-repositories.el); a YAML list too
+;;   runs-on: heavy                  its agents run on another machine, one with
+;;                                   this label, never here (place.el); none: here
 ;;   icon: md-hammer ⚙               a nerd icon (GUI), a glyph (terminal)
 ;;   colour: blue                    its agents' colour, while it's free
 ;;   ---
@@ -91,11 +93,11 @@
 ;; letter then lowercase letters, digits or -, a name: not its file's, a
 ;; tools or deny entry not Tool or Tool(pattern), a mode, max or colour not
 ;; one there is, a leads neither true nor false, a repositories item not
-;; LABEL: PATH, or two of them in folders of the same name.  Warnings: an
-;; unknown key, a key given twice, a model not one there is, an icon no nerd
-;; icon, a tools or deny {word} not a placeholder, or {worktree:NAME} naming
-;; none of its repositories, a tool both allowed and denied, no
-;; instructions, a talks-to, spawns, hands-to or returns-to naming no role
+;; LABEL: PATH, or two of them in folders of the same name, a runs-on not
+;; one label.  Warnings: an unknown key, a key given twice, a model not one
+;; there is, an icon no nerd icon, a tools or deny {word} not a placeholder,
+;; or {worktree:NAME} naming none of its repositories, a tool both allowed
+;; and denied, no instructions, a talks-to, spawns, hands-to or returns-to naming no role
 ;; of the project's (or its own).  M-x agent-workspace-check-roles lists them all.
 
 ;;; Code:
@@ -132,8 +134,11 @@ They replace the project's and the starters of the same name."
 
 (defconst agent-workspace--role-keys
   '("name" "description" "kind" "tools" "deny" "model" "mode" "labels" "talks-to" "spawns" "hands-to"
-    "returns-to" "max" "leads" "repositories" "icon" "colour" "color")
+    "returns-to" "max" "leads" "repositories" "runs-on" "icon" "colour" "color")
   "A role file's keys (color as Claude Code's agents spell it).")
+
+(defconst agent-workspace--runs-on-regexp "\\`[A-Za-z0-9][A-Za-z0-9._-]*\\'"
+  "A machine's label, as a role's runs-on: names it, and a flow's.")
 
 (defvar agent-workspace--roles-quiet nil
   "Non-nil:
@@ -467,6 +472,11 @@ spawns, hands-to and returns-to: ((KEY (ITEM . LINE)...)...)."
                     ((or "true" "yes") (setq role (plist-put role :leads t)))
                     ((or "false" "no"))
                     (_ (problem 'error n "leads %s: true or false" value))))
+                 ;; An error: ignored, its agents would run here.
+                 ("runs-on"
+                  (if (string-match-p agent-workspace--runs-on-regexp value)
+                      (setq role (plist-put role :runs-on value))
+                    (problem 'error n "runs-on %s: one machine's label (heavy): letters, digits, ., _ and -" value)))
                  ("colour"
                   (if (member value agent-workspace-colours)
                       (setq role (plist-put role :colour value))

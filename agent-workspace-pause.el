@@ -573,7 +573,9 @@ another's): it's only woken.  Non-nil if it's awake."
           (issue (agent-workspace--note-issue agent issue (plist-get entry :title))))
     (when (or (agent-workspace-live-p agent)
               (let ((agent-workspace--issue-prompt-follows (and issue t)))
-                (agent-workspace-wake agent)))
+                (agent-workspace-wake agent))
+              ;; On another machine: awake once its place there is prepared.
+              (agent-workspace--up-p agent))
       (if-let* ((prompt (agent-workspace--pause-prompt agent entry issue)))
           (agent-workspace-send agent prompt :submit t)
         (unless (or id (agent-workspace-agent-loop agent))

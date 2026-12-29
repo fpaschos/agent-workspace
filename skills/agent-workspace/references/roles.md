@@ -39,6 +39,7 @@ You're a tester: you write and run the tests of the issue you're given, in your 
 | `talks-to`, `spawns` | The roles it may message without the user's OK, and those it may make an agent of for one job |
 | `leads` | `true`: its agents run the crew, on the user's word. A crew needs only one lead |
 | `repositories` | Other repositories it changes, each `LABEL: PATH`. An agent adds one to its issue with `agent-workspace repository NAME`, NAME the folder's |
+| `runs-on` | The label of the machine its agents run on (`runs-on: heavy`), one label. Needs an extension that runs agents there: without it, they're stuck. Only when the user asks for it |
 | `icon`, `colour` | How its agents look |
 
 A **worker** is an agent with no role of its own, and only workers take the ready issues by themselves: given an issue

@@ -54,6 +54,13 @@
 (declare-function agent-workspace--roles-checked-now "agent-workspace-roles")
 (declare-function agent-workspace--background-list "agent-workspace-background")
 (declare-function agent-workspace--background-under "agent-workspace-background")
+(declare-function agent-workspace--place-ask "agent-workspace-place")
+(declare-function agent-workspace--place-asks-p "agent-workspace-place")
+(declare-function agent-workspace--place-config "agent-workspace-place")
+(declare-function agent-workspace--place-label "agent-workspace-place")
+(declare-function agent-workspace--place-rules "agent-workspace-place")
+(declare-function agent-workspace--place-text "agent-workspace-place")
+(defvar agent-workspace--place)
 (defvar agent-workspace--roles-checked)
 (defvar agent-workspace--background-ps)
 
@@ -166,8 +173,9 @@ The agent whose session starts, while its config is made (see
 
 (defvar agent-workspace--starts-asked (make-hash-table :test #'eq :weakness 'key)
   "An agent whose session starts once bd has answered, a plist.
-:then, called with it once it started; :stop, a function: bd's answer no
-longer waited for; :waits, the functions called once it no longer waits, the
+Or once its place on another machine is prepared (place.el).  :then,
+called with it once it started; :stop, a function: the answer no longer
+waited for; :waits, the functions called once it no longer waits, the
 last first (`agent-workspace--once-started'); :texts, what it was sent
 meanwhile, the last first.")
 
@@ -181,13 +189,19 @@ hook failing after) stopped, its processes with it.  Its worktree being
 made in the background: `waking', nil, its session started once it's
 there (`agent-workspace--create-end').  Holding an issue whose flow it's
 told as it starts: `waking', nil, its session started once bd has said it
-\(`agent-workspace--start-ask').  Its app is drawn once, as it's over, and
+\(`agent-workspace--start-ask').  Its role's runs-on naming another machine:
+`waking', nil, its session started there once its place is prepared
+\(`agent-workspace--place-ask').  Its app is drawn once, as it's over, and
 its role files checked once."
   (cond ((agent-workspace--making-p agent)
          (agent-workspace--set-state agent 'waking)
          nil)
         ((agent-workspace--start-asks-p agent)
          (agent-workspace--start-ask agent)
+         nil)
+        ((agent-workspace--place-asks-p agent)
+         (agent-workspace--with-git-known (agent-workspace-agent-project agent)
+           (agent-workspace--drawn-once (lambda () (agent-workspace--place-ask agent))))
          nil)
         (t (let ((then (plist-get (gethash agent agent-workspace--starts-asked) :then)))
              ;; Started now, though bd was being asked: once.
@@ -212,8 +226,10 @@ its role files checked once."
 
 (defun agent-workspace--start-asks-p (agent)
   "Non-nil if AGENT's session, starting, needs what bd says of its issue.
-It's told its flow then (`agent-workspace--flow-context'), not known yet."
-  (when-let* (((not (or agent-workspace--issue-prompt-follows agent-workspace--start-now)))
+It's told its flow then (`agent-workspace--flow-context'), not known yet.
+One that runs on another machine doesn't start now, whatever is sent next."
+  (when-let* (((not (or agent-workspace--issue-prompt-follows
+                        (and agent-workspace--start-now (not (agent-workspace--place-label agent))))))
               (id (agent-workspace-agent-issue agent))
               ((not (equal id (plist-get agent-workspace--issue-known :id))))
               (project (agent-workspace-agent-project agent)))
@@ -224,29 +240,44 @@ It's told its flow then (`agent-workspace--flow-context'), not known yet."
 
 (defun agent-workspace--start-ask (agent)
   "AGENT's session started once bd has said where its issue is in its flow.
-Its old one stopped now, AGENT `waking'.  What says why it starts is as it
-is now, then."
-  (let ((id (agent-workspace-agent-issue agent))
-        (entry (list :then (plist-get (gethash agent agent-workspace--starts-asked) :then) :stop #'ignore))
+Its old one stopped now, AGENT `waking'."
+  (let ((id (agent-workspace-agent-issue agent)))
+    (agent-workspace--start-wait
+     agent
+     (lambda (answer) (agent-workspace--issue-know agent id nil answer))
+     (lambda (known)
+       ;; Its issue another by now: asked again.
+       (let ((agent-workspace--issue-known known))
+         (agent-workspace--start agent)))
+     "waiting for bd")))
+
+(defun agent-workspace--start-wait (agent ask go for)
+  "AGENT's session, to start, waits for an answer: its old one stopped, `waking'.
+ASK is called with the function to give the answer to, then GO with that
+answer, unless AGENT was put to sleep, killed or started again meanwhile.
+ASK may return a function that calls it off.  What says why AGENT starts is
+as it is now, then.  FOR: what it waits for, in words, said once it's long."
+  (let ((entry (list :then (plist-get (gethash agent agent-workspace--starts-asked) :then) :stop #'ignore))
+        (known agent-workspace--issue-known)
+        (follows agent-workspace--issue-prompt-follows)
         (why agent-workspace--restart-why)
         (starting (bound-and-true-p agent-workspace--dispatch-starting))
         (own (bound-and-true-p agent-workspace--pause-own)))
     (agent-workspace--stop agent 'waking)
     (puthash agent entry agent-workspace--starts-asked)
-    (agent-workspace--bd-wait-put agent t)
-    (let ((stop (agent-workspace--issue-know
-                 agent id nil
-                 (lambda (known)
-                   (when (eq entry (gethash agent agent-workspace--starts-asked))
-                     (if (and (eq (agent-workspace-agent-state agent) 'waking)
-                              (memq agent (agent-workspace-agents (agent-workspace-agent-project agent))))
-                         ;; Its issue another by now: asked again.
-                         (let ((agent-workspace--issue-known known)
-                               (agent-workspace--restart-why why)
-                               (agent-workspace--dispatch-starting starting)
-                               (agent-workspace--pause-own own))
-                           (agent-workspace--start agent))
-                       (agent-workspace--start-asked-end agent)))))))
+    (agent-workspace--bd-wait-put agent for)
+    (let ((stop (funcall ask
+                         (lambda (answer)
+                           (when (eq entry (gethash agent agent-workspace--starts-asked))
+                             (if (and (eq (agent-workspace-agent-state agent) 'waking)
+                                      (memq agent (agent-workspace-agents (agent-workspace-agent-project agent))))
+                                 (let ((agent-workspace--issue-known known)
+                                       (agent-workspace--issue-prompt-follows follows)
+                                       (agent-workspace--restart-why why)
+                                       (agent-workspace--dispatch-starting starting)
+                                       (agent-workspace--pause-own own))
+                                   (funcall go answer))
+                               (agent-workspace--start-asked-end agent)))))))
       (when (functionp stop)
         (plist-put entry :stop stop)))))
 
@@ -278,6 +309,11 @@ what AGENT is sent by it (`agent-workspace--start-asked-texts')."
              (when text
                (plist-put entry :texts (cons text (plist-get entry :texts)))))
     (funcall function)))
+
+(defun agent-workspace--once-up (agent text function)
+  "Call FUNCTION with TEXT, which it sends AGENT, once AGENT's session is there.
+Now, or once it no longer waits to start (`agent-workspace--once-started')."
+  (agent-workspace--once-started agent (lambda () (funcall function text)) text))
 
 (defun agent-workspace--once-started-run (wait)
   "WAIT, (AGENT FUNCTION TEXT), over: called, unless AGENT is asked anew.
@@ -311,13 +347,17 @@ In order.  TAKE: no longer sent by what waits, but by who takes them."
              agent-workspace--session-roles))
   ;; Its role's kind, its role file changed meanwhile (one given: kept).
   (condition-case nil (agent-workspace--follow-role-kind agent) (error nil))
-  (let ((made nil))
+  (let ((made nil)
+        ;; Another's, whose start led to this one's: not its.
+        (agent-workspace--place (and (agent-workspace--place-label agent) agent-workspace--place)))
     (condition-case err
         (let* ((dir (agent-workspace--worktree-for-session agent))
                ;; At rest, at the main branch's tip before its session
                ;; reads its files there (CLAUDE.md, skills, settings), kept
                ;; for the whole session: see AT REST, AT MAIN'S TIP.
-               (_ (agent-workspace--rest-follow agent dir (agent-workspace-agent-branch agent)))
+               ;; On another machine, its place has these files already.
+               (_ (unless agent-workspace--place
+                    (agent-workspace--rest-follow agent dir (agent-workspace-agent-branch agent))))
                (config (let ((agent-workspace--starting agent))
                          (agent-workspace--config agent)))
                ;; Its buffer named as its config says: "ada · builder".
@@ -346,7 +386,9 @@ In order.  TAKE: no longer sent by what waits, but by who takes them."
                        (not (plist-get (alist-get (agent-workspace-agent-kind agent) agent-workspace-kinds)
                                        :claude-code)))
               (funcall agent-workspace-session-rules-function
-                       (agent-workspace--session-rules (agent-workspace-role-filled agent)))))
+                       (agent-workspace--place-rules
+                        agent-workspace--place
+                        (agent-workspace--session-rules (agent-workspace-role-filled agent))))))
           (setf (agent-workspace-agent-buffer agent) buffer)
           (agent-shell-subscribe-to
            :shell-buffer buffer
@@ -358,18 +400,22 @@ In order.  TAKE: no longer sent by what waits, but by who takes them."
           (agent-workspace--run-hook agent-workspace--session-handlers 'agent-workspace-session-functions agent buffer)
           (agent-workspace--changed agent 'session)
           buffer)
-      (error
-       ;; Its error first: the state's hooks say it (the room's stuck line).
-       (setf (agent-workspace-agent-error agent) (concat "its session: " (error-message-string err)))
-       ;; Made before it failed: stopped, out of reach otherwise.
-       (when (buffer-live-p made)
-         (setf (agent-workspace-agent-buffer agent) made)
-         (condition-case nil (agent-workspace--stop agent 'stuck) (error nil)))
-       (setf (agent-workspace-agent-buffer agent) nil)
-       (agent-workspace--set-state agent 'stuck)
-       (agent-workspace--changed agent 'state)
-       (message "%s's session didn't start: %s" (agent-workspace-agent-name agent) (error-message-string err))
-       nil))))
+      (error (agent-workspace--start-failed agent (error-message-string err) made)))))
+
+(defun agent-workspace--start-failed (agent why &optional made)
+  "AGENT's session didn't start, WHY: AGENT stuck, saying so.  Return nil.
+MADE: its buffer, if it was made before that failed."
+  ;; Its error first: the state's hooks say it (the room's stuck line).
+  (setf (agent-workspace-agent-error agent) (concat "its session: " why))
+  ;; Made before it failed: stopped, out of reach otherwise.
+  (when (buffer-live-p made)
+    (setf (agent-workspace-agent-buffer agent) made)
+    (condition-case nil (agent-workspace--stop agent 'stuck) (error nil)))
+  (setf (agent-workspace-agent-buffer agent) nil)
+  (agent-workspace--set-state agent 'stuck)
+  (agent-workspace--changed agent 'state)
+  (message "%s's session didn't start: %s" (agent-workspace-agent-name agent) why)
+  nil)
 
 (defun agent-workspace-mode-of (agent)
   "The permission mode AGENT's session starts in.
@@ -593,7 +639,8 @@ what it's denied (`agent-workspace--role-deny')."
     ;; Its role's rules held by its kind itself, where it can (its :rules:
     ;; Claude Code's options, another's own settings).
     (when-let* ((rules (agent-workspace--kind-get (agent-workspace-agent-kind agent) :rules)))
-      (setq config (funcall rules config (agent-workspace--session-rules role))))
+      (setq config (funcall rules config (agent-workspace--place-rules agent-workspace--place
+                                                                       (agent-workspace--session-rules role)))))
     ;; What it's told (`agent-workspace-system-prompt'), worked out now, as
     ;; it starts: after agent-shell's system prompt, for an agent that takes
     ;; one; kept for the first message of one that doesn't
@@ -603,11 +650,14 @@ what it's denied (`agent-workspace--role-deny')."
       (setf (alist-get :agent-workspace-context config) context
             (alist-get :system-prompt config)
             (string-join (delq nil (list (or (alist-get :system-prompt config)
-                                             (bound-and-true-p agent-shell-system-prompt))
+                                             (agent-workspace--place-text
+                                              agent-workspace--place (bound-and-true-p agent-shell-system-prompt)))
                                          context))
                          "\n\n")))
-    ;; Its environment added to whatever the kind's client has.
-    (agent-workspace--client-with config :environment-variables environment)))
+    ;; Its environment added to whatever the kind's client has; the whole of
+    ;; it run where its role says.
+    (agent-workspace--place-config (agent-workspace--client-with config :environment-variables environment)
+                                   agent-workspace--place)))
 
 (defun agent-workspace--client-with (config key added &optional after)
   "CONFIG, its client made with ADDED put to its KEY's.
@@ -866,6 +916,9 @@ aren't given: in a mode that asks, its requests are answered by them."
       (let ((file (if agent-workspace--starting
                       (agent-workspace--gemini-cli-policy-file agent-workspace--starting)
                     (make-temp-file "agent-workspace-gemini-cli-" nil ".toml"))))
+        ;; Its flag naming a file that isn't there, Gemini CLI denies nothing.
+        (when agent-workspace--place
+          (error "Gemini CLI reads what its role is denied in a file here: it can't run on another machine"))
         (make-directory (file-name-directory file) t)
         (let ((coding-system-for-write 'utf-8-unix))
           (write-region policy nil file nil 'silent))
@@ -945,14 +998,19 @@ a paragraph more it's told (its crew and messages: messages.el), or nil.")
 who it is and how it works (one whose role leads, that it runs the crew
 on the user's word; the others, that they don't hand work to each
 other, hold one issue at a time, the one the crew gave them, and never
-move one with bd), then its role's instructions.  nil for any other session."
+move one with bd), then its role's instructions.  nil for any other session.
+Its folders are those where it runs, on another machine too."
   (when-let* ((agent agent-workspace--starting))
-    (let* ((name (agent-workspace-agent-name agent))
-           (project (agent-workspace-agent-project agent))
-           (role (agent-workspace-role-filled agent))
-           (instructions (plist-get role :instructions)))
-      (concat
-       (format "You are %s, %s in a crew of coding agents the user runs at once on \
+    (agent-workspace--place-text agent-workspace--place (agent-workspace--context-text agent))))
+
+(defun agent-workspace--context-text (agent)
+  "What AGENT is told (`agent-workspace-agent-context'), its folders those here."
+  (let* ((name (agent-workspace-agent-name agent))
+         (project (agent-workspace-agent-project agent))
+         (role (agent-workspace-role-filled agent))
+         (instructions (plist-get role :instructions)))
+    (concat
+     (format "You are %s, %s in a crew of coding agents the user runs at once on \
 %s, from Emacs (its agent workspace). Each agent has a name, a role and a colour. %s
 
 You work in your own git worktree, %s: make your changes and commits there, never \
@@ -963,16 +1021,16 @@ never switch, make or rename branches yourself. The user reviews each branch and
 merges it (or the crew's reviewer does). Your bd commands run as %s (BEADS_ACTOR), on \
 the project's issues.%s Your \
 notifications carry your name already."
-               name
-               (cond ((not (agent-workspace-worker-p agent))
-                      (concat "the " (agent-workspace-agent-role agent)))
-                     ((agent-workspace-agent-role agent)
-                      (format "a worker, the %s for the issue you hold," (agent-workspace-agent-role agent)))
-                     (t "a worker (with no role until the crew gives you an issue: a fresh session then has \
+             name
+             (cond ((not (agent-workspace-worker-p agent))
+                    (concat "the " (agent-workspace-agent-role agent)))
+                   ((agent-workspace-agent-role agent)
+                    (format "a worker, the %s for the issue you hold," (agent-workspace-agent-role agent)))
+                   (t "a worker (with no role until the crew gives you an issue: a fresh session then has \
 that issue's)"))
-               (file-name-nondirectory (directory-file-name project))
-               (if (plist-get role :leads)
-                   (format "You run the crew for the user, on their word: you see it from your \
+             (file-name-nondirectory (directory-file-name project))
+             (if (plist-get role :leads)
+                 (format "You run the crew for the user, on their word: you see it from your \
 shell (%s status) and act on it (give an issue to an agent, wake one or \
 put it to sleep, turn its loop on or off, message one, pause the whole crew or resume it, \
 add an agent or a crew's agents: new, crew) only when they ask you to, in your session or from the crew's room, and you \
@@ -980,17 +1038,17 @@ answer them. The project's issues are yours to keep as they ask, all of bd (open
 change, close, reopen, delete); but never hand work to another agent by yourself (an issue given, a message, a wake, a loop, a new \
 agent's first prompt, an issue for another role): only when they ask. Never start work by \
 yourself."
-                           agent-workspace-command)
-                 "You work for the user: your work comes from them (in your session, from \
+                         agent-workspace-command)
+               "You work for the user: your work comes from them (in your session, from \
 the crew's room, an issue they give you), and you answer them. Don't hand work to other \
 agents or wait for them.")
-               (directory-file-name (agent-workspace-agent-worktree agent))
-               (directory-file-name project)
-               name
-               ;; A lead takes no issues.
-               (if (plist-get role :leads)
-                   ""
-                 (format " You hold one issue at a time: the one the crew gave you (its coordinator, or the \
+             (directory-file-name (agent-workspace-agent-worktree agent))
+             (directory-file-name project)
+             name
+             ;; A lead takes no issues.
+             (if (plist-get role :leads)
+                 ""
+               (format " You hold one issue at a time: the one the crew gave you (its coordinator, or the \
 user with t or give), claimed for you already. While you hold it, never take another \
 yourself. When another must come first, say so, in your answer or with your hand \
 raised: finish the one you hold or hand it back (%s finish --outcome hand-back \
@@ -1006,15 +1064,15 @@ search, create (a new issue with its labels and status), and update with a title
 description, a design, acceptance criteria, notes, a type or a priority. A text that \
 names one of those flags goes in a file (--body-file, --design-file), or its command is \
 denied too."
-                         (agent-workspace--shell-quote agent-workspace-command)
-                         (agent-workspace--shell-quote agent-workspace-command))))
-       (mapconcat (lambda (more) (concat "\n\n" more))
-                  (delq nil (mapcar (lambda (function) (funcall function agent))
-                                    (append agent-workspace--context-handlers
-                                            agent-workspace-context-functions)))
-                  "")
-       (when (and instructions (not (string-empty-p (string-trim instructions))))
-         (concat "\n\n" (string-trim instructions)))))))
+                       (agent-workspace--shell-quote agent-workspace-command)
+                       (agent-workspace--shell-quote agent-workspace-command))))
+     (mapconcat (lambda (more) (concat "\n\n" more))
+                (delq nil (mapcar (lambda (function) (funcall function agent))
+                                  (append agent-workspace--context-handlers
+                                          agent-workspace-context-functions)))
+                "")
+     (when (and instructions (not (string-empty-p (string-trim instructions))))
+       (concat "\n\n" (string-trim instructions))))))
 
 ;; ====== WHILE IT RUNS ======
 

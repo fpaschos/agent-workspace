@@ -641,6 +641,7 @@ Its references/ beside it: writing an issue, a role, a monitor, a flow.")
   (autoload command "agent-workspace-parts" nil t))
 ;; Those this file calls, for the byte-compiler (the autoloads above are made
 ;; as it loads).
+(declare-function agent-workspace--place-blocks "agent-workspace-place" (place blocks))
 (declare-function agent-workspace--quit-h "agent-workspace-session" ())
 (declare-function map-elt "map" (map key &optional default testfn))
 (declare-function map-nested-elt "map" (map keys &optional default))
@@ -668,16 +669,20 @@ waits for its first message."
 
 (defun agent-workspace--content-blocks-a (blocks)
   "A message's content BLOCKS, what its agent is told first if it waits.
-See `agent-workspace--context-pending'."
-  (if-let* ((text agent-workspace--context-pending))
-      (progn
-        (setq agent-workspace--context-pending nil)
-        (vconcat (vector `((type . "text")
-                           (text . ,(concat "What follows is this session's system prompt from Emacs \
+See `agent-workspace--context-pending'.  Its agent on another machine: the
+folders BLOCKS name are those there (agent-workspace-place.el)."
+  (let ((blocks (if-let* ((place (bound-and-true-p agent-workspace--session-place)))
+                    (agent-workspace--place-blocks place blocks)
+                  blocks)))
+    (if-let* ((text agent-workspace--context-pending))
+        (progn
+          (setq agent-workspace--context-pending nil)
+          (vconcat (vector `((type . "text")
+                             (text . ,(concat "What follows is this session's system prompt from Emacs \
 \(your agent takes none from it): follow it for the whole session.  Your first \
 task comes after it.\n\n<system-prompt>\n" text "\n</system-prompt>"))))
-                 blocks))
-    blocks))
+                   blocks))
+      blocks)))
 
 (defun agent-workspace--kill-emacs-h ()
   "Emacs quits: the crews' agents stop with it, asking nothing."

@@ -88,7 +88,7 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-issue-prompt ISSUE &optional TITLE)` | The message giving an issue: `"Work on demo-a1b: TITLE"`. |
 | `(agent-workspace-interrupt AGENT)` | Interrupts its turn, its raised hands refused. |
 | `(agent-workspace-kill AGENT)` | Ends its session: it's gone home, its worktree kept. The issue you gave it, still in progress and its, goes back. |
-| `(agent-workspace-restart AGENT &optional WHY THEN)` | Starts it again, with a fresh session: its buffer, or nil if it didn't start. If it holds an issue in a [flow](working-together.md#flows), `waking`: `bd` is asked about it first, in the background. THEN, a function, is called with AGENT once its session started. WHY is said with it in the Activity panel: `ada started again, fresh: 10m idle` |
+| `(agent-workspace-restart AGENT &optional WHY THEN)` | Starts it again, with a fresh session: its buffer, or nil if it didn't start. If it holds an issue in a [flow](working-together.md#flows), `waking`: `bd` is asked about it first, in the background. So is it if its role runs on [another machine](#agents-on-another-machine): its place there is prepared first. THEN, a function, is called with AGENT once its session started. WHY is said with it in the Activity panel: `ada started again, fresh: 10m idle` |
 | `(agent-workspace-sleep AGENT)` | Puts it to sleep: its session stopped, it stays in the crew. |
 | `(agent-workspace-wake AGENT &optional THEN)` | Wakes it (asleep, gone home or stuck): a fresh session. THEN, and what it returns: as `agent-workspace-restart`. A user error if it's awake, or its role has no room. |
 | `(agent-workspace-forget AGENT &optional WORKTREE THEN)` | Takes it out of its crew. Its worktree and branches: WORKTREE `keep`, `remove`, or `tidy` (the worktree removed, the branches with work not merged kept); nil: removed when they hold nothing the main checkout hasn't, else you're asked. While its worktree is still being made, it goes once it's there, or is kept, and said, if it then holds work that wasn't known (one it had before, moved). THEN, a function: its worktree is removed in the background, Emacs not waiting for it, and THEN is called with AGENT, WHY (what failed, or nil) and the branches `tidy` kept. Work found there that you weren't shown is then kept with its worktree, and said, whatever WORKTREE says. |
@@ -191,6 +191,49 @@ VARIABLES set. A `user-error` says why it can't, and asks you. The command it re
 (setq agent-workspace-runs-on-function
       (lambda (command label _project _variables)
         (format "exec run-over-there %s %s" (shell-quote-argument label) (shell-quote-argument command))))
+```
+
+### Agents on another machine
+
+`agent-workspace-agent-runs-on-function` *(variable)* says how an agent whose role has a
+[`runs-on`](roles.md#on-another-machine) runs there. It's nil until a package sets it: such an agent is stuck then, and says
+why. It's a function of three arguments, called each time a session of the agent is about to start, its worktree there and
+on its branch:
+
+| Argument | What it is |
+|---|---|
+| AGENT | The agent. Its worktree is `agent-workspace-agent-worktree`, its project `agent-workspace-agent-project` |
+| LABEL | The label the machine must have, a string |
+| ANSWER | A function of one argument, to call once, now or later: the agent's place there, or a string, why it can't run there |
+
+The agent is `waking` until ANSWER is called, and Emacs goes on. With a string, or an error, the agent is stuck and says
+that. The function may return a function of no argument, called when the place isn't needed any more before a session started
+in it: the agent was put to sleep, killed or started again. An answer after that does nothing.
+
+A place is a plist:
+
+| Key | What it is |
+|---|---|
+| `:command` | What starts the agent's program there, a list of strings. The program and its arguments are added at its end, and it's run here, a process of Emacs's: its input and output are the agent's |
+| `:folders` | Which folder there each folder here is, `((HERE . THERE)...)`, full paths both. A folder that isn't named is the same there. The one deepest in counts: a worktree can have a pair of its own |
+| `:background-commands` | How many commands the agent left running there: a function called with a function to give the number to, now or later. nil: not known yet; give it when you can't say too, as nothing is asked again before. Without it, the ones under the process here are counted |
+
+- **The environment.** The command has the agent's: `AGENT_WORKSPACE_AGENT`, `AGENT_WORKSPACE_PROJECT`, `BEADS_ACTOR`,
+  `BEADS_DIR`, and what its kind's settings add (OpenCode's `OPENCODE_CONFIG_CONTENT` holds what its role is denied). Passing
+  on what the program needs there is the command's to do, and so is what to do with a path in it.
+- **The folders** are replaced in the agent's session's folder, in what it's told as it starts, in its `tools` and `deny`,
+  and in each message sent to it. They're those of its session: another place is asked for as the next one starts.
+- **The count** takes the place of the local one: in the agent's `waiting` state, in
+  `agent-workspace-background-commands`, and for whether it's free for an issue. It's asked for as the agent's turn ends,
+  then every 3 to 30 seconds while it's waiting. While it isn't known, the last one stays, and an agent whose turn just ended
+  isn't given an issue.
+
+```elisp
+;; Every label is a host that has the same folders, but for your home folder.
+(setq agent-workspace-agent-runs-on-function
+      (lambda (_agent label answer)
+        (funcall answer (list :command (list "run-agent-there" label)
+                              :folders (list (cons (expand-file-name "~") "/home/me"))))))
 ```
 
 ### The crew's questions to you

@@ -54,6 +54,7 @@
 (declare-function agent-workspace--dispatch-failed "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--dispatch-gave "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--dispatch-put "agent-workspace-coordinator-dispatch")
+(declare-function agent-workspace--once-up "agent-workspace-session")
 (declare-function agent-workspace--processes-then "agent-workspace-session")
 (declare-function agent-workspace--roles-checked-now "agent-workspace-roles")
 (declare-function agent-workspace--room-say "agent-workspace-room")
@@ -159,17 +160,27 @@ gets the next one."
             (agent-workspace--issue-prompt-follows t))
         (agent-workspace--start agent)))
     ;; Its session not started: stuck, a failure (tried again).
-    (when (agent-workspace-live-p agent)
+    (when (agent-workspace--up-p agent)
       (agent-workspace--start-issue-prompt agent))))
 
 (defun agent-workspace--start-issue-prompt (agent)
   "AGENT given its issue, as t gives one: \"Work on ID: TITLE\".
-Not sent, a failure."
+Not sent, a failure.  Its session waiting for its place on another machine:
+once it's there; not started then, that's the failure."
   (condition-case err
-      (agent-workspace-send agent (agent-workspace--issue-prompt-to agent (agent-workspace-agent-issue agent)
-                                                                   (agent-workspace-agent-issue-title agent))
-                            :submit t)
-    (error (agent-workspace--dispatch-failed agent (concat "its prompt: " (error-message-string err))))))
+      (let ((id (agent-workspace-agent-issue agent)))
+        (agent-workspace--once-up
+         agent (agent-workspace--issue-prompt-to agent id (agent-workspace-agent-issue-title agent))
+         (lambda (prompt)
+           (when (and (agent-workspace-live-p agent) (equal id (agent-workspace-agent-issue agent)))
+             (condition-case err
+                 (agent-workspace-send agent prompt :submit t)
+               (error (agent-workspace--start-issue-unsent agent err)))))))
+    (error (agent-workspace--start-issue-unsent agent err))))
+
+(defun agent-workspace--start-issue-unsent (agent err)
+  "AGENT's issue's prompt wasn't sent, ERR: a failure."
+  (agent-workspace--dispatch-failed agent (concat "its prompt: " (error-message-string err))))
 
 (provide 'agent-workspace-coordinator-start)
 

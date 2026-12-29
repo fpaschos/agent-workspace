@@ -65,6 +65,7 @@ mode: accept-edits
 labels: test, qa
 max: 3
 leads: true
+runs-on: heavy
 icon: md-flask ⚗
 # a comment
 colour: yellow
@@ -84,6 +85,7 @@ Then run them.
     (should (equal (plist-get role :labels) '("test" "qa")))
     (should (equal (plist-get role :max) 3))
     (should (eq (plist-get role :leads) t))
+    (should (equal (plist-get role :runs-on) "heavy"))
     (should (equal (plist-get role :icon) "md-flask"))
     (should (equal (plist-get role :glyph) "⚗"))
     (should (equal (plist-get role :colour) "yellow"))
@@ -270,6 +272,10 @@ or no, it doesn't, as without it (doom-pbk.134)."
                   ("---\nmax: many\ndescription: x\n---\nDo.\n" (error "tester.md:2: max many: not a number above 0"))
                   ("---\nmax: 0\ndescription: x\n---\nDo.\n" (error "tester.md:2: max 0: not a number above 0"))
                   ("---\ndescription: x\nleads: always\n---\nDo.\n" (error "tester.md:3: leads always: true or false"))
+                  ("---\ndescription: x\nruns-on: heavy, big\n---\nDo.\n"
+                   (error "tester.md:3: runs-on heavy, big: one machine's label (heavy): letters, digits, ., _ and -"))
+                  ("---\ndescription: x\nruns-on:\n---\nDo.\n"
+                   (error "tester.md:3: runs-on : one machine's label (heavy): letters, digits, ., _ and -"))
                   ("---\ncolour: #ff0000\ndescription: x\n---\nDo.\n"
                    (error "tester.md:2: colour #ff0000: not one of blue, magenta, green, yellow, cyan, red, white, black, orange, violet, teal, pink, emerald, lime, rose, sky, lavender, mint, peach, olive, brown"))
                   ("---\nname: builder\ndescription: x\n---\nDo.\n"

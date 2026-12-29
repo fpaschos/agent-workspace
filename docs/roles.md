@@ -73,6 +73,7 @@ Write the tests first, then run them.
 | `returns-to` | Where work goes back (changes asked, a test failing), to any free worker, in that role. In a flow, its flow says | The same |
 | `leads` | `true`: its agents run the crew from their shell ([The lead](working-together.md#the-lead)). Default `false` | Neither `true` nor `false`: an error |
 | `repositories` | Other repositories its work changes, each `LABEL: PATH`: an issue labelled LABEL gets its agent a worktree of PATH ([Other repositories](#other-repositories)). A comma-separated line, or a YAML list | An item not `LABEL: PATH`, or two in folders of the same name: an error |
+| `runs-on` | The label of the machine its agents run on: `runs-on: heavy` ([On another machine](#on-another-machine)). None: they run here | Not one label (letters, digits, `.`, `_` and `-`): an error |
 | `icon` | A nerd icon (`md-NAME` or `cod-NAME`) for the GUI, then a glyph for a terminal | Not a nerd icon: a warning |
 | `colour` (or `color`) | Its agents' colour, while no other agent has it: one of `agent-workspace-colours`, the theme's `blue`, `magenta`, `green`, `yellow`, `cyan`, `red`, `white` or `black`, or the agent workspace's `orange`, `violet`, `teal`, `pink`, `emerald`, `lime`, `rose`, `sky`, `lavender`, `mint`, `peach`, `olive` or `brown` | Another: an error |
 
@@ -143,6 +144,29 @@ Change the libraries in your worktrees of them.
   `holds`, and in the `repositories` that [a merge](working-together.md#a-merge-in-several-repositories) merges too: by
   its folder's name. Two roles' folders of one name, different ones, are an error of a flow that names it.
 
+### On another machine
+
+A role with a `runs-on` has its agents on another machine, one with that label:
+
+```yaml
+runs-on: heavy
+```
+
+The agent workspace knows no machines itself: an extension prepares the agent's place there
+([`agent-workspace-agent-runs-on-function`](lisp.md#agents-on-another-machine)). The label is a machine's, not its name.
+
+- **Its line says `waking up: waiting for a machine with the label heavy`** until its place is prepared. Emacs doesn't
+  wait. Killed or put to sleep meanwhile, it doesn't start later.
+- **It never runs here instead.** With no extension, no machine or no connection, it's stuck and says why. So is an agent
+  whose role's file has a `runs-on` and is left out for a mistake.
+- **A [worker](agents.md#workers) goes where its issue's role says,** in the fresh session that the issue starts, and is
+  here again for an issue of a role with no `runs-on`.
+- **Its folders are the ones there:** in what it's told, in its `tools` and `deny`, and in each message that you or the crew
+  send it. A path in what it answers is one there.
+- **It has no MCP server that's a command here,** only those at a URL, and it reads and writes its files itself, not through
+  Emacs. Other agents' sessions keep both.
+- **Gemini CLI can't run there:** it reads what its role is denied in a file here. It's stuck, saying so.
+
 ### Where roles live
 
 | Place | Folder | |
@@ -169,7 +193,7 @@ Change the libraries in your worktrees of them.
 - A file with a mistake is left out (the [picker](agents.md#making-one) lists it, refused), and a warning names its
   file and line. Mistakes are a front matter missing or not closed, a line of it that isn't a key, a `name` that isn't
   its file's, a `kind`, `mode`, `max` or `colour` that isn't one there is, a `leads` that isn't `true` or `false`, a
-  `tools` or `deny` entry that isn't `Tool` or `Tool(pattern)`, and a `repositories` item that isn't `LABEL: PATH`, or
+  `tools` or `deny` entry that isn't `Tool` or `Tool(pattern)`, a `runs-on` that isn't one label, and a `repositories` item that isn't `LABEL: PATH`, or
   two in folders of the same name.
 - Some problems are only warned about, and the role is kept:
   - an unknown key, or one given twice (the last is used);

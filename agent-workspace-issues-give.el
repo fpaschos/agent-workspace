@@ -43,7 +43,9 @@
 (declare-function agent-workspace--idle-p "agent-workspace-free")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
 (declare-function agent-workspace--resting-p "agent-workspace-free")
+(declare-function agent-workspace--once-up "agent-workspace-session")
 (declare-function agent-workspace--room-say "agent-workspace-room")
+(declare-function agent-workspace--start-asked-p "agent-workspace-session")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace-send "agent-workspace-session")
 
@@ -94,20 +96,49 @@ KEEP: in the session it has, once nothing's typed at its prompt."
   "AGENT's session started again, fresh, for issue ID; then sent it.
 TITLE, its title.  The room says it: \"started again, fresh: given ID\".
 Its session not started (AGENT stuck, saying why): ID given back, a user
-error if NOW (given now), else said in the room.  KEEP: the session it has
-kept, only sent it."
-  (if (or keep
-          (let ((agent-workspace--issue-prompt-follows t))
-            (agent-workspace-restart agent (concat "given " id))))
-      (condition-case err
-          (agent-workspace-send agent (agent-workspace--issue-prompt-to agent id title) :submit t)
-        (error (if now
-                   (signal (car err) (cdr err))
-                 (agent-workspace--room-say agent 'note (format "didn't get %s: %s" id (error-message-string err))))))
+error if NOW (given now), else said in the room.  On another machine, it's
+sent once its place there is prepared (`agent-workspace--give-once-up').
+KEEP: the session it has kept, only sent it."
+  (cond
+   ((or keep
+        (let ((agent-workspace--issue-prompt-follows t))
+          (agent-workspace-restart agent (concat "given " id))))
+    (condition-case err
+        (agent-workspace-send agent (agent-workspace--issue-prompt-to agent id title) :submit t)
+      (error (if now
+                 (signal (car err) (cdr err))
+               (agent-workspace--give-unsent agent id err)))))
+   ((agent-workspace--start-asked-p agent)
+    (agent-workspace--give-once-up agent id title))
+   (t
     (agent-workspace--give-back agent)
     (if now
         (user-error "%s not given to %s: its session didn't start" id (agent-workspace-agent-name agent))
-      (agent-workspace--room-say agent 'note (format "gave %s back: its session didn't start" id)))))
+      (agent-workspace--give-not-started agent id)))))
+
+(defun agent-workspace--give-unsent (agent id err)
+  "Say in its room that AGENT didn't get issue ID, ERR."
+  (agent-workspace--room-say agent 'note (format "didn't get %s: %s" id (error-message-string err))))
+
+(defun agent-workspace--give-not-started (agent id)
+  "Say in its room that AGENT gave issue ID back, its session not started."
+  (agent-workspace--room-say agent 'note (format "gave %s back: its session didn't start" id)))
+
+(defun agent-workspace--give-once-up (agent id title)
+  "AGENT, its session about to start, sent issue ID (its TITLE) once it's there.
+Not started, or put to sleep by you: ID given back, said in the room."
+  (agent-workspace--once-up
+   agent (agent-workspace--issue-prompt-to agent id title)
+   (lambda (prompt)
+     (cond
+      ;; Given back since, or another's.
+      ((not (equal id (agent-workspace-agent-issue agent))))
+      ((agent-workspace-live-p agent)
+       (condition-case err
+           (agent-workspace-send agent prompt :submit t)
+         (error (agent-workspace--give-unsent agent id err))))
+      (t (agent-workspace--give-back agent)
+         (agent-workspace--give-not-started agent id))))))
 
 (defun agent-workspace--give-due (agent)
   "AGENT, given an issue while it wasn't at rest: started again for it if it is.

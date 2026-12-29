@@ -797,7 +797,8 @@ said before its process ended)."
        (not (memq (agent-workspace-agent-state agent) '(home asleep)))))
 
 (defun agent-workspace--up-p (agent)
-  "Non-nil if AGENT's session runs, or starts once bd has answered.
+  "Non-nil if AGENT's session runs, or starts once what it waits for is there.
+bd's answer, or its place on another machine.
 What's sent to it then waits for it (`agent-workspace--once-started')."
   (or (agent-workspace-live-p agent) (agent-workspace--start-asked-p agent)))
 
@@ -871,17 +872,19 @@ for bd\", or \"opening its branch\"."
 
 (defvar agent-workspace--bd-waits (make-hash-table :test #'eq :weakness 'key)
   "An agent that goes on once bd has answered, no issue being given it.
-Its session starting, tried again after a failure, its crew resumed.  To (TIMER
-SLOW), as in `agent-workspace--giving'.")
+Its session starting, tried again after a failure, its crew resumed; or once
+its place on another machine is prepared.  To (TIMER SLOW FOR), as in
+`agent-workspace--giving'.")
 
 (defun agent-workspace--bd-wait-put (agent on)
-  "Note that AGENT waits for bd to go on, or not (ON nil): what its line says."
+  "Note that AGENT waits for bd to go on, or not (ON nil): what its line says.
+ON a string: what it waits for, \"waiting for bd\" by default."
   (let ((was (gethash agent agent-workspace--bd-waits)))
     (when was
       (cancel-timer (car was))
       (remhash agent agent-workspace--bd-waits))
     (when on
-      (let ((entry (list nil nil)))
+      (let ((entry (list nil nil (if (stringp on) on "waiting for bd"))))
         (puthash agent entry agent-workspace--bd-waits)
         (setcar entry (run-at-time agent-workspace--giving-slow nil
                                    (lambda ()
@@ -999,7 +1002,8 @@ being given it: \"being given proj-a1b\" at rest, else after its state's
 \(\"working on proj-a1b, being given proj-c2d\").  Waiting long for bd:
 \"waking up: waiting for bd\"."
   (let ((text (concat (agent-workspace--state-text agent)
-                      (and (nth 1 (gethash agent agent-workspace--bd-waits)) ": waiting for bd")))
+                      (pcase (gethash agent agent-workspace--bd-waits)
+                        (`(,_ ,(pred identity) ,for) (concat ": " for)))))
         (giving (agent-workspace--giving-text agent)))
     (cond ((not giving) text)
           ((memq (agent-workspace-agent-state agent) '(desk done nap)) giving)
@@ -1975,7 +1979,8 @@ not running (asleep, gone home), only if its role has room for one more,
 as when it's woken.  WHY, said with it in the room: \"10m idle\" (ada
 started again, fresh: 10m idle).  Its session's buffer, or nil if it
 didn't start: AGENT stuck, saying why; or `waking', bd asked first, in the
-background, where the issue it holds is in its flow.  THEN, a function, is
+background, where the issue it holds is in its flow, or its place on another
+machine prepared (its role's runs-on).  THEN, a function, is
 called with AGENT once its session started, now or then."
   (unless (agent-workspace-live-p agent)
     (agent-workspace--check-room (agent-workspace-agent-project agent) (agent-workspace-agent-role agent)))

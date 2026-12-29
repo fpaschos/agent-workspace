@@ -101,6 +101,7 @@
 (declare-function agent-workspace--dispatch-soon "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--give-fresh "agent-workspace-issues-give")
 (declare-function agent-workspace--give-later "agent-workspace-issues-give")
+(declare-function agent-workspace--give-once-up "agent-workspace-issues-give")
 (declare-function agent-workspace--resting-p "agent-workspace-free")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace--given-id "agent-workspace-issues-give")
@@ -1793,10 +1794,15 @@ An error, ID given back, if its session didn't start."
   (when (agent-workspace--pause-slept-p agent)
     (condition-case err
         (progn (agent-workspace--pause-rouse agent t)
-               (agent-workspace--live-or-error agent))
+               (unless (agent-workspace--start-asked-p agent)
+                 (agent-workspace--live-or-error agent)))
       (error (agent-workspace--give-back agent)
              (signal (car err) (cdr err)))))
   (cond
+   ;; Woken for it, on another machine: once its place there is prepared.
+   ((agent-workspace--start-asked-p agent)
+    (agent-workspace--give-once-up agent id title)
+    'sent)
    ((agent-workspace--needs-fresh-p agent id)
     (agent-workspace--give-fresh agent id title))
    ;; Sent now, the text you're typing at its prompt would go with it.

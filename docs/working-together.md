@@ -451,7 +451,8 @@ Its exit status says what comes next:
 
 ### On another machine
 
-A step's commands can run on another machine, one with the label that its `runs-on` names:
+A step's commands can run on another machine, one with the label that its `runs-on` names (a role's
+[`runs-on`](roles.md#on-another-machine) is where its agents run):
 
 ```yaml
   merge:

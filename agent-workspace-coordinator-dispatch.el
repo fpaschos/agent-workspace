@@ -631,7 +631,7 @@ issue, if bd just said it."
     (let ((agent-workspace--dispatch-starting t)
           (agent-workspace--issue-prompt-follows t))
       (agent-workspace--start agent)))
-  (when (and (agent-workspace-agent-issue agent) (agent-workspace-live-p agent))
+  (when (and (agent-workspace-agent-issue agent) (agent-workspace--up-p agent))
     (agent-workspace--start-issue-prompt agent)))
 
 (defun agent-workspace--dispatch-start-again (agent)

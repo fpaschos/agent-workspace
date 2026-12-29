@@ -233,7 +233,7 @@ Each agent has its own session, permission mode, worktree, colour and name.
 
 | State | Means |
 |---|---|
-| waking up | its session is starting; with ": making its worktree", its worktree is still being made; with ": waiting for bd", `bd` is asked about its issue first |
+| waking up | its session is starting; with ": making its worktree", its worktree is still being made; with ": waiting for bd", `bd` is asked about its issue first; with ": waiting for a machine with the label heavy", its place on [another machine](roles.md#on-another-machine) is being prepared |
 | at the desk | it waits for you |
 | working | its turn runs, timed from its start; its bar shows its role's icon and its issue, `⚙ demo-a1b`; messages, errors and the Activity panel say "working on demo-a1b" |
 | hand raised | it waits for a permission or an answer: "wants to run npm install" |
