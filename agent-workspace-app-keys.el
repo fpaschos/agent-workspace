@@ -224,6 +224,12 @@ to add Vim's states from (`agent-workspace-keymap-bindings').  Those of
 the extensions' panes too, once added (`agent-workspace-pane-add').")
 (setq agent-workspace-keymaps (mapcar #'car agent-workspace--view-keys))
 
+(defvar agent-workspace-keys-bound-hook nil
+  "Hook run once the app's keys are bound again, this file loaded already:
+an extension's pane was added (`agent-workspace-pane-add'), its key bound
+in the app's maps and its own map one of `agent-workspace-keymaps'.  To
+bind them in Vim's states too, as you do once this file is loaded.")
+
 ;; Evil binds a map's keys in a state in a map of its own, in the map under
 ;; an event named for the state (<normal-state>): walked into, its keys would
 ;; be bound in the state again under that event, one state deeper each time

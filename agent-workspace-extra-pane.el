@@ -364,9 +364,11 @@ An extension's (`agent-workspace-pane-add'): its key's command calls this."
 ;; ====== ADDED, REMOVED ======
 
 (defun agent-workspace--extra-added (_name)
-  "A pane added while the app is loaded: its keys bound, its bar there."
+  "A pane added while the app is loaded: its keys bound, its bar there.
+`agent-workspace-keys-bound-hook' run then: no file loads again to say so."
   (agent-workspace--extra-bind)
-  (agent-workspace--pulse-relayout-all))
+  (agent-workspace--pulse-relayout-all)
+  (run-hooks 'agent-workspace-keys-bound-hook))
 
 (defun agent-workspace--extra-removed (name pane)
   "PANE, named NAME, removed: its key unbound, its buffers killed, no bar."

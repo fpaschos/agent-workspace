@@ -595,7 +595,8 @@ replaced.  PANE is a plist:
 :shown, :hidden  functions of the project: its pane now in a window, no
            longer in any.  Read what it shows only between the two
 
-Call `agent-workspace-pane-changed' when what it shows changes."
+Call `agent-workspace-pane-changed' when what it shows changes.  Added
+once the app is loaded, `agent-workspace-keys-bound-hook' is run."
   (declare (indent 1))
   (setq agent-workspace--extra-panes
         (append (assq-delete-all name agent-workspace--extra-panes) (list (cons name pane))))

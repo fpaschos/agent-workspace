@@ -283,6 +283,25 @@ and its bar are gone."
     (should-not (memq 'agent-workspace-test-extra-pane-gauges-mode-map agent-workspace-keymaps))
     (should (equal (agent-workspace-test-extra-pane--stage) (list "ada · builder" " *bar · ken · keys*")))))
 
+(ert-deftest agent-workspace-extra-pane/says-its-keys-are-bound ()
+  "Added with the app loaded, `agent-workspace-keys-bound-hook' is run once,
+its key and its map's keys bound by then: Vim's states are given them there."
+  (agent-workspace-test-with-reset
+    (let* ((agent-workspace--extra-panes nil)
+           (map agent-workspace-test-extra-pane-gauges-mode-map)
+           (bound nil)
+           (agent-workspace-keys-bound-hook
+            (list (lambda ()
+                    (push (list (lookup-key agent-workspace-issues-mode-map "H")
+                                (lookup-key map "q")
+                                (and (memq 'agent-workspace-test-extra-pane-gauges-mode-map agent-workspace-keymaps) t))
+                          bound)))))
+      (unwind-protect
+          (progn
+            (agent-workspace-test-extra-pane--add)
+            (should (equal bound '((agent-workspace-test-extra-pane-gauges agent-workspace-leave t)))))
+        (agent-workspace-pane-remove 'gauges)))))
+
 (ert-deftest agent-workspace-extra-pane/no-agent-yet ()
   "With no agent on the stage it has no bar, and its key says why."
   (agent-workspace-test-extra-pane "none"

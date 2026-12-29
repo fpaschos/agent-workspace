@@ -977,10 +977,12 @@ compose line in insert state:
 
 (with-eval-after-load 'evil
   (with-eval-after-load 'agent-workspace-app-keys
-    (my/agent-workspace-evil-keys)))
+    (my/agent-workspace-evil-keys)
+    (add-hook 'agent-workspace-keys-bound-hook #'my/agent-workspace-evil-keys)))
 ```
 
-It runs again each time the keys are bound (the package reinstalled or reloaded). `agent-workspace-keymap-bindings` is
+It runs again each time the keys are bound: the package reinstalled or reloaded, or, by the hook,
+[another package's pane](lisp.md#an-extensions-pane) added once the app is loaded. `agent-workspace-keymap-bindings` is
 a map's own keys without evil's: evil keeps a state's keys in the map itself, under `<normal-state>`, and a walk of the
 map that bound those again would nest them a state deeper each time, till `?` and binding a key took minutes.
 

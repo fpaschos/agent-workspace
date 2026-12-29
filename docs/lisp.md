@@ -539,7 +539,7 @@ binds its key; the package says what it shows.
 
 | Function | What it does |
 |---|---|
-| `(agent-workspace-pane-add NAME &rest PANE)` | Adds the pane NAME, a symbol, or replaces it. PANE is a plist, below. It loads nothing: call it as Emacs starts. |
+| `(agent-workspace-pane-add NAME &rest PANE)` | Adds the pane NAME, a symbol, or replaces it. PANE is a plist, below. It loads nothing: call it as Emacs starts. Added later, the app loaded already, it runs `agent-workspace-keys-bound-hook` ([Hooks](#hooks)). |
 | `(agent-workspace-pane-remove NAME)` | Removes it, its key unbound. |
 | `(agent-workspace-pane-open NAME)` | Opens it on the stage of the app you're in, the cursor in it: what your `:command` calls. |
 | `(agent-workspace-pane-changed PROJECT NAME)` | What it shows changed: its bar and its pane are drawn again in a moment, once for several changes. |
@@ -650,6 +650,7 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 | `agent-workspace-closing-functions` | With a project as its crew closes, before any agent stops. |
 | `agent-workspace-open-functions` | With a project as its app opens anew, until one returns non-nil. |
 | `agent-workspace-layout-functions` | With a project when its app's layout changes: an agent selected, a pane opened or folded. |
+| `agent-workspace-keys-bound-hook` | With nothing, once the app's keys are bound again as [another package's pane](#an-extensions-pane) is added, the app loaded already: its key and its own map's are bound by then. To bind them in Vim's states too ([With evil](the-app.md#with-evil)). |
 | `agent-workspace-crew-setting-functions` | With a project, a package and a key (symbols) each time a package's [setting for the crew](#the-saved-crew) changes: set, removed, or changed by hand in `crew.json` and read again (`gR`, the crew opened). |
 | `agent-workspace-issues-fetched-functions` | With a project and its issues as just fetched: a plist, `:yours` (those that wait for you, each its `:step`, or `human` at none), `:doing`, `:ready`, `:blocked`, `:deferred`, `:done` (issue plists, for the list), `:issues` (every one as `bd` has it), `:updated` (when each open one last changed, `((ID . TIME)...)`), `:links` (what each open one depends on, but its parent, `((ID (OTHER . TYPE)...)...)`), `:actor` (the agent whose `bd` command led to the fetch), `:started`, `:error`, `:prefix` (the project's issue prefix). |
 | `agent-workspace-event-given-functions` | With an agent and the event being given to it, just before its prompt is sent (or queued after its turn). |
