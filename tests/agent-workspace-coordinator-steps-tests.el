@@ -1202,7 +1202,7 @@ waits for it, and one that needs neither doesn't."
       (should (equal (agent-workspace-test-steps--lines "ran") '("+demo-4" "-demo-4" "+demo-5" "-demo-5"))))))
 
 (defun agent-workspace-test-steps--crew-files (project mine ours)
-  "PROJECT's crew.json's settings' coordinator now MINE, its committed one's OURS.
+  "PROJECT's crew.json's coordinator now MINE, its committed one's OURS.
 JSON text each, nil: no such file.  Both read again, as gR does."
   (pcase-dolist (`(,file . ,settings) `((,agent-workspace-crew-file . ,mine)
                                         (,agent-workspace-project-crew-file . ,ours)))

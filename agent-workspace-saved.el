@@ -1063,9 +1063,10 @@ Yours are this machine's.")
 
 (defun agent-workspace--crew-project-setting (project package)
   "PROJECT's project crew file's settings' PACKAGE, as JSON has it, or :remove.
-PACKAGE a keyword: :scaling.  As it is on disk now, an edit not read yet and a mistake too; :remove, as
-`agent-workspace--crew-plist-with' takes it, if it has none.  A user error
-if the file isn't JSON: what it says of PACKAGE can't be kept."
+PACKAGE a keyword: :scaling.  As it is on disk now, an edit not read yet
+and a mistake too; :remove, as `agent-workspace--crew-plist-with' takes it,
+if it has none.  A user error if the file isn't JSON: what it says of
+PACKAGE can't be kept."
   (let* ((text (agent-workspace--crew-file-text (agent-workspace--project-crew-path project)))
          (data (condition-case nil
                    (and text (agent-workspace--crew-json-as-is text))
@@ -1136,9 +1137,9 @@ crew.json.  Only the project's keys: each agent's name, role, colour,
 model, mode, kind, loop and pin; the favourites; the layout's view,
 activity and minimap; the settings, whether its agents may talk and the
 sources off in them, but scaling's and the coordinator's, left as that
-file has them (yours are this machine's).  Never its agents' asleep or panels, its monitors
-paused, its layout's selected or open, nor the agents scaling
-added that you didn't pin.  Its crew must run here.
+file has them (yours are this machine's).  Never its agents' asleep or
+panels, its monitors paused, its layout's selected or open, nor the agents
+scaling added that you didn't pin.  Its crew must run here.
 crew.json's removed, the project's agents forgotten here, emptied: none
 of them is in it now.  Return what it wrote: (:file FILE
 :agents (\"ada\" \"ken\") :keys (\"agents\" \"layout\") :changed t)."
