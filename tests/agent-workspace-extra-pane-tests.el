@@ -302,6 +302,22 @@ its key and its map's keys bound by then: Vim's states are given them there."
             (should (equal bound '((agent-workspace-test-extra-pane-gauges agent-workspace-leave t)))))
         (agent-workspace-pane-remove 'gauges)))))
 
+(ert-deftest agent-workspace-extra-pane/keymaps-made-again ()
+  "The app's keys loaded again, over an older list of its maps (an upgrade):
+every view's map is in it, and the pane's, once each."
+  (agent-workspace-test-with-reset
+    (let ((agent-workspace--extra-panes nil)
+          (views (mapcar #'car agent-workspace--view-keys)))
+      (unwind-protect
+          (progn
+            (agent-workspace-test-extra-pane--add)
+            (setq agent-workspace-keymaps (cdr agent-workspace-keymaps))
+            (load "agent-workspace-app-keys" nil t)
+            (should (equal agent-workspace-keymaps
+                           (append views '(agent-workspace-test-extra-pane-gauges-mode-map)))))
+        (agent-workspace-pane-remove 'gauges))
+      (should (equal agent-workspace-keymaps views)))))
+
 (ert-deftest agent-workspace-extra-pane/no-agent-yet ()
   "With no agent on the stage it has no bar, and its key says why."
   (agent-workspace-test-extra-pane "none"

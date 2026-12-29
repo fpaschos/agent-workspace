@@ -218,11 +218,10 @@ APP non-nil: the app's keys (`agent-workspace-app-keys') under its own.")
       (agent-workspace--bind map agent-workspace-app-keys))
     (agent-workspace--bind map keys)))
 
-(defvar agent-workspace-keymaps nil
+(defvar agent-workspace-keymaps (mapcar #'car agent-workspace--view-keys)
   "The app's views' maps (variables), each its keys bound:
 to add Vim's states from (`agent-workspace-keymap-bindings').  Those of
 the extensions' panes too, once added (`agent-workspace-pane-add').")
-(setq agent-workspace-keymaps (mapcar #'car agent-workspace--view-keys))
 
 (defvar agent-workspace-keys-bound-hook nil
   "Hook run once the app's keys are bound again, this file loaded already:
@@ -285,10 +284,15 @@ nor those of evil's states, which evil keeps in MAP (under
     (agent-workspace--bind map (seq-remove (lambda (key) (member (vconcat (kbd (car key))) own)) keys))))
 
 (defun agent-workspace--extra-bind ()
-  "The extensions' panes' keys bound: in their maps, and each one's own."
+  "The extensions' panes' keys bound: in their maps, and each one's own.
+`agent-workspace-keymaps' made again with their maps, and with the views'
+as they are now: this file loaded again (an upgrade) can have others."
+  (setq agent-workspace-keymaps
+        (delete-dups (append (mapcar #'car agent-workspace--view-keys)
+                             (mapcar (lambda (pane) (agent-workspace--extra-map (cdr pane)))
+                                     agent-workspace--extra-panes))))
   (pcase-dolist (`(,_ . ,pane) agent-workspace--extra-panes)
     (let ((variable (agent-workspace--extra-map pane)))
-      (add-to-list 'agent-workspace-keymaps variable t)
       (agent-workspace--bind-under (symbol-value variable)
                                    (append '(("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle))
                                            agent-workspace-app-keys))))
