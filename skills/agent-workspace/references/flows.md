@@ -153,9 +153,9 @@ jobs:
   - A `run` without `holds` runs alone in the project: no other merge or `run` beside it. Name every repository that the
     script changes or reads. One left out may change under it.
   - Steps that hold the same repository run one after the other, in `bd ready`'s order. One that waits isn't overtaken by
-    a later one that needs what it waits for. At most 2 run at once, or as many as the project's
-    `crew.json` says: `"settings": {"coordinator": {"steps_at_once": 4}}`. The user's own `crew.json` wins over it, and
-    `agent-workspace-steps-at-once` in Emacs applies where neither says.
+    a later one that needs what it waits for. At most 2 run at once, or as many as the
+    project's `crew.json` says: `"settings": {"coordinator": {"steps_at_once": 4}}`. The user's own `crew.json` wins
+    over it, and `agent-workspace-steps-at-once` in Emacs applies where neither says.
 - Neither a `suite` nor a `run` is stopped for taking long: after an hour (`agent-workspace-step-limit`) the user is
   asked whether to wait or stop it. Stopped, it's no failure, and the issue waits for the user's answer.
 - A `suite` or a `run` runs only if the user trusts the flow's file. Changed, the file waits for their yes again: tell
