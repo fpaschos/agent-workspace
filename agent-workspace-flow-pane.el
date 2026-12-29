@@ -54,6 +54,10 @@
 ;; An issue another's outcome led to says which (its From), o or RET there
 ;; its whole chain (flow-chain.el); that other one, closed since, is asked of
 ;; bd, all of them at once, while the pane is open.
+;; In a graphical frame the graph is a chart to move and zoom (Agent UI's
+;; viewport), first in the pane and as large as it, fitted; V makes it
+;; smaller, or as large again, kept so while Emacs runs.  It only shows:
+;; nothing on it moves an issue.  As text, what waits for you is before it.
 ;; The graph is drawn still: Agent UI's own buttons fold a graph on a canvas
 ;; only, so the pane has its own, a row of them under the picture; as text,
 ;; the graph's lines are.
@@ -133,7 +137,8 @@
   "What's folded in each project's flow: its root to a list.
 The names of its flows shown as a box, `outside', the issues in no flow a
 line, `coordinator', what the coordinator did a line, `scaling-settings',
-scaling's settings a line, and `scaling', what scaling did a line.  What
+scaling's settings a line, `scaling', what scaling did a line, and `chart',
+the graph's picture, smaller than the pane.  What
 isn't in it shows whole: everything at first, and a flow added since.
 Kept while Emacs runs, its app closed or not.")
 
@@ -820,21 +825,41 @@ One to another flow is dashed: the issue closes, new ones start there
                       (and outcomes (list :label (string-join (reverse outcomes) ", ")))))
             (nreverse arrows))))
 
-(defun agent-workspace--flow-pane-graph (figures folded prefix)
+(defun agent-workspace--flow-pane-chart-lines (window folded)
+  "How many lines high the chart is in WINDOW: all of it, a blank line above.
+`chart' in FOLDED: two fifths of that."
+  (let ((all (max 6 (1- (floor (window-body-height window t) (window-font-height window))))))
+    (if (memq 'chart folded) (max 5 (floor (* 0.4 all))) all)))
+
+(defun agent-workspace--flow-pane-chart-context (project folded)
+  "What PROJECT's chart does besides moving and zooming, for Agent UI.
+A click on a flow's title, or its box, folds or unfolds it; a button in its
+corner does what V does, `chart' in FOLDED or not."
+  (list :id "flows"
+        :fold (lambda (id)
+                (when (string-prefix-p "flow:" id)
+                  (lambda () (agent-workspace--flow-pane-fold project (string-remove-prefix "flow:" id)))))
+        :buttons (list (list (if (memq 'chart folded) "Expand" "Shrink")
+                             (if (memq 'chart folded) "As large as the pane (V)" "Smaller (V)")
+                             (lambda () (agent-workspace--flow-pane-fold project 'chart))))))
+
+(defun agent-workspace--flow-pane-graph (figures folded prefix &optional lines)
   "FIGURES' flows as one graph, Agent UI's: a component.
 Each with its steps, those named in FOLDED a box with its issues' count;
-PREFIX left out of the issues' ids."
+PREFIX left out of the issues' ids.  LINES: a chart so many lines high, to
+move and zoom."
   (let* ((flows (plist-get figures :flows))
          (groups (mapcar (pcase-lambda (`(,name . ,flow))
                            (agent-workspace--flow-pane-group
                             flow (seq-filter (lambda (row) (equal (plist-get row :flow) name)) (plist-get figures :rows))
                             (member name folded) (plist-get figures :now) prefix))
                          flows)))
-    (list :type "graph" :id "flows"
-          :groups (mapcar #'car groups)
-          :edges (append (agent-workspace--flow-pane-edges flows) (seq-mapcat #'cdr groups))
-          :folded (cl-loop for (name . _) in flows
-                           when (member name folded) collect (concat "flow:" name)))))
+    (append (list :type "graph" :id "flows"
+                  :groups (mapcar #'car groups)
+                  :edges (append (agent-workspace--flow-pane-edges flows) (seq-mapcat #'cdr groups))
+                  :folded (cl-loop for (name . _) in flows
+                                   when (member name folded) collect (concat "flow:" name)))
+            (and lines (list :viewport lines)))))
 
 (defun agent-workspace--flow-pane-legend (graph)
   "What GRAPH's dashed arrows mean, a component; nil if it has none."
@@ -1079,26 +1104,27 @@ flow's pane."
 
 ;; ====== DRAWN ======
 
-(defun agent-workspace--flow-pane-parts (figures folded agents prefix &optional graphic scaling coordinator)
+(defun agent-workspace--flow-pane-parts (figures folded agents prefix &optional chart scaling coordinator)
   "The flow's pane from FIGURES, its parts in order: (KEY . CONTENT) each.
 CONTENT a component of Agent UI, a text, or (row BUTTON...).  FOLDED:
 what's folded (`agent-workspace--flow-pane-folded'); AGENTS, the crew;
-PREFIX, the project's issue prefix, left out of the ids; GRAPHIC, non-nil
-in a graphical frame, its graph a picture; SCALING, scaling's parts
-\(`agent-workspace--flow-pane-scaling'), or nil; COORDINATOR, the
-coordinator's (`agent-workspace--flow-pane-coordinator').  Its flows all
-left out for their errors: no graph, nor issues in one."
+PREFIX, the project's issue prefix, left out of the ids; CHART, in a
+graphical frame, how many lines high its graph is, a picture, first then;
+SCALING, scaling's parts (`agent-workspace--flow-pane-scaling'), or nil;
+COORDINATOR, the coordinator's (`agent-workspace--flow-pane-coordinator').
+Its flows all left out for their errors: no graph, nor issues in one."
   (let* ((waiting (agent-workspace--flow-pane-waiting-box figures prefix))
          (findings (agent-workspace--flow-pane-findings-box figures))
          (flows (plist-get figures :flows))
-         (graph (and flows (agent-workspace--flow-pane-graph figures folded prefix)))
+         (graph (and flows (agent-workspace--flow-pane-graph figures folded prefix chart)))
          (legend (and graph (agent-workspace--flow-pane-legend graph))))
     (append
-     (and waiting (list (cons 'waiting waiting)))
+     (and waiting (not chart) (list (cons 'waiting waiting)))
      (and graph (list (cons 'graph graph)))
      (and legend (list (cons 'legend legend)))
      ;; As text, the graph's own lines are what RET acts on.
-     (and flows graphic (list (cons 'buttons (cons 'row (agent-workspace--flow-pane-buttons figures folded)))))
+     (and flows chart (list (cons 'buttons (cons 'row (agent-workspace--flow-pane-buttons figures folded)))))
+     (and waiting chart (list (cons 'waiting waiting)))
      (and coordinator (list (cons 'coordinator-now (car coordinator))))
      (and scaling (list (cons 'scaling-now (car scaling))))
      (and findings (list (cons 'findings findings)))
@@ -1216,23 +1242,37 @@ stays there: what comes to wait for you shows."
                (ctx (agent-workspace--pulse-context window))
                (look (list (plist-get ctx :width) (plist-get ctx :graphic)))
                (folded (gethash project agent-workspace--flow-pane-folded))
+               (ctx (append (list :viewport (agent-workspace--flow-pane-chart-context project folded)) ctx))
                (parts (agent-workspace--flow-pane-parts
                        (agent-workspace--flow-pane-figures-of project) folded
                        (agent-workspace-agents project) (agent-workspace--reader-prefix project)
-                       (plist-get ctx :graphic)
+                       (and (plist-get ctx :graphic) (agent-workspace--flow-pane-chart-lines window folded))
                        (agent-workspace--flow-pane-scaling project folded (plist-get ctx :width))
                        (agent-workspace--flow-pane-coordinator project folded (agent-workspace--reader-prefix project)
                                                                (plist-get ctx :width)))))
           (unless (equal-including-properties (mapcar (pcase-lambda (`(,key . ,content)) (list key look content)) parts)
                                               agent-workspace--flow-pane-drawn)
             (let* ((point (window-point window))
+                   ;; At first, in a graphical frame: on the chart, its keys there.
+                   (chart (and (not agent-workspace--flow-pane-drawn) (plist-get ctx :graphic)))
                    (where (agent-workspace--flow-pane-where point))
                    (top (= (window-start window) (point-min)))
+                   ;; The chart scrolled partly out: a line higher than others.
+                   (scrolled (and (eq (get-text-property (window-start window) 'agent-workspace-flow-part) 'graph)
+                                  (window-vscroll window t)))
                    (above (count-lines (min point (window-start window)) (save-excursion (goto-char point) (pos-bol)))))
               (agent-workspace--flow-pane-put parts look ctx)
-              (goto-char (if (= point (point-min)) (point-min) (agent-workspace--flow-pane-found where)))
+              (goto-char (cond (chart (or (text-property-any (point-min) (point-max) 'agent-workspace-flow-part 'graph)
+                                          (point-min)))
+                               ((= point (point-min)) (point-min))
+                               (t (agent-workspace--flow-pane-found where))))
               (set-window-point window (point))
-              (set-window-start window (if top (point-min) (save-excursion (forward-line (- above)) (point))) t))))))))
+              (set-window-start window (if top (point-min) (save-excursion (forward-line (- above)) (point))) t)
+              ;; Unless it's lower than that now (V).
+              (when (and scrolled
+                         (< scrolled (* (agent-workspace--flow-pane-chart-lines window folded) (window-font-height window)))
+                         (eq (get-text-property (window-start window) 'agent-workspace-flow-part) 'graph))
+                (set-window-vscroll window scrolled t)))))))))
 
 (defun agent-workspace--flow-pane-draw-soon (buffer)
   "BUFFER's flow (its pane's) worked out and drawn again in a moment:
@@ -1452,8 +1492,8 @@ closed."
 (defun agent-workspace--flow-pane-fold (project what)
   "WHAT in PROJECT's flow folded, or unfolded if it is; drawn again.
 A flow's name, `outside': the issues in no flow, `coordinator': what the
-coordinator did, `scaling-settings': scaling's settings, or `scaling': what
-scaling did."
+coordinator did, `scaling-settings': scaling's settings, `scaling': what
+scaling did, or `chart': the graph's picture, smaller."
   (let* ((root (agent-workspace--root project))
          (folded (gethash root agent-workspace--flow-pane-folded)))
     (puthash root (if (member what folded) (remove what folded) (cons what folded))
@@ -1503,6 +1543,15 @@ the issues its work came from, and those it led to."
   (interactive "e")
   (posn-set-point (event-start event))
   (agent-workspace-flow-visit))
+
+(defun agent-workspace-flow-chart ()
+  "The flow's chart smaller than its pane, or as large as it again.
+Kept so while Emacs runs (V, in the flow's pane, in a graphical frame)."
+  (interactive)
+  (let ((project (or agent-workspace--flow-pane-of (user-error "Not in the flow's pane"))))
+    (unless (text-property-not-all (point-min) (point-max) 'agent-ui-viewport nil)
+      (user-error "No chart here: in a terminal the flows are text"))
+    (agent-workspace--flow-pane-fold project 'chart)))
 
 (defun agent-workspace-flow-refresh ()
   "The flow read again: its issues, and their histories (gr in its pane)."

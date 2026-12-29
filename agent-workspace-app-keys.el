@@ -145,12 +145,15 @@ M-\\=`, M-*)."
     ;; The project's flow, its pane open on the stage: TAB folds it; RET
     ;; reads the issue at point, or unfolds or folds the box; o the issues
     ;; its work came from and led to; x moves the issue on from a step of
-    ;; yours; S stops its merge or its command.
+    ;; yours; S stops its merge or its command; V makes the chart smaller,
+    ;; or as large as the pane again.  On the chart, + - 0 and h j k l zoom
+    ;; and move it first (Agent UI's `agent-ui-viewport-map', on its text).
     (agent-workspace-flow-mode-map
      app ("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle)
      ("RET" . agent-workspace-flow-visit) ("<return>" . agent-workspace-flow-visit)
      ("o" . agent-workspace-flow-chain)
      ("x" . agent-workspace-flow-follow) ("S" . agent-workspace-flow-stop)
+     ("V" . agent-workspace-flow-chart)
      ("gr" . agent-workspace-flow-refresh))
     ;; The crew's monitors, their pane open on the stage: TAB folds it; on
     ;; a monitor's row (else one picked), RET its file, x fires it, p

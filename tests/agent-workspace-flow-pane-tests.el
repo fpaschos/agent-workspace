@@ -9,12 +9,14 @@
 ;; file; what waits for you first, the flow folded or not; the issues in no
 ;; flow; the histories read in the background, a few at once, again only
 ;; once changed; only the changed parts drawn, the cursor kept; its bar
-;; after the pulse's, only with flows; its keys (RET, a click, TAB, j/k,
-;; gr); the reader opened at its Flow section.
+;; after the pulse's, only with flows; the graph's chart in a graphical
+;; frame, as large as the pane, zoomed, smaller (V); its keys (RET, a click,
+;; TAB, j/k, gr); the reader opened at its Flow section.
 
 ;;; Code:
 
 (require 'agent-workspace-test-helper)
+(require 'agent-ui-viewport)
 
 ;; ====== HELPERS ======
 
@@ -1120,13 +1122,95 @@ buttons under it folds and unfolds its boxes; as text, none."
   (let* ((figures (list :flows agent-workspace-test-flows--data :known t :now 0.0
                         :moving 1 :yours 0 :back 0 :queued 0
                         :rows '((:id "p-1" :title "Lexer" :flow "ticket" :job "build" :kind moving))))
-         (keys (lambda (graphic) (mapcar #'car (agent-workspace--flow-pane-parts figures '("ticket") nil "p-" graphic))))
+         (keys (lambda (chart) (mapcar #'car (agent-workspace--flow-pane-parts figures '("ticket") nil "p-" chart))))
          (buttons (agent-workspace--flow-pane-buttons figures '("ticket"))))
     (should (equal (funcall keys nil) '(graph legend issues)))
-    (should (equal (funcall keys t) '(graph legend buttons issues)))
+    (should (equal (funcall keys 30) '(graph legend buttons issues)))
     (should (equal (mapcar #'substring-no-properties buttons)
                    '("▾ alert" "▸ ticket  1" "▾ verify" "▾ workspace-change" "▾ audit")))
     (should (equal (get-text-property 0 'agent-workspace-flow-spot (nth 1 buttons)) '(fold "ticket")))))
+
+(defmacro agent-workspace-test-flow-pane--graphic (&rest body)
+  "BODY, the panes drawn as in a graphical frame of 8 by 16 pixel cells."
+  (declare (indent 0))
+  `(cl-letf (((symbol-function 'agent-workspace--pulse-context)
+              (lambda (window)
+                (agent-ui-context :width (agent-ui-window-columns window) :graphic t :char-width 8 :line-height 16)))
+             ((symbol-function 'window-font-height) (lambda (&rest _) 1))
+             ((symbol-function 'window-font-width) (lambda (&rest _) 1)))
+     ,@body))
+
+(defun agent-workspace-test-flow-pane--chart (pane)
+  "PANE's chart as Agent UI has it, or nil."
+  (with-current-buffer pane
+    (when-let* ((at (text-property-not-all (point-min) (point-max) 'agent-ui-viewport nil)))
+      (get-text-property at 'agent-ui-viewport))))
+
+(ert-deftest agent-workspace-flow-pane/a-chart-as-large-as-its-pane ()
+  "In a graphical frame, the graph is a picture however large, first in the
+pane, as wide and as high, the cursor on it; what waits for you under it.
+V makes it smaller, then as large again, kept so as the app is closed and
+opened; the zoom and the place stay as the issues change."
+  (agent-workspace-test-flow-pane "chart"
+    (agent-workspace-test-flow-pane--crew)
+    (agent-workspace-test-flow-pane--graphic
+      (let* ((pane (agent-workspace-test-flow-pane--open project))
+             (window (get-buffer-window pane))
+             (lines (lambda () (/ (agent-ui-viewport-height (agent-workspace-test-flow-pane--chart pane)) 16)))
+             (all (1- (window-body-height window))))
+        (should (eq (agent-workspace-test-flow-pane--first pane) 'graph))
+        (should (= (window-start window) 1))
+        (should (= (funcall lines) all))
+        (should (= (agent-ui-viewport-width (agent-workspace-test-flow-pane--chart pane)) (* 8 (agent-ui-window-columns window))))
+        (should-not (agent-ui-viewport-view (agent-workspace-test-flow-pane--chart pane)))
+        (should (< (with-current-buffer pane (text-property-any 1 (point-max) 'agent-workspace-flow-part 'buttons))
+                   (with-current-buffer pane (text-property-any 1 (point-max) 'agent-workspace-flow-part 'waiting))))
+        (select-window window)
+        (should (get-text-property (point) 'agent-ui-viewport))
+        ;; Zoomed, an issue gone: the same zoom, the same place.
+        (dotimes (_ 6)
+          (agent-workspace-test-flow-pane--on pane "+"))
+        (agent-workspace-test-flow-pane--on pane "l")
+        (let ((before (agent-workspace-test-flow-pane--chart pane)))
+          (agent-workspace-test-flow-pane--fetched project (cdr (agent-workspace-test-flow-pane--issues)))
+          (should-not (eq (agent-workspace-test-flow-pane--chart pane) before))
+          (should (agent-ui-viewport-view before))
+          (should (equal (agent-ui-viewport-view (agent-workspace-test-flow-pane--chart pane)) (agent-ui-viewport-view before))))
+        (agent-workspace-test-flow-pane--on pane "V")
+        (should (= (funcall lines) (max 5 (floor (* 0.4 all)))))
+        (agent-workspace--close-app project)
+        (agent-workspace--flow-pane-open (agent-workspace-open t) t)
+        (setq pane (agent-workspace--flow-pane-buffer project))
+        (should (< (funcall lines) all))
+        (agent-workspace-test-flow-pane--on pane "V")
+        (should (= (funcall lines) all)))))
+  ;; A terminal's is text, whole.
+  (agent-workspace-test-flow-pane "chart-text"
+    (agent-workspace-test-flow-pane--crew)
+    (let ((pane (agent-workspace-test-flow-pane--open project)))
+      (should-not (agent-workspace-test-flow-pane--chart pane))
+      (should (eq (agent-workspace-test-flow-pane--first pane) 'waiting))
+      (should-error (agent-workspace-test-flow-pane--on pane "V") :type 'user-error))))
+
+(ert-deftest agent-workspace-flow-pane/a-click-on-the-chart ()
+  "On a flow's title, a click folds or unfolds it; a step's box is no button.
+The corner's Shrink does what V does."
+  (agent-workspace-test-flow-pane "chart-click"
+    (agent-workspace-test-flow-pane--crew)
+    (agent-workspace-test-flow-pane--graphic
+      (let* ((pane (agent-workspace-test-flow-pane--open project))
+             (chart (lambda () (agent-workspace-test-flow-pane--chart pane)))
+             (folded (lambda () (gethash project agent-workspace--flow-pane-folded))))
+        (with-current-buffer pane
+          (should (= (length (agent-ui-viewport-spots (funcall chart))) (length flows)))
+          (funcall (nth 4 (car (agent-ui-viewport-spots (funcall chart)))))
+          (should (assoc (car (funcall folded)) flows))
+          (should (= (length (agent-ui-viewport-spots (funcall chart))) (length flows)))
+          (pcase-let ((`((,label ,_ ,action)) (agent-ui-viewport-buttons (funcall chart))))
+            (should (equal label "Shrink"))
+            (funcall action))
+          (should (memq 'chart (funcall folded)))
+          (should (equal (caar (agent-ui-viewport-buttons (funcall chart))) "Expand")))))))
 
 (ert-deftest agent-workspace-flow-pane/ret-reads-an-issue-at-its-flow ()
   "RET on an issue: the reader, its cursor on the Flow section, unfolded,
