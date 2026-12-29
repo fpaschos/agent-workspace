@@ -41,11 +41,12 @@
 ;;
 ;; Its header line has the issue's number alone, in view as it scrolls (and
 ;; a ⟳ while it's fetched).  Its text starts with the title, in full; then
-;; its status, type and priority, its labels (the one saying which role it's
-;; for coloured and named), who holds it and what they're doing now, the
-;; roles it went through (from bd's history of its labels), its epic's
-;; progress.  Then its sections, each folding with TAB: its steps in its
-;; flow, in place of the roles' line, if it's in one
+;; its status (at a step of yours, that it waits for you there), type and
+;; priority, its labels (the one saying which role it's for coloured and
+;; named), who holds it and what they're doing now, the roles it went through
+;; (from bd's history of its labels), its epic's progress.  Then its
+;; sections, each folding with TAB: its steps in its flow, in place of the
+;; roles' line, if it's in one
 ;; (issues-reader-flow.el), and the issues its work came from and led to
 ;; (flow-chain.el); its description, design, acceptance criteria (as
 ;; checkboxes, counted) and notes, as Markdown (Agent UI's), about 80
@@ -94,6 +95,8 @@
 (declare-function agent-workspace--reader-flow-again "agent-workspace-issues-reader-flow")
 (declare-function agent-workspace--reader-flow-fetched "agent-workspace-issues-reader-flow")
 (declare-function agent-workspace--flow-missing "agent-workspace-flows")
+(declare-function agent-workspace--flow-move-blockers "agent-workspace-flow-move")
+(declare-function agent-workspace--flow-yours "agent-workspace-flows")
 (declare-function agent-workspace--reader-flow-section "agent-workspace-issues-reader-flow")
 
 (declare-function agent-ui-render "agent-ui-core")
@@ -450,17 +453,31 @@ KIND `issue' (TARGET its id: shown here), `commit' (a hash: Magit),
   (let ((chip (concat "[" text "]")))
     (if face (propertize chip 'face face) chip)))
 
-(defun agent-workspace--reader-badges (issue)
-  "ISSUE's badges (bd show's alist): its status, type and priority, chips.
-\"[◐ in progress] [◆ feature] [P1 high]\"."
+(defun agent-workspace--reader-yours (project issue)
+  "The step of yours ISSUE of PROJECT (bd show's alist) waits for you at.
+nil if it's at none, or an agent has it, or another open issue blocks it."
+  (when-let* (((member (alist-get 'status issue) '("open" "blocked")))
+              (step (agent-workspace--flow-yours project (agent-workspace--issue issue)
+                                                 (agent-workspace--flow-move-blockers issue)))
+              ((stringp step)))
+    step))
+
+(defun agent-workspace--reader-badges (project issue)
+  "ISSUE of PROJECT's badges (bd show's alist): status, type, priority, chips.
+\"[◐ in progress] [◆ feature] [P1 high]\"; at a step of yours, that in
+place of bd's status: \"[◆ waits for you, at approve]\"."
   (let* ((type (alist-get 'issue_type issue))
          (status (alist-get 'status issue))
+         (yours (agent-workspace--reader-yours project issue))
          (priority (alist-get 'priority issue))
          (named (assq priority agent-workspace--reader-priorities)))
     (string-join
      (delq nil
            (list (and status
-                      (pcase-let ((`(,glyph ,face ,words) (agent-workspace--reader-status status)))
+                      (pcase-let ((`(,glyph ,face ,words)
+                                   (if yours
+                                       (list "◆" 'warning (concat "waits for you, at " yours))
+                                     (agent-workspace--reader-status status))))
                         (agent-workspace--reader-chip (concat glyph " " words) face)))
                  (and type (agent-workspace--reader-chip
                             (concat (agent-workspace-type-glyph type) " " type)
@@ -969,7 +986,7 @@ nil."
               (flow (agent-workspace--reader-flow-section project data width window (memq 'flow folded)))
               (head (delq nil
                           (list (agent-workspace--reader-title issue width)
-                                (agent-workspace--reader-badges issue)
+                                (agent-workspace--reader-badges project issue)
                                 (agent-workspace--reader-labels project issue)
                                 (when-let* ((holder (agent-workspace--reader-holder project issue)))
                                   (propertize holder 'agent-workspace-reader-holder t))

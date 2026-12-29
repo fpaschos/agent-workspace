@@ -265,6 +265,27 @@ labels."
                                        " [⊘ blocked]")
                                (substring-no-properties (funcall drawn 30)))))))
 
+(ert-deftest agent-workspace-issues-reader/waits-for-you-at-its-step ()
+  "At a step of yours, its badge says so in the warning face, whatever bd's
+status; blocked by another open issue, held by an agent, or at an agent's
+step, bd's status."
+  (agent-workspace-test-flows agent-workspace-test-flows--data
+    (cl-flet ((badge (status labels &optional blocker)
+                (let ((text (agent-workspace--reader-badges
+                             "/p/" `((id . "p-1") (status . ,status) (labels . ,labels)
+                                     (dependencies . ,(and blocker `(((id . "p-2") (status . ,blocker)
+                                                                      (dependency_type . "blocks")))))))))
+                  (list (substring-no-properties text) (get-text-property 0 'face text))))
+              (yours () '("[◆ waits for you, at approve]" warning)))
+      (let ((at '("flow:ticket" "review" "step:approve")))
+        (should (equal (badge "blocked" at) (yours)))
+        (should (equal (badge "open" at) (yours)))
+        (should (equal (badge "blocked" at "closed") (yours)))
+        (should (equal (badge "blocked" at "open") '("[⊘ blocked]" error)))
+        (should (equal (badge "in_progress" at) '("[◐ in progress]" warning)))
+        (should (equal (badge "closed" at) '("[✓ closed]" success))))
+      (should (equal (badge "blocked" '("flow:ticket" "build")) '("[⊘ blocked]" error))))))
+
 (ert-deftest agent-workspace-issues-reader/an-epic-s-children-and-a-closed-one-s-reason ()
   "An epic: its children section, counted, each with its status; a closed
 issue: its close reason first in its story; folded: a section's heading
