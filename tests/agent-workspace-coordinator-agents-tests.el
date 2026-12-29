@@ -38,6 +38,17 @@ Their worktrees hold nothing."
                  (push (list (agent-workspace-agent-name agent) state more) agent-workspace-test-agents--over))
          keys))
 
+;; Its removal's question alone: the coordinator's own go on to bd.
+(defun agent-workspace-test-agents--remove-held (agent)
+  "AGENT's removal accepted, up to its first question to bd, held back.
+What its worktrees hold looked at by then.  A function that asks it."
+  (let ((ask (symbol-function 'agent-workspace--removal-ask))
+        (held nil))
+    (cl-letf (((symbol-function 'agent-workspace--removal-ask) (lambda (&rest args) (setq held args))))
+      (should-not (agent-workspace-test-agents--remove agent))
+      (should (agent-workspace-test-dispatch--wait (lambda () held) 30)))
+    (lambda () (apply ask held))))
+
 (defun agent-workspace-test-agents--over ()
   "Wait for a removal to be over: what came of it, (STATE MORE)."
   (should (agent-workspace-test-dispatch--wait (lambda () agent-workspace-test-agents--over) 30))
@@ -170,11 +181,7 @@ removal is called off, and then ken takes it."
     (agent-workspace-loop-set ken t)
     (agent-workspace-test-dispatch--all-in (list ken) 'nap 20)
     (agent-workspace-test-dispatch--quiet ken)
-    (let ((ask (symbol-function 'agent-workspace--bd-ask))
-          (held nil))
-      ;; Its first question held back: ken is leaving meanwhile.
-      (cl-letf (((symbol-function 'agent-workspace--bd-ask) (lambda (&rest args) (setq held args) #'ignore)))
-        (should-not (agent-workspace-test-agents--remove ken)))
+    (let ((ask (agent-workspace-test-agents--remove-held ken)))
       (should (agent-workspace-coordinator-leaving-p ken))
       (let ((id (agent-workspace-test-dispatch--issue project "hold: one" "build" 2)))
         (should-not (plist-get (agent-workspace-coordinator-match
@@ -183,7 +190,7 @@ removal is called off, and then ken takes it."
         (dotimes (_ 2) (agent-workspace-test-dispatch--changed project ken))
         (should-not (agent-workspace-agent-issue ken))
         (should (equal (agent-workspace-test-dispatch--status project id) "open"))
-        (apply ask held)
+        (funcall ask)
         (should (equal (agent-workspace-test-agents--over) (list 'busy (format "%s is ready for a builder" id))))
         (should (agent-workspace-test-dispatch--wait (lambda () (equal (agent-workspace-agent-issue ken) id))))
         (should (agent-workspace-test-agents--there-p ken))))))
@@ -224,10 +231,15 @@ while it's being removed: it stays."
     (agent-workspace--note-issue ken "demo-9")
     (should (equal (agent-workspace-test-agents--over) '(busy "it did something meanwhile")))
     (agent-workspace--note-issue ken nil)
-    (let ((id (agent-workspace-test-dispatch--issue project "hold: one" "review" 2)))
-      (should-not (agent-workspace-test-agents--remove ken))
+    ;; Claimed once nothing looks at the issues any more: only bd's answer to
+    ;; the removal tells of it.
+    (let ((id (agent-workspace-test-dispatch--issue project "hold: one" "review" 2))
+          (ask (agent-workspace-test-agents--remove-held ken)))
+      (agent-workspace-test-dispatch--quiet ken)
       (let ((default-directory project))
         (agent-workspace-test-dispatch--run "bd" "update" id "--assignee" "ken" "--status" "in_progress"))
+      (should-not (agent-workspace-agent-issue ken))
+      (funcall ask)
       (should (equal (agent-workspace-test-agents--over) '(busy "it holds an issue"))))
     (should (agent-workspace-test-agents--there-p ken))))
 
@@ -237,10 +249,11 @@ and isn't leaving any more."
   (agent-workspace-test-agents "unknown"
     (cl-letf (((symbol-function 'agent-workspace--bd-ask)
                (lambda (_project _actor _args callback) (funcall callback '(1 . "Error: locked")) #'ignore)))
-      (should-not (agent-workspace-test-agents--remove ken)))
-    (pcase-let ((`(,state ,why) (agent-workspace-test-agents--over)))
-      (should (eq state 'unknown))
-      (should (string-prefix-p "what it holds isn't known: " why)))
+      (should-not (agent-workspace-test-agents--remove ken))
+      ;; Asked in the background, once git, lsof and ps have answered.
+      (pcase-let ((`(,state ,why) (agent-workspace-test-agents--over)))
+        (should (eq state 'unknown))
+        (should (string-prefix-p "what it holds isn't known: " why))))
     (should (agent-workspace-test-agents--there-p ken))
     (should-not (agent-workspace-test-agents--remove ken :wanted #'ignore))
     (should (equal (agent-workspace-test-agents--over) '(busy "it's no longer one too many")))
