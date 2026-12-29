@@ -270,6 +270,9 @@ work, so its processes say it.
   its Bash tool started (a kind's `:command-regexp` says what its commands' command lines hold). They're looked for as
   its turn ends, then every 3 seconds while it waits, and every 10, then every 30, while no waiting agent's count
   changes (a dev server left running): one `ps` for all the agents waiting.
+- An agent on [another machine](roles.md#on-another-machine) has its commands there: the extension that runs it there says
+  how many, asked at the same times. Until it can say, the last count stays, and an agent whose turn just ended is given no
+  issue.
 - What ran under its agent before its first prompt doesn't count: its adapter's own processes, its MCP servers. Nor
   does what a command runs, nor a command that left it (it detached itself, and its parent is no longer its agent).
 - A sub-agent it left running counts from its first update after the turn, until it ends, or the agent's next turn

@@ -360,4 +360,41 @@ not run without it."
                              (cadr (should-error (agent-workspace--gemini-cli-rules nil '(:deny ("Bash(git push:*)")))))))
       (should-not file))))
 
+;; ====== ITS COMMANDS THERE ======
+
+(ert-deftest agent-workspace-place/its-background-commands ()
+  "The count its place gives is its background work's: not known yet, it
+isn't free; some, it waits on them; none, it rests, and a crew's
+commands are none of it."
+  (agent-workspace-test-place "place-background"
+    (let* ((count nil)
+           (looks 0)
+           (agent-workspace--background-every '(0.1))
+           (agent-workspace-agent-runs-on-function
+            (lambda (agent _label answer)
+              (funcall answer (agent-workspace-test-place--place
+                               agent :background-commands (lambda (say)
+                                                            (cl-incf looks)
+                                                            (run-at-time 0.05 nil say count))))))
+           (ada (agent-workspace-create :role "builder" :name "ada")))
+      (agent-workspace-test-place--in ada 'desk)
+      (agent-workspace-send ada "hi" :submit t)
+      (agent-workspace-test-place--in ada 'done)
+      (agent-workspace-test-place--wait (lambda () (> looks 2)))
+      (should (eq (agent-workspace-agent-state ada) 'done))
+      (should-not (agent-workspace--at-rest-p ada))
+      (setq count 2)
+      (agent-workspace-test-place--in ada 'waiting)
+      (should (equal (agent-workspace-state-text ada) "waiting on 2 commands"))
+      (should-not (agent-workspace--at-rest-p ada))
+      (should (= (agent-workspace-background-commands project) 2))
+      ;; Not known for a while: the last count.
+      (setq count nil looks 0)
+      (agent-workspace-test-place--wait (lambda () (> looks 2)))
+      (should (eq (agent-workspace-agent-state ada) 'waiting))
+      (setq count 0)
+      (agent-workspace-test-place--in ada 'done)
+      (should-not (agent-workspace--background-p ada))
+      (should (= (agent-workspace-background-commands project) 0)))))
+
 ;;; agent-workspace-place-tests.el ends here
