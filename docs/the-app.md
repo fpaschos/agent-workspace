@@ -675,13 +675,16 @@ they don't fit either.
 - From a shell, or for the lead when you ask it: [`agent-workspace move`](command-line.md#move).
 - Where the next role has several labels and the issue has none of them, you pick one.
 - An issue that another open one blocks moves too, and the message says what still blocks it.
+- `bd` is asked in the background, before the question and again for the move: Emacs is yours meanwhile, and the echo
+  area says when the issue has moved. Until then, `x` on the same issue is refused.
 
 It changes nothing, and says why, when:
 
 - the issue is at an agent's step, or in no flow;
 - an agent has it: that agent is asking you, so [answer it](#raised-hands);
 - the outcome leads to another flow: that takes another issue, filed or found, linked to this one;
-- the issue changed while you were asked.
+- the issue changed while you were asked;
+- you were in another buffer, or in the minibuffer, by the time `bd` answered: you aren't asked there. Press `x` again.
 
 ## The monitors
 

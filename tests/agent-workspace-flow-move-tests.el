@@ -5,11 +5,13 @@
 ;; agent-workspace-flow-move.el: x on an issue at a step of yours, in the
 ;; flow's pane, the issue list and the reader: one outcome confirmed, one of
 ;; several picked, each as the agents' commands move it; refused, with why,
-;; elsewhere; declined, nothing changed.  Issues on the stand-in bd.
+;; elsewhere; declined, nothing changed.  bd asked in the background, you asked
+;; only if you're still there.  Issues on the stand-in bd.
 
 ;;; Code:
 
 (require 'agent-workspace-test-helper)
+(require 'agent-workspace-coordinator-dispatch-helper)
 
 ;; ====== HELPERS ======
 
@@ -58,6 +60,7 @@ you're asked goes to `asked', what's said to `said', the latest first;
             (agent-workspace--logs (make-hash-table :test #'equal))
             (ken (agent-workspace--make-agent :name "ken" :role "builder" :project project :state 'desk))
             (ada (agent-workspace--make-agent :name "ada" :role "reviewer" :project project :state 'desk))
+            (agent-workspace--flow-moving nil)
             (yes t) (pick nil) (text "") (asked nil) (said nil) (offered nil))
        (ignore pick text offered)
        (puthash project (list ken ada) agent-workspace--crews)
@@ -82,11 +85,30 @@ you're asked goes to `asked', what's said to `said', the latest first;
                     (lambda (format &rest args) (when format (push (apply #'format format args) said)))))
            ,@body)))))
 
-(defun agent-workspace-test-flow-move--refused ()
-  "Why x is refused; nothing asked or changed."
-  (let ((before (agent-workspace-test-flow-move--shown)))
-    (prog1 (cadr (should-error (agent-workspace-flow-follow) :type 'user-error))
-      (should (equal (agent-workspace-test-flow-move--shown) before)))))
+(defvar agent-workspace-test-flow-move--waited nil "The bd commands x waited for.")
+
+(defun agent-workspace-test-flow-move--over ()
+  "Wait until no issue is being moved on."
+  (should (agent-workspace-test-wait-for (lambda () (null agent-workspace--flow-moving)) 20)))
+
+(defun agent-workspace-test-flow-move--follow ()
+  "The key x, until the move is over: made or not.  No bd waited for."
+  (let ((agent-workspace-test-flow-move--waited nil)
+        (now (symbol-function 'agent-workspace--bd-now)))
+    (cl-letf (((symbol-function 'agent-workspace--bd-now)
+               (lambda (project actor args)
+                 (push args agent-workspace-test-flow-move--waited)
+                 (funcall now project actor args))))
+      (agent-workspace-flow-follow)
+      (agent-workspace-test-flow-move--over))
+    (should-not agent-workspace-test-flow-move--waited)))
+
+(defmacro agent-workspace-test-flow-move--refused ()
+  "Why x is refused, as it's said; nothing changed."
+  `(let ((before (agent-workspace-test-flow-move--shown)))
+     (agent-workspace-test-flow-move--follow)
+     (should (equal (agent-workspace-test-flow-move--shown) before))
+     (car said)))
 
 (defun agent-workspace-test-flow-move--starters ()
   "The starter build flows, as they ship: their open and build steps."
@@ -108,11 +130,11 @@ as you, open and nobody's."
   (dolist (flow (agent-workspace-test-flow-move--starters))
     (agent-workspace-test-flow-move (list flow)
       (agent-workspace-test-flow-move--file (format "flow:%s,step:open" (car flow)))
-      (agent-workspace-flow-follow)
+      (agent-workspace-test-flow-move--follow)
       (should (equal asked '("Move 1 on to build, for the builders? ")))
       (should (equal (agent-workspace-test-flow-move--issue)
                      (list "open" nil (sort (list "build" (concat "flow:" (car flow))) #'string<))))
-      (should (equal said '("1 is at build now, for the builders")))
+      (should (equal (reverse said) '("Asking bd about 1..." "Moving 1..." "1 is at build now, for the builders")))
       ;; No more among those waiting for you.
       (should (eq (agent-workspace--flow-pane-kind
                    (agent-workspace-issue-flow
@@ -133,7 +155,7 @@ as you, open and nobody's."
                                            :done nil))))
                   (mapcar (lambda (key) (length (plist-get data key))) '(:yours :ready :blocked)))))
       (should (equal (sections) '(1 0 0)))
-      (agent-workspace-flow-follow)
+      (agent-workspace-test-flow-move--follow)
       (should (equal (sections) '(0 1 0))))))
 
 (ert-deftest agent-workspace-flow-move/declined ()
@@ -142,9 +164,9 @@ as you, open and nobody's."
     (agent-workspace-test-flow-move--file "flow:ticket,step:open")
     (setq yes nil)
     (let ((before (agent-workspace-test-flow-move--shown)))
-      (agent-workspace-flow-follow)
+      (agent-workspace-test-flow-move--follow)
       (should (equal (agent-workspace-test-flow-move--shown) before)))
-    (should (equal said '("1 stays at open")))))
+    (should (equal (car said) "1 stays at open"))))
 
 (ert-deftest agent-workspace-flow-move/one-of-several ()
   "Several outcomes: which, each with where it leads; the changes go back to
@@ -156,7 +178,7 @@ the builders, with a note, the reviewer's label gone."
                                         "--status" "open" "--assignee" "")
     (agent-workspace-test-flow-move--bd "ada" "update" "demo-1" "--add-label" "step:approve" "--status" "blocked")
     (setq pick "changes" text "Misses the escapes.")
-    (agent-workspace-flow-follow)
+    (agent-workspace-test-flow-move--follow)
     (should (equal offered '("approved: on to publish, for the reviewers" "changes: back to build, for the builders")))
     (should (equal (agent-workspace-test-flow-move--issue) '("open" nil ("build" "flow:ticket"))))
     (should (equal (alist-get 'notes (car (agent-workspace-test-flow-move--shown))) "Misses the escapes."))
@@ -164,7 +186,7 @@ the builders, with a note, the reviewer's label gone."
     (agent-workspace-test-flow-move--bd "ken" "update" "demo-1" "--remove-label" "build" "--add-label" "review,step:approve"
                                         "--status" "blocked" "--assignee" "")
     (setq pick "approved")
-    (agent-workspace-flow-follow)
+    (agent-workspace-test-flow-move--follow)
     (should (equal (agent-workspace-test-flow-move--issue) '("open" nil ("flow:ticket" "review" "step:publish"))))))
 
 (ert-deftest agent-workspace-flow-move/said ()
@@ -174,7 +196,7 @@ the builders, with a note, the reviewer's label gone."
     (let ((moves nil) (posts nil))
       (cl-letf (((symbol-function 'agent-workspace--log-write) (lambda (_project entry) (push entry moves)))
                 ((symbol-function 'agent-workspace-room-post) (lambda (_project &rest entry) (push entry posts))))
-        (agent-workspace-flow-follow))
+        (agent-workspace-test-flow-move--follow))
       (should (equal (mapcar (lambda (entry) (plist-get entry :text)) posts)
                      '("handed demo-1 to the builders: done at open, of the flow ticket, leads on to build, \
 for the builders")))
@@ -193,12 +215,12 @@ for the builders")))
                  :outcomes (("merged" . end) ("changes" rerun "build"))))))
     (agent-workspace-test-flow-move--file "flow:alone,step:review")
     (setq pick "merged" text "Merged in main.")
-    (agent-workspace-flow-follow)
+    (agent-workspace-test-flow-move--follow)
     (should (equal (car offered) "merged: close it"))
     (let ((issue (car (agent-workspace-test-flow-move--shown))))
       (should (equal (alist-get 'status issue) "closed"))
       (should (equal (alist-get 'close_reason issue) "Merged in main.")))
-    (should (equal said '("1 closed")))))
+    (should (equal (car said) "1 closed"))))
 
 (ert-deftest agent-workspace-flow-move/a-role-of-several-labels ()
   "The next role has several labels: the issue's own of them kept, else you
@@ -210,7 +232,7 @@ pick."
                  (lambda (&optional _) '(("builder" :labels ("build" "app")) ("reviewer" :labels ("review"))))))
         (agent-workspace-test-flow-move--file (car case))
         (setq pick "app")
-        (agent-workspace-flow-follow)
+        (agent-workspace-test-flow-move--follow)
         (should (equal (butlast asked) (nth 1 case)))
         (should (equal (agent-workspace-test-flow-move--issue) '("open" nil ("app" "flow:ticket"))))))))
 
@@ -218,18 +240,18 @@ pick."
   "Blocked by an open issue too: moved, and said."
   (agent-workspace-test-flow-move agent-workspace-test-flows--data
     (agent-workspace-test-flow-move--file "flow:ticket,step:open")
-    (cl-letf* ((bd (symbol-function 'agent-workspace--flow-bd))
-               ((symbol-function 'agent-workspace--flow-bd)
-                (lambda (&rest args)
-                  (let ((json (apply bd args)))
+    (cl-letf* ((read (symbol-function 'agent-workspace--flow-bd-read))
+               ((symbol-function 'agent-workspace--flow-bd-read)
+                (lambda (result)
+                  (let ((json (funcall read result)))
                     (cons (cons '(dependencies . (((id . "demo-7") (status . "open") (dependency_type . "blocks"))
                                                   ((id . "demo-8") (status . "closed") (dependency_type . "blocks"))
                                                   ((id . "demo-9") (status . "open") (dependency_type . "related"))))
                                 (car json))
                           (cdr json))))))
-      (agent-workspace-flow-follow))
+      (agent-workspace-test-flow-move--follow))
     (should (equal (car (agent-workspace-test-flow-move--issue)) "open"))
-    (should (equal said '("1 is at build now, for the builders; still blocked by demo-7")))))
+    (should (equal (car said) "1 is at build now, for the builders; still blocked by demo-7"))))
 
 (ert-deftest agent-workspace-flow-move/your-step-again ()
   "An outcome that reruns your own step: still yours and waiting, a note
@@ -240,7 +262,7 @@ saying so, whatever you write in it, a round more."
            :jobs (("review" :name "review" :role "user" :outcomes (("merged" . end) ("later" rerun "review"))))))
       (agent-workspace-test-flow-move--file "flow:alone,step:review")
       (setq pick "later" text (car case))
-      (agent-workspace-flow-follow)
+      (agent-workspace-test-flow-move--follow)
       (should (equal (agent-workspace-test-flow-move--issue) '("blocked" nil ("flow:alone" "step:review"))))
       (let ((shown (car (agent-workspace-test-flow-move--shown))))
         (should (equal (alist-get 'notes shown) (cadr case)))
@@ -277,7 +299,7 @@ held by an agent: why, nothing asked."
          :jobs (("approve" :name "approve" :role "user" :outcomes (("yes" . continue)))
                 ("merge" :name "merge" :needs ("approve") :kind merge :outcomes (("done" . continue))))))
     (agent-workspace-test-flow-move--file "flow:approved,step:approve")
-    (agent-workspace-flow-follow)
+    (agent-workspace-test-flow-move--follow)
     (should (string-search "Move 1 on to merge, the merge, which the coordinator does?" (format "%s" asked)))
     (should (equal (agent-workspace-test-flow-move--issue) '("open" nil ("flow:approved" "step:merge"))))))
 
@@ -304,9 +326,115 @@ several too, once picked."
     (agent-workspace-test-flow-move--file "flow:ticket,step:open")
     (cl-letf (((symbol-function 'y-or-n-p)
                (lambda (_) (agent-workspace-test-flow-move--bd "ken" "update" "demo-1" "--claim") t)))
-      (should (equal (cadr (should-error (agent-workspace-flow-follow) :type 'user-error))
-                     "1 not moved: it changed while you were asked")))
+      (agent-workspace-test-flow-move--follow)
+      (should (equal (car said) "1 not moved: it changed while you were asked")))
     (should (equal (agent-workspace-test-flow-move--issue) '("in_progress" "ken" ("flow:ticket" "step:open"))))))
+
+;; ====== IN THE BACKGROUND ======
+
+(ert-deftest agent-workspace-flow-move/emacs-never-waits-for-bd ()
+  "A bd that takes a second: x returns before it answers, you're asked once it
+has, its history too, and the move is made after that, no bd waited for."
+  (agent-workspace-test-flow-move agent-workspace-test-flows--data
+    (agent-workspace-test-flow-move--file "flow:ticket,review,step:approve")
+    (setq pick "changes" text "Misses the escapes.")
+    (agent-workspace-test-dispatch--second
+      (agent-workspace-flow-follow)
+      (should agent-workspace--flow-moving)
+      (should-not asked)
+      (should (equal said '("Asking bd about 1...")))
+      (should (agent-workspace-test-wait-for (lambda () asked) 20))
+      ;; Asked, answered, and on its way: Emacs is yours meanwhile.
+      (should agent-workspace--flow-moving)
+      (should (equal (car said) "Moving 1..."))
+      (agent-workspace-test-flow-move--over)
+      (should-not waited)
+      (should (= (asked "update" "demo-1") 1)))
+    (should (equal (car said) "1 is at build now, for the builders"))
+    (should (equal (agent-workspace-test-flow-move--issue) '("open" nil ("build" "flow:ticket"))))))
+
+(ert-deftest agent-workspace-flow-move/gone-to-something-else ()
+  "In another buffer, or in a minibuffer, as bd answers: you aren't asked,
+and the issue isn't moved; x again asks."
+  (agent-workspace-test-flow-move agent-workspace-test-flows--data
+    (agent-workspace-test-flow-move--file "flow:ticket,step:open")
+    (let ((before (agent-workspace-test-flow-move--shown)))
+      (save-window-excursion
+        (with-temp-buffer
+          (agent-workspace-flow-follow)
+          (set-window-buffer nil (current-buffer))
+          (agent-workspace-test-flow-move--over)))
+      (should (equal (car said) "1 not moved: you were in another buffer as bd answered; x asks again"))
+      (cl-letf (((symbol-function 'minibuffer-depth) (lambda () 1)))
+        (agent-workspace-test-flow-move--follow))
+      (should (equal (car said) "1 not moved: you were in the minibuffer as bd answered; x asks again"))
+      (should-not asked)
+      (should (equal (agent-workspace-test-flow-move--shown) before)))
+    (agent-workspace-test-flow-move--follow)
+    (should (equal asked '("Move 1 on to build, for the builders? ")))))
+
+(ert-deftest agent-workspace-flow-move/a-command-running ()
+  "A command, or a search's keys, as bd answers: you're asked once it's over."
+  (agent-workspace-test-flow-move agent-workspace-test-flows--data
+    (agent-workspace-test-flow-move--file "flow:ticket,step:open")
+    (let* ((tries 0)
+           (soon (symbol-function 'agent-workspace--flow-move-ask-soon)))
+      (cl-letf (((symbol-function 'agent-workspace--flow-move-ask-soon)
+                 (lambda (&rest args) (cl-incf tries) (apply soon args))))
+        (let ((this-command 'forward-char))
+          (agent-workspace-flow-follow)
+          (should (agent-workspace-test-wait-for (lambda () (> tries 1)))))
+        (let ((overriding-terminal-local-map (make-sparse-keymap))
+              (before tries))
+          (should (agent-workspace-test-wait-for (lambda () (> tries (1+ before))))))
+        (should-not asked)
+        (agent-workspace-test-flow-move--over)))
+    (should (equal asked '("Move 1 on to build, for the builders? ")))
+    (should (equal (car said) "1 is at build now, for the builders"))))
+
+(ert-deftest agent-workspace-flow-move/x-again-meanwhile ()
+  "Until the move is over, x on the same issue is refused, as bd is asked and
+as you are; not on another issue."
+  (agent-workspace-test-flow-move agent-workspace-test-flows--data
+    (agent-workspace-test-flow-move--file "flow:ticket,step:open")
+    (agent-workspace-test-flow-move--bd "sam" "create" "--title" "Parser" "--labels" "build")
+    (cl-flet ((again () (cadr (should-error (agent-workspace-flow-follow) :type 'user-error))))
+      (let ((refused nil))
+        (cl-letf (((symbol-function 'y-or-n-p) (lambda (_) (push (again) refused) t)))
+          (agent-workspace-flow-follow)
+          (push (again) refused)
+          (cl-letf (((symbol-function 'agent-workspace--flow-move-here) (lambda () (cons project "demo-2"))))
+            (agent-workspace-flow-follow))
+          (agent-workspace-test-flow-move--over))
+        (should (equal refused '("1 is being moved already" "1 is being moved already")))))
+    (should (member "2 is in no flow" said))
+    (should (member "1 is at build now, for the builders" said))
+    ;; Over: x works on it again.
+    (should (string-prefix-p "1 is at build, a step of the builders" (agent-workspace-test-flow-move--refused)))))
+
+(ert-deftest agent-workspace-flow-move/quit-or-failed ()
+  "\\`C-g' at a question, or bd failing: said, nothing changed, and x works
+on the issue again."
+  (agent-workspace-test-flow-move agent-workspace-test-flows--data
+    (agent-workspace-test-flow-move--file "flow:ticket,step:open")
+    (let ((inhibited 'unset))
+      (cl-letf (((symbol-function 'y-or-n-p) (lambda (_) (setq inhibited inhibit-quit) (signal 'quit nil))))
+        (should (equal (agent-workspace-test-flow-move--refused) "1 not moved: you quit")))
+      (should-not inhibited))
+    (cl-letf (((symbol-function 'agent-workspace--bd-ask)
+               (lambda (_project _actor _args callback) (funcall callback '(1 . "Error: broken")) #'ignore)))
+      (should (string-prefix-p (format-message "1 not moved: bd didn't answer: bd show demo-1")
+                                (agent-workspace-test-flow-move--refused))))
+    ;; Failing only as the move is made.
+    (cl-letf* ((ask (symbol-function 'agent-workspace--bd-ask))
+               ((symbol-function 'agent-workspace--bd-ask)
+                (lambda (project actor args callback)
+                  (if (equal (car args) "update")
+                      (progn (funcall callback '(1 . "Error: broken")) #'ignore)
+                    (funcall ask project actor args callback)))))
+      (should (equal (agent-workspace-test-flow-move--refused) "1 not moved: Error: broken")))
+    (agent-workspace-test-flow-move--follow)
+    (should (equal (car said) "1 is at build now, for the builders"))))
 
 ;; ====== WHERE IT WORKS ======
 

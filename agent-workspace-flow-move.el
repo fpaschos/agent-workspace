@@ -40,6 +40,11 @@
 ;; from before.  One an agent took, or that was moved, while you were asked
 ;; stays as it is.
 ;;
+;; Emacs never waits for bd: it's asked in the background, then you are, then
+;; the move is made in the background too, each said in the echo area.  You
+;; aren't asked in the middle of something else: gone to another buffer, or a
+;; minibuffer open, by the time bd answers, and the issue isn't moved.
+;;
 ;; An agent that holds it at a step of yours asks you: answer that agent,
 ;; which then moves it on itself (request-finish.el).  An outcome that leads to
 ;; another flow needs an issue filed or found: said, nothing changed.
@@ -56,7 +61,7 @@
 (require 'agent-workspace-coordinator)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
-(declare-function agent-workspace--bd-now "agent-workspace-issues")
+(declare-function agent-workspace--bd-ask "agent-workspace-issues")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
 (declare-function agent-workspace--issue "agent-workspace-issues")
 (declare-function agent-workspace--issue-agent "agent-workspace-issues")
@@ -174,6 +179,63 @@ One: asked to confirm, where it goes said.  Several: which."
                                      (plist-get choice :to) (agent-workspace--flow-move-whose flow choice)))))
            choice))))
 
+;; ====== IN THE BACKGROUND, ONE MOVE OF AN ISSUE AT A TIME ======
+
+(defvar agent-workspace--flow-moving nil
+  "The issues x is moving on, each (PROJECT . ID), until that's over.")
+
+(defun agent-workspace--flow-move-over (here text)
+  "The move of HERE, (PROJECT . ID), is over: TEXT said, x works on it again."
+  (setq agent-workspace--flow-moving (delete here agent-workspace--flow-moving))
+  (message "%s" text))
+
+(defun agent-workspace--flow-move-try (here id function)
+  "Call FUNCTION, a part of the move of HERE, (PROJECT . ID), run by itself.
+An error or a \\`C-g' in it ends the move: said, as no command is there to say
+it.  ID: the issue's, as it's shown."
+  (condition-case err
+      (funcall function)
+    (quit (agent-workspace--flow-move-over here (format "%s not moved: you quit" id)))
+    (error (agent-workspace--flow-move-over here (error-message-string err)))))
+
+(defun agent-workspace--flow-move-asked (here id callback &rest args)
+  "Bd asked ARGS in HERE's project, as you, in the background.
+CALLBACK with its JSON.  Bd failing ends the move of HERE, (PROJECT . ID).
+ID: the issue's, as it's shown."
+  (agent-workspace--bd-ask
+   (car here) nil args
+   (lambda (result)
+     (agent-workspace--flow-move-try
+      here id
+      (lambda ()
+        (pcase (agent-workspace--flow-bd-read result)
+          ('error (user-error "%s not moved: bd didn't answer: bd %s, in the project, says why"
+                              id (string-join args " ")))
+          ('nil (user-error "%s not moved: no bd, or no Beads in this project" id))
+          (json (funcall callback json))))))))
+
+(defun agent-workspace--flow-move-ask-soon (here id buffer function &optional delay)
+  "Call FUNCTION, which asks you of the move of HERE, once you can be asked.
+From a timer, in DELAY seconds (default: at once), not from bd's answer; not
+while a command runs or keys are read for one (a search).  Not at all, the
+move over, if you've gone from BUFFER, where you pressed x, or are in a
+minibuffer.  ID: the issue's, as it's shown."
+  (run-at-time
+   (or delay 0) nil
+   (lambda ()
+     (cond
+      ((> (minibuffer-depth) 0)
+       (agent-workspace--flow-move-over
+        here (format "%s not moved: you were in the minibuffer as bd answered; x asks again" id)))
+      ((not (eq (window-buffer (selected-window)) buffer))
+       (agent-workspace--flow-move-over
+        here (format "%s not moved: you were in another buffer as bd answered; x asks again" id)))
+      ((or this-command overriding-terminal-local-map)
+       (agent-workspace--flow-move-ask-soon here id buffer function 0.2))
+      (t (agent-workspace--flow-move-try
+          ;; A timer's is t: C-g, and completion as you type, need it nil.
+          here id (lambda () (let ((inhibit-quit nil)) (funcall function)))))))))
+
 ;; ====== MOVED ======
 
 (defun agent-workspace--flow-move-label-picked (move id)
@@ -183,17 +245,25 @@ issue's, as it's shown."
   (when-let* ((its (plist-get move :pick)))
     (completing-read (format "Which of the %ss' labels for %s: " (plist-get move :role) id) its nil t nil nil (car its))))
 
-(defun agent-workspace--flow-move-make (move id)
-  "MOVE made in bd, as you and waited for, or a user error: ID isn't moved."
-  (let ((made nil))
-    (agent-workspace-coordinator-make
-     move (lambda (result) (setq made result))
-     (lambda (project actor args callback) (funcall callback (agent-workspace--bd-now project actor args))))
-    (pcase (plist-get made :state)
-      ('moved (agent-workspace-coordinator-say (plist-get made :move)) t)
-      ('unknown (user-error "%s: bd didn't answer in time; gr shows whether it moved" id))
-      ('changed (user-error "%s not moved: it changed while you were asked" id))
-      (_ (user-error "%s not moved: %s" id (plist-get made :why))))))
+(defun agent-workspace--flow-move-make (here id move moved)
+  "MOVE made in bd, as you, in the background; then the move of HERE is over.
+MOVED, a text, said once it's made, else why it isn't.  HERE: (PROJECT . ID).
+ID: the issue's, as it's shown."
+  (message "Moving %s..." id)
+  (agent-workspace-coordinator-make
+   move
+   (lambda (made)
+     (agent-workspace--flow-move-try
+      here id
+      (lambda ()
+        (pcase (plist-get made :state)
+          ('moved
+           (agent-workspace-coordinator-say (plist-get made :move))
+           (agent-workspace--flow-move-again (car here) (cdr here))
+           (agent-workspace--flow-move-over here moved))
+          ('unknown (user-error "%s: bd didn't answer in time; gr shows whether it moved" id))
+          ('changed (user-error "%s not moved: it changed while you were asked" id))
+          (_ (user-error "%s not moved: %s" id (plist-get made :why)))))))))
 
 (defun agent-workspace--flow-move-blockers (issue)
   "The ids of the issues not closed that ISSUE (bd show's alist) waits on."
@@ -209,12 +279,35 @@ issue's, as it's shown."
               ((equal (buffer-local-value 'agent-workspace--reader-id buffer) id)))
     (agent-workspace--reader-fetch-now buffer)))
 
-(defun agent-workspace--flow-move-asked (project &rest args)
-  "Bd's JSON for ARGS, asked in PROJECT as you, or a user error."
-  (pcase (apply #'agent-workspace--flow-bd project nil args)
-    ('error (user-error "Bd didn't answer: bd %s, in the project, says why" (string-join args " ")))
-    ('nil (user-error "No bd, or no Beads in this project"))
-    (json json)))
+(defun agent-workspace--flow-move-ask (here id shown at flow events)
+  "Ask you where the issue HERE, (PROJECT . ID), goes, then move it there.
+SHOWN: bd show's alist of it.  AT: where it is, as `agent-workspace-issue-flow'
+has it, in FLOW.  EVENTS: its history, if it may go back.  ID: the issue's,
+as it's shown."
+  (let ((job (plist-get at :job)))
+    (if-let* ((choice (agent-workspace--flow-move-pick flow job (agent-workspace--flow-move-choices flow job) id)))
+        (cl-flet ((work-out (&rest more)
+                    (apply #'agent-workspace-coordinator-work-out (car here) (agent-workspace--issue shown)
+                           (plist-get choice :outcome) :events events more)))
+          (pcase (plist-get choice :does)
+            ('flow (agent-workspace--flow-move-no-other id job choice))
+            ('end
+             (let ((outcome (plist-get choice :outcome)))
+               (agent-workspace--flow-move-make
+                here id
+                (work-out :notes (read-string (format "Reason for closing %s (default %s): " id outcome) nil nil outcome))
+                (format "%s closed" id))))
+            (does
+             (let* ((to (plist-get choice :to))
+                    (label (agent-workspace--flow-move-label-picked (work-out :to to) id))
+                    (notes (cond ((equal to job) (read-string (format "Why %s is at %s again (may be empty): " id job)))
+                                 ((eq does 'back) (read-string (format "What %s needs (empty: no note): " id)))))
+                    (blockers (agent-workspace--flow-move-blockers shown)))
+               (agent-workspace--flow-move-make
+                here id (work-out :to to :label label :notes notes)
+                (format "%s is at %s now, %s%s" id to (agent-workspace--flow-move-whose flow choice)
+                        (if blockers (format "; still blocked by %s" (string-join blockers ", ")) "")))))))
+      (agent-workspace--flow-move-over here (format "%s stays at %s" id job)))))
 
 (defun agent-workspace-flow-follow ()
   "Move the issue here on from a step of yours, as its flow says (x).
@@ -222,49 +315,43 @@ In the flow's pane, the issue list and the reader.  Its step has one
 outcome: you confirm it; several: you pick one.  Then its labels, its
 status and its assignee are changed in bd, as you: a fix waiting at open is
 the builders' now.  Sent back, it's any agent's of that step's role; at an
-end, it's closed, with a reason you're asked.  A user error, nothing
-changed: it's at no step of yours, in no flow, an agent has it (answer that
-agent), or the outcome leads to another flow."
+end, it's closed, with a reason you're asked.  Nothing changed, and why
+said: it's at no step of yours, in no flow, an agent has it (answer that
+agent), or the outcome leads to another flow.
+
+Bd is asked in the background, before you are and as the issue is moved,
+what comes of it said in the echo area.  Gone to another buffer or in a
+minibuffer as bd answers, you aren't asked, and it isn't moved.  A user
+error if x is moving the issue already."
   (interactive)
-  (pcase-let* ((`(,project . ,full) (agent-workspace--flow-move-here))
+  (pcase-let* ((here (agent-workspace--flow-move-here))
+               (`(,project . ,full) here)
                (id (substring-no-properties
                     (agent-workspace--short-id full (agent-workspace--reader-prefix project full))))
-               (shown (car (agent-workspace--flow-move-asked project "show" full "--json")))
-               (issue (agent-workspace--issue shown))
-               (at (agent-workspace-issue-flow project issue))
-               (events nil))
-    (when-let* ((why (agent-workspace--flow-move-refused project issue at id)))
-      (user-error "%s" why))
-    (let* ((job (plist-get at :job))
-           (flow (cdr (assoc (plist-get at :flow) (agent-workspace-flows project)))))
-      ;; The label it had at the step it would go back to, its history says.
-      (when (seq-some (lambda (way) (eq (nth 1 way) 'back)) (agent-workspace--flow-ways flow job))
-        (setq events (agent-workspace--flow-move-asked project "history" full "--events" "--json")))
-      (if-let* ((choice (agent-workspace--flow-move-pick
-                         flow job (agent-workspace--flow-move-choices flow job) id)))
-          (cl-flet ((work-out (&rest more)
-                      (apply #'agent-workspace-coordinator-work-out project issue (plist-get choice :outcome)
-                             :events events more)))
-            (pcase (plist-get choice :does)
-              ('flow (agent-workspace--flow-move-no-other id job choice))
-              ('end
-               (let ((outcome (plist-get choice :outcome)))
-                 (agent-workspace--flow-move-make
-                  (work-out :notes (read-string (format "Reason for closing %s (default %s): " id outcome)
-                                                nil nil outcome))
-                  id)
-                 (message "%s closed" id)))
-              (does
-               (let* ((to (plist-get choice :to))
-                      (label (agent-workspace--flow-move-label-picked (work-out :to to) id))
-                      (notes (cond ((equal to job) (read-string (format "Why %s is at %s again (may be empty): " id job)))
-                                   ((eq does 'back) (read-string (format "What %s needs (empty: no note): " id)))))
-                      (blockers (agent-workspace--flow-move-blockers shown)))
-                 (agent-workspace--flow-move-make (work-out :to to :label label :notes notes) id)
-                 (message "%s is at %s now, %s%s" id to (agent-workspace--flow-move-whose flow choice)
-                          (if blockers (format "; still blocked by %s" (string-join blockers ", ")) "")))))
-            (agent-workspace--flow-move-again project full))
-        (message "%s stays at %s" id job)))))
+               (buffer (window-buffer (selected-window))))
+    (when (member here agent-workspace--flow-moving)
+      (user-error "%s is being moved already" id))
+    (push here agent-workspace--flow-moving)
+    (message "Asking bd about %s..." id)
+    (agent-workspace--flow-move-asked
+     here id
+     (lambda (json)
+       (let* ((shown (car json))
+              (issue (agent-workspace--issue shown))
+              (at (agent-workspace-issue-flow project issue)))
+         (when-let* ((why (agent-workspace--flow-move-refused project issue at id)))
+           (user-error "%s" why))
+         (let ((flow (cdr (assoc (plist-get at :flow) (agent-workspace-flows project)))))
+           (cl-flet ((ask (events)
+                       (agent-workspace--flow-move-ask-soon
+                        here id buffer
+                        (lambda () (agent-workspace--flow-move-ask here id shown at flow events)))))
+             ;; The label it had at the step it would go back to, its history says.
+             (if (seq-some (lambda (way) (eq (nth 1 way) 'back))
+                           (agent-workspace--flow-ways flow (plist-get at :job)))
+                 (agent-workspace--flow-move-asked here id #'ask "history" full "--events" "--json")
+               (ask nil))))))
+     "show" full "--json")))
 
 (provide 'agent-workspace-flow-move)
 
