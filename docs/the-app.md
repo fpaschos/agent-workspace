@@ -61,20 +61,23 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
   last in its group. `x` moves one at a step
   [on](#moving-an-issue-on-from-a-step-of-yours). One that another open issue blocks is under Blocked until that one is
   closed. One an agent holds, asking you, is under In progress.
-- **In progress:** grouped by the role of the agent on it, which says the step the issue is at, then by epic, as under
-  Ready. Each role's heading has its icon and how many of its issues are there, as under Ready, in the same order. Each
-  issue has its agent's avatar on the left; the agent's state is in the [minimap](#the-minimap). An issue of somebody
-  not in the crew has no avatar and their name on the right, under the role its labels are for. One the coordinator
-  [merges](working-together.md#a-merge), or runs [a command](working-together.md#a-command) for, is under
-  `coordinator`. Those of no role come last, under `no role`. With nothing on its right, a title runs to the list's
-  edge, a blank kept there.
-- **Ready:** grouped by the role they're for (a role whose labels they have), then by epic. A role nobody in the crew
-  has is flagged. Each epic's heading says how many of its issues are there, and its issues are under it. A subtask
-  goes under its nearest epic, and issues of no epic come last, under `no epic`. A role whose issues have no open epic
-  has no epics' headings.
-- **Blocked:** grouped by the role they're for, then by epic, as under Ready. Those of no role come last, under `no
-  role`. What blocks an issue is on its right, and a click on its id reads it. bd's `blocked` status counts too,
-  except at a step of yours, where every issue has it: only another open issue blocks one there.
+- **In progress, Ready and Blocked:** the three work the same way. Each shows its heading and count, `(0)` and nothing
+  under it with no issues.
+  - Grouped by the role they're for (a role whose labels they have), whoever has them, in the roles' order. Each role's
+    heading has its icon and how many of its issues are there.
+  - After the roles, `automatic` (a console icon, `>` in a terminal): the issues at a step the coordinator does itself,
+    [a merge](working-together.md#a-merge) or [a command](working-together.md#a-command), claimed or not. They need no
+    agent. Last, `no role`: those of none.
+  - In each group, by epic. Each epic's heading says how many of its issues are there, and its issues are under it. A
+    subtask goes under its nearest epic, and issues of no epic come last, under `no epic`. A group whose issues have no
+    open epic has no epics' headings. Then by priority.
+  - On an issue's left, the avatar of the crew's agent on it, or the coordinator's (`▌☻` in a terminal) while it does
+    the issue's step. The agent's state is in the [minimap](#the-minimap).
+  - On its right, `P0` or `P1`, the open issues that block it (a click on an id reads that one), and the name of
+    somebody not in the crew it's assigned to. With nothing on its right, a title runs to the list's edge, a blank kept
+    there.
+  - bd's `blocked` status puts an issue under Blocked too, except at a step of yours, where every issue has it: only
+    another open issue blocks one there.
 - **Deferred:** put off with bd's `deferred` status, by priority. Folded when the app opens, and not there with none.
   No agent is given one: opened again (`bd undefer ID`), it's under Ready.
 - **Done today:** who closed each, and when. Folded when the app opens: its heading alone, with its count

@@ -448,9 +448,9 @@ itself, waking one does."
 ;; CREWS). Two columns: - the issues
 ;; (agent-workspace-issues.el), on the left: those that wait for you, when
 ;; there are any, by the step they're at, the most recent first in each; in
-;; progress by the role of the agent on it (each with its agent),
-;; ready by the role they're for then by epic (its heading, its issues under
-;; it, those of none last), blocked, deferred, done today, each its type
+;; progress, ready and blocked, each by the role they're for (those at a step
+;; the coordinator does under automatic) then by epic (its heading, its issues
+;; under it, those of none last), deferred, done today, each its type
 ;; before its id (its icon, `agent-workspace-issue-types'; its first letter in
 ;; a terminal);
 ;; moving onto one selects no agent; RET (or a click on its id) on one

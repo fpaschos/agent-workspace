@@ -272,13 +272,30 @@ Its id."
                      '((step "started" merge) (step "done" merge) (move "done" end))))
       (should-not (agent-workspace-questions project)))))
 
+(defun agent-workspace-test-steps--list (project)
+  "PROJECT's issue list's lines, its issues as bd has them now, as text.
+A line's blanks after its first word each one space."
+  (mapcar (lambda (line)
+            (let ((line (string-trim-right (substring-no-properties line))))
+              (concat (make-string (- (length line) (length (string-trim-left line))) ?\s)
+                      (string-join (split-string line) " "))))
+          (agent-workspace--issues-lines
+           project
+           (agent-workspace--issues-parse project (list :all (agent-workspace-test-steps--json "list")
+                                                        :ready (agent-workspace-test-steps--json "ready")
+                                                        :done nil))
+           60)))
+
 (ert-deftest agent-workspace-coordinator-steps/shown-as-it-goes ()
-  "While it merges: in progress, the coordinator's, on the minimap and under
-its own heading in the issue list."
+  "While it merges: in progress, the coordinator's, on the minimap and in the
+issue list, under automatic, its avatar on the row; there, no avatar, while
+it only waits to be merged."
   (agent-workspace-test-steps
     (let ((id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")))
       (setq agent-workspace-test-steps--results '(hold))
       (should-not (agent-workspace-steps-going project))
+      (should (equal (seq-take (member " ▾ READY (1)" (agent-workspace-test-steps--list project)) 3)
+                     '(" ▾ READY (1)" "  > automatic 1" "    t demo-1 Lexer")))
       (agent-workspace--steps-soon project)
       (should (agent-workspace-test-wait-for (lambda () agent-workspace-test-steps--held)))
       (should (equal (agent-workspace-test-steps--now id) '("in_progress" "coordinator" ("flow:ship" "step:merge"))))
@@ -287,11 +304,8 @@ its own heading in the issue list."
       (let ((lane (car (last (agent-workspace-minimap-text project 60)))))
         (should (string-match-p "> │ ▶  demo-1 at merge\\'" lane))
         (should (equal (get-text-property 0 'help-echo lane) "The coordinator does the step merge of demo-1 (Lexer)")))
-      (let* ((issue (agent-workspace--issue (car (agent-workspace-test-steps--json "show" id))))
-             (lines (mapcar #'substring-no-properties
-                            (agent-workspace--issues-lines project (list :doing (list issue)) 60))))
-        (should (seq-some (lambda (line) (string-match-p "\\` +[^a-z]* coordinator  1\\'" line)) lines))
-        (should-not (seq-some (lambda (line) (string-search "no role" line)) lines))))))
+      (should (equal (seq-take (agent-workspace-test-steps--list project) 5)
+                     '(" ▾ IN PROGRESS (1)" "  > automatic 1" " ▌☻ t demo-1 Lexer" "" " ▾ READY (0)"))))))
 
 (ert-deftest agent-workspace-coordinator-steps/one-after-the-other ()
   "Two approved: the second is claimed once the first is over, P0 first."
@@ -1065,11 +1079,11 @@ the minimap, in the issue list and in the room."
     (agent-workspace-test-steps--ran '("+demo-1" "+demo-2"))
     (should (equal (agent-workspace-test-steps--going project) '("demo-1" "demo-2")))
     (let ((lane (car (last (agent-workspace-minimap-text project 80))))
-          (issues (mapcar #'agent-workspace--issue (agent-workspace-test-steps--json "list"))))
+          (list (agent-workspace-test-steps--list project)))
       (should (string-match-p "> │ ▶  demo-1 at lib, demo-2 at other\\'" lane))
       (should (string-match-p "\\`.* lib of demo-1.*\n.* other of demo-2" (get-text-property 0 'help-echo lane)))
-      (should (seq-some (lambda (line) (string-match-p "\\` +[^a-z]* coordinator  2\\'" line))
-                        (mapcar #'substring-no-properties (agent-workspace--issues-lines project (list :doing issues) 60)))))
+      (should (member "  > automatic 2" list))
+      (should (= (seq-count (lambda (line) (string-prefix-p " ▌☻ " line)) list) 2)))
     (should (agent-workspace-test-steps--said "running scripts/publish.sh, for demo-1"))
     (should (agent-workspace-test-steps--said "running scripts/publish.sh, for demo-2"))
     ;; The one begun last ends first: the other goes on.

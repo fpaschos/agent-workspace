@@ -343,7 +343,7 @@ done too. One with no branch, or whose branch adds nothing, passes: there's noth
 in several repositories](#a-merge-in-several-repositories).
 
 What it does shows in the Activity panel as it starts and as it ends, in
-[its lane of the minimap](the-app.md#the-coordinators-lane), under `coordinator` in the issue list, and in [the flow's pane](the-app.md#the-coordinator-in-the-flows-pane), with the
+[its lane of the minimap](the-app.md#the-coordinators-lane), under `automatic` in the issue list, and in [the flow's pane](the-app.md#the-coordinator-in-the-flows-pane), with the
 issues that wait their turn. The [crew's log](the-app.md#the-crews-log) keeps it.
 
 **When it fails**, on a conflict or a `suite` that fails, nothing is merged. The issue goes where the

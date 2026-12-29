@@ -1448,11 +1448,7 @@ Its session new: only in its open pane; folded, its bar stays where it is."
              (agent-workspace--retile app)
              (agent-workspace--redraw app))
             ((agent-workspace--retile-due-p app agent what)
-             (agent-workspace--retile app)
-             ;; Its role changed: the issue list too (whom its roles' issues
-             ;; are for: "nobody in the crew takes these").
-             (when (eq what 'role)
-               (agent-workspace--issues-redraw (agent-workspace--app-project app))))
+             (agent-workspace--retile app))
             ;; Its context's usage, its ⚠ held, an issue being given
             ;; it, its worktree long to make: on its own lines only.
             ((memq what '(usage held giving making)) (agent-workspace--redraw-lines app (list agent)))
@@ -2072,7 +2068,9 @@ done): a plain one."
                        (and (eq (plist-get issue :status) 'ready) issue)))))
     (agent-workspace-new more
                          (or (plist-get issue :role)
-                             (get-text-property (point) 'agent-workspace-role))
+                             ;; Not the heading of those the coordinator does.
+                             (let ((role (get-text-property (point) 'agent-workspace-role)))
+                               (and (stringp role) role)))
                          (plist-get issue :id) (plist-get issue :title) (plist-get issue :type))))
 
 (defun agent-workspace-add-flow-here ()

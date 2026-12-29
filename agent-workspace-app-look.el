@@ -107,6 +107,7 @@
     (monitor      "nf-md-radar"                     "◎")
     (scaling      "nf-md-swap_vertical"             "⇅")
     (coordinator  "nf-md-robot"                     "☻")
+    (automatic    "nf-md-console"                   ">")
     (activity     "nf-md-forum_outline"             "≡"))
   "Each glyph: a nerd icon (GUI) and its terminal glyph.
 A role's comes from its file (icon: NERD GLYPH).")

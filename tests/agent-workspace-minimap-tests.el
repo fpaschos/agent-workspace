@@ -204,8 +204,7 @@ on the nearest shown if it's gone; at either end, nothing (doom-pbk.139)."
 (ert-deftest agent-workspace-minimap/a-role-changed ()
   "An asleep agent's role changed (no session to start again: no state
 change): the minimap drawn again in the new order, with its new role's
-icon, and the issue list too, the flag on its role's issues gone
-\(doom-pbk.155: both as they were until another agent's event)."
+icon (doom-pbk.155: as it was until another agent's event)."
   (agent-workspace-test-minimap "role"
     (let* ((ada (agent-workspace-create :role "builder" :name "ada"))
            (kim (agent-workspace-create :role "reviewer" :name "kim"))
@@ -215,21 +214,11 @@ icon, and the issue list too, the flag on its role's issues gone
       ;; kim there for its lane, not read.
       (ignore app kim)
       (agent-workspace-sleep ada)
-      (with-current-buffer (agent-workspace--issues-buffer project)
-        (setq agent-workspace--issues-data
-              (agent-workspace--issues-parse
-               project (list :all '(((id . "t-1") (title . "Test it") (status . "open") (labels "test")))
-                             :ready '(((id . "t-1")))
-                             :done nil)))
-        (agent-workspace--issues-redraw project)
-        (should (string-search "nobody in the crew takes these" (buffer-string))))
       (agent-workspace--minimap-draw project)
       (should (apply #'< (funcall lanes)))
       (agent-workspace-set-role ada "tester")
       (should (eq (agent-workspace-agent-state ada) 'asleep))
-      (should (agent-workspace-test-wait-for (lambda () (apply #'> (funcall lanes))) 3))
-      (with-current-buffer (agent-workspace--issues-buffer project)
-        (should-not (string-search "nobody in the crew takes these" (buffer-string)))))))
+      (should (agent-workspace-test-wait-for (lambda () (apply #'> (funcall lanes))) 3)))))
 
 (ert-deftest agent-workspace-minimap/the-lanes ()
   "A line for each agent, in the crew's order: one that did something its
