@@ -532,6 +532,22 @@ work, its agent back at the desk."
 
 ;; ====== AT WORK IN A FOLDER ======
 
+(ert-deftest agent-workspace-background/a-crew-s-commands ()
+  "How many commands a crew's agents wait on: not one at work's, nor
+sub-agents, nor another crew's."
+  (let ((agent-workspace--crews (make-hash-table :test #'equal))
+        (agent-workspace--background (make-hash-table :test #'eq :weakness 'key)))
+    (cl-flet ((agent (name project state commands &optional subagents)
+                (let ((agent (agent-workspace--make-agent :name name :role "builder" :state state :project project)))
+                  (puthash agent (list :commands commands :subagents subagents) agent-workspace--background)
+                  agent)))
+      (let ((crew (list (agent "ada" "/x/" 'waiting 2) (agent "ken" "/x/" 'waiting 0 '(("t1" . 1.0)))
+                        (agent "eve" "/x/" 'waiting 1) (agent "lin" "/x/" 'working 4))))
+        (cl-letf (((symbol-function 'agent-workspace-agents)
+                   (lambda (&optional project) (and (equal project "/x/") crew))))
+          (should (= (agent-workspace-background-commands "/x/") 3))
+          (should (= (agent-workspace-background-commands "/y/") 0)))))))
+
 (defun agent-workspace-test-background--end (process)
   "End PROCESS, and wait until the system lists it no more.
 Killed, it's still there a moment on Linux, its folder too: what's looked

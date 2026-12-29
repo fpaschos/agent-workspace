@@ -47,6 +47,7 @@ workspace to Emacs, agent-shell and Agent UI once its parts are loaded, however 
 | `(agent-workspace-crew-members PROJECT)` | PROJECT's crew, running or not: `((NAME . ROLE)...)`, the agents running, then those its saved crew keeps. |
 | `(agent-workspace-live-p AGENT)` | Non-nil if AGENT's session runs (not asleep, not gone home). |
 | `(agent-workspace-state-text AGENT)` | Its state in words: `"working on demo-a1b"`, `"wants to run npm install"`, `"at the desk"`. |
+| `(agent-workspace-background-commands PROJECT)` | How many commands its agents left running and [wait on](agents.md#waiting-on-its-background-work), as last counted. |
 | `(agent-workspace-role AGENT)` | Its role, a plist: `:name`, `:description`, `:instructions`, `:model`, `:mode`, `:tools`, `:deny`, `:labels`, `:hands-to`, `:kind`... |
 | `(agent-workspace-role-filled AGENT)` | Its role with its placeholders filled in (`{main}`, `{name}`...). |
 | `(agent-workspace-model-of AGENT)` | The model it runs: its own, else its role's; nil, its agent's default. |

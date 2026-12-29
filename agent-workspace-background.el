@@ -157,6 +157,15 @@ running.  Its next turn ends its wait; waiting after that, anew."
                      ", ")
         "")))
 
+(defun agent-workspace-background-commands (project)
+  "How many commands PROJECT's crew's agents left running, and wait on.
+Two agents, one waiting on `make test' and one on two sub-agents: 1.  As
+last counted, for no listing of processes: an agent at work isn't counted,
+nor what it runs in its turn."
+  (cl-loop for agent in (agent-workspace-agents project)
+           when (eq (agent-workspace-agent-state agent) 'waiting)
+           sum (or (plist-get (gethash agent agent-workspace--background) :commands) 0)))
+
 (defun agent-workspace--process-args (attributes)
   "The command line in ATTRIBUTES, a process's `process-attributes'.
 As the process has it, \"\" if not known.  Where Emacs reads it from
