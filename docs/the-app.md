@@ -535,9 +535,9 @@ another.
 
 Every part shows unfolded at first, a flow you add later too.
 
-In a graphical frame the graph is a chart to look around in, first in the pane and as large as it: all of the flows are in
-view at first, however small. What waits for you and the other parts are under it: scroll down to them. It only shows:
-nothing on it moves an issue.
+In a graphical frame the graph is a chart to look around in, first in the pane, as wide as it and about half as high
+(48%): all of the flows are in view at first, however small. What waits for you and the other parts are under it. It only
+shows: nothing on it moves an issue.
 
 | Mouse or key, on the chart | Action |
 |---|---|
@@ -546,7 +546,6 @@ nothing on it moves an issue.
 | `+` / `-` / `0` | Zoom in / zoom out / show all of it |
 | `h` / `j` / `k` / `l` | Move left / down / up / right, while there's more to see that way. At its edge, `j` goes on to the next line |
 | Click on a flow's title, or its folded box | Fold it, or unfold it |
-| `V`, or Shrink and Expand in its corner | Make it smaller, or as large as the pane again: kept so while Emacs runs. `V` works anywhere in the pane |
 
 - The keys work with the cursor on the chart, where it is as the pane first opens. The wheel alone scrolls the pane.
 - The zoom and the place stay as the issues change.
@@ -871,7 +870,6 @@ and an agent's canvas have keys of their own only.
 | `RET` / `TAB` | a bar | Its pane / open or fold it |
 | `TAB` / `gr` | the pulse | Fold it / read it again |
 | `RET` / `o` / `TAB` / `gr` | the flow | Read the issue, unfold or fold the box, open what a check found, or the agent of a row of scaling's / all the work it's part of / fold the pane / read it again |
-| `V` | the flow | Its [chart](#the-flow) smaller, or as large as the pane again (in a graphical frame) |
 | `TAB` / `gr` | the monitors | Fold them / read their files again |
 | `TAB` / `V` / `F` | the Activity panel | Fold it / full size, or the stage again / filter its feed |
 | `RET` / `x` / `p` | the monitors | On a monitor: its file / fire it now / pause or resume it |
@@ -931,7 +929,7 @@ across the bottom of the app's frame, its full width, in columns.
 
 | Column | Its keys |
 |---|---|
-| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `x`, `S`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `x`, `S`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse; `TAB`, `RET`, `o`, `x`, `S`, `V`, `gr` in the flow; `TAB`, `RET`, `x`, `p`, `gr` in the monitors |
+| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `x`, `S`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `x`, `S`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse; `TAB`, `RET`, `o`, `x`, `S`, `gr` in the flow; `TAB`, `RET`, `x`, `p`, `gr` in the monitors |
 | The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `*`, `p`, `v`, `V`, `#` |
 | Hands | `a`, `A` |
 | The app | `c`, `b`, `s`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `M-*`, `f`, `P`, `E`, `T`, `gp`, `gP`, `go`, `gr`, `gR`, `gf`, `q`, `Q` |
