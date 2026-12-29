@@ -180,7 +180,7 @@ its own worktree, the issue's branch opened there as its next turn starts."
       (agent-workspace-wake ada)
       (agent-workspace-test-borrow--in ada (agent-workspace-agent-worktree ada))
       (should (equal (agent-workspace-agent-issue ada) id))
-      (agent-workspace-send ada "go on" :submit t)
+      (agent-workspace-send ada "hold" :submit t)
       (agent-workspace-test-dispatch--stop-turn ada)
       (should (equal (agent-workspace--worktree-head (agent-workspace-agent-worktree ada)) branch))
       ;; As it was, for the look at the end.
