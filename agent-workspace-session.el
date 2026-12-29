@@ -1326,7 +1326,8 @@ DECLINED called.  Around `agent-shell--send-request' (FN with ARGS)."
 ;; A session's buffer killed: agent-shell shuts its agent down (acp.el: the
 ;; agent's process group sent SIGTERM, then SIGKILL 5 s later). What it
 ;; started outside its group (a command in a session of its own) is found
-;; first, and killed if it's still there `agent-workspace-exit-timeout' later.
+;; first, and killed if it's still there `agent-workspace-exit-timeout' later,
+;; or as Emacs quits, when that's sooner.
 
 (defun agent-workspace--system-processes ()
   "Every process's pid, or nil when the system doesn't say.
@@ -1440,12 +1441,22 @@ are stopped at once.  Return its processes, (PID . START) each, killed
     (agent-workspace--set-state agent state)
     processes))
 
+(defun agent-workspace--reaps-due ()
+  "The processes of the sessions stopped lately, (PID . START) each.
+Those whose `agent-workspace--reap' is still to come: its timer ends with
+Emacs, as acp.el's, which kills the agent's group."
+  (cl-loop for timer in timer-list
+           when (eq (timer--function timer) #'agent-workspace--reap)
+           append (car (timer--args timer))))
+
 (defun agent-workspace--quit-h ()
   "Emacs quits:
-every crew closed, their processes given a second to exit, then killed.
+every crew closed, their processes given a second to exit, then killed,
+those of the sessions stopped just before too.
 Worktrees being removed are waited for, 5 seconds at most.
 In `kill-emacs-hook'."
-  (let ((processes (agent-workspace-close-all))
+  (agent-workspace-close-all)
+  (let ((processes (agent-workspace--reaps-due))
         (deadline (+ (float-time) 1.0)))
     (while (and (seq-some #'agent-workspace--alive-p processes)
                 (< (float-time) deadline))

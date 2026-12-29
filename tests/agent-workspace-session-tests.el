@@ -1748,6 +1748,26 @@ crew's sessions out (they end with Emacs); kill-emacs-hook closes the crews."
         (should-not (agent-workspace-crews))
         (should (agent-workspace-test-session--wait (lambda () (not (agent-workspace-test-session--pid-alive-p pid))) 5))))))
 
+;; An agent stopped is killed by a timer if it doesn't exit; a timer ends with
+;; Emacs. An Emacs told to end as it starts can hang on macOS, deaf to TERM.
+(ert-deftest agent-workspace-session/quitting-emacs-kills-what-was-just-stopped ()
+  "Emacs quitting just after a crew was closed: its agent, deaf to TERM and
+HUP, is killed as Emacs quits, not left to a timer that never runs."
+  (agent-workspace-test-session--with-crew "quit-after"
+    (let* ((agent-shell-mock-agent-acp-command
+            (append '("sh" "-c" "trap '' TERM HUP; \"$@\"; while :; do sleep 1; done" "sh")
+                    agent-shell-mock-agent-acp-command))
+           (pid (agent-workspace--agent-pid (agent-workspace-test-session--create "ada"))))
+      (unwind-protect
+          (progn
+            (agent-workspace-close)
+            (should-not (agent-workspace-crews))
+            (should (agent-workspace-test-session--pid-alive-p pid))
+            (agent-workspace--quit-h)
+            ;; Killed: a moment for the system to end it.
+            (should (agent-workspace-test-session--wait (lambda () (not (agent-workspace-test-session--pid-alive-p pid))) 1)))
+        (ignore-errors (signal-process pid 'KILL))))))
+
 (ert-deftest agent-workspace-session/no-timer-while-agents-run ()
   "Agents running, nothing ticks: no timer of the crew's (the app's comes
 with it). A stopped session's processes are looked at once, later."
