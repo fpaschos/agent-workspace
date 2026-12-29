@@ -135,6 +135,15 @@ without them.
   (`(package-vc-install "https://github.com/smyrgeorge/agent-workspace-telegram")`, or
   [another way](https://github.com/smyrgeorge/agent-workspace-telegram#install)), then turned on with
   `(agent-workspace-telegram-mode 1)`.
+- **[Agent workspace remote](https://github.com/smyrgeorge/agent-workspace-remote)**: the crew's heavy jobs, such as
+  builds and test suites, on other machines over SSH. A shell command runs one there, on a synced copy of a folder, and
+  a flow runs a merge's suite, or a step's command, there with `runs-on`. A pane of the app shows each machine's load
+  and jobs. Installed likewise
+  (`(package-vc-install "https://github.com/smyrgeorge/agent-workspace-remote")`, or
+  [another way](https://github.com/smyrgeorge/agent-workspace-remote#install)), then loaded with
+  `(require 'agent-workspace-remote)`. List the project's machines in its `crew.json`
+  ([how](https://github.com/smyrgeorge/agent-workspace-remote/blob/main/docs/machines.md)), then trust each with
+  `M-x agent-workspace-remote-trust`.
 
 ## A role
 

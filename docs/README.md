@@ -35,3 +35,6 @@ Packages of their own, built on the [Emacs Lisp interface](lisp.md) alone, each 
 - [Agent workspace Telegram](https://github.com/smyrgeorge/agent-workspace-telegram): the crew in a Telegram group,
   through a bot of yours that Emacs runs. A topic per agent, where you talk to it and answer its raised hands, and
   topics for the crew's agents, issues, monitors, activity and pulse.
+- [Agent workspace remote](https://github.com/smyrgeorge/agent-workspace-remote): the crew's heavy jobs, such as builds
+  and test suites, on other machines over SSH. A shell command and a flow's `runs-on` run them there, and a pane of the
+  app shows each machine's load and jobs.
