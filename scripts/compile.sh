@@ -50,7 +50,9 @@ stop() {
   trap '' INT TERM
   echo "compile.sh: stopped" >&2
   for job in $(jobs -p); do kill_tree "$job"; done
-  wait
+  # Each by its pid: in a trap that interrupted a wait, bash 5.3's plain
+  # `wait' can say "pid N is not a child of this shell" without end.
+  for job in $(jobs -p); do wait "$job" 2>/dev/null; done
   exit 130
 }
 trap stop INT TERM

@@ -154,7 +154,9 @@ stop() {
     fi
     sleep 0.1
   done
-  wait
+  # Each by its pid: in a trap that interrupted a wait, bash 5.3's plain
+  # `wait' can say "pid N is not a child of this shell" without end.
+  for pid in $(jobs -p); do wait "$pid" 2>/dev/null; done
   exit 130
 }
 run=''
