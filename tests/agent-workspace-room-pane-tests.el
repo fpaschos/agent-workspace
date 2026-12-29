@@ -131,6 +131,21 @@ its right."
         (should (string-match-p "\\`▾ ≡  activity · all · 1 hand raised +F filter · V full size · # write +\\'"
                                 (line t)))))))
 
+(ert-deftest agent-workspace-room-pane/its-latest-line-the-coordinator-s ()
+  "Folded, the latest line the coordinator's: its name in its colour; one
+of an agent that left, in grey."
+  (agent-workspace-test-activity-pane "coordinator"
+    (agent-workspace-test-activity-pane--crew '("ken" "builder"))
+    (agent-workspace-open t)
+    (cl-flet ((face-of (name)
+                (agent-workspace-room-post project :kind 'issue :agent name :text "did it")
+                (let ((line (agent-workspace--activity-pane-latest project)))
+                  (should (string-search (concat name " did it") line))
+                  (get-text-property (string-search name line) 'face line))))
+      (should (equal (face-of "coordinator")
+                     (list (list :foreground (face-foreground 'agent-workspace-coordinator nil t)) 'bold)))
+      (should (eq (face-of "ada") 'shadow)))))
+
 (ert-deftest agent-workspace-room-pane/last-on-the-stage ()
   "Its bar after the pulse's and the monitors', last, a row; more agents
 than fit, it stays in view.  No agents, no bar; off, none."

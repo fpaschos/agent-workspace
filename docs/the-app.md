@@ -756,6 +756,10 @@ Each line of the feed has its time, then its agent's avatar, name and role, and 
  12:04 ▌A ada (builder)        ↳ Fixed the lexer, and its tests pass
 ```
 
+The coordinator's lines start with its robot (`▌☻` in a terminal) and its name, in the colour of
+[its lane](#the-coordinators-lane) in the minimap (the face `agent-workspace-coordinator`). The panel's bar shows its
+name in that colour too, when the latest line is its own.
+
 Once an agent has left the crew, its lines have its avatar and name in grey. The role is kept with the line, so it's
 still there then. A line kept without one (from before roles were kept) shows the role of the crew's agent of that name,
 or the name alone.

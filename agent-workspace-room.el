@@ -506,12 +506,15 @@ Its own; kept without one, that of the crew's agent of that name."
 
 (defun agent-workspace--room-who (project entry)
   "The agent PROJECT's room's ENTRY is about: \"ken (reviewer)\".
-Its name in its colour (dimmed, no longer in the crew), its role dimmed;
-the name alone if its role isn't known, or it's an event's source."
+Its name in its colour (the coordinator's in its own; dimmed, no longer
+in the crew), its role dimmed; the name alone if its role isn't known, or
+it's the coordinator or an event's source."
   (let* ((name (plist-get entry :agent))
          (agent (agent-workspace-agent name project))
          (role (agent-workspace--room-role project entry)))
-    (concat (if agent (agent-workspace-agent-name-text agent) (propertize name 'face 'shadow))
+    (concat (cond (agent (agent-workspace-agent-name-text agent))
+                  ((equal name agent-workspace-coordinator-name) (agent-workspace--coordinator-name-text))
+                  (t (propertize name 'face 'shadow)))
             (if role (propertize (format " (%s)" role) 'face 'shadow) ""))))
 
 (defun agent-workspace--room-said (project entry)
@@ -534,9 +537,10 @@ under the first, once unfolded."
                                                     agent-workspace--room-who-width)))
                     ((eq kind 'you) (concat "   " (agent-workspace--pad (propertize "you" 'face 'bold)
                                                                         agent-workspace--room-who-width)))
-                    (name (concat (if agent
-                                      (agent-workspace-agent-avatar agent)
-                                    (agent-workspace--gone-avatar name))
+                    (name (concat (cond (agent (agent-workspace-agent-avatar agent))
+                                        ((equal name agent-workspace-coordinator-name)
+                                         (agent-workspace--coordinator-avatar))
+                                        (t (agent-workspace--gone-avatar name)))
                                   " "
                                   (agent-workspace--pad (agent-workspace--fit (agent-workspace--room-who project entry)
                                                                               agent-workspace--room-who-width)

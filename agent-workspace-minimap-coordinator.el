@@ -180,27 +180,17 @@ GLYPH, a key of `agent-workspace-glyphs'; FACE, its and the words'; WORDS,
 
 (defun agent-workspace--coordinator-who (asks)
   "The coordinator's avatar, then blanks: as wide as an agent's.
-See `agent-workspace--minimap-who'.  A robot (`agent-workspace-glyphs''
-coordinator) after the bar, ▌☻ in a terminal; in the GUI on a box in its
-grey, as an agent's initial.  ASKS: it asks you, a dot on its box."
-  (let* ((face (list :foreground (face-foreground 'agent-workspace-coordinator nil t)))
-         (robot (agent-workspace-glyph 'coordinator face))
-         (icon (substring-no-properties robot 0 1)))
-    (concat (agent-workspace--avatar-box
-             (concat (propertize "▌" 'face face) (substring robot 0 1))
-             icon 'agent-workspace-coordinator nil (and asks 'warning)
-             ;; Its icon, or without the icons' font its glyph for a terminal.
-             (and (plist-get (car-safe (get-text-property 0 'face robot)) :family) (agent-workspace--nerd-family)))
-            (substring robot 1)
-            ;; A role's icon's columns and a ↻'s.
-            "    ")))
+See `agent-workspace--minimap-who'.  ASKS: it asks you, a dot on it
+\(`agent-workspace--coordinator-avatar')."
+  ;; A blank, then a role's icon's columns and a ↻'s.
+  (concat (agent-workspace--coordinator-avatar asks) "     "))
 
 (defun agent-workspace--coordinator-lane (project width &optional now)
   "PROJECT's coordinator's line, WIDTH columns, its minutes up to NOW.
 As an agent's (`agent-workspace--minimap-lane'); all it does on hover."
   (pcase-let* ((`(,cells . ,room) (agent-workspace--minimap-cells width))
                (`(,glyph ,face ,words ,hover) (agent-workspace--coordinator-now project))
-               (fg (list :foreground (face-foreground 'agent-workspace-coordinator nil t))))
+               (fg (agent-workspace--coordinator-fg)))
     (propertize
      (agent-workspace--minimap-line
       (concat " " (agent-workspace--coordinator-who (eq glyph 'hand)))

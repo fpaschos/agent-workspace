@@ -652,6 +652,50 @@ in a terminal, or without SVG, ▌A in that face."
                     (dolist (size '(x y width height rx))
                       (should (equal (dom-attr rect size) (dom-attr (dom-by-tag box 'rect) size))))))))))))))
 
+(ert-deftest agent-workspace-room/the-coordinator-s-lines ()
+  "The coordinator's lines: its robot and its name in its own colour, not in
+grey as those of an agent that left, their texts in one column; with the
+nerd icons on a box or without SVG, and in a terminal."
+  (dolist (drawn '(box terminal no-svg))
+    (agent-workspace-test-room (format "coordinator-%s" drawn)
+      (cl-letf (((symbol-function 'agent-workspace--graphic-p) (lambda () (not (eq drawn 'terminal))))
+                ((symbol-function 'agent-workspace--nerd) (lambda (_) "R"))
+                ((symbol-function 'image-type-available-p) (lambda (&rest _) (not (eq drawn 'no-svg))))
+                ;; The SVG itself, to look into.
+                ((symbol-function 'agent-ui-svg-image) #'identity)
+                ((symbol-function 'agent-ui-color) (lambda (face) (format "%s" face))))
+        (agent-workspace-create :role "builder" :name "ken")
+        (cl-flet ((line (kind name)
+                    (car (agent-workspace--room-entry-lines
+                          project (list :time "12:04" :kind kind :agent name :text "Said") 120))))
+          (let* ((colour (list :foreground (face-foreground 'agent-workspace-coordinator nil t)))
+                 (robot (if (eq drawn 'terminal) "☻" "R")))
+            (dolist (kind '(issue question))
+              (let* ((line (line kind "coordinator"))
+                     (bar (string-search "▌" line))
+                     (box (get-text-property bar 'display line)))
+                (should (string-search (concat "▌" robot " coordinator ") line))
+                (should (equal (get-text-property bar 'face line) colour))
+                (should (equal (get-text-property (1+ bar) 'face line)
+                               (if (eq drawn 'terminal) colour
+                                 (list (list :family (agent-workspace--nerd-family)) colour))))
+                (should (equal (get-text-property (string-search "coordinator" line) 'face line) (list colour 'bold)))
+                (if (not (eq drawn 'box))
+                    (should-not box)
+                  (should (equal (dom-attr (dom-by-tag box 'rect) 'fill) "agent-workspace-coordinator"))
+                  (should (equal (dom-children (car (dom-by-tag box 'text))) (list robot)))
+                  (should-not (dom-by-tag box 'circle)))
+                ;; In the agents' columns.
+                (dolist (word '("▌" "Said"))
+                  (should (= (string-width (substring line 0 (string-search word line)))
+                             (let ((ken (line kind "ken")))
+                               (string-width (substring ken 0 (string-search word ken)))))))))
+            ;; One that left: its letter and name in grey.
+            (let ((left (line 'issue "ada")))
+              (should (string-search "▌A ada " left))
+              (dolist (word '("▌A" "ada"))
+                (should (eq (get-text-property (string-search word left) 'face left) 'shadow))))))))))
+
 (ert-deftest agent-workspace-room/a-role-of-one-that-left-from-home ()
   "An agent already home that leaves the crew: its last line has its role as
 it left, changed at home or never posted before, what's posted after too."

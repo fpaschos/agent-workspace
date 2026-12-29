@@ -120,7 +120,8 @@ as an error); then the agent workspace's own
 ;; hue, and lighter than shadow, which an agent not there to work is drawn in.
 (defface agent-workspace-coordinator
   '((((background light)) :foreground "#666b75") (t :foreground "#a3a8b3"))
-  "The coordinator's colour, on its lane in the minimap."
+  "The coordinator's colour.
+On its lane in the minimap, and its avatar and name in the Activity panel."
   :group 'agent-workspace)
 
 ;; Past the theme's 8 ANSI colours, 13 of our own.  Each is told apart from

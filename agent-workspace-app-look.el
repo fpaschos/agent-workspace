@@ -365,6 +365,29 @@ initial on the shadow face's colour; in a terminal ▌A in that face."
   (let ((initial (upcase (substring name 0 1))))
     (agent-workspace--avatar-box (propertize (concat "▌" initial) 'face 'shadow) initial 'shadow)))
 
+;; The coordinator isn't in the crew's list of agents: what draws a name not
+;; found there checks for its own first, else it looks like one that left.
+(defun agent-workspace--coordinator-fg ()
+  "The coordinator's colour as a face: its grey, the foreground only."
+  (list :foreground (face-foreground 'agent-workspace-coordinator nil t)))
+
+(defun agent-workspace--coordinator-avatar (&optional asks)
+  "The coordinator's avatar, two columns, as wide as an agent's.
+A robot (`agent-workspace-glyphs'' coordinator) after the bar, ▌☻ in a
+terminal; in the GUI on a box in its grey, as an agent's initial.  ASKS:
+it asks you, a dot on its box."
+  (let* ((fg (agent-workspace--coordinator-fg))
+         (robot (substring (agent-workspace-glyph 'coordinator fg) 0 1)))
+    (agent-workspace--avatar-box
+     (concat (propertize "▌" 'face fg) robot)
+     (substring-no-properties robot) 'agent-workspace-coordinator nil (and asks 'warning)
+     ;; Its icon, or without the icons' font its glyph for a terminal.
+     (and (plist-get (car-safe (get-text-property 0 'face robot)) :family) (agent-workspace--nerd-family)))))
+
+(defun agent-workspace--coordinator-name-text ()
+  "The coordinator's name, bold in its colour, as an agent's."
+  (propertize agent-workspace-coordinator-name 'face (list (agent-workspace--coordinator-fg) 'bold)))
+
 (defun agent-workspace-held-mark (agent &optional who)
   "A ⚠ if AGENT is held behind the main branch, at rest, else nil.
 
