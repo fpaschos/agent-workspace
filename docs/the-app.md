@@ -304,8 +304,8 @@ where its work waits. It's a bar on the stage after every agent's, and it opens 
 - On its right, in the warning colour, after a warning sign (`⚠` in a terminal), the worst bottleneck: the role whose
   ready issues have waited longest while none of its agents is free (at the desk, done or napping), and when its issues
   clear at its pace (below, [When a role's issues clear](#when-a-roles-issues-clear)), if it's known; hover it for when
-  they'd clear with one more agent. A role with no agent in the crew isn't one: the issue list already says nobody
-  takes its issues. Nothing shows when no role's issues wait.
+  they'd clear with one more agent. A role with no agent in the crew isn't one. Nothing shows when no role's issues
+  wait.
 - Before it, the worst stall (`⧗` in a terminal): the agent whose work has gone longest without moving, for how long,
   and what it's on (below, [Stalls](#stalls)). It needs you sooner than the bottleneck: when both don't fit, the stall
   shows alone.

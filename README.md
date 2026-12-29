@@ -65,8 +65,8 @@ ready issues by themselves, hand work on to each other through the issues, and w
 
 ### The issues
 
-- **The project's issues beside the agents**: what waits for you first, then in progress, ready and
-  blocked, each by role and epic, deferred, done today. `t` gives one to an agent; `RET` reads one below the list, or in the stage's
+- **The project's issues beside the agents**: what waits for you first, then in progress, ready and blocked, each by
+  role and epic, deferred, done today. `t` gives one to an agent; `RET` reads one below the list, or in the stage's
   place (`o`): who holds it, the roles it went through, its story, its branch and links.
 
 <p align="center">
