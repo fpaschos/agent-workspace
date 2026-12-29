@@ -210,10 +210,12 @@ Its id."
 
 (defun agent-workspace-test-steps--rest (project)
   "Wait until the coordinator does nothing in PROJECT."
+  ;; The most it waits is for a hang: a merge in several repositories runs
+  ;; dozens of processes, 5 s on a busy machine, over 20 on a busier one.
   (should (agent-workspace-test-wait-for
            (lambda () (not (or (agent-workspace--steps-get project :look) (agent-workspace--steps-get project :works)
                                (agent-workspace--steps-get project :timer))))
-           20)))
+           90)))
 
 (defun agent-workspace-test-steps--question (project)
   "PROJECT's one question."
@@ -1721,7 +1723,7 @@ project, as its agent had.  Its id."
 
 (defun agent-workspace-test-steps--closed-p (id)
   "Wait until the issue ID is closed."
-  (agent-workspace-test-wait-for (lambda () (equal (car (agent-workspace-test-steps--now id)) "closed")) 30))
+  (agent-workspace-test-wait-for (lambda () (equal (car (agent-workspace-test-steps--now id)) "closed")) 90))
 
 (ert-deftest agent-workspace-coordinator-steps/merged-in-each-repository ()
   "A branch in the project and one in a repository nested in it: each tested
