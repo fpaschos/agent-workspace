@@ -146,9 +146,9 @@ entry file is loaded for that."
 (defun agent-workspace--flows-parsed (directory &rest options)
   "DIRECTORY's flows as `agent-workflow-flows' gives them, with OPTIONS.
 OPTIONS: its keys.  The steps that code does too, a merge's other
-repositories and the machine a step runs on, this version knowing them.  An Agent workflow from before them
-doesn't know those keys: they're let through, and the steps are errors, as
-keys a flow doesn't take."
+repositories and the machine a step runs on, this version knowing them.
+An Agent workflow from before them doesn't know those keys: they're let
+through, and the steps are errors, as keys a flow doesn't take."
   (apply #'agent-workflow-flows directory :code-steps t :merge-repositories t :runs-on t :allow-other-keys t options))
 
 (defun agent-workspace--flow-job-line (file job &optional key)
@@ -364,7 +364,8 @@ outcome leads to it...\" :file \"/p/.agent-workspace/flows/change.yml\"
 (defun agent-workspace--flow-own-keys (spec)
   "What SPEC, a flow's job, says of who does it when no role has it.
 Its :workflow, or its :kind (merge, run) with its :command, :suite and
-:runs-on, those it has: (:kind run :command \"make dist\").  nil for a role's or the user's."
+:runs-on, those it has: (:kind run :command \"make dist\").  nil for a
+role's or the user's."
   (cl-loop for key in '(:workflow :kind :command :suite :runs-on)
            when (plist-get spec key) append (list key (plist-get spec key))))
 
@@ -1125,14 +1126,15 @@ of those its flow has, none of them in :steps.
 A step: :job, :role, :round, :guess, :returned and :off, as above; no
 role's, its :workflow, or its :kind (merge or run: code does it), with its
 :command, its :suite and its :runs-on; :state, that of the issue, for the
-one it's at, else done, or back if it sent the work back; :agent, who had it (of a step
-of the user's, the agent that asked); :labels, those of its role the issue
-had there, the last; :since, when the issue came to it, :started, when it was
-taken, :until, when it was left (`float-time's); :outcomes, the names of
-those that lead where it went; :reason, of one that sent the work back, the
-note added to the issue as it did, if any; :tokens, :cost and :currency, if
-LOG has them; :parts, if its flow lists some: those it went through, in the
-order they ran, then those to come (`agent-workspace--flow-parts-put')."
+one it's at, else done, or back if it sent the work back; :agent, who had
+it (of a step of the user's, the agent that asked); :labels, those of its
+role the issue had there, the last; :since, when the issue came to it,
+:started, when it was taken, :until, when it was left (`float-time's);
+:outcomes, the names of those that lead where it went; :reason, of one that
+sent the work back, the note added to the issue as it did, if any; :tokens,
+:cost and :currency, if LOG has them; :parts, if its flow lists some:
+those it went through, in the order they ran, then those to come
+\(`agent-workspace--flow-parts-put')."
   (pcase-let* ((`(,flow . ,problem) (agent-workspace--flow-of project (plist-get issue :labels)))
                (before (agent-workspace--flow-before project issue flow events))
                (steps (agent-workspace--flow-steps project issue flow events before))

@@ -1641,7 +1641,8 @@ did counts all the same."
 (defun agent-workspace--steps-run-over (work command branches status output)
   "WORK's COMMAND ended with STATUS and OUTPUT: 0 is done, and 1 failed.
 Any other, or a signal, is a command that broke, its machine that failed, or
-one that you stopped: you're asked, no failure counted.  BRANCHES: its issue's, merged, or nil."
+one that you stopped: you're asked, no failure counted.  BRANCHES: its
+issue's, merged, or nil."
   (agent-workspace--steps-ran work)
   (pcase-let* (((map :project :id :job) work)
                (told (agent-workspace--steps-output-told (agent-workspace--steps-log project id job output) output))
