@@ -159,7 +159,8 @@ jobs:
 - **`runs-on` runs the step's commands on another machine**, one with that label: `runs-on: heavy`, beside `uses: merge` or
   `run`. It's one label, and an error on a role's step or a workflow's.
   - It needs the package agent-workspace-remote, and a machine with the label in the project's `crew.json`
-    (`settings.remote.machines`), which the user trusts. Check it first: `agent-workspace-remote machines --on heavy`.
+    (`settings.remote.machines`), which the user trusts. Check it first: `bin/agent-workspace-remote machines --on heavy`,
+    in that package's folder.
   - A merge is still made on the user's computer: its `suite`, and each command of its `repositories`, runs on a copy of the
     merge's worktree. A `run` gets a copy of the main checkout, so don't give it to one that publishes, or changes files here.
   - The copy has no `.git`, and nothing that git ignores.
