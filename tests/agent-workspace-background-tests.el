@@ -428,6 +428,41 @@ for: its look waits for it."
         (agent-workspace--background-forget agent)
         (kill-buffer buffer)))))
 
+(ert-deftest agent-workspace-background/a-command-started-before-the-first-listing ()
+  "A command started right after an agent's first prompt, before ps has
+listed what ran under it then: not its own, so it waits on it; its MCP
+server, there before the prompt, is its own."
+  (agent-workspace-test-with-reset
+    (pcase-let* ((buffer (get-buffer-create "ada · builder"))
+                 (agent (agent-workspace-test-background--agent :buffer buffer :kind 'mock))
+                 (agent-workspace--background-every '(0.2))
+                 (`(,process . ,dir) (agent-workspace-test-background--adapter))
+                 (listed (expand-file-name "listed" dir)))
+      (unwind-protect
+          (cl-letf (((symbol-function 'agent-workspace--session-process) (lambda (_buffer) process)))
+            (should (agent-workspace-test-wait-for
+                     (lambda () (= (length (agent-workspace-test-background--shells process)) 1))))
+            (agent-workspace-test-sleep 0.1)
+            ;; Its ps held until the command runs.
+            (let ((agent-workspace--background-ps
+                   (list "sh" "-c" (format "n=0; until [ -e %s ] || [ $n -ge 400 ]; do sleep 0.05; n=$((n + 1)); done
+exec ps -A -o pid= -o ppid=" listed))))
+              (agent-workspace-test-background--emit agent 'input-submitted '((:prompt . "In the background"))))
+            (agent-workspace-test-sleep 0.1)
+            (write-region "" nil (expand-file-name "go" dir))
+            (should (agent-workspace-test-wait-for
+                     (lambda () (>= (length (agent-workspace-test-background--shells process)) 3))))
+            (agent-workspace-test-background--emit agent 'turn-complete '((:stop-reason . "end_turn")))
+            (should (agent-workspace--background-own-pending-p agent))
+            (write-region "" nil listed)
+            (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state agent) 'waiting))))
+            (should (equal (agent-workspace-state-text agent) "waiting on 1 command")))
+        (agent-workspace--background-forget agent)
+        (write-region "" nil listed)
+        (delete-file (expand-file-name "run" dir))
+        (delete-process process)
+        (kill-buffer buffer)))))
+
 (ert-deftest agent-workspace-background/a-shell-running-a-command ()
   "A shell running a command (a command of another kind's agent): one of
 the shells with -c among its options, whatever its path, a login shell's

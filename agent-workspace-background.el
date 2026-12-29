@@ -117,6 +117,10 @@ looked for; nil before its first prompt.")
 Linux's are worked out from its uptime, a little off from one look to
 the next; another process given the pid again started later.")
 
+(defconst agent-workspace--background-start-slack 0.01
+  "Seconds a process's start time may be late by.
+Linux's is worked out from two times in 1/100 s, each rounded down.")
+
 (defvar agent-workspace--background (make-hash-table :test #'eq :weakness 'key)
   "The agents whose background work is followed, to a plist.
 
@@ -266,10 +270,11 @@ A command found isn't looked into: what runs under it is its own."
               (setq queue (append (gethash child children) queue)))))))
     count))
 
-(defun agent-workspace--background-under (pid children)
+(defun agent-workspace--background-under (pid children &optional before)
   "What runs under PID, at any depth: ((PID . START)...).
 START its start time, nil if not known.  CHILDREN: each pid's
-children's (`agent-workspace--background-children')."
+children's (`agent-workspace--background-children').  BEFORE, a time: one
+known to have started after it is left out, and what runs under it."
   (let ((queue (gethash pid children))
         (seen nil)
         (under nil))
@@ -277,8 +282,10 @@ children's (`agent-workspace--background-children')."
       (let ((child (pop queue)))
         (unless (memq child seen)
           (push child seen)
-          (push (cons child (alist-get 'start (process-attributes child))) under)
-          (setq queue (append (gethash child children) queue)))))
+          (let ((start (alist-get 'start (process-attributes child))))
+            (unless (and before start (> (float-time (time-subtract start before)) agent-workspace--background-start-slack))
+              (push (cons child start) under)
+              (setq queue (append (gethash child children) queue)))))))
     under))
 
 (defun agent-workspace--background-list (callback)
@@ -307,12 +314,14 @@ once it ended.  Return the process."
 (defun agent-workspace--background-prompted (agent)
   "AGENT's session got a prompt: if its first, what runs under its agent noted.
 Its agent's process's, at any depth, by ps in the background
-\(`agent-workspace--background-own'): never a command of its.  Called
-by core.el at input-submitted."
+\(`agent-workspace--background-own'): never a command of its, though it
+may start one before ps has listed them.  Called by core.el at
+input-submitted."
   (when-let* ((buffer (agent-workspace-agent-buffer agent))
               ((buffer-live-p buffer))
               ((not (buffer-local-value 'agent-workspace--background-own buffer))))
-    (let ((pid (agent-workspace--agent-pid agent)))
+    (let ((pid (agent-workspace--agent-pid agent))
+          (prompted (current-time)))
       (with-current-buffer buffer
         (setq agent-workspace--background-own
               (if (and pid (executable-find (car agent-workspace--background-ps)))
@@ -324,7 +333,7 @@ by core.el at input-submitted."
            (when (buffer-live-p buffer)
              (with-current-buffer buffer
                (setq agent-workspace--background-own
-                     (list :pids (and children (agent-workspace--background-under pid children))))))))))))
+                     (list :pids (and children (agent-workspace--background-under pid children prompted))))))))))))
 
 (defun agent-workspace--background-own-pending-p (agent)
   "Non-nil while what ran under AGENT's process at its first prompt is sought."
