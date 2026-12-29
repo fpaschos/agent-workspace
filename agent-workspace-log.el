@@ -301,8 +301,10 @@ again."
 
 (defun agent-workspace--log-write (project entry)
   "ENTRY (a plist: :kind, then its keys) written in PROJECT's log.
-Its :time now if it has none.  In memory at once; its line appended to
-the file in a moment, with any others (`agent-workspace--log-flush').
+Its :time now if it has none, the second it's in (rounded, it could be
+the next minute's: not in a lane drawn at once).  In memory at once; its
+line appended to the file in a moment, with any others
+\(`agent-workspace--log-flush').
 nil if the log keeps nothing (`agent-workspace-log-days' 0): what the
 coordinator did is in memory alone then (`agent-workspace--log-recent').
 What shows that, its flow's pane and its lane, drawn again if it's that."
@@ -311,12 +313,12 @@ What shows that, its flow's pane and its lane, drawn again if it's that."
   (when (and (zerop agent-workspace-log-days) (memq (plist-get entry :kind) '(step coordinator)))
     (let ((root (agent-workspace--root project)))
       (puthash root (take agent-workspace--log-unkept-most
-                          (cons (append (list :time (round (float-time))) entry)
+                          (cons (append (list :time (floor (float-time))) entry)
                                 (gethash root agent-workspace--log-unkept)))
                agent-workspace--log-unkept)))
   (when (> agent-workspace-log-days 0)
     (let* ((log (agent-workspace--log-get project))
-           (entry (if (plist-member entry :time) entry (append (list :time (round (float-time))) entry)))
+           (entry (if (plist-member entry :time) entry (append (list :time (floor (float-time))) entry)))
            (reading (plist-get log :reading)))
       (agent-workspace--log-set project
                                 (if reading :fresh :entries) (cons entry (plist-get log (if reading :fresh :entries)))

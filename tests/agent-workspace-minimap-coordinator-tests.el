@@ -182,13 +182,26 @@ read from its file (a symbol)."
 file written, and at most so many lines."
   (agent-workspace-test-lane "unkept"
     (let ((agent-workspace-log-days 0)
-          (agent-workspace--log-unkept-most 2))
-      (dotimes (_ 3) (agent-workspace--coordinator-log project 'gave :issue "demo-1"))
-      (agent-workspace--log-write project '(:kind move :issue "demo-1"))
+          (agent-workspace--log-unkept-most 2)
+          (now (+ (* 60 (ffloor (/ (float-time) 60))) 30)))
+      (cl-letf (((symbol-function 'float-time) (lambda (&rest _) now)))
+        (dotimes (_ 3) (agent-workspace--coordinator-log project 'gave :issue "demo-1"))
+        (agent-workspace--log-write project '(:kind move :issue "demo-1")))
       (should (= (length (agent-workspace--log-recent project)) 2))
-      (should (equal (car (last (agent-workspace--coordinator-minutes project))) '(gave)))
+      (should (equal (car (last (agent-workspace--coordinator-minutes project now))) '(gave)))
       (should-not (agent-workspace-log-entries project))
       (should-not (file-exists-p (agent-workspace--log-file project))))))
+
+(ert-deftest agent-workspace-minimap-coordinator/its-cell-at-a-minute-s-end ()
+  "What it did in a minute's last half second is in that minute's cell at
+once, not the next one's: with a log kept, and with none."
+  (dolist (days '(30 0))
+    (agent-workspace-test-lane (format "minute-%d" days)
+      (let ((agent-workspace-log-days days)
+            (now (+ (* 60 (ffloor (/ (float-time) 60))) 59.7)))
+        (cl-letf (((symbol-function 'float-time) (lambda (&rest _) now)))
+          (agent-workspace--coordinator-log project 'gave :issue "demo-1"))
+        (should (equal (car (last (agent-workspace--coordinator-minutes project now))) '(gave)))))))
 
 (ert-deftest agent-workspace-minimap-coordinator/nothing-read-to-draw-it ()
   "Drawing it reads no log from disk: a log nothing read yet has no lines."
