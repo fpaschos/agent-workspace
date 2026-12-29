@@ -140,7 +140,7 @@ hover (doom-pbk.232)."
 		   (should-not (string-search "ken" text))
 		   ;; Its two lanes and the coordinator's, then its padding, a
 		   ;; terminal's: a blank line.
-		   (should (string-match-p "\n ▌☻     ·+ │ ○ ?\n\\'" text))
+		   (should (string-match-p "\n ▌☻ >   ·+ │ ○ ?\n\\'" text))
 		   (should (= (length (split-string text "\n")) 4))
 		   (dolist (line (split-string text "\n"))
 		     (should (< (string-width line) (window-body-width window))))

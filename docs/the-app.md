@@ -1021,7 +1021,7 @@ order, then what the crew's coordinator did.
  ▌K ⚙   ··············· │ ○  at the desk
  ▌S ⌕   ··≡≡≡+++>!!!!!! │ !  wants to use npm i…
  ⚠ ada + sam: src/lexer.el
- ▌☻     ·······→··>>>>> │ ⚙  k4cr at publish
+ ▌☻ >   ·······→··>>>>> │ ⚙  k4cr at publish
 ```
 
 | Key | Action |
@@ -1109,8 +1109,9 @@ Each agent's activity is kept as long as the longest lane can show: `agent-works
 
 The coordinator is the part of the crew that isn't an agent: it gives the issues out and does
 [the merges](working-together.md#a-merge) and [the commands](working-together.md#a-command). Its lane starts with a robot,
-in a grey of its own (the face `agent-workspace-coordinator`), and lines up with the agents'. After the bar, it says what
-it does now, the first of these that holds:
+in a grey of its own (the face `agent-workspace-coordinator`), then has a console in the same grey (`>` in a terminal),
+where an agent's has its role's icon. It lines up with the agents'. After the bar, it says what it does now, the first of
+these that holds:
 
 | Its state | Its words | When |
 |---|---|---|
@@ -1143,7 +1144,7 @@ coordinator's lane](#the-coordinators-lane) is the last here too.
  CREW · demo                 ▶1 !1
  ▌A ⚙ ↻ ≡≡≡++>++++>+++>>+++>> │ ⚙
  ▌S ⌕   ········≡≡≡+++>!!!!!! │ !
- ▌☻     ·············→··>>>>> │ ⚙
+ ▌☻ >   ·············→··>>>>> │ ⚙
 ```
 
 | Key | Action |

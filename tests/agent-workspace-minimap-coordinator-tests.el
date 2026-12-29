@@ -199,9 +199,10 @@ file written, and at most so many lines."
 ;; ====== ITS COLUMNS ======
 
 (ert-deftest agent-workspace-minimap-coordinator/in-the-agents-columns ()
-  "Its avatar a robot in its grey, no role's icon nor ↻; its cells and its │
-in the agents' columns, wide and narrow, never wider than the window.  Too
-narrow, no words, as many more minutes as an agent's."
+  "Its avatar a robot in its grey, a console in it where a role's icon is,
+no ↻; its cells and its │ in the agents' columns, wide and narrow, never
+wider than the window.  Too narrow, no words, as many more minutes as an
+agent's."
   (agent-workspace-test-lane "columns"
     (let ((ada (agent-workspace-create :role "builder" :name "ada")))
       (setq agent-workspace-test-lane--does
@@ -209,7 +210,7 @@ narrow, no words, as many more minutes as an agent's."
       (dolist (width '(120 80 48 41 40 33 14))
         (let ((lane (agent-workspace--coordinator-lane project width))
               (agent (agent-workspace--minimap-lane ada width)))
-          (should (string-match-p "\\` ▌☻     [·>]" lane))
+          (should (string-match-p "\\` ▌☻ >   [·>]" lane))
           (should (<= (string-width lane) width))
           (when (string-search "│" agent)
             (should (equal (agent-workspace-test-minimap--bar lane) (agent-workspace-test-minimap--bar agent)))
@@ -221,7 +222,8 @@ narrow, no words, as many more minutes as an agent's."
         (let ((grey (list :foreground (face-foreground 'agent-workspace-coordinator nil t))))
           (should (equal (get-text-property 1 'face lane) grey))
           (should (equal (get-text-property 2 'face lane) grey))
-          (should (member grey (get-text-property (string-search ">" lane) 'face lane))))))))
+          (should (equal (get-text-property (string-search ">" lane) 'face lane) grey))
+          (should (member grey (get-text-property (1+ (string-search "·>" lane)) 'face lane))))))))
 
 (ert-deftest agent-workspace-minimap-coordinator/its-avatar-in-the-gui ()
   "In the GUI its robot on a box in its grey, drawn in the icons' font, a

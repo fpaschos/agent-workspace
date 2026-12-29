@@ -105,7 +105,7 @@ doom-pbk.130, doom-pbk.139)."
                   (should (equal (agent-workspace--app-sizes app) (agent-workspace--sizes-now (selected-frame))))
                   (agent-workspace-test-minimap--rows project)))
         (should (= (agent-workspace-test-minimap--rows project) 4))
-        (should (string-match-p "\\`  No agents yet\\.\n ▌☻     ·+ │ ○  .*\n\\'" (agent-workspace-test-minimap--text project)))
+        (should (string-match-p "\\`  No agents yet\\.\n ▌☻ >   ·+ │ ○  .*\n\\'" (agent-workspace-test-minimap--text project)))
         (let ((agents (agent-workspace-test-minimap--crew 3)))
           ;; Three quiet: their lanes of dots, the coordinator's under them.
           (should (= (drawn) 6))
@@ -265,7 +265,7 @@ changed, ⚠, the last line but the coordinator's (doom-pbk.91, doom-pbk.130)."
           (should (string-match-p "▌S ⌕   ·+> │ !  ?wants to use npm i…" (nth 2 lines)))
           (should (string-match-p "⚠ ada \\+ sam: src/a\\.el" (nth 3 lines)))
           (should-not (string-search "quiet" (agent-workspace-test-minimap--text project)))
-          (should (string-match-p "\\` ▌☻     ·+ │ ○ " (nth 4 lines)))
+          (should (string-match-p "\\` ▌☻ >   ·+ │ ○ " (nth 4 lines)))
           ;; Its padding, a terminal's: a blank line under them.
           (should (equal (nth 5 lines) ""))
           (should (= (length lines) 6)))

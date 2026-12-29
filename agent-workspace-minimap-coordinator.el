@@ -27,8 +27,9 @@
 ;; crew under treemacs (app-sidebar.el): always there, under the agents' and
 ;; the conflicts', and it doesn't scroll with them.  In the same columns as an
 ;; agent's (`agent-workspace--minimap-line'): its avatar, a robot in its own
-;; grey, no role's icon nor ↻; a cell a minute; │; its state's glyph and what
-;; it does, in words.  All of what it does, issues' titles too, on hover.
+;; grey; a console in the same grey, where an agent's role's icon is, and no
+;; ↻; a cell a minute; │; its state's glyph and what it does, in words.  All
+;; of what it does, issues' titles too, on hover.
 ;;
 ;; ITS WORDS, FROM ITS OWN FUNCTIONS
 ;; Those the flow's pane has "Coordinator now" from
@@ -179,11 +180,14 @@ GLYPH, a key of `agent-workspace-glyphs'; FACE, its and the words'; WORDS,
 ;; ====== ITS LANE ======
 
 (defun agent-workspace--coordinator-who (asks)
-  "The coordinator's avatar, then blanks: as wide as an agent's.
-See `agent-workspace--minimap-who'.  ASKS: it asks you, a dot on it
-\(`agent-workspace--coordinator-avatar')."
-  ;; A blank, then a role's icon's columns and a ↻'s.
-  (concat (agent-workspace--coordinator-avatar asks) "     "))
+  "The coordinator's avatar, then its icon, as wide as an agent's: \"▌☻ >   \".
+The icon, a console (`agent-workspace-glyphs'' automatic) in its grey, is
+where an agent's role's is (`agent-workspace--minimap-who').  ASKS: it asks
+you, a dot on its avatar (`agent-workspace--coordinator-avatar')."
+  (concat (agent-workspace--coordinator-avatar asks) " "
+          (agent-workspace-glyph 'automatic (agent-workspace--coordinator-fg))
+          ;; The ↻'s columns: it doesn't loop.
+          "  "))
 
 (defun agent-workspace--coordinator-lane (project width &optional now)
   "PROJECT's coordinator's line, WIDTH columns, its minutes up to NOW.
