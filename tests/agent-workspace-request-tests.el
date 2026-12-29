@@ -329,25 +329,26 @@ of a new issue where one may start; NAME, that one, an unknown one refused."
                        "No flow tikcet here; flows: alert, renovate, review, ticket, verify, workspace-change"))))))
 
 (ert-deftest agent-workspace-request/flows-steps-that-code-does ()
-  "flows: each step's kind, a command's command, a merge's suite, null for
-the others; none starts at one that code does."
+  "flows: each step's kind, a command's command, a merge's suite, the machine
+they run on, null for the others; none starts at one that code does."
   (agent-workspace-test-with-reset
     (let ((default-directory (agent-workspace-test-request--project "flows-code")))
-      (agent-workspace-test-flows (cons agent-workspace-test-flows--shipped agent-workspace-test-flows--data)
+      (agent-workspace-test-flows (cons (agent-workspace-test-flows-on agent-workspace-test-flows--shipped "merge" "heavy")
+                                        agent-workspace-test-flows--data)
         (cl-flet ((steps (name)
                     (mapcar (lambda (step)
-                              (append (mapcar (lambda (key) (plist-get step key)) '(:name :kind :role :workflow :command :suite))
+                              (append (mapcar (lambda (key) (plist-get step key)) '(:name :kind :role :workflow :command :suite :runs_on))
                                       (list (eq (plist-get step :start) :null))))
                             (plist-get (car (plist-get (agent-workspace-test-request--request
                                                         "flows" (format "{\"name\":%S}" name))
                                                        :flows))
                                        :steps))))
           (should (equal (steps "shipped")
-                         '(("build" "role" "builder" :null :null :null nil)
-                           ("review" "role" "reviewer" :null :null :null t)
-                           ("publish" "run" :null :null "scripts/publish.sh" :null t)
-                           ("merge" "merge" :null :null :null "make test" t))))
-          (should (equal (steps "audit") '(("scan" "workflow" :null "scan" :null :null nil)))))))))
+                         '(("build" "role" "builder" :null :null :null :null nil)
+                           ("review" "role" "reviewer" :null :null :null :null t)
+                           ("publish" "run" :null :null "scripts/publish.sh" :null :null t)
+                           ("merge" "merge" :null :null :null "make test" "heavy" t))))
+          (should (equal (steps "audit") '(("scan" "workflow" :null "scan" :null :null :null nil)))))))))
 
 (ert-deftest agent-workspace-request/flows-none ()
   "flows in a project without them: done, an empty list, and why; NAME too."

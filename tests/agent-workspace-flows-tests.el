@@ -871,9 +871,9 @@ from before them: errors, its flow left out, never a step of nobody's."
   "Agent workflow is told that such steps are known here; one from before
 them, which has no such key, reads the flows all the same."
   (cl-letf (((symbol-function 'agent-workflow-flows)
-             (cl-function (lambda (directory &key roles code-steps merge-repositories)
-                            (list directory roles code-steps merge-repositories)))))
-    (should (equal (agent-workspace--flows-parsed "/d/" :roles '("builder")) '("/d/" ("builder") t t))))
+             (cl-function (lambda (directory &key roles code-steps merge-repositories runs-on)
+                            (list directory roles code-steps merge-repositories runs-on)))))
+    (should (equal (agent-workspace--flows-parsed "/d/" :roles '("builder")) '("/d/" ("builder") t t t))))
   (cl-letf (((symbol-function 'agent-workflow-flows)
              (cl-function (lambda (directory &key roles) (list directory roles)))))
     (should (equal (agent-workspace--flows-parsed "/d/" :roles '("builder")) '("/d/" ("builder"))))))

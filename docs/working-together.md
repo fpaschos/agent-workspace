@@ -359,7 +359,7 @@ its output and its log's path.
 | Files you changed in your checkout are in the merge's way | `Try again`, `Leave it to me` |
 | The branch changes `.agent-workflow/`, what your project's workflows run | `Merge it`, `Send it back`, `Leave it to me` |
 | The flow's file isn't trusted, so its `suite` doesn't run. The question shows the command, or each repository's | `Run it`, `Leave it to me` |
-| The merge couldn't be tried at all, or you [stopped it](#a-step-that-takes-too-long) | `Try again`, `Leave it to me` |
+| The merge couldn't be tried at all, [the machine its `suite` runs on](#on-another-machine) failed, or you [stopped it](#a-step-that-takes-too-long) | `Try again`, `Leave it to me` |
 | It has run for an hour. It goes on meanwhile | `Keep waiting`, `Stop it` |
 
 - The issue stays the coordinator's until you answer, and its step holds back no other, unless it still runs. Only a
@@ -448,6 +448,40 @@ Its exit status says what comes next:
   waiting, so [you're asked](#a-step-that-takes-too-long). Closing the crew kills it, with what it started.
 - When it closes the issue, the issue's branch is deleted as after a merge, if your branch has all its commits. So are
   those in the other repositories that the flow's merge names.
+
+### On another machine
+
+A step's commands can run on another machine, one with the label that its `runs-on` names:
+
+```yaml
+  merge:
+    needs: review
+    uses: merge
+    runs-on: heavy
+    with:
+      suite: make test
+```
+
+[Agent workspace remote](https://github.com/smyrgeorge/agent-workspace-remote), a package of its own, runs them there over
+SSH. [Its docs](https://github.com/smyrgeorge/agent-workspace-remote/blob/main/docs/flows.md) say how to list a project's
+machines and what a command finds there.
+
+- **A merge is still made here:** its worktree, and your branch moving to it. Only its `suite` runs on the machine, on a copy
+  of that worktree, and so does each command of its `repositories`.
+- **A `run` step's command** runs on a copy of the project's main checkout.
+- **The copy has no `.git`,** so a command that asks git something fails there. What a command changes in the copy doesn't
+  come back.
+- **Its environment** has `BRANCH` and `MAIN_BRANCH` for a merge, and `AGENT_WORKSPACE_ISSUE`, `AGENT_WORKSPACE_BRANCH` and
+  `AGENT_WORKSPACE_STEP` for a `run`. The variables that hold a path here aren't there.
+- **Its exit status** means what it means here, but for two. 124 is a command that took too long for the machine, and 125
+  one that couldn't run there: no machine has the label, or none can be reached. You're asked, `Try again` or `Leave it to
+  me`, for a merge too, and it isn't a failure of the step.
+- **It never runs here instead.** Without a package that runs it there, you're asked too.
+- **Stopping the step** stops the command on the machine first. It's killed here if that takes over a minute.
+- The question whether you trust the flow's file says the label beside the command.
+
+An Agent workflow from before `runs-on` ignores it, with the warning `unknown key runs-on`, and the command runs here:
+update the two together.
 
 ### Steps that run at the same time
 

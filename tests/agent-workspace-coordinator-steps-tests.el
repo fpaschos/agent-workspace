@@ -1439,6 +1439,207 @@ trial worktree left, nothing merged."
           (should-not (agent-workspace-test-steps--merged))
           (should (equal (car (agent-workspace-test-steps--now "demo-1")) "in_progress")))))))
 
+;; ====== ON ANOTHER MACHINE ======
+
+(defvar agent-workspace-test-steps--there nil
+  "What was asked to run on another machine, the last first: its arguments.")
+
+(defun agent-workspace-test-steps--there (script)
+  "An `agent-workspace-runs-on-function' whose machine does SCRIPT.
+The command itself runs nowhere."
+  (lambda (&rest args)
+    (push args agent-workspace-test-steps--there)
+    script))
+
+(defmacro agent-workspace-test-steps-on (job flows-of &rest body)
+  "BODY as in `agent-workspace-test-steps', JOB run on a machine: heavy.
+FLOWS-OF: its flows, or nil for those there.  The commands note that they ran
+here in the file ran."
+  (declare (indent 2))
+  `(agent-workspace-test-steps
+     (let ((agent-workspace-test-steps--there nil)
+           (agent-workspace-runs-on-function nil))
+       (setq flows (list (agent-workspace-test-flows-on (car (or ,flows-of flows)) ,job "heavy")))
+       ,@body
+       (should-not (file-exists-p "ran")))))
+
+(ert-deftest agent-workspace-coordinator-steps/a-command-on-a-machine ()
+  "A command with a runs-on: what runs there says how it ended.  1 returns
+the issue; its machine's failure asks, no failure counted; 0 is done."
+  (agent-workspace-test-steps-on "publish" (agent-workspace-test-steps--runs project file "echo >> ran")
+    (agent-workspace-test-steps--publish "Lexer")
+    (pcase-dolist (`(,status ,how) '((125 "it couldn't be run there (exit status 125)")
+                                     (124 "it took too long there (exit status 124)")
+                                     (3 "exit status 3")))
+      (setq agent-workspace-runs-on-function
+            (agent-workspace-test-steps--there (format "echo no machine; exit %d" status)))
+      (if (agent-workspace-questions project)
+          (progn (should-not (agent-workspace-test-steps--answer project "Try again"))
+                 (agent-workspace-test-steps--asked project)
+                 (agent-workspace-test-steps--rest project))
+        (agent-workspace-test-steps--look project))
+      (let ((text (plist-get (agent-workspace-test-steps--question project) :text)))
+        (should (string-prefix-p (format "demo-1 (Lexer), at publish: scripts/publish.sh on heavy broke: %s.\nLog: " how) text))
+        (should (string-suffix-p "\n\nno machine\n\nWhat now?" text)))
+      (should (equal (agent-workspace-test-steps--labels project) '("Try again" "Leave it to me")))
+      (should (equal (agent-workspace-test-steps--now "demo-1") '("in_progress" "coordinator" ("flow:ship" "step:publish")))))
+    (should (equal (car agent-workspace-test-steps--there)
+                   (list "scripts/publish.sh" "heavy" project
+                         '("AGENT_WORKSPACE_ISSUE" "AGENT_WORKSPACE_BRANCH" "AGENT_WORKSPACE_STEP"))))
+    (should (agent-workspace-test-steps--said "running scripts/publish.sh on heavy, for demo-1"))
+    (should-not (seq-some (lambda (entry) (equal (plist-get entry :state) "failed")) agent-workspace-test-steps--logged))
+    (setq agent-workspace-runs-on-function (agent-workspace-test-steps--there "echo $AGENT_WORKSPACE_ISSUE $PWD; exit 1"))
+    (should-not (agent-workspace-test-steps--answer project "Try again"))
+    (agent-workspace-test-steps--rest project)
+    (should (equal (agent-workspace-test-steps--now "demo-1") '("open" nil ("build" "flow:ship"))))
+    (let ((notes (agent-workspace-test-steps--get "demo-1" 'notes)))
+      (should (string-search "scripts/publish.sh on heavy failed: exit status 1." notes))
+      (should (string-search (concat "demo-1 " (directory-file-name project)) notes)))
+    (setq agent-workspace-runs-on-function (agent-workspace-test-steps--there "exit 0"))
+    (agent-workspace-test-steps--publish "Parser")
+    (agent-workspace-test-steps--look project)
+    (should (equal (agent-workspace-test-steps--get "demo-2" 'close_reason) "Ran scripts/publish.sh on heavy: it passed"))))
+
+(ert-deftest agent-workspace-coordinator-steps/a-merge-on-a-machine ()
+  "A merge with a runs-on: its suite's command is the one that has it run
+there.  It fails there: returned.  Its machine does: you're asked."
+  (agent-workspace-test-steps-on "merge" nil
+    (setq agent-workspace-runs-on-function (agent-workspace-test-steps--there "run it there"))
+    (let ((id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")))
+      (pcase-dolist (`(,status ,how) '((125 "it couldn't be run there (exit status 125)")
+                                       (124 "it took too long there (exit status 124)")))
+        (setq agent-workspace-test-steps--results
+              `((:result suite-failed :status ,status :log "/log" :output "buildbox can't be reached\n")))
+        (when (agent-workspace-questions project)
+          (should-not (agent-workspace-test-steps--answer project "Try again")))
+        (agent-workspace-test-steps--look project)
+        (should (equal (plist-get (agent-workspace-test-steps--question project) :text)
+                       (format "demo-1 (Lexer), at merge: make test on heavy broke on task/demo-1-lexer merged with main: %s. \
+Nothing was merged.\nLog: /log\nThe end of its output:\n\nbuildbox can't be reached\n\nWhat now?" how)))
+        (should (equal (agent-workspace-test-steps--labels project) '("Try again" "Leave it to me")))
+        (should (equal (agent-workspace-test-steps--now id) '("in_progress" "coordinator" ("flow:ship" "step:merge")))))
+      (should (equal (car agent-workspace-test-steps--there) (list "make test" "heavy" project '("BRANCH" "MAIN_BRANCH"))))
+      (let ((keys (cdar agent-workspace-test-steps--merges)))
+        (should (equal (plist-get keys :suite) "run it there"))
+        (should (> (plist-get keys :grace) 30)))
+      (should (agent-workspace-test-steps--said "once this passes: make test on heavy"))
+      (should-not (seq-some (lambda (entry) (equal (plist-get entry :state) "failed")) agent-workspace-test-steps--logged))
+      (setq agent-workspace-test-steps--results '((:result suite-failed :status 1 :output "bad\n")))
+      (should-not (agent-workspace-test-steps--answer project "Try again"))
+      (agent-workspace-test-steps--rest project)
+      (should (equal (agent-workspace-test-steps--now id) '("open" nil ("build" "flow:ship"))))
+      (should (string-search "doesn't pass make test on heavy: exit status 1. Nothing was merged."
+                             (agent-workspace-test-steps--get id 'notes)))
+      (agent-workspace-test-steps--rebuilt id)
+      (agent-workspace-test-steps--look project)
+      (should (equal (car (agent-workspace-test-steps--now id)) "closed")))))
+
+(ert-deftest agent-workspace-coordinator-steps/statuses-of-a-suite-here ()
+  "A suite that runs here and ends with 124 or 125 failed: returned."
+  (agent-workspace-test-steps
+    (let ((id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")))
+      (setq agent-workspace-test-steps--results '((:result suite-failed :status 125 :output "")))
+      (agent-workspace-test-steps--look project)
+      (should (equal (agent-workspace-test-steps--now id) '("open" nil ("build" "flow:ship"))))
+      (should-not (plist-member (cdar agent-workspace-test-steps--merges) :grace)))))
+
+(ert-deftest agent-workspace-coordinator-steps/no-machine-here ()
+  "Nothing here runs a command on another machine, or it can't: you're asked,
+nothing begun, and nothing run here.  A merge with nothing to test merges."
+  (let ((asks (lambda (project text)
+                (agent-workspace-test-steps--look project)
+                (should (string-prefix-p text (plist-get (agent-workspace-test-steps--question project) :text)))
+                (should (equal (agent-workspace-test-steps--labels project) '("Try again" "Leave it to me")))
+                (should (equal (car (agent-workspace-test-steps--now "demo-1")) "in_progress"))
+                (should-not (seq-some (lambda (entry) (equal (plist-get entry :state) "started")) agent-workspace-test-steps--logged))
+                (agent-workspace--question-close (agent-workspace-test-steps--question project)))))
+    (agent-workspace-test-steps-on "publish" (agent-workspace-test-steps--runs project file "echo >> ran")
+      (agent-workspace-test-steps--publish "Lexer")
+      (funcall asks project "demo-1 (Lexer), at publish: scripts/publish.sh runs on a machine with the label heavy, and nothing in this Emacs runs")
+      (setq agent-workspace-runs-on-function (lambda (&rest _) (user-error "No server here")))
+      (funcall asks project "demo-1 (Lexer), at publish: No server here. What now?"))
+    (agent-workspace-test-steps-on "merge" nil
+      (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")
+      (funcall asks project "demo-1 (Lexer), at merge: make test runs on a machine with the label heavy, and nothing in this Emacs runs")
+      (should-not agent-workspace-test-steps--merges)
+      (setq flows (list (list "ship" :name "ship" :file file
+                              :jobs '(("merge" :name "merge" :kind merge :runs-on "heavy" :outcomes (("done" . end)))))))
+      (agent-workspace-test-steps--look project)
+      (should (equal (car (agent-workspace-test-steps--now "demo-1")) "closed")))))
+
+(ert-deftest agent-workspace-coordinator-steps/an-untrusted-command-on-a-machine ()
+  "The question whether a command may run says on which machine."
+  (agent-workspace-test-steps-on "publish" (agent-workspace-test-steps--runs project file "echo >> ran")
+    (let ((agent-ui-trust-file (agent-workspace-test-tmp-file "steps-trust-on.eld"))
+          (agent-workspace-test-steps--trusted nil))
+      (when (file-exists-p agent-ui-trust-file) (delete-file agent-ui-trust-file))
+      (setq agent-workspace-runs-on-function (agent-workspace-test-steps--there "exit 0"))
+      (agent-workspace-test-steps--publish "Lexer")
+      (agent-workspace-test-steps--look project)
+      (should-not agent-workspace-test-steps--there)
+      (should (string-search "it runs a command, on a remote machine with the label heavy, that you haven't let run yet, from \
+.agent-workspace/flows/ship.yml:\n\nscripts/publish.sh\n\nRun it?"
+                             (plist-get (agent-workspace-test-steps--question project) :text)))
+      (should-not (agent-workspace-test-steps--answer project "Run it"))
+      (agent-workspace-test-steps--rest project)
+      (should (equal (car (agent-workspace-test-steps--now "demo-1")) "closed")))))
+
+(defconst agent-workspace-test-steps--stops
+  "trap 'sleep 0.3; echo stopped >> stops; exit 130' TERM; echo begun >> stops; while :; do sleep 0.1; done"
+  "What runs a command on a machine, and stops it there once told to end.")
+
+(ert-deftest agent-workspace-coordinator-steps/a-command-on-a-machine-stopped ()
+  "Stopped, it's told to end, and has the time to stop the command there.
+One that doesn't end is killed.  No failure."
+  (agent-workspace-test-steps-on "publish" (agent-workspace-test-steps--runs project file "echo >> ran")
+    (agent-workspace-test-steps--publish "Lexer")
+    (pcase-dolist (`(,script ,grace ,lines) `((,agent-workspace-test-steps--stops 60 ("begun" "stopped"))
+                                              ("trap '' TERM; echo begun >> stops; while :; do sleep 0.1; done" 0.2 ("begun"))))
+      (let ((agent-workspace--steps-grace grace))
+        (setq agent-workspace-runs-on-function (agent-workspace-test-steps--there script))
+        (if (agent-workspace-questions project)
+            (should-not (agent-workspace-test-steps--answer project "Try again"))
+          (agent-workspace--steps-soon project))
+        (should (agent-workspace-test-wait-for (lambda () (agent-workspace-test-steps--lines "stops"))))
+        (should-not (agent-workspace--steps-stop (agent-workspace--steps-work project "demo-1")))
+        (should (string-prefix-p "demo-1 (Lexer), at publish: scripts/publish.sh on heavy was stopped after <1m."
+                                 (agent-workspace-test-steps--asked project)))
+        (should (equal (agent-workspace-test-steps--lines "stops") lines))
+        (agent-workspace-test-steps--rest project)
+        (delete-file "stops")))
+    (should (equal (car (agent-workspace-test-steps--now "demo-1")) "in_progress"))
+    (should-not (seq-some (lambda (entry) (equal (plist-get entry :state) "failed")) agent-workspace-test-steps--logged))))
+
+(ert-deftest agent-workspace-coordinator-steps/on-a-machine-with-agent-workflow ()
+  "Agent workflow's own merge, its suite's command in the merge's worktree:
+its status there is the suite's; stopped, it stops the suite there first."
+  (skip-unless (and (fboundp 'agent-workflow-merge-branch) (agent-workspace-test-flows-runs-on-p)))
+  (let ((merge (symbol-function 'agent-workflow-merge-branch))
+        (stop (symbol-function 'agent-workflow-merge-stop)))
+    (agent-workspace-test-steps-on "merge" nil
+      (cl-letf (((symbol-function 'agent-workflow-merge-branch) merge)
+                ((symbol-function 'agent-workflow-merge-stop) stop))
+        (let ((stops (expand-file-name "stops" project))
+              (id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")))
+          (setq agent-workspace-runs-on-function (agent-workspace-test-steps--there "cat lexer.el; echo $BRANCH; exit 125"))
+          (agent-workspace-test-steps--look project)
+          (should (string-suffix-p "\n\ntwo\ntask/demo-1-lexer\n\nWhat now?"
+                                   (plist-get (agent-workspace-test-steps--question project) :text)))
+          (setq agent-workspace-runs-on-function
+                (agent-workspace-test-steps--there (string-replace "stops" stops agent-workspace-test-steps--stops)))
+          (should-not (agent-workspace-test-steps--answer project "Try again"))
+          (should (agent-workspace-test-wait-for (lambda () (agent-workspace-test-steps--lines stops)) 30))
+          (should-not (agent-workspace--steps-stop (agent-workspace--steps-work project id)))
+          (should (string-search "nothing was merged. What now?" (agent-workspace-test-steps--asked project)))
+          (should (equal (agent-workspace-test-steps--lines stops) '("begun" "stopped")))
+          (agent-workspace-test-steps--rest project)
+          (should-not (agent-workspace-test-steps--merged))
+          (setq agent-workspace-runs-on-function (agent-workspace-test-steps--there "grep two lexer.el"))
+          (should-not (agent-workspace-test-steps--answer project "Try again"))
+          (should (agent-workspace-test-wait-for (lambda () (equal (car (agent-workspace-test-steps--now id)) "closed")) 30))
+          (agent-workspace-test-steps--rest project)
+          (should (equal (agent-workspace-test-steps--merged) '("Merge task/demo-1-lexer (demo-1)"))))))))
+
 ;; ====== IN SEVERAL REPOSITORIES ======
 
 (defmacro agent-workspace-test-steps-nested (&rest body)

@@ -39,6 +39,13 @@
 ;; that the labels name and the step doesn't isn't merged: what the step did
 ;; names it.
 ;;
+;; A step whose runs-on: names a label has its command, or its merge's suites,
+;; run on a machine with that label: the merge itself is made here.  Nothing
+;; here knows of machines: `agent-workspace-runs-on-function', an extension's,
+;; gives the local command that has it run there.  Without one you're asked, and
+;; the command doesn't run here.  So you are when the machine failed, not the
+;; command (`agent-workspace--steps-machine-statuses').
+;;
 ;; A step holds repositories while it runs: a merge the project's own, and
 ;; those its holds: adds; a command those its holds: names, and without one it
 ;; runs alone in the project.  A merge in several repositories holds those
@@ -168,6 +175,30 @@ A project's crew.json may say its own, which wins: \"settings\":
 {\"coordinator\": {\"steps_at_once\": 4}}."
   :type 'natnum
   :group 'agent-workspace)
+
+(defvar agent-workspace-runs-on-function nil
+  "How a command of a flow runs on another machine: a function, or nil.
+For a step with a runs-on: in its flow's file.  Called with the command, as
+the file has it, the label that the machine must have, the project, and the
+names of the variables of its environment that mean something there too:
+
+  (\"make test\" \"heavy\" \"~/project/\" (\"BRANCH\" \"MAIN_BRANCH\"))
+
+It returns a command for bash here, run in the folder whose files the other
+machine needs, with those variables set.  It runs there and ends as it ends:
+with its exit status, or with 124 when it took too long there and 125 when it
+couldn't be run there, which ask you.  Told to end (SIGTERM), it stops the
+other first, in `agent-workspace--steps-grace' seconds.  A user error says
+why it can't: you're asked.  nil, no extension set it: you're asked too.  The
+command never runs here instead.")
+
+(defconst agent-workspace--steps-grace 60
+  "Seconds a command that runs on another machine gets to stop there.
+Killed at once, it would go on there.")
+
+(defconst agent-workspace--steps-machine-statuses
+  '((124 . "it took too long there (exit status 124)") (125 . "it couldn't be run there (exit status 125)"))
+  "How a command ends when the machine it ran on failed, not itself.")
 
 (defconst agent-workspace--steps-timeout (* 365 24 60 60)
   "Seconds Agent workflow lets a merge's suite run: a year, so never its end.
@@ -936,6 +967,15 @@ Blocked, nobody's, WHY in its notes."
      (list (agent-workspace--steps-again-answer project)
            (agent-workspace--steps-leave-answer project id job why)))))
 
+(defun agent-workspace--steps-broke-ask (work why)
+  "Ask you what now, WORK's command broken or stopped: no failure counted.
+WHY: which, and the end of its output, in lines."
+  (pcase-let (((map :project :id :job :title) work))
+    (agent-workspace--steps-ask
+     work (format "%s, at %s: %s\n\nWhat now?" title job why)
+     (list (agent-workspace--steps-again-answer project)
+           (agent-workspace--steps-leave-answer project id job why)))))
+
 ;; ====== TOO LONG, OR STOPPED ======
 
 (defun agent-workspace--steps-running (work stop)
@@ -1058,17 +1098,18 @@ No COMMANDS: trusted."
           (or (not commands) (and hash (agent-ui-dashboard-trusted-p file hash) t))
           spec)))
 
-(defun agent-workspace--steps-trust-ask (work commands file hash)
+(defun agent-workspace--steps-trust-ask (work commands file hash label)
   "Ask you whether COMMANDS, what WORK's step runs, may run.
 FILE, its flow's, has the content HASH: a yes lets that content run, no
-other."
+other.  LABEL: that of the machine they run on, or nil, this one."
   (pcase-let* (((map :project :id :job :title) work)
                (where (if file (file-relative-name file project) "its flow's file"))
                (question
                 (agent-workspace--steps-ask
                  work
-                 (format "%s, at %s: it runs %s that you haven't let run yet, from %s:\n\n%s\n\nRun %s?"
-                         title job (if (cdr commands) "commands" "a command") where
+                 (format "%s, at %s: it runs %s%s that you haven't let run yet, from %s:\n\n%s\n\nRun %s?"
+                         title job (if (cdr commands) "commands" "a command")
+                         (if label (format ", on a remote machine with the label %s," label) "") where
                          (mapconcat #'string-trim commands "\n") (if (cdr commands) "them" "it"))
                  (list (agent-workspace--steps-again-answer
                         project "Run it" (format "%s is trusted as it is now; changed, you're asked again" where)
@@ -1081,6 +1122,41 @@ other."
     (when hash
       (agent-workspace--steps-put project :trust (cons (list question file hash)
                                                        (agent-workspace--steps-get project :trust))))))
+
+;; ====== ON ANOTHER MACHINE ======
+
+(defun agent-workspace--steps-label (work)
+  "The label of the machine that WORK's step runs its commands on, or nil."
+  (plist-get (plist-get work :spec) :runs-on))
+
+(defun agent-workspace--steps-on (work)
+  "Where WORK's commands run, to follow one: \" on heavy\", or \"\", here."
+  (if-let* ((label (agent-workspace--steps-label work))) (concat " on " label) ""))
+
+(defun agent-workspace--steps-command-there (work command variables)
+  "The command that bash runs here for COMMAND of WORK's step, or nil for none.
+COMMAND itself, but at a step with a runs-on:, whose VARIABLES go along
+\(`agent-workspace-runs-on-function').  A user error if nothing can run it
+there."
+  (let ((label (agent-workspace--steps-label work)))
+    (cond ((not (and label command)) command)
+          (agent-workspace-runs-on-function
+           (funcall agent-workspace-runs-on-function command label (plist-get work :project) variables))
+          (t (user-error "%s runs on a machine with the label %s, and nothing in this Emacs runs a command on another machine: load agent-workspace-remote"
+                         (agent-workspace--steps-line command) label)))))
+
+(defun agent-workspace--steps-machine-failed (work status)
+  "Why STATUS, of a command of WORK's, is its machine's failure, in words.
+nil if it isn't: it ran here, or it ended so itself."
+  (and (agent-workspace--steps-label work)
+       (cdr (assoc status agent-workspace--steps-machine-statuses))))
+
+(defun agent-workspace--steps-end-soon (process)
+  "Tell PROCESS, whose command runs on another machine, to stop it there.
+Killed `agent-workspace--steps-grace' seconds later, if it hasn't ended."
+  (signal-process process 'SIGTERM)
+  (run-at-time agent-workspace--steps-grace nil
+               (lambda () (when (process-live-p process) (delete-process process)))))
 
 ;; ====== A MERGE ======
 
@@ -1183,7 +1259,7 @@ to merge, done."
     (cond
      ;; Its flow's file changed since what it merges was looked for.
      ((not (equal spec (plist-get work :spec))) (agent-workspace--steps-over work))
-     ((not trusted) (agent-workspace--steps-trust-ask work commands file hash))
+     ((not trusted) (agent-workspace--steps-trust-ask work commands file hash (agent-workspace--steps-label work)))
      (unknown (agent-workspace--steps-broken work (format "its branches can't be looked for: %s" unknown)))
      ((not (agent-workspace--steps-several-p spec))
       (agent-workspace--git-go
@@ -1217,13 +1293,23 @@ For WORK's issue, in that repository, and at that commit alone."
 In several repositories: all of them, or none."
   (pcase-let* (((map :project :id :job :spec :found) work)
                (places (agent-workspace--steps-to-merge found))
-               (several (agent-workspace--steps-several-p spec)))
+               (several (agent-workspace--steps-several-p spec))
+               ;; First: one that can't run begins nothing.
+               (keys (mapcar (lambda (place)
+                               (append (list :suite (agent-workspace--steps-command-there
+                                                     work (plist-get place :suite) '("BRANCH" "MAIN_BRANCH"))
+                                             :name id :go (agent-workspace--steps-go-p work place)
+                                             :timeout agent-workspace--steps-timeout)
+                                       ;; An Agent workflow from before runs-on: has no such key.
+                                       (when (agent-workspace--steps-label work)
+                                         (list :grace agent-workspace--steps-grace))))
+                             places)))
     (agent-workspace--steps-say
      project id job "started"
      (format "merging %s, for %s%s" (mapconcat #'agent-workspace--steps-branch-told places ", ") id
              (if-let* ((suites (seq-keep (lambda (place)
                                            (when-let* ((suite (plist-get place :suite)))
-                                             (concat (agent-workspace--steps-line suite)
+                                             (concat (agent-workspace--steps-line suite) (agent-workspace--steps-on work)
                                                      (and several (format " (%s)" (plist-get place :name))))))
                                          places)))
                  (format ", once %s: %s" (if (cdr suites) "these pass" "this passes") (string-join suites ", "))
@@ -1231,22 +1317,19 @@ In several repositories: all of them, or none."
     (let ((merging
            (if several
                (agent-workflow-merge-branches
-                (mapcar (lambda (place)
-                          (list :project (plist-get place :dir) :branch (plist-get place :branch)
-                                :suite (plist-get place :suite) :name id :go (agent-workspace--steps-go-p work place)
-                                :timeout agent-workspace--steps-timeout))
-                        places)
+                (cl-mapcar (lambda (place its)
+                             (append (list :project (plist-get place :dir) :branch (plist-get place :branch)) its))
+                           places keys)
                 (lambda (result) (agent-workspace--steps-call work #'agent-workspace--steps-merge-over work result)))
              (let ((place (car places)))
-               (agent-workflow-merge-branch
-                project (plist-get place :branch)
+               (apply
+                #'agent-workflow-merge-branch project (plist-get place :branch)
                 (lambda (result)
                   ;; As if it were one of several.
                   (let ((its (append (list :project (plist-get place :dir)) result)))
                     (agent-workspace--steps-call work #'agent-workspace--steps-merge-over work
                                                  (append its (list :merges (list its))))))
-                :suite (plist-get place :suite) :name id :go (agent-workspace--steps-go-p work place)
-                :timeout agent-workspace--steps-timeout)))))
+                (car keys))))))
       (agent-workspace--steps-running work (lambda () (agent-workflow-merge-stop merging))))))
 
 (defun agent-workspace--steps-branch-told (place)
@@ -1323,9 +1406,16 @@ that they aren't lost unseen."
        (let ((said (format "%s conflicts with %s in %s" branch into (string-join files ", "))))
          (agent-workspace--steps-failed
           work said (format "%s. %s: merge %s into the branch, and mend them there." said nothing into))))
+      ((and 'suite-failed (let (and how (pred stringp)) (agent-workspace--steps-machine-failed work (plist-get over :status))))
+       (agent-workspace--steps-broke-ask
+        work (format "%s%s broke on %s merged with %s: %s. %s.%s"
+                     (agent-workspace--steps-line (plist-get place :suite)) (agent-workspace--steps-on work)
+                     branch into how nothing
+                     (agent-workspace--steps-output-told (plist-get over :log) (plist-get over :output)))))
       ('suite-failed
        (pcase-let ((`(,said . ,notes)
-                    (agent-workspace--steps-suite-told branch into (plist-get place :suite) over nothing)))
+                    (agent-workspace--steps-suite-told branch into (plist-get place :suite) over nothing
+                                                       (agent-workspace--steps-on work))))
          (agent-workspace--steps-failed work said notes)))
       ('waiting
        (let ((waits (mapconcat (pcase-lambda (`(,place . ,merge)) (agent-workspace--steps-waits-told place merge))
@@ -1413,12 +1503,13 @@ BRANCHES: merged, as `agent-workspace--steps-end' takes them, or nil."
   "COMMAND, a script, on one line, cut if it's long: for the room."
   (truncate-string-to-width (string-join (split-string command "\n" t "[ \t]+") "; ") 60 nil nil t))
 
-(defun agent-workspace--steps-suite-told (what into suite result &optional nothing)
+(defun agent-workspace--steps-suite-told (what into suite result &optional nothing on)
   "How SUITE failed on the merge of WHAT into INTO, by RESULT: (SAID . NOTES).
 SAID: a line.  NOTES: its exit status, its output's end and its log.
-NOTHING: how they say that nothing was merged, its own words by default."
+NOTHING: how they say that nothing was merged, its own words by default.
+ON: where SUITE ran, \" on heavy\", or nil."
   (pcase-let* (((map :status :output :log) result)
-               (said (format "%s merged with %s doesn't pass %s: %s" what into (agent-workspace--steps-line suite)
+               (said (format "%s merged with %s doesn't pass %s%s: %s" what into (agent-workspace--steps-line suite) (or on "")
                              (if (eq status 'timeout) "stopped, it took too long" (format "exit status %s" status)))))
     (cons said (concat said ". " (or nothing "Nothing was merged") "." (agent-workspace--steps-output-told log output)))))
 
@@ -1459,11 +1550,14 @@ it.  BRANCHES: those a merge of its flow merges, (DIR . BRANCH) each."
 
 (defun agent-workspace--steps-run (work issue)
   "Run the command of WORK's step, where ISSUE is, in the main checkout.
-Its flow's file not trusted yet: you're asked first."
-  (pcase-let ((`(,commands ,file ,hash ,trusted) (agent-workspace--steps-command work issue))
+Or, at a step with a runs-on:, on another machine, on a copy of it.  Its
+flow's file not trusted yet: you're asked first."
+  (pcase-let ((`(,commands ,file ,hash ,trusted ,spec) (agent-workspace--steps-command work issue))
               ((map :project) work))
+    ;; Where it runs is of the same content as the command.
+    (plist-put work :spec spec)
     (if (not trusted)
-        (agent-workspace--steps-trust-ask work commands file hash)
+        (agent-workspace--steps-trust-ask work commands file hash (agent-workspace--steps-label work))
       (agent-workspace--git-go
        (agent-workspace--steps-run-branches-steps project issue) project
        (lambda (why found)
@@ -1479,11 +1573,14 @@ Its flow's file not trusted yet: you're asked first."
 BRANCHES: those to remove once it's closed (`agent-workspace--steps-end').
 What it's told of the issue is in its environment alone: a branch's name is
 data, never a part of a command."
-  (pcase-let (((map :project :id :job) work))
+  (pcase-let* (((map :project :id :job) work)
+               (runs (agent-workspace--steps-command-there
+                      work command '("AGENT_WORKSPACE_ISSUE" "AGENT_WORKSPACE_BRANCH" "AGENT_WORKSPACE_STEP"))))
     (agent-workspace--steps-say project id job "started"
-                                (format "running %s, for %s" (agent-workspace--steps-line command) id))
+                                (format "running %s%s, for %s" (agent-workspace--steps-line command)
+                                        (agent-workspace--steps-on work) id))
     (let ((process (agent-workspace--steps-process
-                    project command
+                    project runs
                     (list (concat "AGENT_WORKSPACE_ISSUE=" id)
                           (concat "AGENT_WORKSPACE_BRANCH=" branch)
                           (concat "AGENT_WORKSPACE_PROJECT=" (directory-file-name (expand-file-name project)))
@@ -1494,7 +1591,8 @@ data, never a part of a command."
       (agent-workspace--steps-running
        work (lambda ()
               (when (process-live-p process)
-                (delete-process process)
+                (if (agent-workspace--steps-label work) (agent-workspace--steps-end-soon process)
+                  (delete-process process))
                 t))))))
 
 (defun agent-workspace--steps-process (project command environment then)
@@ -1542,26 +1640,28 @@ did counts all the same."
 
 (defun agent-workspace--steps-run-over (work command branches status output)
   "WORK's COMMAND ended with STATUS and OUTPUT: 0 is done, and 1 failed.
-Any other, or a signal, is a command that broke, or that you stopped:
-you're asked, no failure counted.  BRANCHES: its issue's, merged, or nil."
+Any other, or a signal, is a command that broke, its machine that failed, or
+one that you stopped: you're asked, no failure counted.  BRANCHES: its issue's, merged, or nil."
   (agent-workspace--steps-ran work)
-  (pcase-let* (((map :project :id :job :title) work)
+  (pcase-let* (((map :project :id :job) work)
                (told (agent-workspace--steps-output-told (agent-workspace--steps-log project id job output) output))
-               (how (if (stringp status) status (format "exit status %d" status))))
+               (on (agent-workspace--steps-on work))
+               (how (cond ((stringp status) status)
+                          ((agent-workspace--steps-machine-failed work status))
+                          (t (format "exit status %d" status)))))
     (pcase status
-      (0 (agent-workspace--steps-done work (format "Ran %s: it passed" command) branches))
-      (1 (agent-workspace--steps-failed work (format "%s: %s" (agent-workspace--steps-line command) how)
-                                        (format "%s failed: %s.%s" command how told)))
-      (_ (let ((why (format "%s %s.%s" command
-                            ;; Ended by itself just before: as it ended.
-                            (if (and (plist-get work :stopped) (stringp status))
-                                (format "was stopped after %s" (agent-workspace--steps-took work))
-                              (concat "broke: " how))
-                            told)))
-           (agent-workspace--steps-ask
-            work (format "%s, at %s: %s\n\nWhat now?" title job why)
-            (list (agent-workspace--steps-again-answer project)
-                  (agent-workspace--steps-leave-answer project id job why))))))))
+      (0 (agent-workspace--steps-done work (format "Ran %s%s: it passed" command on) branches))
+      (1 (agent-workspace--steps-failed work (format "%s%s: %s" (agent-workspace--steps-line command) on how)
+                                        (format "%s%s failed: %s.%s" command on how told)))
+      (_ (agent-workspace--steps-broke-ask
+          work (format "%s%s %s.%s" command on
+                       ;; Ended by itself just before: as it ended.  One on
+                       ;; another machine isn't killed: it ends once told to.
+                       (if (and (plist-get work :stopped)
+                                (or (stringp status) (and (agent-workspace--steps-label work) (eql status 130))))
+                           (format "was stopped after %s" (agent-workspace--steps-took work))
+                         (concat "broke: " how))
+                       told))))))
 
 ;; ====== ITS BRANCHES, MERGED ======
 

@@ -337,13 +337,13 @@ agent-workspace flows ticket
 {"ok": true, "project": "/home/you/src/demo",
  "flows": [{"name": "ticket", "description": "A ticket's work, up to its merge request.",
             "steps": [{"name": "open", "kind": "role", "role": "user",
-                       "workflow": null, "command": null, "suite": null,
+                       "workflow": null, "command": null, "suite": null, "runs_on": null,
                        "start": {"labels": ["flow:ticket", "step:open"], "role_labels": [], "status": "blocked"}},
                       {"name": "build", "kind": "role", "role": "builder",
-                       "workflow": null, "command": null, "suite": null,
+                       "workflow": null, "command": null, "suite": null, "runs_on": null,
                        "start": {"labels": ["build", "flow:ticket"], "role_labels": ["build"], "status": "open"}},
                       {"name": "merge", "kind": "merge", "role": null,
-                       "workflow": null, "command": null, "suite": "make test",
+                       "workflow": null, "command": null, "suite": "make test", "runs_on": null,
                        "start": null}]}],
  "why": null, "problems": []}
 ```
@@ -353,6 +353,7 @@ agent-workspace flows ticket
 | `description` | Which issues the flow is for, or null |
 | `steps` | Its steps, in its file's order: each one's `name`, its `kind`, and what that kind has, the others null |
 | `kind` | `role`: its `role` does it (`user`: you). `workflow`: its `workflow`. `run`: a `command`. `merge`: the branch is merged, its `suite` run first (null: no tests). [Code does the last two](working-together.md#a-step-that-code-does), no agent |
+| `runs_on` | The label of [the machine](working-together.md#on-another-machine) that a `run` or a `merge`'s commands run on, or null: this one |
 | `start` | How a new issue is filed at that step, or null: none starts there. One may start at a step that needs no other, after a first step of yours, and where another flow's outcome leads, but never at a `run` or a `merge` |
 | `labels` | The labels it gets: its role's, `flow:NAME`, and `step:JOB` when those two don't say which step it's at |
 | `role_labels` | Every label of the step's role. `labels` has the first: another may take its place (`incident` for `investigation`) |

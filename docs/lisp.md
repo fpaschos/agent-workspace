@@ -164,6 +164,34 @@ and the functions with KEY read or answer that one. Without KEY, it's the latest
 | `(agent-workspace-dispatch-retries PROJECT)` | The agents the coordinator tries again after a failure, the next first: a plist each, its `:agent`, the `:issue` it holds, or nil, `:at`, when, and `:why`, what failed. |
 | `(agent-workspace-unfinished-reminded PROJECT)` | The agents [reminded](working-together.md#no-outcome-reported) of the issue they still hold, the latest first: a plist each, its `:agent`, `:issue` and `:at`, when. |
 
+### Commands on another machine
+
+`agent-workspace-runs-on-function` *(variable)* says how a step with a [`runs-on`](working-together.md#on-another-machine)
+runs its command. It's nil until a package sets it, such as
+[Agent workspace remote](https://github.com/smyrgeorge/agent-workspace-remote): you're asked then, and the command doesn't
+run. It's a function of four arguments:
+
+| Argument | What it is |
+|---|---|
+| COMMAND | The step's command, or a merge's `suite`, as the flow's file has it |
+| LABEL | The label the machine must have |
+| PROJECT | The project's main checkout |
+| VARIABLES | The names of the environment's variables that mean something there too, `("BRANCH" "MAIN_BRANCH")` |
+
+It returns a command for bash, which is run here in COMMAND's place, in the folder whose files the machine needs, with
+VARIABLES set. A `user-error` says why it can't, and asks you. The command it returns:
+
+- ends with COMMAND's exit status, or with 124 when COMMAND took too long there, or 125 when it couldn't run there;
+- stops COMMAND there when it gets `SIGTERM`, and then ends with 130. It's killed after a minute. `exec` your program, so
+  that it's the one that gets the signal.
+
+```elisp
+;; Every label is a host that has the same folders.
+(setq agent-workspace-runs-on-function
+      (lambda (command label _project _variables)
+        (format "exec run-over-there %s %s" (shell-quote-argument label) (shell-quote-argument command))))
+```
+
 ### The crew's questions to you
 
 The coordinator asks you what to do when it can't tell: an agent that [reports no
@@ -283,7 +311,7 @@ Where an issue is, a plist:
   `:returned` stays non-nil once it's taken again.
 - `:off`, why it's off its flow's path, in words, or nil.
 - `:steps`, those so far, the oldest first, the one it's at last. Each has `:job`, `:role`, `:workflow` (or `:kind`,
-  `merge` or `run`, with its `:suite` or `:command`: [code does it](working-together.md#a-step-that-code-does)), `:round`,
+  `merge` or `run`, with its `:suite` or `:command`, and its `:runs-on`: [code does it](working-together.md#a-step-that-code-does)), `:round`,
   `:state` (`done`, `back` if it sent the work back, or the issue's for the last), `:agent`, `:labels` (those
   of its role that the issue had there), `:since`, `:started` (taken), `:until`, `:outcomes` (the names of those leading
   where it went), `:reason` (of one that sent the work back, or was done again: the note added to the issue in

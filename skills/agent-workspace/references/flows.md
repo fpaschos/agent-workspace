@@ -156,6 +156,15 @@ jobs:
     a later one that needs what it waits for. At most 2 run at once, or as many as the
     project's `crew.json` says: `"settings": {"coordinator": {"steps_at_once": 4}}`. The user's own `crew.json` wins
     over it, and `agent-workspace-steps-at-once` in Emacs applies where neither says.
+- **`runs-on` runs the step's commands on another machine**, one with that label: `runs-on: heavy`, beside `uses: merge` or
+  `run`. It's one label, and an error on a role's step or a workflow's.
+  - It needs the package agent-workspace-remote, and a machine with the label in the project's `crew.json`
+    (`settings.remote.machines`), which the user trusts. Check it first: `agent-workspace-remote machines --on heavy`.
+  - A merge is still made on the user's computer: its `suite`, and each command of its `repositories`, runs on a copy of the
+    merge's worktree. A `run` gets a copy of the main checkout, so don't give it to one that publishes, or changes files here.
+  - The copy has no `.git`, and nothing that git ignores.
+  - The machine failing (not reached, no such label, too long there: exit status 125 or 124) asks the user, and is no
+    failure of the step. The command never runs on the user's computer instead.
 - Neither a `suite` nor a `run` is stopped for taking long: after an hour (`agent-workspace-step-limit`) the user is
   asked whether to wait or stop it. Stopped, it's no failure, and the issue waits for the user's answer.
 - A `suite` or a `run` runs only if the user trusts the flow's file. Changed, the file waits for their yes again: tell

@@ -525,6 +525,23 @@ One from before them has errors for a file with some."
     (write-region agent-workspace-test-flows--shipped-file nil (expand-file-name "shipped.yml" dir) nil 'silent)
     (and (car (agent-workspace--flows-parsed dir :project nil)) t)))
 
+(defun agent-workspace-test-flows-on (flow job label)
+  "FLOW, (NAME . PLIST), with its JOB's commands run on a machine with LABEL."
+  (cons (car flow)
+        (plist-put (copy-sequence (cdr flow)) :jobs
+                   (mapcar (lambda (its) (if (equal (car its) job) (append its (list :runs-on label)) its))
+                           (plist-get (cdr flow) :jobs)))))
+
+(defun agent-workspace-test-flows-runs-on-p ()
+  "Non-nil if the Agent workflow there reads a step's runs-on:.
+One from before it ignores it, with a warning."
+  (let ((dir (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "runs-on-") t))))
+    (require 'agent-workflow)
+    (write-region (string-replace "    uses: merge\n" "    uses: merge\n    runs-on: heavy\n" agent-workspace-test-flows--shipped-file)
+                  nil (expand-file-name "shipped.yml" dir) nil 'silent)
+    (when-let* ((flow (cdar (car (agent-workspace--flows-parsed dir :project nil)))))
+      (equal (plist-get (agent-workspace--flow-job flow "merge") :runs-on) "heavy"))))
+
 (defconst agent-workspace-test-flows--roles
   '(("builder" :labels ("build") :hands-to ("reviewer")) ("reviewer" :labels ("review"))
     ("tester" :labels ("test")) ("investigator" :labels ("investigation")))

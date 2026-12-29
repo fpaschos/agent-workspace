@@ -583,6 +583,7 @@ oldest first: plists."
                                     :workflow (agent-workspace--request-or-null (plist-get spec :workflow))
                                     :command (agent-workspace--request-or-null (plist-get spec :command))
                                     :suite (agent-workspace--request-or-null (plist-get spec :suite))
+                                    :runs_on (agent-workspace--request-or-null (plist-get spec :runs-on))
                                     :start (if start
                                                (list :labels (vconcat (plist-get start :labels))
                                                      :role_labels (vconcat (plist-get start :role-labels))
