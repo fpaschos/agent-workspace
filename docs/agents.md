@@ -956,8 +956,8 @@ It comes from the first of these that has it:
 ## Closing a crew
 
 `Q` in the app, killing its workspace, or quitting Emacs stops every agent at once, without asking, even one working or
-with its hand raised. No process of theirs is left running: what hasn't exited after a few seconds is killed. Their
-worktrees and branches stay, and so does the saved crew.
+with its hand raised. No process of theirs is left running: what hasn't exited after a few seconds, or a second
+after Emacs quits, is killed. Their worktrees and branches stay, and so does the saved crew.
 
 | Option | Default | What it does |
 |---|---|---|

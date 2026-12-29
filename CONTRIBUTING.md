@@ -326,6 +326,10 @@ slower than its share of the run (all the files' times over `JOBS`) runs in part
 times. It says each file's result as it ends, then one summary of all: each unexpected result named with its file,
 after that file's log.
 
+No process of a run is left. A test Emacs ends what its tests left running as it exits (the test helper), and
+`scripts/test.sh`, stopped (Ctrl-C, or TERM), ends each test Emacs and what runs under it. What TERM doesn't end is
+killed: an Emacs told to end just as it starts can hang on macOS, using a whole core.
+
 It keeps the tests out of reach of your Emacs server. Each test Emacs gets an `XDG_RUNTIME_DIR` and a `TMPDIR` of its
 own (where Emacs puts its server's socket and `emacsclient` looks for it), and no `EMACS_SOCKET_NAME`. A test that
 starts a server binds `server-socket-dir` to a temp folder of its own too. If your socket (`server`, in

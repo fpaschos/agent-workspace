@@ -8,6 +8,8 @@
 ;; the runs before, in the checkout's .test-times or in the file TEST_TIMES
 ;; names, shared by several checkouts; what it keeps there after a run of
 ;; every file, of a few, of one that ended without results, of two at once.
+;; And no process of a run left, deaf to TERM or not: one a test started, as
+;; its Emacs (a real one) exits; all of them, the run stopped.
 
 ;;; Code:
 
@@ -185,6 +187,108 @@ exec '%s' \"$@\"
       (should (eql (process-exit-status run) 0)))
     (should (equal (assoc "small" (agent-workspace-test-script--times times)) '("small" . 4)))
     (should (equal (directory-files folder nil directory-files-no-dot-files-regexp) '("times")))))
+
+;; ====== NO PROCESS LEFT ======
+
+(defconst agent-workspace-test-script--deaf "trap '' TERM HUP INT; echo $$ >\"$PIDS/$NAME.new\"
+mv \"$PIDS/$NAME.new\" \"$PIDS/$NAME\"; while :; do sleep 1; done"
+  "A shell command deaf to what ends one, its pid in the file $PIDS/$NAME.")
+
+(defun agent-workspace-test-script--pid (dir name)
+  "The pid the deaf process NAME wrote in DIR, waited for."
+  (let ((file (expand-file-name name dir)))
+    (should (agent-workspace-test-wait-for (lambda () (file-exists-p file)) 30))
+    (string-to-number (car (agent-workspace-test-script--lines file)))))
+
+(defun agent-workspace-test-script--alive-p (pid)
+  "Non-nil if PID runs (not a zombie)."
+  (when-let* ((attributes (process-attributes pid)))
+    (not (member (alist-get 'state attributes) '("Z" "X")))))
+
+(defun agent-workspace-test-script--gone-p (pids)
+  "Wait until none of PIDS runs, 3 seconds at most: whether none does."
+  (agent-workspace-test-wait-for (lambda () (not (seq-some #'agent-workspace-test-script--alive-p pids))) 3))
+
+(defmacro agent-workspace-test-script--with-pids (dir &rest body)
+  "BODY with DIR, a folder where deaf processes write their pids.
+Those still there after it are killed."
+  (declare (indent 1))
+  `(let ((,dir (file-name-as-directory (make-temp-file "pids-" t))))
+     (unwind-protect (progn ,@body)
+       (dolist (file (directory-files ,dir t directory-files-no-dot-files-regexp))
+         (ignore-errors
+           (signal-process (string-to-number (car (agent-workspace-test-script--lines file))) 'KILL))))))
+
+(ert-deftest agent-workspace-test-script/no-process-of-a-test-left ()
+  "A process deaf to TERM that a test started and left is gone once its
+Emacs has exited; one another run started at the same time is not."
+  (agent-workspace-test-script--with-pids dir
+    (let* ((file (expand-file-name "leaves-tests.el" (make-temp-file "leaves-" t)))
+           (process-environment (append (list (concat "PIDS=" dir) "NAME=other" "TEST_TMP") process-environment))
+           (other (make-process :name "another-run" :noquery t
+                                :command (list "sh" "-c" agent-workspace-test-script--deaf))))
+      (with-temp-file file
+        (insert (format "(ert-deftest leaves ()
+  (let ((process-environment (cons \"NAME=left\" process-environment)))
+    (make-process :name \"left\" :noquery t :command (list \"sh\" \"-c\" %S)))
+  (should (agent-workspace-test-wait-for (lambda () (file-exists-p %S)) 20)))\n"
+                        agent-workspace-test-script--deaf (expand-file-name "left" dir))))
+      (with-temp-buffer
+        (let ((status (apply #'call-process (expand-file-name invocation-name invocation-directory) nil t nil
+                             (append '("-Q" "--batch" "--eval" "(setq load-prefer-newer t)")
+                                     (mapcan (lambda (folder) (list "-L" folder)) (copy-sequence load-path))
+                                     (list "-l" (expand-file-name "agent-workspace-test-helper.el" agent-workspace-test-dir)
+                                           "-l" file "-f" "ert-run-tests-batch-and-exit")))))
+          (ert-info ((buffer-string)) (should (eql status 0)))))
+      (should (agent-workspace-test-script--gone-p (list (agent-workspace-test-script--pid dir "left"))))
+      (should (process-live-p other)))))
+
+(defun agent-workspace-test-script--stopped (jobs stop)
+  "A run, JOBS at a time, of a test Emacs deaf to TERM with a child as
+deaf, stopped by STOP, called with its process; another run beside it.
+Both of its processes are then gone, the other's are not."
+  (agent-workspace-test-script--with-pids dir
+    (let* ((emacs (concat "#!/bin/sh\nNAME=$RUN-child sh -c '"
+                          (string-replace "'" "'\\''" agent-workspace-test-script--deaf)
+                          "' &\nNAME=$RUN-emacs\n" agent-workspace-test-script--deaf "\n"))
+           (start (lambda (run)
+                    (let* ((default-directory (agent-workspace-test-script--checkout))
+                           (process-environment
+                            (append (list (format "JOBS=%d" jobs) "TEST_STOP_SECONDS=2" (concat "PIDS=" dir) (concat "RUN=" run))
+                                    (agent-workspace-test-script--environment default-directory nil nil))))
+                      (with-temp-file "emacs" (insert emacs))
+                      (make-process :name "test-script" :noquery t
+                                    :command (agent-workspace-test-script--command '("small"))))))
+           (run (funcall start "mine"))
+           (other (funcall start "other"))
+           (pids (lambda (run) (mapcar (lambda (name) (agent-workspace-test-script--pid dir (concat run name)))
+                                       '("-emacs" "-child"))))
+           (mine (funcall pids "mine"))
+           (others (funcall pids "other")))
+      (unwind-protect
+          (progn
+            (funcall stop run)
+            (should (agent-workspace-test-wait-for (lambda () (not (process-live-p run))) 20))
+            (should (eql (process-exit-status run) 130))
+            (should (agent-workspace-test-script--gone-p mine))
+            (should (process-live-p other))
+            (should (seq-every-p #'agent-workspace-test-script--alive-p others)))
+        (when (process-live-p other) (delete-process other))))))
+
+(ert-deftest agent-workspace-test-script/stopped ()
+  "Stopped with TERM, a run leaves none of its processes, deaf to it or not:
+in Emacs of their own, and in one (JOBS=1)."
+  (dolist (jobs '(2 1))
+    (ert-info ((format "JOBS=%d" jobs))
+      (agent-workspace-test-script--stopped jobs (lambda (run) (signal-process run 'TERM))))))
+
+(ert-deftest agent-workspace-test-script/stopped-with-all-it-runs ()
+  "Stopped by a script that sends TERM to every process of it, the deepest
+first: an Emacs whose job ended before it is still found."
+  (agent-workspace-test-script--stopped
+   2 (lambda (run)
+       (dolist (process (agent-workspace--process-tree (process-id run) (agent-workspace--process-table)))
+         (ignore-errors (signal-process (car process) 'TERM))))))
 
 (provide 'agent-workspace-test-script-tests)
 ;;; agent-workspace-test-script-tests.el ends here

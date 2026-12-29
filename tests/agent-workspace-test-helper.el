@@ -13,7 +13,8 @@
 ;; roles and two crews of them (fixtures/: so a starter added doesn't
 ;; change what the tests of how roles are listed expect), no starter
 ;; monitor in a crew unless a test asks, and a stand-in agent
-;; (tests/stand-in.el, agent-shell's mock agent kind running it).
+;; (tests/stand-in.el, agent-shell's mock agent kind running it). What a
+;; test leaves running is ended as this Emacs exits.
 
 ;;; Code:
 
@@ -296,6 +297,22 @@ still unread; Emacs reads what's left before it runs the sentinel."
 (defun agent-workspace-test-process-ended-p (process)
   "Whether PROCESS, made with `agent-workspace-test-process-sentinel', ended."
   (process-get process 'agent-workspace-test-ended))
+
+(defun agent-workspace-test--no-process-left-h ()
+  "What a test left running under this Emacs ended, as it exits.
+Told to (TERM), then killed if it's still there a second later.  Last in
+`kill-emacs-hook': the crews' sessions end first."
+  (let ((left (seq-remove (lambda (process) (eql (car process) (emacs-pid)))
+                          (agent-workspace--process-tree (emacs-pid) (agent-workspace--process-table))))
+        (deadline (+ (float-time) 1.0)))
+    (dolist (process left)
+      (when (agent-workspace--alive-p process)
+        (signal-process (car process) 'SIGTERM)))
+    (while (and (seq-some #'agent-workspace--alive-p left) (< (float-time) deadline))
+      (sleep-for 0.02))
+    (agent-workspace--reap left)))
+
+(add-hook 'kill-emacs-hook #'agent-workspace-test--no-process-left-h 95)
 
 ;; ====== FILES ======
 

@@ -27,6 +27,12 @@
 # characters), without EMACS_SOCKET_NAME, and the user's folders given as
 # TEST_USER_SOCKET_DIRS (a colon between two). The user's socket there
 # (`server') deleted or made anew by the end, the run fails, saying so.
+#
+# Stopped (TERM, INT, HUP), it ends what it started, and exits with 130:
+# each test Emacs, known by the pid it was started with, and what runs under
+# it. KILL for what TERM doesn't end: an Emacs told to end as it starts can
+# hang on macOS. (What a test leaves running, its Emacs ends as it exits:
+# the test helper.)
 # Exit status: 0 every test as expected, 1 not, or the user's socket changed.
 
 set -o pipefail
@@ -95,20 +101,72 @@ own=$(mktemp -d /tmp/agent-workspace-tests.XXXXXX) || exit 2
 trap 'rm -rf "$own"' EXIT
 unset EMACS_SOCKET_NAME
 
-# COMMAND... with a socket folder of its own, ID in OWN: XDG_RUNTIME_DIR,
-# its TMPDIR in it.
+# This process, one in the background, becomes COMMAND... with a socket
+# folder of its own, ID in OWN: XDG_RUNTIME_DIR, its TMPDIR in it. Its pid
+# is then COMMAND's, kept in OWN/pids while it runs (`stop').
 in_own() {
   local dir=$own/$1
   shift
   mkdir -p "$dir/tmp"
-  XDG_RUNTIME_DIR=$dir TMPDIR=$dir/tmp/ TEST_USER_SOCKET_DIRS=$user_dirs "$@"
+  export XDG_RUNTIME_DIR=$dir TMPDIR=$dir/tmp/ TEST_USER_SOCKET_DIRS=$user_dirs
+  exec "$@"
 }
+
+# The command just started in the background as ID waited for: its status.
+wait_for() {
+  local status=0
+  echo "$!" >"$own/pids/$1"
+  wait "$!" || status=$?
+  rm -f "$own/pids/$1"
+  return "$status"
+}
+
+# PID and what runs under it, now.
+tree() {
+  local child
+  echo "$1"
+  for child in $(pgrep -P "$1"); do tree "$child"; done
+}
+
+# Those of PID... still running.
+running() {
+  [ $# -eq 0 ] || ps -o pid=,stat= -p "$(IFS=,; echo "$*")" | awk '$2 !~ /^[ZX]/ { print $1 }'
+}
+
+# Stopped: its jobs too, their Emacs and what those run (not the processes
+# that started it: make, a script running make). An Emacs is found by its
+# own pid, its job maybe ended first by whoever stops them all. It has 8 s
+# (TEST_STOP_SECONDS): as it ends it closes its crews, and waits for them.
+stop() {
+  local pids=() pid end=$((SECONDS + ${TEST_STOP_SECONDS:-8}))
+  trap '' INT TERM HUP
+  echo "test.sh: stopped; the run's folder: ${run:-none}" >&2
+  for pid in $(jobs -p) $(cat "$own"/pids/* 2>/dev/null); do
+    # shellcheck disable=SC2207 # pids
+    pids+=($(tree "$pid"))
+  done
+  [ ${#pids[@]} -eq 0 ] || kill -TERM "${pids[@]}" 2>/dev/null
+  while [ -n "$(running "${pids[@]+"${pids[@]}"}")" ]; do
+    if [ "$SECONDS" -ge "$end" ]; then
+      # shellcheck disable=SC2046 # pids
+      kill -KILL $(running "${pids[@]}") 2>/dev/null
+      break
+    fi
+    sleep 0.1
+  done
+  wait
+  exit 130
+}
+run=''
+mkdir "$own/pids"
+trap stop INT TERM HUP
 
 # One Emacs, as before: its own output, its exit status.
 if [ "$JOBS" -le 1 ]; then
   for file in "${tests[@]}"; do loads+=(--load "$file"); done
   in_own all "${emacs[@]}" --eval '(setq ert-load-file-name "test-results")' "${loads[@]}" \
-         -f ert-run-tests-batch-and-exit
+         -f ert-run-tests-batch-and-exit </dev/null &
+  wait_for all
   status=$?
   user_sockets_kept "$before" || status=1
   exit "$status"
@@ -211,7 +269,8 @@ run_job() {
   mkdir -p "$run/$id"
   TEST_TMP="$run/$id" in_own "$id" "${emacs[@]}" --eval "(setq ert-load-file-name \"test-results-$id\")" \
     "${loads[@]}" --load "$file" --eval "(ert-run-tests-batch-and-exit '$select)" \
-    >"$run/$id.log" 2>&1 </dev/null
+    >"$run/$id.log" 2>&1 </dev/null &
+  wait_for "$id"
   status=$?
   rm -rf "${own:?}/$id"
   echo "$status" >"$run/$id.status"
@@ -229,25 +288,6 @@ run_job() {
     fi
   fi
 }
-
-# A process and its descendants, signalled, the deepest first (none of
-# them left to init, unfound).
-kill_tree() {
-  local child
-  for child in $(pgrep -P "$1"); do kill_tree "$child"; done
-  kill -TERM "$1" 2>/dev/null
-}
-
-# Stopped: its jobs too, their Emacs and what those run (not the processes
-# that started it: make, a script running make).
-stop() {
-  trap '' INT TERM
-  echo "test.sh: stopped; the run's folder: $run" >&2
-  for job in $(jobs -p); do kill_tree "$job"; done
-  wait
-  exit 130
-}
-trap stop INT TERM
 
 plan >"$run/jobs"
 split=$(awk '$4 > 1 && $3 == 1 { printf "%s%s in %s parts", (n++ ? ", " : ""), $2, $4 }' "$run/jobs")
