@@ -163,7 +163,8 @@ jobs:
     in that package's folder.
   - A merge is still made on the user's computer: its `suite`, and each command of its `repositories`, runs on a copy of the
     merge's worktree. A `run` gets a copy of the main checkout, so don't give it to one that publishes, or changes files here.
-  - The copy has no `.git`, and nothing that git ignores.
+  - The copy has no `.git`, and of what git ignores only what the project's `crew.json` names
+    (`settings.remote.send`).
   - The machine failing (not reached, no such label, too long there: exit status 125 or 124) asks the user, and is no
     failure of the step. The command never runs on the user's computer instead.
 - Neither a `suite` nor a `run` is stopped for taking long: after an hour (`agent-workspace-step-limit`) the user is
