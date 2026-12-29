@@ -1699,6 +1699,9 @@ session not started, it's stuck saying why, in the crew."
                   (agent-workspace-issue-branch-open agent issue issue-type issue-title)))
             (error
              (when issue (agent-workspace--bd-give-back agent issue))
+             ;; Made before its issue's branch failed: nothing of it left.
+             (when (agent-workspace-agent-worktree agent)
+               (agent-workspace--worktree-drop-go agent 'tidy))
              (user-error "%s's worktree: %s" name (error-message-string err))))
           (agent-workspace--create-join agent once maker prompt)
           (when issue
