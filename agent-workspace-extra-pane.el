@@ -186,8 +186,10 @@ star among them.  \"▸ ▌M machines · 3 up            ⚠ atlas: disk 94% ful
 RIGHT cut to fit, left out with no room for 10 columns of it."
   (let* ((icon (agent-workspace--extra-get name :icon))
          (left (concat (if folded "▸" "▾") " "
-                       (agent-workspace--avatar-box (propertize (concat "▌" icon) 'face 'shadow)
-                                                    icon 'shadow)
+                       ;; In the text's colour, as the pulse's: grey is an agent's that left.
+                       (agent-workspace--avatar-box (concat (propertize "▌" 'face 'shadow)
+                                                            (propertize icon 'face 'bold))
+                                                    icon 'default)
                        " "
                        (if gutter "  " "")
                        (propertize (downcase (agent-workspace--extra-get name :title)) 'face 'bold)

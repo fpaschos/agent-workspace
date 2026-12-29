@@ -175,6 +175,31 @@ and k reach it.  The keys that act on an agent say it isn't one."
       (agent-workspace-test-extra-pane--on bar "k")
       (should (equal (buffer-name (window-buffer)) "ken · builder")))))
 
+(ert-deftest agent-workspace-extra-pane/its-icon-in-the-text-s-colour ()
+  "Its icon, on its bar and on its header line: a box in the text's colour,
+as the pulse's, not the grey of an agent's that left; in a terminal its
+letter in bold, not in grey."
+  (agent-workspace-test-extra-pane "icon"
+    (let ((lines (lambda ()
+                   (list (agent-workspace--extra-line-of 'gauges project 100 nil t)
+                         (agent-workspace--extra-line-of 'gauges project 100 t)))))
+      (dolist (line (funcall lines))
+        (let ((face (ensure-list (get-text-property (string-search "G" line) 'face line))))
+          (should (memq 'bold face))
+          (should-not (memq 'shadow face))))
+      (when (image-type-available-p 'svg)
+        (cl-letf (((symbol-function 'agent-workspace--graphic-p) #'always)
+                  ((symbol-function 'agent-ui-color)
+                   (lambda (face) (pcase face ('default "#bbc2cf") ('shadow "#5b6268") (_ "#888888")))))
+          (let ((fill (lambda (text at)
+                        (let ((svg (plist-get (cdr (get-text-property at 'display text)) :data)))
+                          (and (string-match "<rect[^>]* fill=\"\\([^\"]+\\)\"" svg)
+                               (match-string 1 svg))))))
+            (dolist (line (funcall lines))
+              (should (equal (funcall fill line (string-search "G" line)) "#bbc2cf")))
+            (should (equal (funcall fill (agent-workspace--pulse-avatar) 0) "#bbc2cf"))
+            (should (equal (funcall fill (agent-workspace--gone-avatar "zed") 0) "#5b6268"))))))))
+
 (ert-deftest agent-workspace-extra-pane/before-the-activity-panel ()
   "In view when the bars are more than fit: after the monitors', before
 the Activity panel's, the agents past the rows left out."
