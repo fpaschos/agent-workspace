@@ -1811,6 +1811,36 @@ Nothing was merged in any repository\\.\nLog: "
 merge main into the branch, and mend them there."
                              (agent-workspace-test-steps--get id 'notes))))))
 
+(ert-deftest agent-workspace-coordinator-steps/on-a-machine-in-each-repository ()
+  "A merge in several repositories with a runs-on: each one's own command is
+run there, none here.  The machine fails for one: you're asked, none merges."
+  (skip-unless (and (require 'agent-workflow nil t) (agent-workspace-test-flows-runs-on-p)))
+  (agent-workspace-test-steps-nested
+    (setq flows (list (agent-workspace-test-flows-on (car flows) "merge" "heavy")))
+    (let* ((status 125) asked
+           (agent-workspace-runs-on-function
+            (lambda (command &rest args)
+              (push (cons command args) asked)
+              (if (equal command (funcall suite "lib")) (format "exit %d" status) "exit 0")))
+           (each (mapcar (lambda (name) (list (funcall suite name) "heavy" project '("BRANCH" "MAIN_BRANCH")))
+                         '("lib" "project")))
+           (id (agent-workspace-test-steps--in "lib" project lib)))
+      (cl-flet ((asked-for () (sort (copy-sequence asked) (lambda (a b) (string< (car a) (car b))))))
+        (agent-workspace-test-steps--look project)
+        (let ((text (plist-get (agent-workspace-test-steps--question project) :text)))
+          (should (string-search "broke on task/demo-1-lexer of lib merged with main: \
+it couldn't be run there (exit status 125). Nothing was merged in any repository." text)))
+        (should (equal (asked-for) each))
+        (should (equal (agent-workspace-test-steps--now id) '("in_progress" "coordinator" ("flow:ship" "lib" "step:merge"))))
+        (should (equal (agent-workspace-test-steps--merges-of project lib) '(0 0)))
+        (setq status 0 asked nil)
+        (should-not (agent-workspace-test-steps--answer project "Try again"))
+        (should (agent-workspace-test-steps--closed-p id))
+        (agent-workspace-test-steps--rest project)
+        (should (equal (asked-for) each))
+        (should (equal (agent-workspace-test-steps--merges-of project lib) '(1 1)))
+        (should-not (agent-workspace-test-steps--lines "ran"))))))
+
 (ert-deftest agent-workspace-coordinator-steps/your-files-in-the-way-of-one ()
   "Your changed file in one: the question names it, none is merged, and Try
 again merges all."
