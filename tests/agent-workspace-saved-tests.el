@@ -1867,6 +1867,57 @@ there, none written.  Not JSON: refused, the file as it was."
       (should-error (save) :type 'user-error)
       (should (equal (agent-workspace-test-saved--project-text project) "{\"agents\": [\n")))))
 
+(ert-deftest agent-workspace-saved/the-coordinator-s-settings-kept ()
+  "The coordinator's steps_at_once: each file's left as it is as the crew is
+written, saved as the project's, closed and opened again.  An edit is read
+with gR, which has the coordinator look, and says its mistakes, as opening
+does."
+  (agent-workspace-test-saved "coordinator-settings"
+    (let ((said nil)
+          (changed nil))
+      (cl-letf (((symbol-function 'display-warning) (lambda (_ message &rest _) (push message said)))
+                ((symbol-function 'agent-workspace--steps-limit-changed) (lambda (project) (push project changed))))
+        (cl-flet ((ours (json) (agent-workspace-test-saved--write-project
+                                project (format "{\"agents\": [], \"settings\": {\"coordinator\": %s}}" json)))
+                  (kept (mine ours)
+                    (should (equal (plist-get (agent-workspace-test-saved--settings project) :coordinator) mine))
+                    (should (equal (plist-get (agent-workspace-test-saved--settings
+                                               project (agent-workspace-test-saved--project-text project))
+                                              :coordinator)
+                                   ours)))
+                  (reload () (with-current-buffer (agent-workspace--issues-buffer project)
+                               (agent-workspace-crew-reload))))
+          (ours "{\"steps_at_once\": 4}")
+          (agent-workspace-test-saved--write
+           project "{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}], \"settings\": {\"coordinator\": {\"steps_at_once\": 3}}}")
+          (agent-workspace-open t)
+          (agent-workspace-create :role "builder" :name "ken")
+          (agent-workspace-crew-save-project project)
+          (kept '(:steps_at_once 3) '(:steps_at_once 4))
+          (agent-workspace-test-saved--again project)
+          (should (= (agent-workspace--steps-most project) 3))
+          (should-not said)
+          (setq changed nil)
+          (agent-workspace-test-saved--write
+           project (string-replace "\"steps_at_once\": 3" "\"steps_at_once\": 5"
+                                   (with-temp-buffer
+                                     (insert-file-contents (agent-workspace-test-saved--path project))
+                                     (buffer-string))))
+          (should (= (agent-workspace--steps-most project) 3))
+          (reload)
+          (should (= (agent-workspace--steps-most project) 5))
+          (should (equal changed (list project)))
+          ;; A mistake in the project's: said, and left there by a save.
+          (ours "{\"steps_at_once\": 4, \"steps\": 1}")
+          (reload)
+          (let ((mistake '(".agent-workspace/crew.json: its settings' coordinator: unknown key \"steps\": ignored")))
+            (should (equal said mistake))
+            (setq said nil)
+            (agent-workspace-crew-save-project project)
+            (kept '(:steps_at_once 5) '(:steps_at_once 4 :steps 1))
+            (agent-workspace-test-saved--again project)
+            (should (equal said mistake))))))))
+
 (ert-deftest agent-workspace-saved/wrong-settings-said ()
   "Settings that aren't an object, or a package's that isn't: said, left
 out; the rest read."

@@ -118,7 +118,8 @@
 ;; crew.json's would be.  Every change goes to crew.json; only
 ;; `agent-workspace-crew-save-project' (c's Save as the project's crew,
 ;; cmd crew-save) writes the project's file, the crew as it is, for you to
-;; commit; but the options for scaling there (settings.scaling, scaling.el)
+;; commit; but the options for scaling and the coordinator's there
+;; (settings.scaling, scaling.el; settings.coordinator, coordinator-steps.el)
 ;; stay as they are, yours never written over them.  Not a crew file of
 ;; .agent-workspace/crews/ (crews.el): those list roles and counts, picked to
 ;; add agents; this is the crew itself.
@@ -161,6 +162,7 @@
 (declare-function agent-workspace--monitors-load "agent-workspace-monitors")
 (declare-function agent-workspace--monitors-paused "agent-workspace-monitors")
 (declare-function agent-workspace--scaling-check "agent-workspace-scaling")
+(declare-function agent-workspace--steps-limit-check "agent-workspace-coordinator-steps")
 (declare-function agent-workspace--pinned-set "agent-workspace-pins")
 (declare-function agent-workspace--scaled-set "agent-workspace-scaling")
 (declare-function agent-workspace-scaled-p "agent-workspace-scaling")
@@ -1055,19 +1057,23 @@ Kept in variable `agent-workspace--crew-removed', written with crew.json."
 
 ;; ====== THE PROJECT'S CREW ======
 
-(defun agent-workspace--crew-project-scaling (project)
-  "PROJECT's project crew file's settings' scaling, as JSON has it, or :remove.
-As it is on disk now, an edit not read yet and a mistake too; :remove, as
+(defconst agent-workspace--crew-project-kept '(:scaling :coordinator)
+  "The settings of a project's crew file that saving the crew there leaves.
+Yours are this machine's.")
+
+(defun agent-workspace--crew-project-setting (project package)
+  "PROJECT's project crew file's settings' PACKAGE, as JSON has it, or :remove.
+PACKAGE a keyword: :scaling.  As it is on disk now, an edit not read yet and a mistake too; :remove, as
 `agent-workspace--crew-plist-with' takes it, if it has none.  A user error
-if the file isn't JSON: what it says of scaling can't be kept."
+if the file isn't JSON: what it says of PACKAGE can't be kept."
   (let* ((text (agent-workspace--crew-file-text (agent-workspace--project-crew-path project)))
          (data (condition-case nil
                    (and text (agent-workspace--crew-json-as-is text))
                  (json-error (user-error "%s isn't JSON: mend it (or delete it), then save the crew again"
                                          agent-workspace-project-crew-file))))
          (settings (and (agent-workspace--crew-json-object-p data) (plist-get data :settings))))
-    (if (and (agent-workspace--crew-json-object-p settings) (plist-member settings :scaling))
-        (plist-get settings :scaling)
+    (if (and (agent-workspace--crew-json-object-p settings) (plist-member settings package))
+        (plist-get settings package)
       :remove)))
 
 (defun agent-workspace--crew-project-text (project)
@@ -1080,9 +1086,9 @@ those scaling added left out unless they're pinned, without asleep and
 panels, nor the role a worker has now, a pin only if they have it; its
 favourites if they're a list (marked here, else the project file's); its layout
 without selected and open; its settings, its messages' as they are now,
-the others crew.json's over the project file's, but scaling's, as the
-project file has them on disk
-\(`agent-workspace--crew-project-scaling'); no monitors, no removed."
+the others crew.json's over the project file's, but those of
+`agent-workspace--crew-project-kept', as the project file has them on disk
+\(`agent-workspace--crew-project-setting'); no monitors, no removed."
   (let* ((root (agent-workspace--root project))
          (kept (gethash root agent-workspace--crew-kept))
          (entries (mapcar (lambda (entry)
@@ -1101,8 +1107,11 @@ project file has them on disk
                        :lead))
          (settings (agent-workspace--crew-settings-full
                     project
-                    (agent-workspace--crew-plist-with (agent-workspace--crew-settings-all project) :scaling
-                                                      (agent-workspace--crew-project-scaling project))
+                    (seq-reduce (lambda (settings package)
+                                  (agent-workspace--crew-plist-with
+                                   settings package (agent-workspace--crew-project-setting project package)))
+                                agent-workspace--crew-project-kept
+                                (agent-workspace--crew-settings-all project))
                     app (plist-get kept :messages))))
     (concat (agent-workspace--crew-json-pretty
              (append (list :version 2
@@ -1126,8 +1135,8 @@ you to commit: what a fresh clone's crew starts as, under each machine's
 crew.json.  Only the project's keys: each agent's name, role, colour,
 model, mode, kind, loop and pin; the favourites; the layout's view,
 activity and minimap; the settings, whether its agents may talk and the
-sources off in them, but scaling's, left as that file has them (yours are
-this machine's).  Never its agents' asleep or panels, its monitors
+sources off in them, but scaling's and the coordinator's, left as that
+file has them (yours are this machine's).  Never its agents' asleep or panels, its monitors
 paused, its layout's selected or open, nor the agents scaling
 added that you didn't pin.  Its crew must run here.
 crew.json's removed, the project's agents forgotten here, emptied: none
@@ -1318,6 +1327,7 @@ its layout applied."
       (agent-workspace--monitors-load project crew))
     (agent-workspace--crew-settings-load project crew)
     (agent-workspace--scaling-check project)
+    (agent-workspace--steps-limit-check project)
     (when entries
       (let ((agent-workspace--crew-loading t))
         ;; All in the crew, its layout set (its talk switch), before any
@@ -1441,6 +1451,7 @@ packages' settings (each changed told to
       (agent-workspace--crew-messages-apply project crew)
       (agent-workspace--crew-settings-load project crew)
       (agent-workspace--scaling-check project)
+      (agent-workspace--steps-limit-check project)
       (agent-workspace--crew-save-soon project))))
 
 

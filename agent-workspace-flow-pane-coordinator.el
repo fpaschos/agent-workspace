@@ -68,7 +68,7 @@
 (declare-function agent-workspace-dispatch-retries "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace-questions "agent-workspace-coordinator-questions")
-(declare-function agent-workspace--steps-most "agent-workspace-coordinator-steps")
+(declare-function agent-workspace--steps-limit "agent-workspace-coordinator-steps")
 (declare-function agent-workspace-steps-going "agent-workspace-coordinator-steps")
 (declare-function agent-workspace-steps-waiting "agent-workspace-coordinator-steps")
 (declare-function agent-workspace-unfinished-reminded "agent-workspace-coordinator-unfinished")
@@ -124,15 +124,21 @@ See `agent-workspace--flow-coordinator-rows'; PREFIX, left out of the ids."
     (lambda (wait) (plist-get wait :why))
     (agent-workspace-coordinator-waiting project))))
 
-(defun agent-workspace--flow-coordinator-next (wait prefix)
-  "Where WAIT, one of `agent-workspace-steps-waiting', waits, and for what.
+(defun agent-workspace--flow-coordinator-limit (project)
+  "That as many steps run in PROJECT as may at once, how many, and what says so.
+\"... (steps_at_once in .agent-workspace/crew.json: 4)\"."
+  (pcase-let ((`(,most . ,file) (agent-workspace--steps-limit project)))
+    (format "as many steps run as may at once (%s: %d)"
+            (if file (concat "steps_at_once in " file) "agent-workspace-steps-at-once") most)))
+
+(defun agent-workspace--flow-coordinator-next (project wait prefix)
+  "Where WAIT, of PROJECT's `agent-workspace-steps-waiting', waits, for what.
 \"at merge: after a1b, for its repository\", PREFIX left out of the ids."
   (pcase-let (((map :job :after :alone) wait))
     (format "at %s: %s" job
             (pcase after
               ('nil "it starts in a moment")
-              ('limit (format "as many steps run as may at once (agent-workspace-steps-at-once: %d)"
-                              (agent-workspace--steps-most)))
+              ('limit (agent-workspace--flow-coordinator-limit project))
               (_ (format "after %s, %s" (agent-workspace--flow-coordinator-named after prefix)
                          (if alone "as it runs alone" "for its repository")))))))
 
@@ -161,7 +167,7 @@ id, for one it asks you.  PREFIX, left out of the ids in :why."
                  (list :what "next" :issues ids
                        :why (concat why (if (cdr ids) (concat ": " (agent-workspace--flow-coordinator-named ids prefix)) "")))))
              (agent-workspace--flow-coordinator-grouped
-              (lambda (wait) (agent-workspace--flow-coordinator-next wait prefix))
+              (lambda (wait) (agent-workspace--flow-coordinator-next project wait prefix))
               (agent-workspace-steps-waiting project)))
      (agent-workspace--flow-coordinator-waits project prefix)
      (mapcar (lambda (reminded)

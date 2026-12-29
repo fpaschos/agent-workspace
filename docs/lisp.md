@@ -514,6 +514,7 @@ activity elsewhere (a chat, a notification) reads the same entries as they're po
 
 `messages` in the settings is the crew's own: its `talk` and `sources_off` are in CREW's `:messages`
 (`(:talk ask :sources-off (("ci" . "#reviewer")))`), not among the packages' settings.
+`scaling` and `coordinator` are the crew's too: don't name a package's settings so.
 
 A package keeps its settings for a crew in the crew's `crew.json`, by package, beside what the crew keeps there. Set by
 hand, they're read again with `gR`; each change, yours or by hand, is said to `agent-workspace-crew-setting-functions`:

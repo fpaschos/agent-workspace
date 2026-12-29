@@ -546,7 +546,7 @@ Coordinator now has a row for:
 |---|---|
 | `merging`, `running` | A merge or a command it does now, a row each: at which step, for how long |
 | `asks you` | A question it has open for you, in the warning colour. `RET` goes to it, to answer it |
-| `next` | Issues whose merge or command waits its turn, and what for: the issue that [holds its repository](working-together.md#steps-that-run-at-the-same-time), or comes before it for one (`after a1b, for its repository`), those it can't run beside (`after a1b, as it runs alone`), or the limit, `agent-workspace-steps-at-once` |
+| `next` | Issues whose merge or command waits its turn, and what for: the issue that [holds its repository](working-together.md#steps-that-run-at-the-same-time), or comes before it for one (`after a1b, for its repository`), those it can't run beside (`after a1b, as it runs alone`), or the project's [limit](agents.md#the-coordinators-options), with its number and what sets it (`steps_at_once in .agent-workspace/crew.json: 4`) |
 | `waits` | Ready issues that it gives to no agent, and why |
 | `reminded` | An agent that [ended its turn with no outcome](working-together.md#no-outcome-reported), and when it was reminded. It goes once the agent's issue moves on |
 | `tries again` | An agent it tries again after a failure, when, and what failed |

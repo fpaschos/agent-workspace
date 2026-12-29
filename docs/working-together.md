@@ -476,8 +476,9 @@ Each merge and command holds repositories while it runs, and those that hold dif
   other.
 - They start in `bd ready`'s order. One that has to wait keeps its place: a later one that needs a repository it waits
   for waits too, and one that needs none of them starts. Behind one that runs alone, all wait.
-- At most `agent-workspace-steps-at-once` run at once in a project, [2 by
-  default](customization.md#steps-that-code-does).
+- At most 2 run at once in a project. Its `crew.json` can say another number, `steps_at_once`
+  ([The coordinator's options](agents.md#the-coordinators-options)), and `agent-workspace-steps-at-once` is the number
+  for every project that doesn't ([in Emacs](customization.md#steps-that-code-does)).
 - An issue is claimed only as its step starts. [The flow's pane](the-app.md#the-coordinator-in-the-flows-pane) says what
   each waits for: the issue that holds its repository, or the limit.
 

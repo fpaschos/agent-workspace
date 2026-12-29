@@ -157,6 +157,11 @@ hold its repositories, one before it that waits for them, or the limit."
                          ("next" ("p-3") nil "at lib-other: after 1, 2, for its repository")
                          ("next" ("p-4") nil "at project: as many steps run as may at once (agent-workspace-steps-at-once: 2)")
                          ("next" ("p-5") nil "at lib: after 1, for its repository"))))
+        ;; The project's own limit, and the file that says it.
+        (agent-workspace-crew-setting-set project 'coordinator 'steps_at_once 1)
+        (should (member '("next" ("p-4") nil "at project: as many steps run as may at once (steps_at_once in crew.json: 1)")
+                        (agent-workspace-test-flow-coordinator--now project)))
+        (agent-workspace-crew-setting-remove project 'coordinator 'steps_at_once)
         (cl-letf (((symbol-function 'agent-workspace-paused-p) #'always))
           (agent-workspace--redraw app)
           (should (string-search "until Resume (go), but 1's lib and 2's other go on."

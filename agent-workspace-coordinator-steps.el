@@ -50,7 +50,8 @@
 ;; two wait for each other.  Bd ready's order, the coordinator's own first: one
 ;; that can't start keeps its place, what it holds kept from those after it, so
 ;; it isn't overtaken for ever (`agent-workspace--steps-plan').  At most
-;; `agent-workspace-steps-at-once' run at once.
+;; `agent-workspace-steps-at-once' run at once, or as many as the project's
+;; crew.json says (THE LIMIT).
 ;;
 ;; An issue is claimed only as its step starts, so in Beads in progress means
 ;; at work, or waiting for you.  One look at a time says which start; each then
@@ -118,8 +119,15 @@
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
 (declare-function agent-workspace--log-write "agent-workspace-log")
 (declare-function agent-workspace--beads-watch-update "agent-workspace-issues-watch")
+(declare-function agent-workspace--coordinator-changed "agent-workspace-minimap-coordinator")
+(declare-function agent-workspace--crew-file-name "agent-workspace-saved")
+(declare-function agent-workspace--crew-project-settings "agent-workspace-saved")
+(declare-function agent-workspace--crew-settings "agent-workspace-saved")
 (declare-function agent-workspace--lanes-soon "agent-workspace-minimap-coordinator")
 (declare-function agent-workspace--pulse-duration "agent-workspace-pulse")
+(declare-function agent-workspace--scaling-key-name "agent-workspace-scaling")
+(declare-function agent-workspace--scaling-right-p "agent-workspace-scaling")
+(declare-function agent-workspace--scaling-shown "agent-workspace-scaling")
 (declare-function agent-workspace--unfinished-title "agent-workspace-coordinator-unfinished")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
@@ -141,6 +149,9 @@
 (declare-function agent-workflow-merge-stop "ext:agent-workflow-merge" (merging))
 (declare-function agent-workflow-main-branch "ext:agent-workflow-worktree" (project))
 
+;; saved.el's.
+(defvar agent-workspace-project-crew-file)
+
 (defcustom agent-workspace-step-limit 60
   "Minutes a merge or a command of a flow runs before you're asked about it.
 You keep waiting, and are asked again after as many, or stop it.  It's never
@@ -152,7 +163,9 @@ aren't asked."
 (defcustom agent-workspace-steps-at-once 2
   "How many merges and commands of flows run at once in a project, at most.
 Only those that hold different repositories do (a step's holds:, in its
-flow's file); a command that says none runs alone.  1: one at a time."
+flow's file); a command that says none runs alone.  1: one at a time.
+A project's crew.json may say its own, which wins: \"settings\":
+{\"coordinator\": {\"steps_at_once\": 4}}."
   :type 'natnum
   :group 'agent-workspace)
 
@@ -262,7 +275,7 @@ merge, or run, a command.  nil if it does none."
   "PROJECT's issues that wait for the coordinator to do their step.
 A plist each: :issue, its step's name, :job, and :after, what it waits for:
 the ids of the issues that hold a repository it needs, or come before it for
-one; `limit', as many steps run as may (`agent-workspace-steps-at-once'); or
+one; `limit', as many steps run as may (`agent-workspace--steps-limit'); or
 nil, it starts in a moment.  :alone, non-nil if its step runs alone.  Those
 the coordinator has already first (Emacs stopped in the middle), then the
 ready ones, in bd ready's order, as the app last fetched them.  Not those
@@ -281,11 +294,65 @@ whose step it does now, nor one it asked you about.  Runs nothing."
                       (seq-filter (lambda (issue) (member (plist-get issue :assignee) '(nil ""))) (plist-get data :ready)))
               out)))))
 
-;; ====== WHAT EACH HOLDS, AND WHICH MAY START ======
+;; ====== THE LIMIT ======
 
-(defun agent-workspace--steps-most ()
-  "How many steps run at once in a project, at most: 1 at least."
-  (max 1 agent-workspace-steps-at-once))
+;; crew.json's settings (saved.el) may say it: "coordinator":
+;; {"steps_at_once": 4}, yours over the project's committed one, over
+;; `agent-workspace-steps-at-once'.  Read as the rest of crew.json is, as the
+;; crew opens and with gR, which say its mistakes.
+
+(defun agent-workspace--steps-limit (project)
+  "How many steps run at once in PROJECT, at most, and the file that says so.
+\(4 . \".agent-workspace/crew.json\"); (2), `agent-workspace-steps-at-once',
+1 at least.  From what's kept in Emacs: no file read, no mistake said."
+  (or (cl-loop for (file . settings) in (agent-workspace--steps-limit-files project)
+               for most = (plist-get settings :steps_at_once)
+               when (agent-workspace--scaling-right-p 'count most) return (cons most file))
+      (list (max 1 agent-workspace-steps-at-once))))
+
+(defun agent-workspace--steps-limit-files (project)
+  "What PROJECT's crew files say of the coordinator: (FILE . SETTINGS) each.
+Yours, then the committed one's: ((\"crew.json\" :steps_at_once 4)
+\(\".agent-workspace/crew.json\"))."
+  (list (cons (agent-workspace--crew-file-name)
+              (plist-get (agent-workspace--crew-settings project) :coordinator))
+        (cons agent-workspace-project-crew-file
+              (plist-get (agent-workspace--crew-project-settings project) :coordinator))))
+
+(defun agent-workspace--steps-most (project)
+  "How many steps run at once in PROJECT, at most."
+  (car (agent-workspace--steps-limit project)))
+
+(defun agent-workspace--steps-limit-check (project)
+  "Say what's wrong in what PROJECT's crew files say of the coordinator.
+As they're read: its crew opened, gR.  Then those that waited only for the
+limit are looked for."
+  (pcase-dolist (`(,file . ,settings) (agent-workspace--steps-limit-files project))
+    (cl-loop for (key value) on settings by #'cddr
+             for name = (agent-workspace--scaling-key-name key)
+             for wrong = (cond ((not (eq key :steps_at_once))
+                                (format "unknown key %s" (agent-workspace--scaling-shown name)))
+                               ((not (agent-workspace--scaling-right-p 'count value))
+                                (format "%s %s isn't a whole number above 0" name (agent-workspace--scaling-shown value))))
+             when wrong
+             do (display-warning 'agent-workspace (format "%s: its settings' coordinator: %s: ignored" file wrong))))
+  ;; With none going, none waits for it.
+  (when (agent-workspace--steps-get project :works)
+    (agent-workspace--steps-limit-changed project)))
+
+(defun agent-workspace--steps-limit-changed (project)
+  "PROJECT's limit may be another: a higher one starts steps that waited for it.
+A lower one stops none.  The flow's pane, which says it, drawn again."
+  (agent-workspace--steps-soon project)
+  (agent-workspace--coordinator-changed project))
+
+(defun agent-workspace--steps-setting-h (project package _key)
+  "PACKAGE's setting of PROJECT's crew changed: the coordinator's holds at once.
+In `agent-workspace-crew-setting-functions'."
+  (when (eq package 'coordinator)
+    (agent-workspace--steps-limit-changed project)))
+
+;; ====== WHAT EACH HOLDS, AND WHICH MAY START ======
 
 (defun agent-workspace--steps-several-p (spec)
   "Non-nil if SPEC, a flow's job, merges in other repositories too."
@@ -360,7 +427,7 @@ hold what it needs, else of the first before it that waits for that; or
                                   when (agent-workspace--steps-clash-p holds others) collect other)))
                (let ((after (or (clashing going)
                                 (take 1 (clashing (reverse waiting)))
-                                (and (>= (length going) (agent-workspace--steps-most)) 'limit))))
+                                (and (>= (length going) (agent-workspace--steps-most project)) 'limit))))
                  (if after (push (cons id holds) waiting)
                    (setq going (append going (list (cons id holds)))))
                  after)))))))
@@ -482,7 +549,7 @@ goes on."
   "Non-nil if no step could start in PROJECT now, whatever it holds.
 As many go as may, or one that runs alone does."
   (let ((works (agent-workspace--steps-get project :works)))
-    (or (>= (length works) (agent-workspace--steps-most))
+    (or (>= (length works) (agent-workspace--steps-most project))
         (seq-some (lambda (work) (eq (plist-get work :holds) t)) works))))
 
 (defun agent-workspace--steps-look (project)

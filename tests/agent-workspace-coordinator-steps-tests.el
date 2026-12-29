@@ -1201,6 +1201,66 @@ waits for it, and one that needs neither doesn't."
       (agent-workspace-test-steps--rest project)
       (should (equal (agent-workspace-test-steps--lines "ran") '("+demo-4" "-demo-4" "+demo-5" "-demo-5"))))))
 
+(defun agent-workspace-test-steps--crew-files (project mine ours)
+  "PROJECT's crew.json's settings' coordinator now MINE, its committed one's OURS.
+JSON text each, nil: no such file.  Both read again, as gR does."
+  (pcase-dolist (`(,file . ,settings) `((,agent-workspace-crew-file . ,mine)
+                                        (,agent-workspace-project-crew-file . ,ours)))
+    (let ((file (expand-file-name file project)))
+      (if (not settings) (delete-file file)
+        (make-directory (file-name-directory file) t)
+        (write-region (format "{\"agents\": [], \"settings\": {\"coordinator\": %s}}" settings) nil file nil 'silent))))
+  (agent-workspace--crew-settings-load project (car (agent-workspace-crew-read project)))
+  (agent-workspace--steps-limit-check project))
+
+(ert-deftest agent-workspace-coordinator-steps/the-project-s-limit ()
+  "Your crew.json's steps_at_once over the committed one's, over the Emacs
+setting, a project its own.  A mistake is said with its file, the next
+one's instead."
+  (agent-workspace-test-steps
+    (let ((other (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "steps-limit-") t)))
+          (agent-workspace-steps-at-once 3)
+          (said nil))
+      (cl-letf (((symbol-function 'display-warning) (lambda (_ message &rest _) (push message said))))
+        (should (equal (agent-workspace--steps-limit project) '(3)))
+        (agent-workspace-test-steps--crew-files other nil "{\"steps_at_once\": 7}")
+        (pcase-dolist (`(,mine ,ours ,limit . ,problems)
+                       '((nil "{\"steps_at_once\": 4}" (4 . ".agent-workspace/crew.json"))
+                         ("{\"steps_at_once\": 1}" "{\"steps_at_once\": 4}" (1 . "crew.json"))
+                         ("{}" "{}" (3))
+                         ("{\"steps_at_once\": 0}" "{\"steps_at_once\": 4}" (4 . ".agent-workspace/crew.json")
+                          "crew.json: its settings' coordinator: steps_at_once 0 isn't a whole number above 0: ignored")
+                         ("{\"steps_at_once\": null}" "{\"steps_at_once\": \"4\", \"steps\": 5}" (3)
+                          "crew.json: its settings' coordinator: steps_at_once null isn't a whole number above 0: ignored"
+                          ".agent-workspace/crew.json: its settings' coordinator: steps_at_once \"4\" isn't a whole number above 0: ignored"
+                          ".agent-workspace/crew.json: its settings' coordinator: unknown key \"steps\": ignored")))
+          (setq said nil)
+          (agent-workspace-test-steps--crew-files project mine ours)
+          (should (equal (agent-workspace--steps-limit project) limit))
+          (should (equal (reverse said) problems))
+          (should (equal (agent-workspace--steps-limit other) '(7 . ".agent-workspace/crew.json"))))))))
+
+(ert-deftest agent-workspace-coordinator-steps/the-project-s-limit-changed ()
+  "As many run at once as crew.json says, one more waits; a higher limit
+read again starts it, a lower one stops none."
+  (agent-workspace-test-steps-several
+    (agent-workspace-test-steps--crew-files project nil "{\"steps_at_once\": 1}")
+    (agent-workspace-test-steps--at-each "lib" "other" "own")
+    (agent-workspace--steps-soon project)
+    (agent-workspace-test-steps--ran "+demo-1")
+    (agent-workspace-test-steps--crew-files project nil "{\"steps_at_once\": 2}")
+    (agent-workspace-test-steps--ran "+demo-1" "+demo-2")
+    ;; Yours, wrong, hides nothing: the committed one's, raised, starts one.
+    (cl-letf (((symbol-function 'display-warning) #'ignore))
+      (agent-workspace-test-steps--crew-files project "{\"steps_at_once\": \"x\"}" "{\"steps_at_once\": 2}")
+      (agent-workspace-test-steps--crew-files project "{\"steps_at_once\": \"x\"}" "{\"steps_at_once\": 3}"))
+    (agent-workspace-test-steps--ran "+demo-1" "+demo-2" "+demo-3")
+    (agent-workspace-test-steps--crew-files project "{\"steps_at_once\": 1}" nil)
+    (agent-workspace-test-steps--ran "+demo-1" "+demo-2" "+demo-3")
+    (should (equal (agent-workspace-test-steps--going project) '("demo-1" "demo-2" "demo-3")))
+    (agent-workspace-test-steps--go "demo-1" "demo-2" "demo-3")
+    (agent-workspace-test-steps--rest project)))
+
 (ert-deftest agent-workspace-coordinator-steps/one-of-several-stopped ()
   "S stops the command of its issue alone.  The crew closed, those that go
 are all stopped, and each runs again as it starts."

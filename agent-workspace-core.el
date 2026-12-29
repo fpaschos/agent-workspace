@@ -337,7 +337,7 @@ called first where `agent-workspace-offer-skip-functions' runs.")
 called first where `agent-workspace-issues-fetched-functions' runs.")
 
 (defconst agent-workspace--crew-setting-handlers
-  '(agent-workspace--scaling-setting-h)
+  '(agent-workspace--scaling-setting-h agent-workspace--steps-setting-h)
   "Its parts' own handlers:
 called first where `agent-workspace-crew-setting-functions' runs.")
 

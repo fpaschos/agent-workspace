@@ -518,7 +518,8 @@ It keeps:
   and moved the next time it's written;
 - other packages' settings for the crew, by package (`"settings": {"telegram": {"threads": "on-demand"}}`): set by
   hand or by the package ([Lisp](lisp.md#the-saved-crew)), read with the rest and written back as they are, never
-  run. The [options for scaling](#its-options-for-scaling) are there too, under `scaling`.
+  run. The [options for scaling](#its-options-for-scaling) are there too, under `scaling`, and
+  [the coordinator's](#the-coordinators-options), under `coordinator`.
 
 It doesn't keep an agent's session, state, issue or branch, nor an agent [made for one job](#made-for-one-job). Started
 again, its worktree is on the branch it was on.
@@ -604,7 +605,8 @@ It's in `crew.json`'s format, with the project's keys only:
 - the `favourites`;
 - the layout's `view`, `activity` and `minimap`;
 - the `settings`: `talk` and `sources_off` under `messages`, packages' own, and
-  [scaling's options](#its-options-for-scaling), which only you write there.
+  [scaling's options](#its-options-for-scaling) and [the coordinator's](#the-coordinators-options), which only you write
+  there.
 
 An agent's `asleep`, `scaled` and `panels`, the monitors paused, and the layout's `selected` and `open` are each machine's: in
 the project's file, they're ignored.
@@ -627,8 +629,8 @@ Every change to the crew goes to your `crew.json`. Only Save as the project's cr
 row after the crews, `M-x agent-workspace-crew-save-project`, or `agent-workspace crew-save`
 ([Command line](command-line.md#crew-save)). It writes the crew as it is, the project's keys only, says what it wrote,
 and empties your `removed`: none of them is in the project's crew any more. The file's
-[options for scaling](#its-options-for-scaling) stay as they are. If the file isn't JSON, it's refused, for you to mend.
-You commit it.
+[options for scaling](#its-options-for-scaling) and [the coordinator's](#the-coordinators-options) stay as they are. If
+the file isn't JSON, it's refused, for you to mend. You commit it.
 
 It isn't a crew file of `.agent-workspace/crews/` ([Roles and crews](roles.md)): a crew file lists roles and counts,
 picked with `c` to add agents. The project's `crew.json` is the crew itself, its agents by name.
@@ -919,6 +921,37 @@ the coordinator gives them, within the same limits. What's below is about the ot
   [the pulse](the-app.md#the-pulse) reads while the app is shown; with scaling on, the ready issues' are read while it's
   hidden too. Until an issue's is read, its wait adds nobody. So with the pulse off, a role gets its first worker, never
   one more. With the app not open, or `bd` failing, nothing changes.
+
+## The coordinator's options
+
+[The merges and commands of your flows](working-together.md#a-step-that-code-does) run side by side, 2 at once in a
+project at most. A project says another number in its `crew.json`:
+
+```json
+"settings": {
+  "coordinator": {"steps_at_once": 4}
+}
+```
+
+It comes from the first of these that has it:
+
+1. your `.agent-shell/agent-workspace/crew.json`, for this machine alone;
+2. the project's committed `.agent-workspace/crew.json`;
+3. `agent-workspace-steps-at-once`, for every project ([in Emacs](customization.md#steps-that-code-does));
+4. its default, 2.
+
+- It's a whole number above 0. 1: one at a time. Which steps may run together still depends on
+  [the repositories they hold](working-together.md#steps-that-run-at-the-same-time).
+- It applies with [scaling](#scaling) on or off. The limit of the test suites that agents run is another,
+  [`max_test_suites`](#its-options-for-scaling).
+- An edit is read as the rest of `crew.json` is: as the crew opens, or with `gR`. A higher number starts steps that
+  waited only for it. A lower one stops none that runs.
+- [The flow's pane](the-app.md#the-coordinator-in-the-flows-pane) says the number in force, and which file or option
+  sets it, on an issue that waits for it.
+- Saving the crew as the project's leaves the project's `coordinator` as it is, and never writes yours there.
+- A mistake, or an unknown key, is a warning naming its file:
+  `crew.json: its settings' coordinator: steps_at_once "4" isn't a whole number above 0: ignored`. The next place's
+  value applies instead.
 
 ## Closing a crew
 

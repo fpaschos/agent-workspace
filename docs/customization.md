@@ -93,7 +93,7 @@ To have you or an agent do it, give the step a role in place of `uses: merge` or
 
 | Option | Default | What it does |
 |---|---|---|
-| `agent-workspace-steps-at-once` | `2` | How many merges and commands run at once in a project, at most. Only those that [hold different repositories](working-together.md#steps-that-run-at-the-same-time) do. 1: one at a time. The limit of the test suites that agents run is another, [`agent-workspace-scaling-max-test-suites`](#scaling). |
+| `agent-workspace-steps-at-once` | `2` | How many merges and commands run at once in a project, at most. Only those that [hold different repositories](working-together.md#steps-that-run-at-the-same-time) do. 1: one at a time. A project's `crew.json` may say its own, `steps_at_once`, which wins ([The coordinator's options](agents.md#the-coordinators-options)). The limit of the test suites that agents run is another, [`agent-workspace-scaling-max-test-suites`](#scaling). |
 | `agent-workspace-step-limit` | `60` | Minutes a merge or a command runs before you're asked whether to keep waiting or [stop it](working-together.md#a-step-that-takes-too-long). Keep waiting, and you're asked again after as many. Set it well above what your whole test suite takes. nil: you aren't asked. |
 
 ## Loops
