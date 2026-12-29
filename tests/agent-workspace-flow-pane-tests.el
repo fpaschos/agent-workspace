@@ -1258,11 +1258,14 @@ buttons under it folds and unfolds its boxes; as text, none."
     (should (equal (get-text-property 0 'agent-workspace-flow-spot (nth 1 buttons)) '(fold "ticket")))))
 
 (defmacro agent-workspace-test-flow-pane--graphic (&rest body)
-  "BODY, the panes drawn as in a graphical frame of 8 by 16 pixel cells."
+  "BODY, the panes drawn as in a graphical frame of 8 by 16 pixel cells.
+Their images too in an Emacs built without any, as CI's."
   (declare (indent 0))
   `(cl-letf (((symbol-function 'agent-workspace--pulse-context)
               (lambda (window)
                 (agent-ui-context :width (agent-ui-window-columns window) :graphic t :char-width 8 :line-height 16)))
+             ((symbol-function 'create-image)
+              (lambda (data &optional type _data-p &rest props) (append (list 'image :type type :data data) props)))
              ((symbol-function 'window-font-height) (lambda (&rest _) 1))
              ((symbol-function 'window-font-width) (lambda (&rest _) 1)))
      ,@body))
@@ -1319,6 +1322,18 @@ the issues change."
     (let ((pane (agent-workspace-test-flow-pane--open project)))
       (should-not (agent-workspace-test-flow-pane--chart pane))
       (should (eq (agent-workspace-test-flow-pane--first pane) 'waiting)))))
+
+(ert-deftest agent-workspace-flow-pane/text-without-svg ()
+  "In a graphical frame of an Emacs built without SVG, the graph is text, as
+in a terminal, not Agent UI's error; with it, a picture."
+  (cl-letf (((symbol-function 'display-graphic-p) #'always)
+            ((symbol-function 'agent-ui-window-columns) (lambda (&rest _) 80))
+            ((symbol-function 'window-font-height) (lambda (&rest _) 16))
+            ((symbol-function 'window-font-width) (lambda (&rest _) 8))
+            ((symbol-function 'image-type-available-p) (lambda (type) (not (eq type 'svg)))))
+    (should-not (plist-get (agent-workspace--pulse-context (selected-window)) :graphic))
+    (cl-letf (((symbol-function 'image-type-available-p) #'always))
+      (should (plist-get (agent-workspace--pulse-context (selected-window)) :graphic)))))
 
 (ert-deftest agent-workspace-flow-pane/a-click-on-the-chart ()
   "On a flow's title, a click folds or unfolds it; a step's box is no button.

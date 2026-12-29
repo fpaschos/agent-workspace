@@ -1531,10 +1531,12 @@ PREFIX: the project's issue prefix, left out of the ids."
           (list (agent-workspace--pulse-returns-box figures prefix))))
 
 (defun agent-workspace--pulse-context (window)
-  "The context Agent UI draws the pulse's pane in, for WINDOW."
+  "The context Agent UI draws the pulse's pane in, for WINDOW.
+Graphical only where Emacs draws SVG too: built without it, Agent UI's
+images are errors, so it's text, as in a terminal."
   (let ((frame (window-frame window)))
     (agent-ui-context :width (max 20 (agent-ui-window-columns window))
-                      :graphic (display-graphic-p frame)
+                      :graphic (and (display-graphic-p frame) (image-type-available-p 'svg))
                       :colors (display-color-cells frame)
                       :char-width (window-font-width window)
                       :line-height (window-font-height window))))
