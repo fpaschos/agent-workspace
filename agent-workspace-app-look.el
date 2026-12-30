@@ -61,6 +61,8 @@
 
 (declare-function nerd-icons-mdicon "ext:nerd-icons")
 (declare-function nerd-icons-codicon "ext:nerd-icons")
+;; Emacs's own, in one built with a GUI only.
+(declare-function font-info "ext:font.c")
 ;; Agent UI's (agent-ui-core.el), loaded before.
 (declare-function agent-ui-even-glyphs "agent-ui-core")
 (declare-function agent-ui-svg-image "agent-ui-core")
