@@ -4165,7 +4165,7 @@ role's icon, a state's badge, an issue's type)."
   (agent-workspace-test-app "section-columns"
     (agent-workspace-test-app--crew '("ada" "builder"))
     (let* ((issue (lambda (id status) (list :id id :title "Title" :status status :type "task" :role "builder")))
-           (data (list :yours (list (append (list :state "to do" :waited "2h") (funcall issue "p-1" 'yours)))
+           (data (list :yours (list (append (list :step 'human) (funcall issue "p-1" 'yours)))
                        :doing (list (funcall issue "p-2" 'in_progress))
                        :ready (list (funcall issue "p-3" 'ready))
                        :blocked (list (funcall issue "p-4" 'blocked))
