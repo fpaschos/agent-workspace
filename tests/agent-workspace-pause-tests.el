@@ -117,7 +117,8 @@ With :worker in KEYS, a worker."
                               (plist-get (plist-get entry :params) :prompt) "")))
 
 (defun agent-workspace-test-pause--prompted (name text)
-  "Wait until the stand-in NAME got a prompt with TEXT in it."
+  "Wait until the stand-in NAME got a prompt with TEXT in it.
+At work isn't enough: interrupted before it read its prompt, it never logs it."
   (agent-workspace-test-pause--wait
    (lambda () (seq-some (lambda (prompt) (string-search text prompt)) (agent-workspace-test-pause--prompts name)))))
 
@@ -250,6 +251,7 @@ only woken."
       (write-region "half\n" nil file)
       (agent-workspace-send ken "and the docs" :submit t)
       (agent-workspace-sleep ada)
+      (agent-workspace-test-pause--prompted "bob" "closed since")
       (agent-workspace-crew-pause project)
       (should (equal (agent-workspace-test-pause--state-of project) '(pausing "ken" "bob")))
       (agent-workspace-crew-pause project :now t)
@@ -295,6 +297,7 @@ Nobody at work: not asked."
       (agent-workspace-inbox-add project "ken" "hold this" :kind "message" :from "lea")
       (agent-workspace-test-pause--state '(working) ken)
       (should-not (agent-workspace-inbox project))
+      (agent-workspace-test-pause--prompted "ken" "hold this")
       (agent-workspace-crew-pause project :now t)
       (should (equal (mapcar (lambda (event) (plist-get event :text)) (agent-workspace-inbox project)) '("hold this")))
       (agent-workspace-crew-resume project)
@@ -307,12 +310,13 @@ Nobody at work: not asked."
 (ert-deftest agent-workspace-pause/a-one-job-agent-gets-its-job-again ()
   "One made for one job, interrupted, gets its job again at Resume."
   (agent-workspace-test-pause "once"
-    (let ((ken (agent-workspace-test-pause--make "ken" :once t :prompt "hold: why is it slow?")))
+    (let ((ken (agent-workspace-test-pause--make "ken" :once t :prompt "hold: why is it late?")))
+      (agent-workspace-test-pause--prompted "ken" "why is it late?")
       (agent-workspace-crew-pause project :now t)
       (should (eq (agent-workspace-agent-state ken) 'asleep))
       (agent-workspace-crew-resume project)
       (agent-workspace-test-pause--wait (lambda () (= (length (agent-workspace-test-pause--prompts "ken")) 2)))
-      (should (string-prefix-p "hold: why is it slow?\n\nThe user paused"
+      (should (string-prefix-p "hold: why is it late?\n\nThe user paused"
                                (cadr (agent-workspace-test-pause--prompts "ken")))))))
 
 ;; ====== WHOM PAUSE NOW INTERRUPTS ======
