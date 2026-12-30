@@ -43,13 +43,14 @@ workspace to Emacs, agent-shell and Agent UI once its parts are loaded, however 
 | `(agent-workspace-agent NAME &optional PROJECT)` | The agent named NAME in PROJECT's crew, or nil. |
 | `(agent-workspace-buffer-agent &optional BUFFER)` | The agent of BUFFER (default: the current one): its session, or an app buffer drawing it. nil for any other. |
 | `(agent-workspace-file-agent &optional FILE)` | The agent whose worktree FILE (default: the buffer's file) is in, or nil. |
+| `(agent-workspace-caller PID)` | The agent whose session runs the process PID, or nil: the one whose session's process is PID or an ancestor of it, in any crew. What the process says of itself (`AGENT_WORKSPACE_AGENT`) isn't asked. |
 | `(agent-workspace-read-agent PROMPT &optional PROJECT)` | An agent of PROJECT's crew, read in the minibuffer, the buffer's own agent offered first. |
 | `(agent-workspace-crew-members PROJECT)` | PROJECT's crew, running or not: `((NAME . ROLE)...)`, the agents running, then those its saved crew keeps. |
 | `(agent-workspace-live-p AGENT)` | Non-nil if AGENT's session runs (not asleep, not gone home). |
 | `(agent-workspace-state-text AGENT)` | Its state in words: `"working on demo-a1b"`, `"wants to run npm install"`, `"at the desk"`. |
 | `(agent-workspace-background-commands PROJECT)` | How many commands its agents left running and [wait on](agents.md#waiting-on-its-background-work), as last counted. |
 | `(agent-workspace-role AGENT)` | Its role, a plist: `:name`, `:description`, `:instructions`, `:model`, `:mode`, `:tools`, `:deny`, `:labels`, `:hands-to`, `:kind`... |
-| `(agent-workspace-role-filled AGENT)` | Its role with its placeholders filled in (`{main}`, `{name}`...). |
+| `(agent-workspace-role-filled AGENT &optional ROLE)` | Its role with its placeholders filled in (`{main}`, `{name}`...). ROLE, a role's plist: that one, filled in for it. |
 | `(agent-workspace-model-of AGENT)` | The model it runs: its own, else its role's; nil, its agent's default. |
 | `(agent-workspace-mode-of AGENT)` | The permission mode its session starts in: its own, else `agent-workspace-role-mode`'s for its role and kind; nil, its agent's own default. |
 | `(agent-workspace-session-modes AGENT)` | The permission modes its session offers, a plist each: `:id`, `:name`, `:description`, `:current` (the one it's in) and `:event` (in it only for the turn an event started). nil if its session doesn't run or offers none. |
@@ -99,6 +100,7 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-worker-p AGENT)` | Non-nil if it's a [worker](agents.md#workers). Its `agent-workspace-agent-role` is the role of the issue it holds, nil with none. |
 | `(agent-workspace-role-text AGENT)` | Its role in words, to show: its role's name, or `"worker"` for a worker with no issue. |
 | `(agent-workspace-session-role AGENT)` | The role its session started with, whose rules it has. A worker's stays until its session starts again, its issue gone or not. |
+| `(agent-workspace-session-deny AGENT)` | What its session is denied, a list of rules in Claude Code's syntax (`"Bash(bd close:*)"`): the `deny` of the role its session started with, filled in, and, unless that role leads, the `bd` commands that change an issue's labels, status or assignee. AGENT nil: what every role but a lead's is denied. For a package that runs a command for a session itself, where the agent's own program doesn't check it. |
 | `(agent-workspace-loop-set AGENT ON &optional WHY)` | Turns its [loop](working-together.md#loops) ON (non-nil: the coordinator gives it issues) or off. ON for a stuck one starts it again, its loop on already or not. WHY is said in the Activity panel. |
 | `(agent-workspace-loop-p AGENT)` | Non-nil if its loop is on. |
 | `(agent-workspace-loop-wake AGENT)` | The coordinator looks for an issue for it now, if it naps. Non-nil if it was napping. |

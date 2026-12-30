@@ -574,13 +574,28 @@ whose project can have no crew, or no folder there: refused, naming it."
       (should (equal (agent-workspace-test-request--error "send" "{\"project\":\"no-such\",\"to\":\"ada\",\"text\":\"hi\"}")
                      (format "No crew here (%s): no such folder" (expand-file-name "no-such")))))))
 
+(ert-deftest agent-workspace-request/whose-session-runs-a-process ()
+  "The agent of the session a process descends from, whatever its
+environment says; nil for a process of no session."
+  (agent-workspace-test-request "caller" nil (("ada" "builder") ("ken" "builder"))
+    (cl-letf (((symbol-function 'agent-workspace--agent-pid)
+               (lambda (agent) (when (eq agent ada) (emacs-pid)))))
+      (let ((process (let ((process-environment (cons "AGENT_WORKSPACE_AGENT=ken" process-environment)))
+                       (start-process "caller" nil "sleep" "30"))))
+        (unwind-protect
+            (progn (should (eq (agent-workspace-caller (process-id process)) ada))
+                   (should (eq (agent-workspace-caller (emacs-pid)) ada)))
+          (delete-process process)))
+      (should-not (agent-workspace-caller nil)))
+    (should-not (agent-workspace-caller (emacs-pid)))))
+
 (ert-deftest agent-workspace-request/an-agent-s-send-names-its-own-project ()
   "From ada's session, send --project names her own crew's project only:
 her message, the reply saying its project; another project's refused,
 saying so, nothing sent."
   (agent-workspace-test-request "own" nil (("max" "lead") ("ada" "builder"))
     (let ((other (agent-workspace-test-request--project "own-other")))
-      (cl-letf (((symbol-function 'agent-workspace--request-caller) (lambda (_pid) ada)))
+      (cl-letf (((symbol-function 'agent-workspace-caller) (lambda (_pid) ada)))
         (should (equal (agent-workspace-test-request--error "send" (json-serialize (list :project other :to "max" :text "hi")))
                        (format "send: from ada's session, a send is its message to its own crew; --project names another project, %s"
                                (directory-file-name other))))

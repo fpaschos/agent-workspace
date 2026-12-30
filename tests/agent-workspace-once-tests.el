@@ -59,7 +59,7 @@ or after."
             (agent-workspace-loop nil))
        (ignore-errors (delete-file agent-workspace-test-once--log))
        (cl-letf (((symbol-function 'agent-workspace--issues-refresh) #'ignore)
-                 ((symbol-function 'agent-workspace--request-caller)
+                 ((symbol-function 'agent-workspace-caller)
                   (lambda (_pid) agent-workspace-test-once--caller)))
          (unwind-protect
              (let ((max (agent-workspace-create :role "lead" :name "max")))

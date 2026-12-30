@@ -1992,6 +1992,27 @@ and a role with neither; nothing else of bd; a lead none of them."
     (should (equal (funcall denied '(:name "bare" :deny ("Edit"))) (cons "Edit" agent-workspace--bd-denied)))
     (should (equal (funcall denied '(:name "lead" :leads t)) '("WebSearch")))))
 
+(ert-deftest agent-workspace-session/what-a-session-is-denied ()
+  "The deny of the role a session started with, filled in, then bd's moves
+of an issue but for a lead; a worker's while its session lasts, whatever
+role it has by then; no agent: what every role but a lead's is denied."
+  (let* ((roles '(("builder" :name "builder" :deny ("Bash(git -C {main} reset:*)"))
+                  ("reviewer" :name "reviewer" :deny ("Edit"))
+                  ("lead" :name "lead" :leads t :deny ("Write"))))
+         (agent-workspace-role-function (lambda (_project name) (cdr (assoc name roles)))))
+    (cl-flet ((agent (role)
+                (agent-workspace--make-agent :name "ada" :role role :project "/tmp/project/")))
+      (should (equal (agent-workspace-session-deny (agent "builder"))
+                     (cons "Bash(git -C /tmp/project reset:*)" agent-workspace--bd-denied)))
+      (should (equal (agent-workspace-session-deny (agent "lead")) '("Write")))
+      (should (equal (agent-workspace-session-deny nil) agent-workspace--bd-denied))
+      (with-temp-buffer
+        (let ((worker (agent "reviewer")))
+          (agent-workspace--worker-set worker t)
+          (setf (agent-workspace-agent-buffer worker) (current-buffer))
+          (puthash worker '("builder" . "demo-1") agent-workspace--session-roles)
+          (should (equal (car (agent-workspace-session-deny worker)) "Bash(git -C /tmp/project reset:*)")))))))
+
 (ert-deftest agent-workspace-session/bd-s-moves-by-kind ()
   "Those denials as each kind's own rules: Gemini CLI and OpenCode hold each
 of them.  Copilot denies whole commands, and can't deny a flag: bd update

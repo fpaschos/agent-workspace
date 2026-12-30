@@ -501,13 +501,14 @@ the agent is told, abbreviated (`abbreviate-file-name'), and runs."
       (concat "~/" (shell-quote-argument (substring value 2)))
     (shell-quote-argument value)))
 
-(defun agent-workspace-role-filled (agent)
+(defun agent-workspace-role-filled (agent &optional role)
   "AGENT's role (a copy), its tools.
 
 AGENT's role (a copy), its tools, deny and instructions with their
 placeholders filled in (see ITS ROLE, FILLED IN): a tools or deny entry
-naming one with no value left out."
-  (let* ((role (copy-sequence (agent-workspace-role agent)))
+naming one with no value left out.  ROLE, a plist: that one, filled in
+for AGENT, not its own."
+  (let* ((role (copy-sequence (or role (agent-workspace-role agent))))
          (values nil)
          (fill (lambda (text &optional entry)
                  ;; An ENTRY of tools or deny naming a placeholder with no
@@ -605,6 +606,15 @@ Those (`agent-workspace--bd-denied') for every role but one that leads."
   (append (plist-get role :deny)
           (unless (plist-get role :leads)
             agent-workspace--bd-denied)))
+
+(defun agent-workspace-session-deny (agent)
+  "What AGENT's session is denied, as rules, its placeholders filled in.
+Claude Code's syntax (\"Bash(bd close:*)\"): the deny of the role its
+session started with (`agent-workspace-session-role'), then, unless that
+role leads, bd's changes of an issue.  AGENT nil: what every role but a
+lead's is denied.  For a package that runs a command for a session
+itself: its agent's own program, which holds these, isn't asked then."
+  (agent-workspace--role-deny (and agent (agent-workspace-role-filled agent (agent-workspace--role-on agent)))))
 
 (defun agent-workspace--session-rules (role)
   "ROLE's rules, filled in, as its sessions hold them: (:tools T :deny D).

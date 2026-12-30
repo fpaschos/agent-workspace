@@ -247,7 +247,7 @@
 
 (defvar agent-workspace--request-from nil
   "While a request is answered:
-the agent whose session sent it (`agent-workspace--request-caller'), or
+the agent whose session sent it (`agent-workspace-caller'), or
 nil (your shell, a script).")
 
 (defun agent-workspace--pid-ancestors (pid)
@@ -258,10 +258,10 @@ nil (your shell, a script).")
       (setq pid (alist-get 'ppid (condition-case nil (process-attributes pid) (error nil)))))
     (nreverse pids)))
 
-(defun agent-workspace--request-caller (pid)
-  "The agent whose session ran the command that sent a request (see WHO ASKS):
-of every crew's, the one whose session's process is an ancestor of PID
-\(the script's); nil if none."
+(defun agent-workspace-caller (pid)
+  "The agent whose session runs the process PID, or nil (see WHO ASKS).
+Of every crew's, the one whose session's process is PID or an ancestor
+of it: what the process itself says, its environment, isn't asked."
   (when-let* ((ancestors (and pid (agent-workspace--pid-ancestors pid))))
     (seq-find (lambda (agent) (memq (agent-workspace--agent-pid agent) ancestors))
               (apply #'append (mapcar #'agent-workspace-agents (agent-workspace-crews))))))
@@ -1104,7 +1104,7 @@ repository, resume), the script waiting for it."
          (op (nth 0 lines))
          (directory (nth 1 lines))
          (pid (and (nth 2 lines) (string-match-p "\\`[0-9]+\\'" (nth 2 lines)) (string-to-number (nth 2 lines))))
-         (agent-workspace--request-from (condition-case nil (agent-workspace--request-caller pid) (error nil)))
+         (agent-workspace--request-from (condition-case nil (agent-workspace-caller pid) (error nil)))
          (payload-file (expand-file-name "payload" dir))
          (named nil)
          (write
