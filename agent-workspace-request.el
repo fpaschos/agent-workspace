@@ -163,9 +163,10 @@
 ;;
 ;; give, move, wake, sleep, loop, pin, hold, pause and resume come with
 ;; "agent" too: from an agent's shell (AGENT_WORKSPACE_AGENT), its name, and
-;; they're refused unless its role leads (leads: true, roles.el); from yours or a script's, none, and they
-;; all work.  Each said in the room, by who did it: "linus woke ken", "shell
-;; gave proj-a1b to grace".  new, crew and crew-save alike, but new with
+;; they're refused unless its role leads (leads: true, roles.el); from yours
+;; or a script's, none, and they all work.  Each said in the room, by who did
+;; it: "linus woke ken", "shell gave proj-a1b to grace".  new, crew and
+;; crew-save alike, but new with
 ;; "once": an agent whose role names that role (spawns: roles.el) may, within
 ;; its limits (once.el, WHO MAKES ONE).  An agent made for one job makes none.
 ;;
