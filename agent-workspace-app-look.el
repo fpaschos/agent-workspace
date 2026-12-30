@@ -285,10 +285,10 @@ it isn't there to work (waking, asleep, gone home)."
 (defun agent-workspace-state-words (agent)
   "AGENT's state in words, as its bar says them after its glyph.
 
-AGENT's state in words, as its bar says them after its glyph, in its
-state's face: \"at the desk\", \"wants to run npm install\", gone home
-struck through.  Working, its issue alone, \"proj-a1b\", or \"\" on
-none: the sentences say \"working on proj-a1b\"
+In its state's face: \"at the desk\", \"wants to run npm install\",
+gone home struck through, then why if that's known.  Working, its
+issue alone, \"proj-a1b\", or \"\" on none: the sentences say
+\"working on proj-a1b\"
 \(`agent-workspace-state-text').  Waiting, what on: \"2 commands\"
 \(\"waiting on 2 commands\")."
   (let ((text (pcase (agent-workspace-agent-state agent)
@@ -303,7 +303,10 @@ none: the sentences say \"working on proj-a1b\"
                 (_ (agent-workspace-state-text agent))))
         (face (agent-workspace-state-face agent)))
     (pcase (agent-workspace-agent-state agent)
-      ('home (propertize text 'face '(shadow (:strike-through t))))
+      ('home (concat (propertize text 'face '(shadow (:strike-through t)))
+                     ;; Why, if its session ended by itself and that's known.
+                     (when-let* ((why (agent-workspace-agent-error agent)))
+                       (propertize (concat ": " (car (split-string why "\n"))) 'face 'shadow))))
       ('stuck (propertize (if-let* ((error (agent-workspace-agent-error agent)))
                               (format "%s: %s" text (car (split-string error "\n")))
                             text)

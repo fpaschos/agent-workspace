@@ -984,6 +984,91 @@ left."
     (should-not (file-exists-p dir))
     (should (equal (agent-workspace-test-worktree--branches project) '("main" "yours")))))
 
+;; ====== WORK THAT ISN'T HERE ======
+
+(ert-deftest agent-workspace-worktree/work-elsewhere-keeps-it-as-it-is ()
+  "Work of it on another machine: its worktree isn't switched, taken from it,
+brought to the main branch's tip nor given a prompt's branch, saying why; once
+it's back, all of that goes on."
+  (let* ((project (agent-workspace-test-worktree--project "elsewhere"))
+         (ken (agent-workspace-test-worktree--agent project "ken"))
+         (sam (agent-workspace-test-worktree--agent project "sam"))
+         (his (agent-workspace-worktree-ensure ken))
+         (hers (agent-workspace-worktree-ensure sam))
+         (away (list ken))
+         (posted nil)
+         (agent-workspace-work-elsewhere-functions
+          (list (lambda (agent) (and (memq agent away) "its last work may still be on buildbox")))))
+    (agent-workspace-test-worktree--with-crew project (list ken sam)
+      (cl-letf (((symbol-function 'agent-workspace-room-post)
+                 (lambda (_project &rest entry) (push (plist-get entry :text) posted))))
+        (setq away nil)
+        (agent-workspace-give ken "demo-1" "One")
+        (setf (agent-workspace-agent-state ken) 'home)
+        (setq away (list ken))
+        (should (equal (agent-workspace-branch-blocker ken)
+                       (format-message "ken's worktree stays on task/demo-1: its last work may still be on buildbox")))
+        (should-error (agent-workspace-rest ken) :type 'user-error)
+        (should (equal (agent-workspace-test-worktree--head his) "task/demo-1"))
+        ;; The branch it's on: nothing to switch.
+        (should-not (agent-workspace-branch-blocker ken "task/demo-1"))
+        (should (equal (cadr (should-error (agent-workspace-give sam "demo-1" "One") :type 'user-error))
+                       (format-message "task/demo-1 is ken's: ken's worktree stays on task/demo-1: its last work may \
+still be on buildbox")))
+        ;; Given back: its branch stays.
+        (agent-workspace--git-run (agent-workspace--issue-branch-undo-steps ken) project)
+        (should (equal (agent-workspace-test-worktree--head his) "task/demo-1"))
+        ;; At rest on agent/NAME: neither moved nor on a branch of its own.
+        (setq away (list ken sam))
+        (agent-workspace-test-worktree--change project "CLAUDE.md" "new rules\n" "new rules")
+        (let ((before (agent-workspace-test-worktree--rev project "agent/sam")))
+          (setq posted nil)
+          (agent-workspace-test-worktree--turn sam "Fix the parser")
+          (should (equal posted '("stays on agent/sam, behind main: its last work may still be on buildbox")))
+          (should (equal (agent-workspace-test-worktree--head hers) "agent/sam"))
+          (should (equal (agent-workspace-test-worktree--rev project "agent/sam") before)))
+        (setq away nil)
+        (agent-workspace-test-worktree--turn sam "Fix the parser")
+        (should (equal (agent-workspace-test-worktree--head hers) "fix-the-parser"))
+        (agent-workspace--git-run (agent-workspace--issue-branch-undo-steps ken) project)
+        (should (equal (agent-workspace-test-worktree--head his) "agent/ken"))))))
+
+(ert-deftest agent-workspace-worktree/forgotten-with-work-elsewhere-asks ()
+  "Its worktree holding nothing, work of it elsewhere: you're told where and
+asked.  Not asked, its worktree is never removed.  A package that fails to
+say: asked too."
+  (let* ((project (agent-workspace-test-worktree--project "forget-elsewhere"))
+         (agent (agent-workspace-test-worktree--agent project "ada"))
+         (dir (agent-workspace-worktree-ensure agent))
+         (says (lambda (_agent) "its last work may still be on buildbox"))
+         (agent-workspace-work-elsewhere-functions (list (lambda (agent) (funcall says agent))))
+         (shown nil))
+    (should-error (agent-workspace--worktree-tidy agent) :type 'user-error)
+    (should (file-exists-p dir))
+    (should (equal (plist-get (agent-workspace--git-run
+                               (agent-workspace--worktree-leave-steps agent 'remove) project)
+                              :holds)
+                   '(:changes nil :commits nil :elsewhere "its last work may still be on buildbox")))
+    (should (file-exists-p dir))
+    (cl-letf (((symbol-function 'read-multiple-choice)
+               (lambda (&rest _)
+                 (push (with-current-buffer "*ada's work*" (buffer-string)) shown)
+                 '(?k "keep it"))))
+      (agent-workspace-test-worktree--with-crew project (list agent)
+        (agent-workspace-forget agent))
+      (should (string-search ", on agent/ada, hasn't all its work.\n\nNot here:\n  its last work may still be on buildbox"
+                             (car shown)))
+      (setq says (lambda (_agent) (error "No such file")))
+      (should (eq (agent-workspace-worktree-fate agent) 'keep))
+      (should (string-search "isn't known: No such file" (car shown)))
+      (should (file-exists-p dir))
+      ;; Back: nothing to ask.
+      (setq says #'ignore)
+      (agent-workspace-test-worktree--with-crew project (list agent)
+        (agent-workspace-forget agent)))
+    (should (= (length shown) 2))
+    (should-not (file-exists-p dir))))
+
 ;; ====== REVIEW AND MERGE ======
 
 (ert-deftest agent-workspace-worktree/review ()

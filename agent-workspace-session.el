@@ -57,6 +57,7 @@
 (declare-function agent-workspace--place-ask "agent-workspace-place")
 (declare-function agent-workspace--place-asks-p "agent-workspace-place")
 (declare-function agent-workspace--place-config "agent-workspace-place")
+(declare-function agent-workspace--place-ended "agent-workspace-place")
 (declare-function agent-workspace--place-label "agent-workspace-place")
 (declare-function agent-workspace--place-rules "agent-workspace-place")
 (declare-function agent-workspace--place-text "agent-workspace-place")
@@ -1102,7 +1103,7 @@ denied too."
 
 (defun agent-workspace--watch-process (agent buffer)
   "AGENT's process watched, once BUFFER has one:
-its end (not stopped by us) sends AGENT home."
+its end (not stopped by us) sends AGENT home, saying why if its place knows."
   (unless (buffer-local-value 'agent-workspace--watched buffer)
     (when-let* ((process (agent-workspace--session-process buffer)))
       (with-current-buffer buffer
@@ -1112,7 +1113,7 @@ its end (not stopped by us) sends AGENT home."
                       (when (and (not (process-live-p process))
                                  (eq (agent-workspace-agent-buffer agent) buffer)
                                  (not (agent-workspace-agent-stopping agent)))
-                        (agent-workspace--set-state agent 'home)))))))
+                        (agent-workspace--set-state agent 'home (agent-workspace--place-ended agent))))))))
 
 (defun agent-workspace--shown-h (window)
   "An agent's session shown in WINDOW: you looked (done becomes at the desk).

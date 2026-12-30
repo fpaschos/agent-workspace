@@ -831,20 +831,44 @@ known (git not run again for each agent)."
   "What the worktree DIR has not committed: git status's lines."
   (agent-workspace--git-run (agent-workspace--changes-steps dir) dir))
 
+;; WORK THAT ISN'T IN ITS WORKTREE
+;; An agent that runs on another machine may have left work there: a package
+;; says so.  Until it's back its worktree stays as it is, on its branch, as
+;; that work starts from there; and it isn't removed without asking.
+(defvar agent-workspace-work-elsewhere-functions nil
+  "Called with an agent, until one says that work of it isn't here.
+Work that belongs in its worktree and is somewhere else, on another
+machine.  Each returns where, in words that say it of the agent (\"its last
+work may still be on buildbox\"), or nil: none.  Until it's nil, the
+worktree isn't switched to another branch, brought to the main branch's
+tip or removed without asking.  Called often, Emacs waiting: a file read,
+never a machine asked.")
+
+(defun agent-workspace--work-elsewhere (agent)
+  "Where work of AGENT is that isn't in its worktree, in words, or nil.
+As `agent-workspace-work-elsewhere-functions' say; one failing: that's said,
+as such work isn't known not to be there."
+  (condition-case err
+      (run-hook-with-args-until-success 'agent-workspace-work-elsewhere-functions agent)
+    (error (concat "whether it left work elsewhere isn't known: " (error-message-string err)))))
+
 (iter-defun agent-workspace--branch-blocker-steps (agent &optional branch)
   "The steps of `agent-workspace-branch-blocker' for AGENT and BRANCH."
   (when-let* ((dir (agent-workspace--worktree-live agent)))
     (let ((head (agent-workspace--worktree-head dir)))
-      (when (and (not (and branch (equal head branch)))
-                 (iter-yield-from (agent-workspace--changes-steps dir)))
-        (format "%s has changes not committed, on %s" (agent-workspace-agent-name agent)
-                (or head "no branch"))))))
+      (unless (and branch (equal head branch))
+        (if-let* ((why (agent-workspace--work-elsewhere agent)))
+            (format-message "%s's worktree stays on %s: %s" (agent-workspace-agent-name agent) (or head "no branch") why)
+          (when (iter-yield-from (agent-workspace--changes-steps dir))
+            (format "%s has changes not committed, on %s" (agent-workspace-agent-name agent)
+                    (or head "no branch"))))))))
 
 (defun agent-workspace-branch-blocker (agent &optional branch)
   "Why AGENT's worktree can't go to another branch now.
 
 Why AGENT's worktree can't go to another branch now (but BRANCH, if it's
-on it), or nil: changes it hasn't committed."
+on it), or nil: changes it hasn't committed, or work of it that isn't here
+\(`agent-workspace-work-elsewhere-functions')."
   (agent-workspace--git-run (agent-workspace--branch-blocker-steps agent branch) (agent-workspace-agent-project agent)))
 
 (iter-defun agent-workspace--branch-drop-steps (project branch)
@@ -874,6 +898,10 @@ AGENT, BRANCH, START and RESET: as it takes them."
                        (start (list "--no-track" "-c" branch start))
                        (t (list "-c" branch)))))
     (when switch
+      ;; Whoever switches it asks first (`agent-workspace-branch-blocker'), but
+      ;; for one it only rests: work of it that isn't here starts from OLD.
+      (when-let* ((why (and (not (equal old branch)) (agent-workspace--work-elsewhere agent))))
+        (user-error "%s's worktree stays on %s: %s" name (or old "no branch") why))
       (iter-yield-from (apply #'agent-workspace--git-step :in dir "switch" "--quiet" switch)))
     (unless (equal branch rest)
       (iter-yield-from (agent-workspace--branch-note-steps project branch name)))
@@ -1385,6 +1413,7 @@ be), or ahead of it."
   (let* ((project (agent-workspace-agent-project agent))
          (main (agent-workspace-main-branch project))
          (why (cond ((not (agent-workspace--ahead-p project main head)) nil)
+                    ((agent-workspace--work-elsewhere agent))
                     ((agent-workspace--ahead-p project head main) (format "it holds commits %s hasn't" main))
                     ((agent-workspace--changes dir) "it has changes not committed")
                     (t (let ((default-directory dir))
@@ -1441,7 +1470,8 @@ PROMPT's quiet mark taken."
                  (agent-workspace-edits-p agent)
                  (not (string-prefix-p "/" (string-trim-left prompt)))
                  (equal head (agent-workspace-branch (agent-workspace-agent-name agent)))
-                 (not (agent-workspace--ahead-p project head (agent-workspace-main-branch project))))
+                 (not (agent-workspace--ahead-p project head (agent-workspace-main-branch project)))
+                 (not (agent-workspace--work-elsewhere agent)))
             (agent-workspace--branch-switch
              agent (agent-workspace--fresh-branch project (agent-workspace-slug prompt))))))
       (error (agent-workspace--branch-say agent (concat "got no branch of its own: " (error-message-string err)))))))
@@ -1485,14 +1515,17 @@ Asked once while an agent is made (`agent-workspace--git-known')."
                                                          :in project "log" "--oneline" (concat main ".." branch)))
                                        "\n" t)))
         (push (cons branch lines) commits)))
-    (list :changes changes :commits (nreverse commits))))
+    (append (list :changes changes :commits (nreverse commits))
+            (when-let* ((where (agent-workspace--work-elsewhere agent)))
+              (list :elsewhere where)))))
 
 (defun agent-workspace-worktree-work (agent)
   "What AGENT's worktree holds that the main checkout hasn't:
-a plist, :changes (git status's lines: not committed) and :commits (each
+a plist, :changes (git status's lines: not committed), :commits (each
 of its branches with commits not on the main checkout's branch, the one
 it's on first: (BRANCH LINE...), a line a commit; see
-`agent-workspace-agent-branches')."
+`agent-workspace-agent-branches'), and if work of it isn't in it, :elsewhere
+\(where that is, in words: `agent-workspace-work-elsewhere-functions')."
   (let ((project (agent-workspace-agent-project agent)))
     (agent-workspace--with-git-known project
       (agent-workspace--git-run (agent-workspace--worktree-work-steps agent) project))))
@@ -1538,13 +1571,15 @@ BRANCH, one that goes with its agent, isn't counted; nor may it hold one."
 (iter-defun agent-workspace--worktree-gone-steps (agent &optional force)
   "The steps removing AGENT's worktree, then its branches.
 FORCE: whatever they hold.  Else nothing not committed (an error, git's),
-nor a commit on no branch, is lost, and its branches with commits the main
-branch hasn't stay: they return them."
+nor a commit on no branch, nor work that isn't here yet, is lost, and its
+branches with commits the main branch hasn't stay: they return them."
   (let* ((project (agent-workspace-agent-project agent))
          (dir (agent-workspace-agent-worktree agent))
          (branches (iter-yield-from (agent-workspace--agent-branches-steps agent)))
          (stay nil))
     (when (and dir (iter-yield-from (agent-workspace--worktree-entry-steps project dir)))
+      (when-let* ((why (and (not force) (agent-workspace--work-elsewhere agent))))
+        (user-error "Its work isn't all here: %s" why))
       (when (and (not force) (agent-workspace--worktree-live agent)
                  (not (agent-workspace--worktree-head dir))
                  (iter-yield-from (agent-workspace--lone-commit-steps dir)))
@@ -1561,7 +1596,8 @@ branch hasn't stay: they return them."
 (defun agent-workspace--work-unknown-p (work shown)
   "Non-nil if WORK (`agent-workspace-worktree-work') holds more than SHOWN.
 SHOWN: what it was known to hold, or nil: nothing."
-  (or (seq-difference (plist-get work :changes) (plist-get shown :changes))
+  (or (and (plist-get work :elsewhere) (not (equal (plist-get work :elsewhere) (plist-get shown :elsewhere))))
+      (seq-difference (plist-get work :changes) (plist-get shown :changes))
       (seq-difference (seq-mapcat #'cdr (plist-get work :commits))
                       (seq-mapcat #'cdr (plist-get shown :commits)))))
 
@@ -1608,14 +1644,19 @@ Ask whether to keep AGENT's worktree, which holds WORK (see
     (with-current-buffer buffer
       (let ((inhibit-read-only t))
         (erase-buffer)
-        (insert (format "%s's worktree, %s, on %s, holds work the main checkout hasn't.\n"
+        (insert (format "%s's worktree, %s, on %s, %s.\n"
                         (agent-workspace-agent-name agent)
                         (abbreviate-file-name
                          ;; Being made still: none yet, its branch there before.
                          (or (agent-workspace-agent-worktree agent)
                              (agent-workspace-worktree-directory (agent-workspace-agent-project agent)
                                                                  (agent-workspace-agent-name agent))))
-                        (or (agent-workspace-agent-branch agent) "no branch")))
+                        (or (agent-workspace-agent-branch agent) "no branch")
+                        (if (or (plist-get work :changes) (plist-get work :commits))
+                            "holds work the main checkout hasn't"
+                          "hasn't all its work")))
+        (when-let* ((where (plist-get work :elsewhere)))
+          (insert "\nNot here:\n  " where "\n"))
         (when-let* ((changes (plist-get work :changes)))
           (insert "\nNot committed:\n" (mapconcat (lambda (line) (concat "  " line)) changes "\n") "\n"))
         (when-let* ((commits (plist-get work :commits)))
@@ -1650,11 +1691,12 @@ the others stay: return them."
 (defun agent-workspace-worktree-fate (agent &optional how work)
   "What becomes of AGENT's worktree as AGENT is forgotten:
 HOW (`keep', `remove' or `tidy'), or if nil, `remove' when it holds nothing the
-main checkout hasn't, else what you choose, shown what it holds: WORK
+main checkout hasn't, and all its work is here, else what you choose, shown
+what it holds: WORK
 \(`agent-workspace-worktree-work'), if known."
   (or how
       (let ((work (or work (agent-workspace-worktree-work agent))))
-        (if (or (plist-get work :changes) (plist-get work :commits))
+        (if (or (plist-get work :changes) (plist-get work :commits) (plist-get work :elsewhere))
             (agent-workspace--ask-about-work agent work)
           'remove))))
 

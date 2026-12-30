@@ -75,7 +75,8 @@ place there, a plist:
 
   (:command (\"ssh\" \"box\" \"carry\" \"ada\")
    :folders ((\"/Users/you/demo/\" . \"/home/you/demo/\"))
-   :background-commands FUNCTION)
+   :background-commands FUNCTION
+   :ended FUNCTION)
 
 :command starts the agent's program there: the program and its arguments
 are added at its end, and it's run here, with the agent's environment, its
@@ -83,6 +84,8 @@ input and output the agent's.  :folders says which folder there each folder
 here is, full paths both: one that isn't named is the same there.
 :background-commands, if given, is called with a function to call with how
 many commands the agent left running there, or nil while that isn't known.
+:ended, if given, is called with nothing once the agent's program ended by
+itself, twice maybe: it returns why, in words, or nil if it can't say.
 
 Or with a string: why it can't run there.  The agent is stuck then, saying
 so, as it is on an error, or with no function here.  It never runs here
@@ -343,6 +346,17 @@ Its place's :background-commands; nil: they're counted here."
   (when-let* ((buffer (agent-workspace-agent-buffer agent))
               ((buffer-live-p buffer)))
     (plist-get (buffer-local-value 'agent-workspace--session-place buffer) :background-commands)))
+
+(defun agent-workspace--place-ended (agent)
+  "Why AGENT's session ended by itself, in words, as its place says, or nil.
+Its place's :ended; failing, that's all that's said: AGENT goes home."
+  (when-let* ((buffer (agent-workspace-agent-buffer agent))
+              ((buffer-live-p buffer))
+              (ended (plist-get (buffer-local-value 'agent-workspace--session-place buffer) :ended)))
+    (condition-case err
+        (when-let* ((why (funcall ended)))
+          (and (stringp why) (not (string-blank-p why)) why))
+      (error (error-message-string err)))))
 
 (provide 'agent-workspace-place)
 

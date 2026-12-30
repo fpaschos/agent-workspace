@@ -243,7 +243,7 @@ Each agent has its own session, permission mode, worktree, colour and name.
 | being given demo-3 | at rest, an issue is on its way to it, from you or the coordinator: `bd` is asked first (": waiting for bd" when it's slow), then its branch opened (": opening its branch") |
 | stuck | an error stopped it |
 | asleep | you stopped it; it stays in the crew |
-| gone home | killed, or its process ended |
+| gone home | killed, or its process ended; with ": the connection to buildbox was lost", why it ended, if its [machine](roles.md#on-another-machine) says |
 
 A state follows its session's events: it's never polled, but for what a waiting agent waits on. It's always shown by
 its glyph and words, never by colour alone.
@@ -347,6 +347,18 @@ out for such an agent: a reviewer reviews there.
 
 - An agent whose worktree has uncommitted changes can't take an issue: you're told which branch has them.
 - A branch it leaves holding nothing (a question answered, an investigation) is deleted.
+
+### Work on another machine
+
+An agent that ran on [another machine](roles.md#on-another-machine) may have work there that isn't in its worktree yet,
+its connection lost in the middle of a turn. The package that runs it there says so
+([`agent-workspace-work-elsewhere-functions`](lisp.md#hooks)). Until that work is back:
+
+- its worktree stays on its branch, at its commit, as the work there starts from them. No issue's branch is opened in it,
+  and no other agent takes its branch. You're told why: `ada's worktree stays on fix/demo-a1b-lexer: its last work may
+  still be on buildbox`
+- forgetting the agent asks first, even with nothing in its worktree
+- the crew's scaling and an agent's `agent-workspace` commands don't remove it
 
 ### Borrowing a worktree of yours
 

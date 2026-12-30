@@ -265,6 +265,58 @@ starts once it's there.  Woken again: its place asked for anew."
         (agent-workspace-test-place--in agent 'desk)
         (should (= (length (agent-workspace-test-place--starts name)) 1))))))
 
+;; ====== ITS SESSION ENDED BY ITSELF ======
+
+(defun agent-workspace-test-place--room (project)
+  "What PROJECT's room kept: its entries' texts, in order."
+  (with-temp-buffer
+    (insert-file-contents (expand-file-name ".agent-shell/agent-workspace/room.jsonl" project))
+    (mapcar (lambda (line) (plist-get (json-parse-string line :object-type 'plist) :text))
+            (split-string (buffer-string) "\n" t))))
+
+(ert-deftest agent-workspace-place/ended-saying-why ()
+  "Its program ended by itself: gone home, saying why as its place does, on
+its bar and in the room; started again, that's gone.  A place that can't say,
+or fails: gone home all the same.  You kill it: nothing is asked."
+  (agent-workspace-test-place "place-ended"
+    (setq answers nil)
+    (let* ((says (lambda () "the connection to buildbox was lost\nits last work may be there"))
+           (calls 0)
+           (start (lambda (agent)
+                    (agent-workspace-test-place--wait (lambda () asked))
+                    (funcall (nth 2 (pop asked))
+                             (agent-workspace-test-place--place agent :ended (lambda () (cl-incf calls) (funcall says))))
+                    (agent-workspace-test-place--in agent 'desk)))
+           (end (lambda (agent)
+                  (delete-process (agent-workspace--session-process (agent-workspace-agent-buffer agent)))
+                  (agent-workspace-test-place--in agent 'home)))
+           (ada (agent-workspace-create :role "builder" :name "ada")))
+      (funcall start ada)
+      (funcall end ada)
+      (should (equal (substring-no-properties (agent-workspace-state-words ada))
+                     "gone home: the connection to buildbox was lost"))
+      (should (string-search "its last work may be there" (agent-workspace-agent-error ada)))
+      (should (member "went home: the connection to buildbox was lost" (agent-workspace-test-place--room project)))
+      (dolist (other (list #'ignore (lambda () "")))
+        (setq says other)
+        (agent-workspace-wake ada)
+        (funcall start ada)
+        (should-not (agent-workspace-agent-error ada))
+        (funcall end ada)
+        (should (equal (substring-no-properties (agent-workspace-state-words ada)) "gone home")))
+      (setq says (lambda () (error "No such file")))
+      (agent-workspace-wake ada)
+      (funcall start ada)
+      (funcall end ada)
+      (should (equal (agent-workspace-agent-error ada) "No such file"))
+      (agent-workspace-wake ada)
+      (funcall start ada)
+      (setq calls 0)
+      (agent-workspace-kill ada)
+      (should (eq (agent-workspace-agent-state ada) 'home))
+      (should (= calls 0))
+      (should-not (agent-workspace-agent-error ada)))))
+
 ;; ====== NO PLACE ======
 
 (ert-deftest agent-workspace-place/no-place-stuck ()

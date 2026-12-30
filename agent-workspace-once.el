@@ -393,9 +393,10 @@ maker's name, or nil: the Activity panel."
 \"2 files not committed; agent/bob holds 1 commit main hasn't\"."
   (let ((changes (length (plist-get work :changes)))
         (main (agent-workspace-main-branch project)))
-    (when (or (> changes 0) (plist-get work :commits))
+    (when (or (> changes 0) (plist-get work :commits) (plist-get work :elsewhere))
       (string-join
-       (append (and (> changes 0) (list (format "%d file%s not committed" changes (if (= changes 1) "" "s"))))
+       (append (and (plist-get work :elsewhere) (list (plist-get work :elsewhere)))
+               (and (> changes 0) (list (format "%d file%s not committed" changes (if (= changes 1) "" "s"))))
                (mapcar (lambda (branch)
                          (let ((commits (length (cdr branch))))
                            (format "%s holds %d commit%s %s hasn't" (car branch) commits
@@ -498,7 +499,9 @@ its maker told.  In `agent-workspace-state-change-functions'."
      ((eq new 'home)
       ;; Stopped by us, its buffer is gone (`agent-workspace--stop').
       (agent-workspace--once-ended agent (if (agent-workspace-agent-buffer agent)
-                                             "its session ended by itself"
+                                             (concat "its session ended by itself"
+                                                     (when-let* ((why (agent-workspace-agent-error agent)))
+                                                       (concat ": " why)))
                                            "it was stopped"))))))
 
 (defun agent-workspace--once-changed-h (agent what)

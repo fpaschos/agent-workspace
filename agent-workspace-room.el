@@ -863,7 +863,10 @@ a hand raised, gone home, stuck, said.  In
       ;; A hand raised: said for each request (`agent-workspace-hand-functions').
       ('hand)
       ('home (unless (eq old 'home)
-               (agent-workspace-room-post project :kind 'home :agent name :text "went home")))
+               (agent-workspace-room-post project :kind 'home :agent name
+                                          :text (concat "went home"
+                                                        (when-let* ((why (agent-workspace-agent-error agent)))
+                                                          (concat ": " (car (split-string why "\n"))))))))
       (_ (when (and (eq old 'hand) (agent-workspace--app project))
            ;; A hand answered (here or elsewhere): its buttons go.
            (agent-workspace--room-redraw-soon project))))

@@ -219,6 +219,7 @@ A place is a plist:
 |---|---|
 | `:command` | What starts the agent's program there, a list of strings. The program and its arguments are added at its end, and it's run here, a process of Emacs's: its input and output are the agent's |
 | `:folders` | Which folder there each folder here is, `((HERE . THERE)...)`, full paths both. A folder that isn't named is the same there. The one deepest in counts: a worktree can have a pair of its own |
+| `:ended` | Why the agent's program ended by itself: a function of no argument, called then, twice maybe. It returns why, in words, or nil when it can't say. The agent goes home either way; its bar, the Activity panel and `agent-workspace-agent-error` say it. Not called when you stop the agent |
 | `:background-commands` | How many commands the agent left running there: a function called with a function to give the number to, now or later. nil: not known yet; give it when you can't say too, as nothing is asked again before. Without it, the ones under the process here are counted |
 
 - **The environment.** The command has the agent's: `AGENT_WORKSPACE_AGENT`, `AGENT_WORKSPACE_PROJECT`, `BEADS_ACTOR`,
@@ -723,6 +724,7 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 | `agent-workspace-session-functions` | With an agent and its session's buffer, once its session started. |
 | `agent-workspace-nap-functions` | With a looping worker that found no issue left for it: it naps. Once, until it takes an issue again. |
 | `agent-workspace-renamed-functions` | With an agent just renamed and its name before. |
+| `agent-workspace-work-elsewhere-functions` | With an agent, until one returns where work of it is that isn't in its worktree, in words (`its last work may still be on buildbox`). Until none does, that worktree isn't switched to another branch, brought to your branch's tip or removed without asking ([Work on another machine](agents.md#work-on-another-machine)). Called often, Emacs waiting: read a file, don't ask a machine. |
 | `agent-workspace-moving-functions` | With an agent whose worktree is about to move (renamed, or its folder named as before, ROLE-NAME, as its session starts), its session stopped: close what's open there, to open again once it's `renamed` or `moved`, or where it was if it's `unmoved`. |
 | `agent-workspace-closing-functions` | With a project as its crew closes, before any agent stops. |
 | `agent-workspace-open-functions` | With a project as its app opens anew, until one returns non-nil. |

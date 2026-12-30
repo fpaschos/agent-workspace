@@ -286,10 +286,11 @@ is its background work."
 
 (iter-defun agent-workspace--removal-work-steps (agent)
   "The steps saying why AGENT's worktrees keep it: (WHY . CHILDREN).
-WHY, in words, or nil if nothing there does: changes not committed, a
-commit no other branch holds, a command running; git or lsof failing, or
-the system listing no process, too: what they hold isn't known.  CHILDREN:
-each pid's children's, as just listed, for its session's end."
+WHY, in words, or nil if nothing there does: work of it that isn't here
+yet, changes not committed, a commit no other branch holds, a command
+running; git or lsof failing, or the system listing no process, too: what
+they hold isn't known.  CHILDREN: each pid's children's, as just listed,
+for its session's end."
   (condition-case err
       (let* ((project (agent-workspace-agent-project agent))
              (own (agent-workspace-branch (agent-workspace-agent-name agent)))
@@ -300,7 +301,7 @@ each pid's children's, as just listed, for its session's end."
                                        (list (concat "its worktree of " (plist-get worktree :name))
                                              (plist-get worktree :worktree) nil))
                                      (agent-workspace-agent-repositories agent))))
-             (why nil)
+             (why (agent-workspace--work-elsewhere agent))
              (at-work nil))
         (while (and places (not why))
           (pcase-let ((`(,place ,dir ,branch) (pop places)))

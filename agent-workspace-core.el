@@ -99,6 +99,7 @@
 (declare-function agent-workspace--once-register "agent-workspace-once")
 (declare-function agent-workspace--once-turn-over "agent-workspace-once")
 (declare-function agent-workspace--unfinished-turn-over "agent-workspace-coordinator-unfinished")
+(declare-function agent-workspace--place-ended "agent-workspace-place")
 (declare-function agent-workspace--once-work-text "agent-workspace-once")
 
 ;; ====== VARIABLES ======
@@ -469,7 +470,7 @@ its lock gone, if it's this Emacs's."
   (state 'asleep)            ; see THE STATES below
   since                      ; when its turn started (`float-time'), working
   ask                        ; its raised hand: (:kind permission :title ...)
-  error                      ; why it's stuck: the error's message
+  error                      ; why it's stuck: the error's message; or why it went home by itself, if known
   issue                      ; the issue you gave it: "proj-a1b"
   issue-title                ; that issue's title
   loop                       ; non-nil: its loop is on: given the next ready issue (coordinator-dispatch.el)
@@ -802,11 +803,12 @@ bd's answer, or its place on another machine.
 What's sent to it then waits for it (`agent-workspace--once-started')."
   (or (agent-workspace-live-p agent) (agent-workspace--start-asked-p agent)))
 
-(defun agent-workspace--set-state (agent state)
-  "AGENT now in STATE, said to the hooks if it changed."
+(defun agent-workspace--set-state (agent state &optional why)
+  "AGENT now in STATE, said to the hooks if it changed.
+WHY, in words, if known: why its session ended by itself, for `home'."
   (let ((old (agent-workspace-agent-state agent)))
     (unless (memq state '(hand)) (setf (agent-workspace-agent-ask agent) nil))
-    (unless (eq state 'stuck) (setf (agent-workspace-agent-error agent) nil))
+    (unless (eq state 'stuck) (setf (agent-workspace-agent-error agent) why))
     (unless (memq state '(working hand)) (setf (agent-workspace-agent-since agent) nil))
     (unless (eq old state)
       (when (and (memq old '(working hand)) (not (memq state '(working hand))))
@@ -1506,7 +1508,7 @@ AGENT's session emitted EVENT (agent-shell's: an alist with :event and
        (agent-workspace--changed agent 'state))
       ('clean-up
        (unless (agent-workspace-agent-stopping agent)
-         (agent-workspace--set-state agent 'home))))))
+         (agent-workspace--set-state agent 'home (agent-workspace--place-ended agent)))))))
 
 (defun agent-workspace--turn-over (agent &optional cancelled)
   "AGENT's turn is over (CANCELLED: you interrupted it):

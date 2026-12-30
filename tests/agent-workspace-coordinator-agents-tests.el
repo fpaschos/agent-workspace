@@ -173,6 +173,16 @@ said, the file and the commit there, and it's given issues again."
         (agent-workspace-loop-set ken t)
         (should (agent-workspace-test-dispatch--wait (lambda () (equal (agent-workspace-agent-issue ken) id))))))))
 
+(ert-deftest agent-workspace-coordinator-agents/its-work-elsewhere-keeps-it ()
+  "Work of it on another machine: it stays, saying where, its worktree there."
+  (agent-workspace-test-agents "elsewhere"
+    (let ((agent-workspace-work-elsewhere-functions
+           (list (lambda (agent) (and (eq agent ken) "its last work may still be on buildbox")))))
+      (should-not (agent-workspace-test-agents--remove ken))
+      (should (equal (agent-workspace-test-agents--over) '(work "its last work may still be on buildbox")))
+      (should (agent-workspace-test-agents--there-p ken))
+      (should (file-directory-p (agent-workspace-agent-worktree ken))))))
+
 (ert-deftest agent-workspace-coordinator-agents/ready-meanwhile-called-off ()
   "An issue that becomes ready while ken is being removed, before bd is asked:
 not given to it while it's leaving, however often the coordinator looks; the
