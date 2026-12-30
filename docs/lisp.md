@@ -727,6 +727,7 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 | `agent-workspace-nap-functions` | With a looping worker that found no issue left for it: it naps. Once, until it takes an issue again. |
 | `agent-workspace-renamed-functions` | With an agent just renamed and its name before. |
 | `agent-workspace-work-elsewhere-functions` | With an agent, until one returns where work of it is that isn't in its worktree, in words (`its last work may still be on buildbox`). Until none does, that worktree isn't switched to another branch, brought to your branch's tip or removed without asking ([Work on another machine](agents.md#work-on-another-machine)). Called often, Emacs waiting: read a file, don't ask a machine. |
+| `agent-workspace-repository-elsewhere-functions` | With an agent and one of its [worktrees of other repositories](roles.md#other-repositories), a folder: the same, for work that belongs in that one alone. Until none returns where it is, that worktree isn't switched to another branch or removed, and no other agent takes its branch. |
 | `agent-workspace-moving-functions` | With an agent whose worktree is about to move (renamed, or its folder named as before, ROLE-NAME, as its session starts), its session stopped: close what's open there, to open again once it's `renamed` or `moved`, or where it was if it's `unmoved`. |
 | `agent-workspace-closing-functions` | With a project as its crew closes, before any agent stops. |
 | `agent-workspace-open-functions` | With a project as its app opens anew, until one returns non-nil. |

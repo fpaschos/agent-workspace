@@ -359,6 +359,8 @@ its connection lost in the middle of a turn. The package that runs it there says
   still be on buildbox`
 - forgetting the agent asks first, even with nothing in its worktree
 - the crew's scaling and an agent's `agent-workspace` commands don't remove it
+- its [worktrees of other repositories](roles.md#other-repositories) with such work stay too, each on its branch, though its
+  issue was given back
 
 ### Borrowing a worktree of yours
 

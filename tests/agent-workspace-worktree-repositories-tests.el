@@ -10,7 +10,7 @@
 ;; there already for an agent that can't edit; the issue's prompt naming them,
 ;; status listing them, {worktree:NAME} filled in; tidied once the issue is no
 ;; longer its (as its turn ends) and when it's forgotten, kept and said when it
-;; holds work; moved with it, renamed.  In throwaway git repositories, the
+;; holds work, or has some on another machine; moved with it, renamed.  In throwaway git repositories, the
 ;; issues the stand-in bd's.
 
 ;;; Code:
@@ -530,6 +530,57 @@ as it ends."
       (agent-workspace--set-state grace 'done)
       (should-not (file-exists-p dir))
       (should (equal (agent-workspace-test-repositories--branches ui) '("main"))))))
+
+(ert-deftest agent-workspace-worktree-repositories/work-that-isn-t-in-it ()
+  "Work of its worktree of ui on another machine: that worktree stays, on its
+branch, its issue given back, another naming it, another agent given it;
+flow's, whose work is here, goes.  Once it's back, tidied after its next turn."
+  (agent-workspace-test-repositories--with "machine" (agent-workspace-test-repositories--lib ui flow)
+    (agent-workspace-test-repositories--telling
+      (let* ((grace (agent-workspace-test-repositories--agent project "grace"))
+             (ada (agent-workspace-test-repositories--agent project "ada"))
+             (one (agent-workspace-test-repositories--issue project "Lexer" "ui,flow"))
+             (two (agent-workspace-test-repositories--issue project "Parser" "none"))
+             (branch (format "task/%s-lexer" one))
+             (name (file-name-nondirectory (directory-file-name ui)))
+             (dir (agent-workspace-test-repositories--dir grace ui))
+             (where "its last work may still be on buildbox")
+             (agent-workspace-repository-elsewhere-functions
+              (list (lambda (agent worktree)
+                      (and where (eq agent grace) (equal worktree dir) where)))))
+        (agent-workspace-give grace one "Lexer" "task")
+        (setq said nil)
+        (agent-workspace--note-issue grace nil)
+        (should (equal (agent-workspace-test-repositories--head dir) branch))
+        (should-not (file-exists-p (agent-workspace-test-repositories--dir grace flow)))
+        (should (member (format "grace keeps its worktree of %s, %s: %s" name
+                                (abbreviate-file-name (directory-file-name dir)) where)
+                        said))
+        ;; Another agent, given the issue.
+        (should (equal (cadr (should-error (agent-workspace-give ada one "Lexer" "task") :type 'user-error))
+                       (format "%s of %s is grace's: %s" branch name where)))
+        ;; A label added, of the issue it has next.
+        (agent-workspace-give grace two "Parser" "task")
+        (agent-workspace-test-repositories--add-label project two "ui")
+        (agent-workspace-test-repositories--fetched project)
+        (should (equal (agent-workspace-test-repositories--head dir) branch))
+        (should (member (format "grace gets no worktree of %s yet, for %s's label ui: grace's worktree of %s stays on %s: %s"
+                                name two name branch where)
+                        said))
+        ;; In a turn on that one, it no longer uses the first's branch.
+        (setf (agent-workspace-agent-state grace) 'working)
+        (should-not (agent-workspace--git-run
+                     (agent-workspace--repository-held (list :name name :branch branch) dir grace) project))
+        (setq where nil)
+        (agent-workspace--set-state grace 'done)
+        (should-not (file-exists-p dir))
+        (should-not (member branch (agent-workspace-test-repositories--branches ui)))))))
+
+(ert-deftest agent-workspace-worktree-repositories/whether-work-is-elsewhere-fails ()
+  "A function that fails: such work isn't known not to be there."
+  (let ((agent-workspace-repository-elsewhere-functions (list (lambda (_agent _dir) (error "No such file")))))
+    (should (equal (agent-workspace--repository-elsewhere nil "/x/")
+                   "whether it left work elsewhere isn't known: No such file"))))
 
 (ert-deftest agent-workspace-worktree-repositories/forgotten ()
   "Forgotten: its worktrees holding nothing their main hasn't removed, one

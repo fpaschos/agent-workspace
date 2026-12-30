@@ -64,6 +64,10 @@
 ;; and nothing uncommitted is removed, its branch deleted, said.  Another
 ;; is kept, said once.  Renamed: moved with it.  In a folder ROLE-NAME, as they
 ;; were named before: moved with its own worktree, as its session starts.
+;;
+;; Work of one that isn't in it, on the machine its agent ran on
+;; (`agent-workspace-repository-elsewhere-functions'): it stays where it is, on
+;; its branch, until that's back.
 
 ;;; Code:
 
@@ -103,6 +107,24 @@ Not said again until it changes.")
 (defvar agent-workspace--repositories-refused (make-hash-table :test #'eq :weakness 'key)
   "Why each agent's worktrees for labels added to its issue weren't made.
 \(ISSUE . WHY), said once; tried again as its issues are next fetched.")
+
+;; ====== WORK THAT ISN'T IN ONE ======
+
+(defvar agent-workspace-repository-elsewhere-functions nil
+  "Called with an agent and its worktree of another repository, a folder.
+As `agent-workspace-work-elsewhere-functions', which speaks for all that the
+agent works in, but of work that belongs in that worktree alone.  Each
+returns where that is, in words (\"its last work may still be on
+buildbox\"), or nil: none.  Until it's nil, the worktree isn't switched to
+another branch, removed, nor its branch given to another agent.")
+
+(defun agent-workspace--repository-elsewhere (agent dir)
+  "Where work of AGENT's worktree DIR is that isn't in it, in words, or nil.
+As `agent-workspace-repository-elsewhere-functions' say; one failing: that's
+said, as such work isn't known not to be there."
+  (condition-case err
+      (run-hook-with-args-until-success 'agent-workspace-repository-elsewhere-functions agent dir)
+    (error (concat "whether it left work elsewhere isn't known: " (error-message-string err)))))
 
 ;; ====== A ROLE'S REPOSITORIES ======
 
@@ -313,10 +335,14 @@ that one waits for its next turn (`agent-workspace--branch-next')."
 (iter-defun agent-workspace--repository-held (item dir other)
   "The steps saying why ITEM's branch can't be taken from OTHER's DIR, or nil.
 ITEM: one of `agent-workspace--repositories-plan''s.  DIR: OTHER's
-worktree.  OTHER at work on it, changes not committed there, a command
-still running there, or what runs there not known."
+worktree.  OTHER at work on it, changes not committed there, work of it
+that isn't there, a command still running there, or what runs there not
+known."
   (when-let* ((why (cond
                     ((agent-workspace--repository-at-work-p other (plist-get item :branch)) "it's working on it")
+                    ;; In a turn on another issue, what's elsewhere is that one's.
+                    ((and (not (memq (agent-workspace-agent-state other) '(working hand)))
+                          (agent-workspace--repository-elsewhere other dir)))
                     ((iter-yield-from (agent-workspace--changes-steps dir)) "its worktree has changes not committed")
                     ((condition-case err
                          (when-let* ((command (agent-workspace--folder-command
@@ -346,9 +372,9 @@ Or nil.  Those LABELS name, for ISSUE of TYPE, titled TITLE
   "The steps saying why AGENT can't have the worktrees of PLAN now, or nil.
 PLAN: `agent-workspace--repositories-plan''s.  A repository not there, or
 its project itself; its worktree, on another branch, with changes not
-committed; the issue's branch checked out elsewhere, but in another
-agent's worktree it no longer uses (it's taken from it:
-`agent-workspace--repository-held')."
+committed, or work that isn't in it; the issue's branch checked out
+elsewhere, but in another agent's worktree it no longer uses (it's taken
+from it: `agent-workspace--repository-held')."
   (let (why)
     (while (and plan (not why))
       (setq why (iter-yield-from (agent-workspace--repository-blocker agent (pop plan)))))
@@ -377,6 +403,9 @@ See `agent-workspace--repositories-blocker'."
      ((and there (not (equal head branch)) (iter-yield-from (agent-workspace--changes-steps dir)))
       (format "%s's worktree of %s has changes not committed, on %s"
               (agent-workspace-agent-name agent) repository (or head "no branch")))
+     ((when-let* ((where (and there (not (equal head branch)) (agent-workspace--repository-elsewhere agent dir))))
+        (format "%s's worktree of %s stays on %s: %s"
+                (agent-workspace-agent-name agent) repository (or head "no branch") where)))
      (t
       (pcase-let ((`(,holder . ,other) (iter-yield-from (agent-workspace--repository-holder agent item))))
         (cond
@@ -652,7 +681,8 @@ commit on no branch, or that git doesn't remove, stays, for
 Each not on its issue's branch (ALL: every one, AGENT forgotten) that
 holds nothing its repository's main branch hasn't and nothing
 uncommitted: removed, its branch deleted, said.  Another is kept, said
-once.  A failure is said, never signalled."
+once; one with work that isn't in it is looked at again after its next turn.
+A failure is said, never signalled."
   (agent-workspace--git-run (agent-workspace--repositories-tidy-steps agent all)
                             (agent-workspace-agent-project agent)))
 
@@ -668,11 +698,15 @@ once.  A failure is said, never signalled."
           (condition-case err
               (let* ((repository (plist-get worktree :repository))
                      (main (iter-yield-from (agent-workspace--main-branch-steps repository)))
-                     (why (cond ((iter-yield-from (agent-workspace--changes-steps dir))
+                     (elsewhere (agent-workspace--repository-elsewhere agent dir))
+                     (why (cond (elsewhere)
+                                ((iter-yield-from (agent-workspace--changes-steps dir))
                                  "it has changes not committed")
                                 ((not branch) "it's on no branch")
                                 ((iter-yield-from (agent-workspace--ahead-p-steps repository branch main))
                                  (format "%s holds commits %s hasn't" branch main)))))
+                (when (and elsewhere (not all))
+                  (puthash agent t agent-workspace--repositories-later))
                 (cond
                  ((not why)
                   (iter-yield-from (agent-workspace--repository-remove-steps repository dir branch))
