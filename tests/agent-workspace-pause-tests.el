@@ -205,11 +205,23 @@ the same after Resume; one not held sleeps."
   "An issue being claimed for an agent as its crew is paused is open again."
   (agent-workspace-test-pause "claim"
     (let ((ken (agent-workspace-test-pause--make "ken" :worker t))
-          (id (agent-workspace-test-pause--issue project "hold: it")))
-      (agent-workspace-loop-set ken t)
-      (agent-workspace--dispatch-look project)
-      (agent-workspace-test-pause--wait (lambda () (agent-workspace--dispatch-get ken :busy)))
+          (id (agent-workspace-test-pause--issue project "hold: it"))
+          (claim (symbol-function 'agent-workspace-coordinator-claim-for))
+          (answer nil))
+      ;; The claim made, its answer kept until the crew is paused: the
+      ;; stand-in bd's can come between two looks of a wait.
+      (cl-letf (((symbol-function 'agent-workspace-coordinator-claim-for)
+                 (lambda (agent id callback &optional ask)
+                   (funcall claim agent id
+                            (lambda (&rest args) (setq answer (lambda () (apply callback args))))
+                            ask))))
+        (agent-workspace-loop-set ken t)
+        (agent-workspace--dispatch-look project)
+        (agent-workspace-test-pause--wait (lambda () answer)))
+      (should (agent-workspace--dispatch-get ken :busy))
+      (should (equal (agent-workspace-test-pause--bd project id) '("in_progress" . "ken")))
       (agent-workspace-crew-pause project)
+      (funcall answer)
       (agent-workspace-test-pause--wait (lambda () (not (agent-workspace--dispatch-get ken :busy))))
       (agent-workspace-test-pause--wait
        (lambda () (member (agent-workspace-test-pause--bd project id) '(("open") ("open" . "")))))
