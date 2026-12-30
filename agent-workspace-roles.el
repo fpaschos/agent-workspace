@@ -175,7 +175,8 @@ bars, the lanes, the issue list...) and while the app is laid out or
 asks whether it should be (at each change of an agent), and while many
 are asked at once (bd's issues parsed and all that follows a fetch,
 ready ones offered, a look of scaling's, the pulse's and the flow's
-histories picked, an agent selected, a pane opened): a project's role
+histories picked, an agent selected, a pane opened, a look of the
+coordinator's, a loop turned on, crew.json written): a project's role
 files checked less than `agent-workspace--roles-fresh' seconds ago
 aren't checked again.  Each role asked lists their folders and reads
 every file's time: a line asks several, its agent's glyph, its state's,
@@ -628,8 +629,9 @@ second at most, and never in redisplay (`agent-workspace--roles-checked')."
 
 (defun agent-workspace--roles-checked-now (project)
   "PROJECT's role files checked now, unless they are already: non-nil.
-What to bind `agent-workspace--roles-checked' to while a session starts:
-its role as its file says it now, checked once, not at each role asked."
+What to bind `agent-workspace--roles-checked' to while a session starts, or
+the coordinator looks for issues to give: each role as its file says it
+now, checked once, not at each role asked."
   (or agent-workspace--roles-checked
       (progn (agent-workspace--roles-check project) t)))
 

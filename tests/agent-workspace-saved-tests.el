@@ -284,6 +284,22 @@ state alone (working, done): not."
       (should-not (string-search "ada" (agent-workspace-test-saved--file project)))
       (should (string-search "ken" (agent-workspace-test-saved--file project))))))
 
+(ert-deftest agent-workspace-saved/role-files-checked-once ()
+  "Four agents with a role: crew.json written, the role files checked once,
+not once for each agent."
+  (agent-workspace-test-saved "roles-once"
+    (dolist (name '("ada" "ken" "liz" "max"))
+      (agent-workspace-create :role "builder" :name name))
+    (let ((check (symbol-function 'agent-workspace--roles-check))
+          ;; However slow the machine.
+          (agent-workspace--roles-fresh 600)
+          (checks 0))
+      (cl-letf (((symbol-function 'agent-workspace--roles-check)
+                 (lambda (&rest args) (cl-incf checks) (apply check args))))
+        (agent-workspace-crew-save project))
+      (should (= checks 1))
+      (should (string-search "max" (agent-workspace-test-saved--file project))))))
+
 (ert-deftest agent-workspace-saved/closing-keeps-it ()
   "Closing the crew leaves crew.json as it was (every agent in it, none asleep
 that wasn't); a write still to come is done first."

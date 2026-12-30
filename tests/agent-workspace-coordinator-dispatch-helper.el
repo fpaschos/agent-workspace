@@ -213,6 +213,20 @@ The coordinator's bd commands answered, no look to come of what changed."
                         (seq-some (lambda (key) (agent-workspace--dispatch-look-get project key)) '(:timer :work :again)))))
              20))))
 
+(defmacro agent-workspace-test-dispatch--checks (&rest body)
+  "How many times BODY checks the role files, however slow the machine:
+those checked in it aren't again in a pass, as within a second; those
+checked before it are."
+  (declare (indent 0))
+  `(let ((check (symbol-function 'agent-workspace--roles-check))
+         (agent-workspace--roles-fresh 600)
+         (checks 0))
+     (maphash (lambda (_project cached) (setf (nth 3 cached) 0)) agent-workspace--roles-cache)
+     (cl-letf (((symbol-function 'agent-workspace--roles-check)
+                (lambda (&rest args) (cl-incf checks) (apply check args))))
+       ,@body)
+     checks))
+
 ;; The stand-in bd, slow as $SLOW says: `backup', a claim written, then bd
 ;; backing its database up before it exits, unless BD_BACKUP_ENABLED is
 ;; false; `after', a claim written, then bd not exiting; `before', bd not

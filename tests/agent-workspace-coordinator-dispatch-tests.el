@@ -341,6 +341,61 @@ for."
         (should (eq (agent-workspace-agent-state ada) 'nap))
         (should (= (agent-workspace-test-dispatch--naps project "ada") 1))))))
 
+(ert-deftest agent-workspace-coordinator-dispatch/role-files-checked-once-a-look ()
+  "Four workers free: a look checks the role files once, not once for each
+role of each worker, and what follows bd's answers doesn't check them
+again; one edited since is read by the next look, however soon."
+  (agent-workspace-test-dispatch--with-crew "roles-once"
+    (let* ((crew (mapcar #'agent-workspace-test-dispatch--create '("ada" "ken" "liz" "max")))
+           (ada (car crew))
+           (root (agent-workspace--root project))
+           (file (expand-file-name ".agent-workspace/roles/painter.md" project))
+           (call (symbol-function 'agent-workspace--dispatch-call))
+           (answers 0))
+      (dolist (agent crew) (agent-workspace-loop-set agent t))
+      (agent-workspace-test-dispatch--all-in crew 'nap)
+      (agent-workspace-test-dispatch--quiet ada)
+      (should (= (agent-workspace-test-dispatch--checks (agent-workspace--dispatch-look root)) 1))
+      (agent-workspace-test-dispatch--quiet ada)
+      ;; Two issues ready, given out: each answer of bd's or git's.
+      (agent-workspace-test-dispatch--issue project "hold: one" "build" 1)
+      (agent-workspace-test-dispatch--issue project "hold: two" "build" 1)
+      (cl-letf (((symbol-function 'agent-workspace--dispatch-call)
+                 (lambda (&rest args)
+                   (cl-incf answers)
+                   (should (<= (agent-workspace-test-dispatch--checks (apply call args)) 1)))))
+        (agent-workspace--dispatch-look root)
+        (should (agent-workspace-test-dispatch--wait
+                 (lambda () (= (seq-count #'agent-workspace-agent-issue crew) 2)) 20))
+        (agent-workspace-test-dispatch--quiet ada))
+      (should (> answers 2))
+      ;; A role with a label of its own, right after a look.
+      (agent-workspace--dispatch-look root)
+      (make-directory (file-name-directory file) t)
+      (write-region "---\nname: painter\ndescription: paints\nlabels: paint\n---\nPaint.\n" nil file)
+      (let* ((free (seq-find (lambda (agent) (not (agent-workspace-agent-issue agent))) crew))
+             (labelled (symbol-function 'agent-workspace--dispatch-labels))
+             (seen nil))
+        (agent-workspace-test-dispatch--quiet ada)
+        (cl-letf (((symbol-function 'agent-workspace--dispatch-labels)
+                   (lambda (agent) (setq seen (funcall labelled agent)))))
+          (agent-workspace--dispatch-look root))
+        (should free)
+        (should (member "paint" seen))
+        (agent-workspace-test-dispatch--quiet ada)))))
+
+(ert-deftest agent-workspace-coordinator-dispatch/role-files-checked-once-as-a-loop-turns-on ()
+  "A worker's loop turned on or off, and a new worker's, on from the start:
+the role files checked once each."
+  (agent-workspace-test-dispatch--with-crew "roles-once-loop"
+    (let ((ada (agent-workspace-test-dispatch--create "ada")))
+      (should (= (agent-workspace-test-dispatch--checks (agent-workspace-loop-set ada t)) 1))
+      (should (= (agent-workspace-test-dispatch--checks (agent-workspace-loop-set ada nil)) 1))
+      (let ((agent-workspace-loop t))
+        (should (= (agent-workspace-test-dispatch--checks (agent-workspace--dispatch-created-h ada 'created)) 1)))
+      (should (agent-workspace-agent-loop ada))
+      (agent-workspace-test-dispatch--quiet ada))))
+
 (ert-deftest agent-workspace-coordinator-dispatch/claimed-by-another-first-the-next ()
   "zoe, elsewhere, claims the issue as the coordinator is about to for ada: no
 failure, she's free still, and is given the next one."

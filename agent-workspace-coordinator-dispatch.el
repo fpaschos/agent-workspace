@@ -120,12 +120,15 @@
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace--role-labels "agent-workspace-handover")
+(declare-function agent-workspace--roles-checked-now "agent-workspace-roles")
 
 ;; agent-workspace.el's; saved.el's, loaded after.
 (defvar agent-workspace-loop)
 (defvar agent-workspace--crew-loading)
 ;; issues-give.el's.
 (defvar agent-workspace--given)
+;; roles.el's.
+(defvar agent-workspace--roles-checked)
 
 ;; ====== VARIABLES ======
 
@@ -272,7 +275,8 @@ steps it does itself are coordinator-steps.el's."
   "Look for issues to give PROJECT's free agents, now.
 None free: nothing.  A look going on: once more after it, as what changed may
 be missing from its answers; not for POLL, the look every few minutes, which
-knows of no change (a bd slower than those would never be idle)."
+knows of no change (a bd slower than those would never be idle).
+Its role files checked once (`agent-workspace--roles-checked-now')."
   (when-let* ((timer (agent-workspace--dispatch-look-get project :timer)))
     (cancel-timer timer)
     (agent-workspace--dispatch-look-put project :timer nil))
@@ -281,7 +285,8 @@ knows of no change (a bd slower than those would never be idle)."
         (unless poll (agent-workspace--dispatch-look-put project :again t))
       ;; Each with what it's called and holds as bd is asked: an answer of
       ;; before a change says nothing of it after.
-      (when-let* ((agents (mapcar (lambda (agent)
+      (when-let* ((agent-workspace--roles-checked (agent-workspace--roles-checked-now project))
+                  (agents (mapcar (lambda (agent)
                                     (list agent (agent-workspace-agent-name agent) (agent-workspace-agent-issue agent)))
                                   (seq-filter #'agent-workspace--dispatch-labelled-p free)))
                   (work (list :project (agent-workspace--root project) :agents agents)))
@@ -317,10 +322,12 @@ out): it naps, its loop on, said once; it goes on once one is back, said too."
 (defun agent-workspace--dispatch-call (work function &rest args)
   "FUNCTION called with ARGS for WORK, a look, unless it's over.
 Called by processes' sentinels: an error there would leave WORK going, and
-the project's agents idle.  So it ends it, a failure."
+the project's agents idle.  So it ends it, a failure.
+The role files checked once a second at most (`agent-workspace--roles-checked')."
   (when (eq work (agent-workspace--dispatch-look-get (plist-get work :project) :work))
-    (condition-case err (apply function args)
-      (error (agent-workspace--dispatch-look-failed work (error-message-string err))))))
+    (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
+      (condition-case err (apply function args)
+        (error (agent-workspace--dispatch-look-failed work (error-message-string err)))))))
 
 (defun agent-workspace--dispatch-over (work)
   "WORK, a look, is over: once more if something changed meanwhile."
@@ -735,16 +742,18 @@ In `agent-workspace-closing-functions'."
 its loop on, said in the room after it joined, with
 `agent-workspace-loop', if it's a worker, a role it can take has labels, and
 its project's issues are Beads'.  Not one started again from crew.json: its
-loop as crew.json says.  In
+loop as crew.json says.  Its role files checked once
+\(`agent-workspace--roles-checked-now').  In
 `agent-workspace-change-functions'."
   (when (and (eq what 'created)
              agent-workspace-loop
              (not (bound-and-true-p agent-workspace--crew-loading))
              (agent-workspace-worker-p agent)
-             (not (agent-workspace-agent-loop agent))
-             (agent-workspace--dispatch-labels agent)
-             (agent-workspace--beads-p (agent-workspace-agent-project agent)))
-    (agent-workspace-loop-set agent t)))
+             (not (agent-workspace-agent-loop agent)))
+    (let ((agent-workspace--roles-checked (agent-workspace--roles-checked-now (agent-workspace-agent-project agent))))
+      (when (and (agent-workspace--dispatch-labels agent)
+                 (agent-workspace--beads-p (agent-workspace-agent-project agent)))
+        (agent-workspace-loop-set agent t)))))
 
 ;; ====== WHAT YOU DO ======
 
@@ -754,9 +763,11 @@ Only a worker's goes on: another agent's work is what you give it.
 On, once free it's given the next ready issue, of any role (now, if it is);
 off, only what you give it (a napping one is at the desk).  On for
 a stuck one, its loop on already or not: started again
-\(`agent-workspace--dispatch-start-again').  Return ON."
+\(`agent-workspace--dispatch-start-again').  Its role files checked once
+\(`agent-workspace--roles-checked-now').  Return ON."
   (let* ((on (and on t))
          (project (agent-workspace-agent-project agent))
+         (agent-workspace--roles-checked (agent-workspace--roles-checked-now project))
          (changed (not (eq on (agent-workspace-agent-loop agent))))
          (again (and on (eq (agent-workspace-agent-state agent) 'stuck))))
     (when (and on changed)

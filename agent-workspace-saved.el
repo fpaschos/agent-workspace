@@ -164,6 +164,7 @@
 (declare-function agent-workspace--favourites-saved "agent-workspace-favourites")
 (declare-function agent-workspace--monitors-load "agent-workspace-monitors")
 (declare-function agent-workspace--monitors-paused "agent-workspace-monitors")
+(declare-function agent-workspace--roles-checked-now "agent-workspace-roles")
 (declare-function agent-workspace--scaling-check "agent-workspace-scaling")
 (declare-function agent-workspace--steps-limit-check "agent-workspace-coordinator-steps")
 (declare-function agent-workspace--pinned-set "agent-workspace-pins")
@@ -177,6 +178,8 @@
 ;; agent-workspace.el's.
 (defvar agent-workspace-kind)
 (defvar agent-workspace-loop)
+;; agent-workspace-roles.el's.
+(defvar agent-workspace--roles-checked)
 
 (defcustom agent-workspace-crew-file ".agent-shell/agent-workspace/crew.json"
   "The crew's configuration, in its project (per machine, not committed)."
@@ -910,9 +913,11 @@ agents, its app or a kept crew)."
 
 Write PROJECT's crew.json now (default: the current project's), if what
 it holds changed.  Not for a crew closed (its app open or not, until an agent
-is made there again): crew.json keeps it as it was."
+is made there again): crew.json keeps it as it was.  Its role files checked
+once (`agent-workspace--roles-checked-now')."
   (interactive)
   (let* ((project (or project (agent-workspace-project) (user-error "Not in a project")))
+         (agent-workspace--roles-checked (agent-workspace--roles-checked-now project))
          (key (agent-workspace--root project))
          (file (agent-workspace--crew-path project))
          (text (agent-workspace-crew-text project))
