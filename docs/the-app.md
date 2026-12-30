@@ -605,7 +605,7 @@ A ready issue waits because:
   crew: `it's assigned to ken, who isn't free`;
 - **it's a fixed agent's:** assigned to one, it waits until you give it (`t`): `it's assigned to ada, who isn't a
   worker: it gets only what you give it`;
-- **you hold the agent it's assigned to:** `it's assigned to ada, who is held`. `H` releases it;
+- **you hold the agent it's assigned to:** `it's assigned to ada, who is held`. `h` releases it;
 - **you're looking at the only one left:** `no worker is free yet: ada's step has just ended, and its chat is on screen`.
   It takes it [after a minute](agents.md#a-minute-to-look);
 - **the loop is off** of every worker free for it: `the loop of every free worker is off`. `L` turns it on;
@@ -910,7 +910,7 @@ and an agent's canvas have keys of their own only.
 | `L` | anywhere | A worker's [loop](working-together.md#loops) on or off: once free, the coordinator gives it the next ready issue |
 | `*` | anywhere | Mark it a [favourite](#favourites), first on the stage, or unmark it |
 | `p` | anywhere | [Pin it](agents.md#pinning-one), so that scaling never removes it, or unpin it. In the issue read and on the monitors, `p` is their own |
-| `H` | anywhere | [Hold a worker](agents.md#holding-one), so that it takes no new issue and its chat stays, or release it |
+| `h` | anywhere | [Hold a worker](agents.md#holding-one), so that it takes no new issue and its chat stays, or release it. On the flow's chart, `h` moves it left |
 | `a` / `A` | anywhere | The next [raised hand](#raised-hands) / answer it |
 | `f` + a letter | anywhere | The agent whose name starts with it |
 | `M-]` / `M-[` | everywhere | The next / previous agent on the stage, from the selected one, in its bars' order, the cursor in its session |

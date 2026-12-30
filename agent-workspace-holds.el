@@ -27,7 +27,7 @@
 ;; ended is gone by then.  Two things keep it to read.
 ;;
 ;; A HOLD
-;; H on an agent's bar (anywhere in the app, its session after your prefix)
+;; h on an agent's bar (anywhere in the app, its session after your prefix)
 ;; holds a worker, or releases it, as the button in its line does, and
 ;; agent-workspace hold NAME on|off from a shell.  Held, it finishes what it
 ;; has: its step, its reminders, its retries, an issue you gave it before.
@@ -169,12 +169,12 @@ That would start its session again."
 (defun agent-workspace--hold-toggle (agent on)
   "Hold AGENT (ON non-nil) or release it, and say so."
   (agent-workspace-hold agent on)
-  (message (if on "%s is held: it takes no new issue, and its chat stays (H releases it)"
+  (message (if on "%s is held: it takes no new issue, and its chat stays (h releases it)"
              "%s is released: once free, it may get the next issue, in a fresh session")
            (agent-workspace-agent-name agent)))
 
 (defun agent-workspace-hold-here ()
-  "Hold the worker, or release it (H).
+  "Hold the worker, or release it (h).
 A held one finishes its step, then takes no new issue and keeps its chat.
 crew.json keeps it."
   (interactive)
@@ -296,7 +296,7 @@ issue, [Hold · 0:42] in its minute to look.  None while its hand is raised:
 its answers are there."
   (cond ((or (not (agent-workspace-worker-p agent)) (eq (agent-workspace-agent-state agent) 'hand)) nil)
         ((agent-workspace-on-hold-p agent)
-         (agent-workspace--line-button "Release" (format "%s: release it, so it takes issues again (H)"
+         (agent-workspace--line-button "Release" (format "%s: release it, so it takes issues again (h)"
                                                          (agent-workspace-agent-name agent))
                                        (lambda () (agent-workspace--hold-toggle agent nil))))
         ((and (agent-workspace--hold-rests-p agent)
@@ -305,7 +305,7 @@ its answers are there."
          (agent-workspace--line-button (if (agent-workspace--look-until agent)
                                            (concat "Hold · " (agent-workspace--look-left agent))
                                          "Hold")
-                                       (format "%s: hold it, so its chat stays: no new issue until it's released (H)"
+                                       (format "%s: hold it, so its chat stays: no new issue until it's released (h)"
                                                (agent-workspace-agent-name agent))
                                        (lambda () (agent-workspace--hold-toggle agent t))))))
 
@@ -315,7 +315,7 @@ At rest, two blanks: the ⏸ is its state's there, drawn once."
   (when (agent-workspace-on-hold-p agent)
     (propertize (if (eq (agent-workspace--hold-shown agent) 'held) "  "
                   (agent-workspace-glyph 'hold (if (agent-workspace-dim-p agent) 'shadow (agent-workspace--fg agent))))
-                'help-echo "Held: it takes no new issue, and its chat stays (H releases it)")))
+                'help-echo "Held: it takes no new issue, and its chat stays (h releases it)")))
 
 (provide 'agent-workspace-holds)
 

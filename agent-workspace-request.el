@@ -145,7 +145,7 @@
 ;;   pin {"name": "linus", "on": true} -> {"ok": true, "name", ..., "pinned"}:
 ;;        as p does (`agent-workspace-pin')
 ;;   hold {"name": "linus", "on": true} -> {"ok": true, "name", ..., "on_hold"}:
-;;        as H does (`agent-workspace-hold')
+;;        as h does (`agent-workspace-hold')
 ;;   pause {"now": true} -> {"ok": true, "pause": {"state": "pausing" |
 ;;        "paused", "since" (seconds since the epoch), "finishing": [names]}}:
 ;;        as gp does, gP with "now" (not asked), `agent-workspace-crew-pause'
@@ -1067,7 +1067,7 @@ room only if it changed."
 
 (defun agent-workspace--request-hold (directory payload)
   "Hold a worker of DIRECTORY's project or release it, as PAYLOAD.
-As H does: PAYLOAD, a plist, its :on.  The reply, a plist.  Said in the
+As h does: PAYLOAD, a plist, its :on.  The reply, a plist.  Said in the
 room only if it changed."
   (let* ((project (agent-workspace--request-project directory))
          (actor (agent-workspace--request-actor project payload))

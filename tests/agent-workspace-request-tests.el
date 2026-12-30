@@ -862,8 +862,8 @@ one with a role of its own, on or off not said."
 ;; ====== HELD ======
 
 (ert-deftest agent-workspace-request/hold ()
-  "hold NAME on|off, as H does: status says it, its held as it was; said in the
-room, once.  One with a role of its own: refused, as H does."
+  "hold NAME on|off, as h does: status says it, its held as it was; said in the
+room, once.  One with a role of its own: refused, as h does."
   (agent-workspace-test-request "hold" nil (("ada" "builder") ("max" "lead"))
     (should (equal (agent-workspace-test-request--error "hold" "{\"name\":\"ada\",\"on\":true}")
                    "ada has a role of its own, builder, so it gets only what you give it: only a worker is held"))

@@ -217,7 +217,7 @@
 #                                removes a pinned one
 #                                -> {"ok": true, "name", ..., "pinned"}
 #   agent-workspace hold NAME on|off
-#                                a worker held or released, as H does: held,
+#                                a worker held or released, as h does: held,
 #                                it finishes its step, then takes no issue
 #                                and keeps its chat. Refused for one with a
 #                                role of its own

@@ -484,7 +484,7 @@ it. Forgetting it takes it out of the crew.
 | `Z` | Put it to sleep, or wake it |
 | `e` | Change its name, colour, role, permission mode or model |
 | `p` | Pin it, or unpin it: [scaling](#pinning-one) never removes a pinned one |
-| `H` | [Hold it](#holding-one), so that its chat stays to read, or release it |
+| `h` | [Hold it](#holding-one), so that its chat stays to read, or release it |
 | `X`, or its `mouse-3` menu | Forget it: out of the crew (asked first) |
 
 - Renaming it moves its worktree and `agent/ada` too. The branches of its work keep their names. It can't take the name
@@ -844,12 +844,12 @@ may pin one too, for every clone: yours wins, its `false` too. The lead needs no
 A worker's next issue starts it in a fresh session, often seconds after the last one ended. To read how a step ended,
 hold the worker: it takes no new issue, and its chat stays until you release it.
 
-`H` holds it, on its bar, anywhere in the app or in its session after your prefix, and again releases it. So does the
+`h` holds it, on its bar, anywhere in the app or in its session after your prefix, and again releases it. So does the
 button on the right of its line, and [`agent-workspace hold ada on`](command-line.md#hold) from a shell.
 
 | The worker | Its line |
 |---|---|
-| Works | `grace ↻ · builder · ⚒ demo-1 · 13m`, no button: `H` holds it |
+| Works | `grace ↻ · builder · ⚒ demo-1 · 13m`, no button: `h` holds it |
 | Works, held | `grace · builder · ⚒ demo-1 · 13m`, `[Release]` |
 | Has just finished, its chat on screen | `grace ↻ · builder · ✓ done, have a look · 18s`, `[Hold · 0:42]` |
 | Is at rest, its session done with an issue | `grace ↻ · worker · ○ at the desk`, `[Hold]` |
@@ -864,7 +864,7 @@ button on the right of its line, and [`agent-workspace hold ada on`](command-lin
   [pause](working-together.md#pausing-the-crew) leaves it awake, and it stays in a
   [worktree of yours](#borrowing-a-worktree-of-yours) it borrowed. What you do to it by hand (`r`, `Z`, `K`, `X`)
   works as ever.
-- **An issue you give it** (`t`, `give`, `take`) is refused: `demo-2 not given: ada is held: release it first (H)`.
+- **An issue you give it** (`t`, `give`, `take`) is refused: `demo-2 not given: ada is held: release it first (h)`.
 - **It counts in `max_agents`,** and for the roles' `min`. With the crew full, the reason an issue waits says how many
   are held: `the crew has 8 agents, and max_agents is 8, 2 of them held`. It counts in no role's `max`.
 - **The role it had** is only shown: a message to `#builder` doesn't go to it. One to its name does.

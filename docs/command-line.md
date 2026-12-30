@@ -73,7 +73,7 @@ agent-workspace suite --name "make test"            # in a script, before its te
 | `sleep` | `NAME` | Puts the agent to sleep, as `Z` does |
 | `loop` | `NAME on\|off` | Turns its loop on or off, as `L` does. `on` starts a stuck agent again |
 | `pin` | `NAME on\|off` | Pins it or unpins it, as `p` does: scaling never removes a pinned one |
-| `hold` | `NAME on\|off` | Holds the worker or releases it, as `H` does: held, it takes no new issue and its chat stays |
+| `hold` | `NAME on\|off` | Holds the worker or releases it, as `h` does: held, it takes no new issue and its chat stays |
 | `pause` | `[--now]` | [Pauses the crew](working-together.md#pausing-the-crew), as `gp` does; `--now`: interrupts those at work, as `gP` does, without asking |
 | `resume` | | Resumes the crew, as `go` does |
 | `suite` | `[--name NAME] [--no-wait]` | For a script that runs tests: waits for one of the crew's [places for test suites](#suite), and takes it |
@@ -686,7 +686,7 @@ job. The Activity panel says it only if it changed.
 agent-workspace hold NAME on|off   # -> {"ok": true, "name": "linus", ..., "on_hold": true}
 ```
 
-Holds the worker or releases it, as `H` does ([Holding one](agents.md#holding-one)). It's refused for an agent with a
+Holds the worker or releases it, as `h` does ([Holding one](agents.md#holding-one)). It's refused for an agent with a
 role of its own, or made for one job. The Activity panel says it only if it changed.
 
 ## pause, resume

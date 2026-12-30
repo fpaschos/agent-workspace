@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; agent-workspace-holds.el: a worker held, and the minute to look.  H and the
+;; agent-workspace-holds.el: a worker held, and the minute to look.  h and the
 ;; button, in a pane's line and a folded bar, at 120 and 60 columns, in each
 ;; state; the role it had; who can't be held; what's refused; what leaves its
 ;; session open; the minute: when it begins, what ends it, its countdown's
@@ -130,16 +130,16 @@ whole.  TEXT in the wide ones; BUTTON nil: none."
       (call-interactively (lookup-key (get-text-property at 'local-map line) [header-line mouse-1])))))
 
 (defun agent-workspace-test-holds--key (agent)
-  "H in AGENT's session, after the prefix."
+  "The h key in AGENT's session, after the prefix."
   (with-current-buffer (agent-workspace-agent-buffer agent)
-    (call-interactively (lookup-key agent-workspace-session-map "H"))))
+    (call-interactively (lookup-key agent-workspace-session-map "h"))))
 
-;; ====== H, THE BUTTON ======
+;; ====== ITS KEY, THE BUTTON ======
 
 (ert-deftest agent-workspace-holds/h-holds-and-releases ()
-  "H on a bar, in the issue list (the selected one) and in a session after the
-prefix holds a worker, and releases it: said; its loop and its pin as they
-were.  Named by ? and in the right click's menu."
+  "The h key on a bar, in the issue list (the selected one) and in a session
+after the prefix holds a worker, and releases it: said; its loop and its pin
+as they were.  Named by ? and in the right click's menu."
   (agent-workspace-test-holds "key"
     (agent-workspace-pin ken t)
     (let ((said nil) (menu nil) (changes nil)
@@ -151,25 +151,25 @@ were.  Named by ? and in the right click's menu."
         (unwind-protect
             (progn
               (with-selected-window bar
-                (should (eq (key-binding "H") #'agent-workspace-hold-here))
-                (call-interactively (key-binding "H")))
+                (should (eq (key-binding "h") #'agent-workspace-hold-here))
+                (call-interactively (key-binding "h")))
               (should (agent-workspace-on-hold-p ken))
               (should-not (agent-workspace-on-hold-p ada))
-              (should (equal (car said) "ken is held: it takes no new issue, and its chat stays (H releases it)"))
+              (should (equal (car said) "ken is held: it takes no new issue, and its chat stays (h releases it)"))
               (agent-workspace-test-holds--key ken)
               (should-not (agent-workspace-on-hold-p ken))
               (should (equal (car said) "ken is released: once free, it may get the next issue, in a fresh session"))
               (should (equal changes (list ken ken))))
           (setq agent-workspace-change-functions nil)))
       (with-selected-window (get-buffer-window (agent-workspace--issues-buffer project))
-        (call-interactively (key-binding "H")))
+        (call-interactively (key-binding "h")))
       (should (agent-workspace-on-hold-p ada))
       (dolist (agent (list ada ken))
         (should (agent-workspace-agent-loop agent)))
       (should (agent-workspace-pinned-p ken))
       (should-not (agent-workspace-pinned-p ada))
       (let ((groups (with-selected-window bar (agent-workspace--help-groups (agent-workspace--help-map)))))
-        (should (member '((("H" . agent-workspace-hold-here)) "hold it, its chat kept / release it")
+        (should (member '((("h" . agent-workspace-hold-here)) "hold it, its chat kept / release it")
                         (cdr (assoc "The agent" groups)))))
       (cl-letf (((symbol-function 'x-popup-menu) (lambda (_event items) (setq menu items) nil)))
         (agent-workspace-line-menu `(mouse-3 (,bar 1 (0 . 0) 0))))
@@ -206,7 +206,7 @@ why said, nothing changed."
   "The words, the ↻ and the one button in each state, in the pane's line and on
 its folded bar, each fitting in 120 columns and in 60."
   (agent-workspace-test-holds "line"
-    ;; No issue yet: no button, though H holds it.
+    ;; No issue yet: no button, though h holds it.
     (agent-workspace-test-holds--says ada "ada ↻ · worker · ")
     (agent-workspace-hold ada t)
     (agent-workspace-test-holds--says ada "ada · worker · ⏸ held · " "[Release]")
@@ -304,7 +304,7 @@ and the coordinator looks."
     (agent-workspace-loop-set ada t)
     (cl-letf (((symbol-function 'agent-workspace--bd-ask) (lambda (&rest _) (error "Asked"))))
       (should (equal (cadr (should-error (agent-workspace-give-issue ada "demo-9" "the lexer" "task") :type 'user-error))
-                     "demo-9 not given: ada is held: release it first (H)")))
+                     "demo-9 not given: ada is held: release it first (h)")))
     (should (equal (agent-workspace-coordinator-stays ada) "it's held"))
     (setq looks 0)
     (agent-workspace-hold ada nil)
@@ -491,8 +491,8 @@ session."
                        (list (format "Work on %s: close: another" another))))))))
 
 (ert-deftest agent-workspace-holds/a-claim-on-its-way-goes-back ()
-  "H while an issue is being claimed for ada, at rest: it's open again, and her
-session isn't started again."
+  "The h key while an issue is being claimed for ada, at rest: it's open
+again, and her session isn't started again."
   (agent-workspace-test-dispatch--with-crew "holds-claim"
     (let* ((id (agent-workspace-test-dispatch--issue project "hold: it" "build" 0))
            (ada (agent-workspace-test-dispatch--create "ada"))
