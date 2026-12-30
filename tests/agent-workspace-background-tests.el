@@ -468,10 +468,24 @@ exec ps -A -o pid= -o ppid=" listed))))
 the shells with -c among its options, whatever its path, a login shell's
 too; not a script's shell, nor another program's -c."
   (dolist (args '("zsh -lc make test" "/bin/bash -c sleep 300" "-zsh -c -l source x" "sh -ec true"
-                  "/usr/local/bin/fish -c ls"))
+                  "/usr/local/bin/fish -c ls" "bash -O extglob -c ls" "zsh +o nomatch -f -c ls"))
     (should (agent-workspace--background-shell-command-p args)))
-  (dolist (args '("sh run.sh" "bash" "zsh -l" "python3 -c print(1)" "node server.js -c" "sh -C x" ""))
+  (dolist (args '("sh run.sh" "bash" "zsh -l" "python3 -c print(1)" "node server.js -c" "sh -C x" ""
+                  "bash -o pipefail run.sh -c" "rsh -c ls" "sh x -c"))
     (should-not (agent-workspace--background-shell-command-p args))))
+
+(ert-deftest agent-workspace-background/a-kinds-commands ()
+  "What a kind's commands' command lines match: its own, else a shell's."
+  (let ((agent-workspace-kinds '((claude :claude-code t) (own :command-regexp "run-it") (other)))
+        (case-fold-search nil))
+    (cl-flet ((command-p (kind args)
+                (and (string-match-p (agent-workspace-kind-command-regexp kind) args) t)))
+      (should (equal (mapcar (lambda (kind)
+                               (list (command-p kind "zsh -c source /x/.claude/shell-snapshots/snapshot-zsh-1.sh")
+                                     (command-p kind "/opt/run-it now")
+                                     (command-p kind "sh -c ls")))
+                             '(claude own other))
+                     '((t nil nil) (nil t nil) (t nil t)))))))
 
 ;; ====== ITS SUB-AGENTS ======
 

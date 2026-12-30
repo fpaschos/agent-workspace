@@ -105,6 +105,15 @@ kept: 3, 10, then 30 for a dev server left running.")
 (defconst agent-workspace--background-shells '("sh" "bash" "zsh" "dash" "ksh" "mksh" "fish")
   "The shells an agent's commands run in: zsh -lc \"make test\".")
 
+(defconst agent-workspace--background-shell-regexp
+  (let ((space "[ \f\t\n\r\v]+") (word "[^ \f\t\n\r\v]"))
+    (concat "\\`\\(?:" word "*/\\)?-?" (regexp-opt agent-workspace--background-shells)
+            ;; Its options, an argument of -o's or -O's too.
+            "\\(?:" space "\\(?:[-+][oO]" space word "+\\|[-+]" word "*\\)\\)*"
+            space "-[a-zA-Z]*c[a-zA-Z]*\\(?:" space "\\|\\'\\)"))
+  "What the command line of a shell running a command matches.
+Not a script's shell's (\"sh run.sh\"), nor an interactive one's.")
+
 (defvar-local agent-workspace--background-own nil
   "In an agent's session: what ran under its agent at its first prompt.
 Under its agent's process: its adapter's own processes and its MCP
@@ -198,21 +207,19 @@ Taken out, it reads as on macOS: \"ssh: /home/you/...:22 [mux]\"."
 (defun agent-workspace--background-shell-command-p (args)
   "Non-nil if ARGS, a process's command line, is a shell running a command.
 \"zsh -lc make test\", \"/bin/bash -c ...\", \"-zsh -c -l ...\", \"bash
--O extglob -c ...\", \"zsh +o nomatch -c ...\": one of
-`agent-workspace--background-shells' with -c among its options (an
-option's argument, -o's, -O's, passed over); not a script's shell (\"sh
-run.sh\"), nor an interactive one."
-  (pcase-let ((`(,program . ,words) (split-string args))
-              (case-fold-search nil)
-              (found nil))
-    (when (and program
-               (member (string-remove-prefix "-" (file-name-nondirectory program))
-                       agent-workspace--background-shells))
-      (while (and words (not found) (string-match-p "\\`[-+]" (car words)))
-        (let ((word (pop words)))
-          (cond ((string-match-p "\\`-[a-zA-Z]*c[a-zA-Z]*\\'" word) (setq found t))
-                ((member word '("-o" "+o" "-O" "+O")) (pop words))))))
-    found))
+-O extglob -c ...\", \"zsh +o nomatch -c ...\": see
+`agent-workspace--background-shell-regexp'."
+  (let ((case-fold-search nil))
+    (string-match-p agent-workspace--background-shell-regexp args)))
+
+(defun agent-workspace-kind-command-regexp (kind)
+  "What the command line of a command that KIND's agents run matches.
+A regexp, upper and lower case told apart: its :command-regexp in
+`agent-workspace-kinds' (Claude Code's shell snapshot), else one of a
+shell running a command (\"zsh -lc make test\").  For a package that
+counts an agent's commands where Emacs can't, on another machine."
+  (or (agent-workspace--kind-get kind :command-regexp)
+      agent-workspace--background-shell-regexp))
 
 (defun agent-workspace--background-own-p (agent pid attributes)
   "Non-nil if the process PID ran under AGENT's at its first prompt.
@@ -231,15 +238,13 @@ again."
   "Non-nil if the process PID is a command of AGENT's.
 ATTRIBUTES is its `process-attributes'.  It runs (not a zombie), didn't
 run under AGENT's at its first prompt (`agent-workspace--background-own-p'),
-and its command line holds its kind's :command-regexp (Claude Code's
-shell snapshot), else is a shell running a command
-\(`agent-workspace--background-shell-command-p')."
-  (let ((args (agent-workspace--process-args attributes)))
+and its command line is one of its kind's commands'
+\(`agent-workspace-kind-command-regexp')."
+  (let ((args (agent-workspace--process-args attributes))
+        (case-fold-search nil))
     (and (not (member (alist-get 'state attributes) '("Z" "X")))
          (not (agent-workspace--background-own-p agent pid attributes))
-         (if-let* ((regexp (agent-workspace--kind-get (agent-workspace-agent-kind agent) :command-regexp)))
-             (string-match-p regexp args)
-           (agent-workspace--background-shell-command-p args)))))
+         (string-match-p (agent-workspace-kind-command-regexp (agent-workspace-agent-kind agent)) args))))
 
 (defun agent-workspace--background-children (text)
   "TEXT, ps's lines (a pid, then its parent's): each pid's children's.
