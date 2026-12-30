@@ -18,6 +18,7 @@ between them: its part done, an agent hands the issue to the next role.
 | Role | What a kind of agent does and may do: a file, its rules, then its instructions. It says which issues are its (`labels`) and where they go next (`hands-to`, `returns-to`) |
 | Coordinator | Code, no agent: gives out ready issues, does a flow's merges, commands |
 | Loop | A worker's switch: on, the coordinator gives it issues; off, only the user |
+| Hold | Held, a worker ends its step, then gets no issue: its chat stays. One whose step ends on screen waits a minute |
 | Hand-over | An issue moved to another role: its labels changed, open again, what's needed next in its notes |
 | Flow | A file saying how one kind of issue moves, step by step. Optional |
 | Monitor | A file that acts on the crew by itself, on a schedule or as something happens |
@@ -125,21 +126,21 @@ agent-workspace monitor remove wait-ken
 agent-workspace done "The result"   # only an agent made for one job: its result, and it leaves
 ```
 
-Only a lead may run these, on the user's word (the user runs them from their own shell):
+Only a lead may run these, on the user's word (the user from their own shell):
 
 ```sh
 agent-workspace give demo-a1b --to grace   # an issue given
-agent-workspace move demo-a1b --outcome changes --notes "..."   # one nobody works on, moved by its step's outcome
-agent-workspace loop linus off             # its loop off, or on: that starts a stuck one again
-agent-workspace sleep linus                # put to sleep; wake linus wakes it
-agent-workspace wake linus
-agent-workspace pin linus on               # never removed by scaling; off: once idle, it may be
-agent-workspace pause                      # the whole crew: nothing new starts, those at work finish, then all sleep
-agent-workspace pause --now                # those at work interrupted too, keeping their issue, branch and files
-agent-workspace resume                     # on again: those the pause put to sleep woken, those interrupted go on
-agent-workspace new --worker               # or --role scribe: a fixed agent
-agent-workspace crew full                  # the agents of a crew file that the crew lacks
-agent-workspace crew-save                  # the crew as it is, saved for the project
+agent-workspace move demo-a1b --outcome changes --notes "..."   # one nobody works on, by its outcome
+agent-workspace loop linus off             # or on: a stuck one starts again
+agent-workspace sleep linus                # wake linus wakes it
+agent-workspace pin linus on               # never removed by scaling, or off
+agent-workspace hold linus on              # or off: released
+agent-workspace pause                      # nothing new starts, those at work finish, then sleep
+agent-workspace pause --now                # those at work interrupted, keeping issue and files
+agent-workspace resume                     # those the pause put to sleep woken, those interrupted go on
+agent-workspace new --worker               # or --role scribe: fixed
+agent-workspace crew full                  # a crew file's agents that the crew lacks
+agent-workspace crew-save                  # the crew, saved for the project
 ```
 
 An agent whose role has `spawns` may also make one for a single job: `agent-workspace new --role tester --once --prompt

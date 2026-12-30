@@ -73,6 +73,7 @@ agent-workspace suite --name "make test"            # in a script, before its te
 | `sleep` | `NAME` | Puts the agent to sleep, as `Z` does |
 | `loop` | `NAME on\|off` | Turns its loop on or off, as `L` does. `on` starts a stuck agent again |
 | `pin` | `NAME on\|off` | Pins it or unpins it, as `p` does: scaling never removes a pinned one |
+| `hold` | `NAME on\|off` | Holds the worker or releases it, as `H` does: held, it takes no new issue and its chat stays |
 | `pause` | `[--now]` | [Pauses the crew](working-together.md#pausing-the-crew), as `gp` does; `--now`: interrupts those at work, as `gP` does, without asking |
 | `resume` | | Resumes the crew, as `go` does |
 | `suite` | `[--name NAME] [--no-wait]` | For a script that runs tests: waits for one of the crew's [places for test suites](#suite), and takes it |
@@ -260,7 +261,7 @@ The crew as it is. It works from any shell, an agent's too.
 {"ok": true, "project": "/home/you/src/demo",
  "agents": [{"name": "ada", "role": "builder", "state": "working", "words": "demo-a1b", "time": "4m",
              "loop": true, "once": false, "made_by": null, "scaled": false, "pinned": false,
-             "issue": "demo-a1b", "issue_title": "Lexer: string escapes",
+             "on_hold": false, "issue": "demo-a1b", "issue_title": "Lexer: string escapes",
              "branch": "feat/demo-a1b-lexer-string-escapes", "held": null,
              "worktree": "/home/you/src/demo/.agent-shell/worktrees/ada", "borrowed": false,
              "repositories": [{"name": "agent-ui", "repository": "/home/you/dev/agent-ui",
@@ -285,7 +286,7 @@ The crew as it is. It works from any shell, an agent's too.
 | Key | What |
 |---|---|
 | `state` | `waking`, `desk` (at the desk), `working`, `hand` (hand raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `asleep`, `home` (gone home) |
-| `words` | Its state as its bar says it: working, its issue alone (`""` on none); waiting, what on (`"2 commands"`) |
+| `words` | Its state as its bar says it: working, its issue alone (`""` on none); waiting, what on (`"2 commands"`); held at rest, `held`; in its [minute to look](agents.md#a-minute-to-look), `done, have a look` |
 | `time` | How long its turn has run (`"4m"`, `"1h 12m"`), or null |
 | `role` | Its role. Null for a [worker](agents.md#workers) with no issue: with one, it's that issue's |
 | `worker` | `true` for a worker. Left out for a fixed agent, with a role of its own |
@@ -294,6 +295,7 @@ The crew as it is. It works from any shell, an agent's too.
 | `made_by` | The agent that made it for that job, or null: you or a script did, or it's in the crew to stay |
 | `scaled` | Whether [scaling](agents.md#scaling) added it |
 | `pinned` | Whether it's [pinned](agents.md#pinning-one): scaling never removes it |
+| `on_hold` | Whether you [hold it](agents.md#holding-one). Its `words` are `held` at rest |
 | `issue`, `issue_title` | The issue it works on, or null |
 | `branch`, `worktree` | The branch its worktree is on, and its worktree: where it works |
 | `borrowed` | Whether that worktree is one of yours, [borrowed](agents.md#borrowing-a-worktree-of-yours) for its issue |
@@ -678,6 +680,15 @@ agent-workspace pin NAME on|off   # -> {"ok": true, "name": "linus", ..., "pinne
 Pins the agent or unpins it, as `p` does ([Pinning one](agents.md#pinning-one)). It's refused for an agent made for one
 job. The Activity panel says it only if it changed.
 
+## hold
+
+```sh
+agent-workspace hold NAME on|off   # -> {"ok": true, "name": "linus", ..., "on_hold": true}
+```
+
+Holds the worker or releases it, as `H` does ([Holding one](agents.md#holding-one)). It's refused for an agent with a
+role of its own, or made for one job. The Activity panel says it only if it changed.
+
 ## pause, resume
 
 ```sh
@@ -730,8 +741,8 @@ in seconds. The places are files in `.agent-shell/agent-workspace/suites/`, in t
 
 ## In the Activity panel
 
-`give`, `wake`, `sleep`, `loop`, `pin`, `pause` and `resume` are said in the Activity panel, with who did them: the agent
-that ran them, or `shell` for yours and your scripts'. `shell gave demo-a1b to grace`, `max woke linus`, `max turned linus's loop on`.
+`give`, `wake`, `sleep`, `loop`, `pin`, `hold`, `pause` and `resume` are said in the Activity panel, with who did them: the
+agent that ran them, or `shell` for yours and your scripts'. `shell gave demo-a1b to grace`, `max woke linus`, `max turned linus's loop on`.
 So are `finish`, `take` and `repository`: `ada took demo-a1b, as you asked it to`, `ada added the label agent-ui to demo-a1b`.
 
 ## From an agent's session
@@ -750,7 +761,7 @@ agent's worktree), that variable's word is taken. Such an agent:
 - may run `new --once` for a role its own names (`spawns: tester`), within its limits ([new](#new));
 - is refused `new` and `crew` if it was made for one job, whatever its role: `sam was made for one job: it can't make an
   agent`;
-- is refused `give`, `wake`, `sleep`, `loop`, `pin`, `pause`, `resume`, any other `new`, `crew` and `crew-save` unless
+- is refused `give`, `wake`, `sleep`, `loop`, `pin`, `hold`, `pause`, `resume`, any other `new`, `crew` and `crew-save` unless
   its role leads (`leads: true`): `only a lead runs the crew: ada's role, builder, doesn't lead` ([The lead](working-together.md#the-lead)).
 
 ## Environment

@@ -207,6 +207,8 @@ The starter `idle-too-long` does it for the lead and the scribe:
   raised, its turn started since, an event is queued for it (its own or its role's), a prompt waits in its session's
   queue, it waits on its background work, its prompt has text typed in it and not sent. That's said
   (`ada idle 10m: not started again: its prompt has text typed, not sent`), and it waits for the agent's next rest.
+- Nor is a worker you [hold](agents.md#holding-one) that has finished, or one in its
+  [minute to look](agents.md#a-minute-to-look), whatever the event: `not started again: it's held`.
 - What was said only in its conversation is gone with it: an agent started this way keeps what matters in issues and
   notes.
 

@@ -146,7 +146,8 @@ you give, and for a worker that [scaling](#scaling) adds:
 - **The last place** in the pool goes only to a role that has no worker busy. With builds waiting, a review still gets a
   worker at once. While only builds wait, one place may stay unused.
 - **How many places there are.** With scaling on, `max_agents` less the agents that aren't workers. With scaling off,
-  the workers that are there. A worker whose loop is off takes no place, unless it holds an issue.
+  the workers that are there. A worker whose loop is off, or that you [hold](#holding-one), takes no place, unless it
+  has an issue.
 - With scaling off, two workers therefore never build at once: the second waits for a review, say. Add a third
   worker to have two builds at once.
 - **An issue that waits for a limit says so,** in [the flow's pane](the-app.md#the-coordinator-in-the-flows-pane): `2 of
@@ -329,11 +330,11 @@ opened once).
   - One with commits of its own on `agent/ada`, or uncommitted changes, stays where it is. The Activity panel says so
     once, as its session starts or at a turn, not again until that changes: `ada stays on agent/ada, behind main: it has
     changes not committed`.
-  - Held there, it's marked until it's free: a `⚠` after its name on its bar and its pane's header line, and in its
+  - Kept there, it's marked until it can move: a `⚠` after its name on its bar and its pane's header line, and in its
     role's icon's place in the [minimap](the-app.md#the-minimap); hover it for why. `agent-workspace status` gives it as
-    `held`. It reads your branch as it was when it was held: merge its commits (`M`), or reset `agent/ada` to your
-    branch. The `⚠` goes as its next session or turn starts and finds it free, or once it leaves `agent/ada` for an
-    issue's branch (back there, the next start says again).
+    `held` (not a [worker you hold](#holding-one)). It reads your branch as it was then: merge its commits (`M`), or
+    reset `agent/ada` to your branch. The `⚠` goes as its next session or turn starts and finds it free, or once it
+    leaves `agent/ada` for an issue's branch (back there, the next start says again).
   - Another branch (an issue's, a builder's a reviewer is on) is never moved, nor anything for a prompt steered into a
     turn running.
   - `agent-workspace-rest-follows-main` nil: `agent/ada` moves only when the agent's branch is merged.
@@ -483,6 +484,7 @@ it. Forgetting it takes it out of the crew.
 | `Z` | Put it to sleep, or wake it |
 | `e` | Change its name, colour, role, permission mode or model |
 | `p` | Pin it, or unpin it: [scaling](#pinning-one) never removes a pinned one |
+| `H` | [Hold it](#holding-one), so that its chat stays to read, or release it |
 | `X`, or its `mouse-3` menu | Forget it: out of the crew (asked first) |
 
 - Renaming it moves its worktree and `agent/ada` too. The branches of its work keep their names. It can't take the name
@@ -553,6 +555,7 @@ It keeps:
 - each agent's name, role and colour, its model and permission mode when they aren't its role's, and its kind when it
   isn't Claude Code. For a [worker](#workers), `"worker": true`, and its role only while it holds an issue;
 - whether it's asleep, whether it [loops](working-together.md#loops), and whether it's [pinned](#pinning-one);
+- the workers you [hold](#holding-one), `"hold": true`, and the role each had, `"hold_role": "builder"`;
 - the [panels](#its-panels) it has open, by name, never their data;
 - your [favourites](the-app.md#favourites), by name, in the order you marked them, once you've marked or unmarked one.
   Without them, an older file's too, the crew's lead is a favourite. An empty list means none, the lead included;
@@ -659,8 +662,8 @@ It's in `crew.json`'s format, with the project's keys only:
   [scaling's options](#its-options-for-scaling) and [the coordinator's](#the-coordinators-options), which only you write
   there.
 
-An agent's `asleep`, `scaled`, `panels` and `borrowed`, the monitors paused, and the layout's `selected` and `open` are
-each machine's: in the project's file, they're ignored.
+An agent's `asleep`, `scaled`, `panels`, `borrowed`, `hold` and `hold_role`, the monitors paused, and the layout's
+`selected` and `open` are each machine's: in the project's file, they're ignored.
 
 Your `crew.json` is read over it:
 
@@ -753,8 +756,8 @@ in the project's committed crew: Save as the project's crew leaves it out. To ke
 
 Every worker, those you added too, once it has been [idle](#what-scaling-decides) for long enough itself and no issue is
 ready that one could take: the pool goes down to one, then to none, never below the sum of the roles'
-[`min`](#a-roles-own-options), and never a [pinned](#pinning-one) one. The one idle the longest goes first, one at a
-time. A fixed agent stays, whatever its role, and so does the crew's last agent.
+[`min`](#a-roles-own-options), and never a [pinned](#pinning-one) one or one you [hold](#holding-one). The one idle the
+longest goes first, one at a time. A fixed agent stays, whatever its role, and so does the crew's last agent.
 
 By default that's a minute, for the last one too. An idle worker has nothing worth keeping: its next issue starts it in a
 fresh session. To keep them longer, set `down_to_one_after_minutes` and `down_to_zero_after_minutes`
@@ -836,6 +839,50 @@ It's kept in your `crew.json`, `"pinned": true` on the agent, across a restart o
 may pin one too, for every clone: yours wins, its `false` too. The lead needs no pin, and an agent
 [made for one job](#made-for-one-job) can't have one: it leaves once that's done.
 
+### Holding one
+
+A worker's next issue starts it in a fresh session, often seconds after the last one ended. To read how a step ended,
+hold the worker: it takes no new issue, and its chat stays until you release it.
+
+`H` holds it, on its bar, anywhere in the app or in its session after your prefix, and again releases it. So does the
+button on the right of its line, and [`agent-workspace hold ada on`](command-line.md#hold) from a shell.
+
+| The worker | Its line |
+|---|---|
+| Works | `grace ↻ · builder · ⚒ demo-1 · 13m`, no button: `H` holds it |
+| Works, held | `grace · builder · ⚒ demo-1 · 13m`, `[Release]` |
+| Has just finished, its chat on screen | `grace ↻ · builder · ✓ done, have a look · 18s`, `[Hold · 0:42]` |
+| Is at rest, its session done with an issue | `grace ↻ · worker · ○ at the desk`, `[Hold]` |
+| Is held, at rest | `grace · builder · ⏸ held · 4m`, `[Release]` |
+| Asks for a permission | Its permission's buttons only |
+
+- **Held while it works,** it isn't interrupted. It finishes its step and hands its issue on as usual, reminders and
+  tries after a failure included. An issue you gave it before comes first too. The flow goes on: the next step goes to
+  another free worker, or to one that scaling adds.
+- **Held at rest,** its session stays open, and you can still talk to it. The coordinator gives it nothing, scaling
+  neither removes nor wakes it, a [monitor](monitors.md) doesn't start it again, a
+  [pause](working-together.md#pausing-the-crew) leaves it awake, and it stays in a
+  [worktree of yours](#borrowing-a-worktree-of-yours) it borrowed. What you do to it by hand (`r`, `Z`, `K`, `X`)
+  works as ever.
+- **An issue you give it** (`t`, `give`, `take`) is refused: `demo-2 not given: ada is held: release it first (H)`.
+- **It counts in `max_agents`,** and for the roles' `min`. With the crew full, the reason an issue waits says how many
+  are held: `the crew has 8 agents, and max_agents is 8, 2 of them held`. It counts in no role's `max`.
+- **The role it had** is only shown: a message to `#builder` doesn't go to it. One to its name does.
+- **Released,** it's a free worker again, idle from then on. Its pin and its loop are as they were: held, a looping one
+  only doesn't show its `↻`.
+
+A hold has no time limit, and is kept across a restart of Emacs. The chat isn't: every session starts fresh then.
+Only a worker can be held. An agent with a role of its own gets only what you give it, so its chat stays anyway.
+
+### A minute to look
+
+A looping worker whose step ends while its chat is on screen gets no issue for a minute, for you to look and hold it.
+The button counts the minute down. Looking elsewhere doesn't end it, and a turn you start doesn't begin it again. A
+worker whose chat isn't on screen takes its next issue at once.
+
+Another free worker takes a waiting issue meanwhile. With none free, the issue waits for this one, and scaling adds
+nobody for it, unless you hold it.
+
 ### Its options for scaling
 
 Scaling is off, unless a project's `crew.json` turns it on with `enabled`. Its other options are there too, each key
@@ -870,7 +917,7 @@ So your `"enabled": false` wins over the project's `true`.
 | `down_to_one_after_minutes` | `agent-workspace-scaling-down-to-one-after-minutes` | `1` | How long a worker is idle before it goes, while the pool has several, those at work counted |
 | `down_to_zero_after_minutes` | `agent-workspace-scaling-down-to-zero-after-minutes` | `1` | How long the pool's last worker is idle before it goes too |
 | `max_per_role` | `agent-workspace-scaling-max-per-role` | `3` | The most agents of one role at once |
-| `max_agents` | `agent-workspace-scaling-max-agents` | `8` | The most agents in the whole crew. Everyone counts, the lead and pinned agents too. Its [last place](#the-pools-limits) is kept for a role with no worker busy |
+| `max_agents` | `agent-workspace-scaling-max-agents` | `8` | The most agents in the whole crew. Everyone counts, the lead, pinned agents and those you hold too. Its [last place](#the-pools-limits) is kept for a role with no worker busy |
 | `max_test_suites` | `agent-workspace-scaling-max-test-suites` | `2` | The most test suites that run at once |
 | `exclude_roles` | `agent-workspace-scaling-exclude-roles` | `[]` | Roles that never add a worker. One that's free still takes their issues |
 | `roles` | `agent-workspace-scaling-roles` | `{}` | [A role's own options](#a-roles-own-options) |
@@ -907,7 +954,7 @@ In Emacs, for every project: `(setq agent-workspace-scaling-roles '(("builder" :
 
 - **`min`:** the pool is never left with fewer workers than the sum of the roles' `min`. When it has fewer, scaling adds
   up to that at once, with no issue waiting. They're workers as any other: kept for the reviewers' `min`, one may build.
-- **Who counts for it:** every worker, those asleep and pinned too. Nobody is woken for a `min`: a worker it keeps may
+- **Who counts for it:** every worker, those asleep, pinned and held too. Nobody is woken for a `min`: a worker it keeps may
   sleep until an issue comes.
 - **The limits win:** `max_agents` stops a worker for a `min` too, and changes nothing else: one asleep is still woken
   for issues that wait.
@@ -938,7 +985,7 @@ the coordinator gives them, within the same limits. What's below is about the ot
 |---|---|
 | Gets one up to its `min` | It has fewer workers than the sum of the roles' [`min`](#a-roles-own-options). No issue nor wait needed |
 | Loses one | No issue is ready that a worker takes, and one has been idle for `down_to_one_after_minutes`, with several, those at work counted; or the only one has been idle for `down_to_zero_after_minutes` |
-| Loses none | The workers idle for long enough are all [pinned](#pinning-one), or there are no more than its `min` |
+| Loses none | The workers idle for long enough are all [pinned](#pinning-one) or [held](#holding-one), or there are no more than its `min` |
 
 - **One more** is a worker that's asleep or stuck, started again, before a new one.
 - **A role's own waiting time**, where [`roles`](#a-roles-own-options) has one, goes before the crew's. The reason then
@@ -946,7 +993,8 @@ the coordinator gives them, within the same limits. What's below is about the ot
 - **Ready issues** are those a new worker could take: one sent back is, one assigned to somebody (an agent, or
   you) isn't. Nor is one at a [step](working-together.md#flows) that code does (a merge, a script), or at one of yours.
 - **A free worker** would be given the next issue: its loop on, at rest (nothing typed at its prompt, queued or in
-  the background), holding no issue, and not being removed. One whose turn ended with its issue still in progress isn't
+  the background), holding no issue, not [held](#holding-one), and not being removed. One in its
+  [minute to look](#a-minute-to-look) is about to be free. One whose turn ended with its issue still in progress isn't
   free: it's reminded, then you're asked ([No outcome reported](working-together.md#no-outcome-reported)).
 - **A worker about to be free** has handed its issue on, and its turn is ending. The reason says so: `1 issue is ready,
   and a worker is about to be free: its turn is ending`. It counts for 30 seconds at most, and only if it would be given

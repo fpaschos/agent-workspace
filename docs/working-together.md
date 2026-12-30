@@ -25,6 +25,8 @@ takes the ready issues, make a worker (c, then worker; agent-workspace new --wor
 - The coordinator looks at the ready issues when a worker becomes free, an issue moves, the project's `.beads` changes,
   a loop is turned on, a worker joins or the crew resumes, and every 5 minutes. One look serves all the free workers.
   [The flow's pane](the-app.md#the-coordinator-in-the-flows-pane) says why each issue it gives to nobody waits.
+- A worker you [hold](agents.md#holding-one) is given none. One whose step ends while you look at its chat waits
+  [a minute](agents.md#a-minute-to-look) for its next.
 - Once free, a worker is given the next issue: one you gave it first (`t`), then one assigned to it, then one it
   left with [changes not committed](#changes-not-committed). The other ready ones go by priority, the highest first,
   each to the worker that has been free longest. One sent back is among those. One assigned to another agent
@@ -824,7 +826,8 @@ sent is lost: the question says whose.
 
 At Resume, the agents the pause put to sleep are woken, and one that was interrupted gets its issue again, told that its
 turn was interrupted and that its files are as it left them. If its issue was closed or went to another meanwhile, it's
-only woken. An agent that slept before the pause stays asleep.
+only woken. An agent that slept before the pause stays asleep. A worker you [hold](agents.md#holding-one) that has
+finished isn't put to sleep: its chat stays.
 
 `bd` is asked in the background what those issues are now: Emacs goes on meanwhile, and the crew stays paused until it
 has answered. If you pause it again before that, it isn't resumed.
