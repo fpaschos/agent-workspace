@@ -1042,7 +1042,8 @@ its position, within its issue's rows; nil, its issue gone."
 PROJECT's issue list drawn again, its sections folded as they were
 \(`agent-workspace--issues-folded'), the cursor on the issue (or the
 epic's or section's heading) it was on, where it was in it (its line and
-column), the region kept (its mark found again, still active).  No
+column), the region kept (its mark found again, still active), or
+dropped, its mark on no issue's rows (a heading) or its issue gone.  No
 window showing it: drawn once one does (`agent-workspace--issues-shown-h'),
 not for nobody now, as bd's writes and the crew's changes come."
   (when-let* ((app (agent-workspace--app project))
@@ -1092,8 +1093,14 @@ not for nobody now, as bd's writes and the crew's changes come."
             ;; Where it was in its issue's rows; the mark too.
             (when-let* ((at (and place (agent-workspace--issues-place-find place))))
               (goto-char at))
-            (when-let* ((at (and mark (agent-workspace--issues-place-find mark))))
-              (set-marker (mark-marker) at))
+            (if-let* ((at (and mark (agent-workspace--issues-place-find mark))))
+                (set-marker (mark-marker) at)
+              ;; Left at the top by `erase-buffer': no region from there, nor
+              ;; its text in the primary selection.  A command named: Evil
+              ;; leaves its visual state only for one, and a timer has none.
+              (let ((select-active-regions nil)
+                    (this-command (or this-command 'agent-workspace--issues-redraw)))
+                (deactivate-mark)))
             (when window
               (set-window-start window (save-excursion (goto-char (point-min)) (forward-line (1- (or start 1))) (point)) t)
               (set-window-point window (point)))
@@ -1289,13 +1296,15 @@ nil, not on one: what RET does (`agent-workspace-issue-open')."
 (defun agent-workspace-issue-click (event)
   "A click on a link in the issue list (EVENT): the cursor there, it followed.
 On an id, its issue read below the list, as RET reads it.  On a
-section's ▾ or ▸, it folded or opened.  Elsewhere in the list (bound
+section's ▾ or ▸, it folded or opened.  The region the press left (Evil's
+`evil-mouse-drag-region') dropped first.  Elsewhere in the list (bound
 over all of it: a map's bindings copied before ids were its only links)
 only the cursor there, as Emacs's own `mouse-set-point'."
   (interactive "e")
   (mouse-set-point event)
   (with-current-buffer (window-buffer (posn-window (event-end event)))
     (when-let* ((link (get-text-property (point) 'agent-workspace-issues-link)))
+      (deactivate-mark)
       ;; Here: the list's `post-command-hook' may not run (below).
       (agent-workspace--issues-moved)
       (agent-workspace--issues-follow link)))

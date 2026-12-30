@@ -2610,6 +2610,31 @@ a region kept, still active (doom-pbk.49)."
               (should mark-active)
               (should-not deactivate-mark))))))))
 
+(ert-deftest agent-workspace-app/the-issues-redrawn-no-region-from-the-top ()
+  "The issue list drawn again, the mark active on a section's heading, or
+on an issue that's gone: no region left from the top of the list."
+  (agent-workspace-test-app "mark-dropped"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (agent-workspace-open t)
+    (let* ((buffer (agent-workspace--issues-buffer project))
+           (data (agent-workspace--issues-parse project agent-workspace-test-app--bd))
+           (transient-mark-mode t))
+      (with-selected-window (get-buffer-window buffer)
+        (cl-flet ((mark-at (text)
+                    (setq agent-workspace--issues-data data)
+                    (agent-workspace--issues-redraw project)
+                    (goto-char (point-min))
+                    (search-forward text)
+                    (push-mark (match-beginning 0) t t)
+                    (should (region-active-p))))
+          (mark-at "READY")
+          (agent-workspace--issues-redraw project)
+          (should-not mark-active)
+          (mark-at "Why does")
+          (setq agent-workspace--issues-data nil)
+          (agent-workspace--issues-redraw project)
+          (should-not mark-active))))))
+
 (defconst agent-workspace-test-app--typed
   (list :all (json-parse-string
               "[{\"id\":\"t-1\",\"title\":\"Fix the parser\",\"status\":\"in_progress\",\"assignee\":\"ada\",\"issue_type\":\"bug\"},
@@ -4494,6 +4519,42 @@ anywhere on its rows; RET on a blocker's id, that one."
             (goto-char (at "other-x1" "Waits"))
             (call-interactively (key-binding (kbd "l")))
             (should (equal (mapcar #'car read) '("doom-qkl4" "other-x1" "other-x1")))))))))
+
+(ert-deftest agent-workspace-app/a-click-on-a-link-leaves-no-region ()
+  "A click on a link of the issue list, the mark left active there by its
+press (as Evil's `evil-mouse-drag-region' leaves it): dropped before the
+link is followed, a section's ▾ or ▸, or an issue's id."
+  (agent-workspace-test-app "click-region"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (agent-workspace-open t)
+    (let ((list (agent-workspace-test-app--list project))
+          (transient-mark-mode t)
+          (active nil))
+      (with-current-buffer "*issues · click-region*"
+        (setq agent-workspace--issues-data (agent-workspace-test-app--prefixed project))
+        (agent-workspace--issues-redraw project)
+        (select-window list)
+        (cl-flet ((click (text)
+                    (goto-char (point-min))
+                    (search-forward text)
+                    (goto-char (match-beginning 0))
+                    (push-mark (point) t t)
+                    (should (region-active-p))
+                    (agent-workspace-issue-click (agent-workspace-test-app--click list (point)))))
+          (cl-letf* ((fold (symbol-function 'agent-workspace-issue-fold))
+                     ((symbol-function 'agent-workspace-issue-fold)
+                      (lambda () (push mark-active active) (funcall fold)))
+                     ((symbol-function 'agent-workspace--reader-show)
+                      (lambda (&rest _) (push mark-active active))))
+            (click "▾ READY")
+            (should (equal (agent-workspace-test-app--heading 'ready) "▸ READY (2)"))
+            (should-not mark-active)
+            (click "▸ READY")
+            (should (string-prefix-p "▾ READY" (agent-workspace-test-app--heading 'ready)))
+            (should-not mark-active)
+            (click "pbk.196")
+            (should-not mark-active)
+            (should (equal active '(nil nil nil)))))))))
 
 (ert-deftest agent-workspace-app/a-click-on-a-blocker-s-id-reads-it ()
   "A click on the id of what blocks an issue, the reader below the list
