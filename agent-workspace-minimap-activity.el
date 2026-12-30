@@ -63,7 +63,6 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace-agent-folder "agent-workspace-worktree-borrow")
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
-(declare-function agent-workspace--main-head "agent-workspace-worktree")
 (declare-function agent-workspace--stalls-tool-call "agent-workspace-stalls")
 (declare-function agent-workspace--stalls-answered "agent-workspace-stalls")
 (declare-function agent-workspace--stall-background-p "agent-workspace-stalls")
@@ -453,8 +452,7 @@ latest run's answer is noted."
   (when-let* ((dir (agent-workspace-agent-folder agent))
               ((file-directory-p dir)))
     (let* ((project (agent-workspace-agent-project agent))
-           (main (or (agent-workspace--main-head project)
-                     (condition-case nil (agent-workspace-main-branch project) (error nil))))
+           (main (condition-case nil (agent-workspace-main-branch project) (error nil)))
            (default-directory dir)
            (token (list 'run))
            (left 0)

@@ -959,9 +959,8 @@ AGENT, BRANCH, START, RESET and FRESH: as it takes them."
 made from START if it isn't there (RESET: made there even if it is; no
 START: where it is), noted as AGENT's work (but agent/NAME).  FRESH:
 BRANCH is known not to be there (`agent-workspace--fresh-branch'), git not
-asked again.  The branch
-it leaves is deleted if it holds nothing the main branch hasn't (never
-agent/NAME).  Its branch slot set, said."
+asked again.  The branch it leaves is deleted if it holds nothing the main
+branch hasn't (never agent/NAME).  Its branch slot set, said."
   (agent-workspace--git-run (agent-workspace--branch-switch-steps agent branch start reset fresh)
                             (agent-workspace-agent-project agent)))
 
