@@ -202,9 +202,9 @@ Its role files checked once a second at most meanwhile
 
 (defun agent-workspace--click-drop-region (event)
   "The region that EVENT's press left dropped, in the buffer clicked.
-EVENT a click (mouse-1): its press (down-mouse-1) is Emacs's
-`mouse-drag-region', or Evil's, which leaves an active mark there.  Not
-bound in a button's keymap instead: Evil's binding wins over it."
+EVENT a click: its press ran Emacs's `mouse-drag-region', or Evil's,
+which leaves an active mark there.  The press isn't bound in a button's
+keymap instead: Evil's binding wins over it."
   (with-current-buffer (window-buffer (posn-window (event-end event)))
     (deactivate-mark)))
 
