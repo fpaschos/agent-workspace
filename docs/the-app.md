@@ -88,6 +88,7 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
   No agent is given one: opened again (`bd undefer ID`), it's under Ready.
 - **Done today:** who closed each, and when. Folded when the app opens: its heading alone, with its count
   (`▸ DONE TODAY (10)`).
+- A section's `▾` or `▸` is at the list's edge, and its name in line with the icons and badges under it.
 - Under a section's heading, there are two indentations, the same in every section: 2 columns for the headings of its
   groups and epics and for the issues under no such epic's heading, 4 for an epic's issues and those under `no epic`. An
   issue's row starts there with the first it has: an avatar, or its type.

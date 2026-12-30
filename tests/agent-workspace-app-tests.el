@@ -2088,7 +2088,7 @@ on the others: j and k, RET, n and p in the reader, TAB; folded as the app opens
           (agent-workspace-issue-fold)
           (should (equal (agent-workspace-test-app--heading 'yours) "▾ WAITING FOR YOU (4)"))
           (should (string-match-p "(4)\n   approve  1\n  · y-1 Approve it +… *\n   open  1\n  · y-2 Open it +… *\n\
-   to do  2\n  · y-3 Buy it +… *\n  · y-4 Sign it +⇶ +… *\n\n +▾ IN PROGRESS"
+   to do  2\n  · y-3 Buy it +… *\n  · y-4 Sign it +⇶ +… *\n\n▾ IN PROGRESS"
                                   (buffer-substring-no-properties (point-min) (point-max))))
           (agent-workspace--issues-goto-section 'yours)
           (pcase-dolist (`(,key . ,id) '(("j" . "y-1") ("j" . "y-2") ("k" . "y-1")))
@@ -2190,7 +2190,7 @@ with none has no heading."
                               (funcall issue "p-3" "ada" "build")
                               (funcall issue "p-4" "zoe" "build")
                               (funcall issue "p-5" "ken" "build"))
-                     '(" ▾ IN PROGRESS (5)"
+                     '("▾ IN PROGRESS (5)"
                        "  ⚙ builders  3"
                        "  ▌A t p-3 Title p-3"
                        "  t p-4 Title p-4 zoe"
@@ -2201,10 +2201,10 @@ with none has no heading."
                        "  t p-2 Title p-2 zoe")))
       ;; An agent of another role on it: its labels' role, not its agent's.
       (should (equal (funcall drawn (funcall issue "p-3" "rex" "build"))
-                     '(" ▾ IN PROGRESS (1)" "  ⚙ builders  1" "  ▌R t p-3 Title p-3")))
+                     '("▾ IN PROGRESS (1)" "  ⚙ builders  1" "  ▌R t p-3 Title p-3")))
       ;; A role nobody in the crew has.
       (should (equal (funcall drawn (funcall issue "p-6" "zoe" "investigation"))
-                     '(" ▾ IN PROGRESS (1)" "  ⌕ investigators  1" "  t p-6 Title p-6 zoe")))
+                     '("▾ IN PROGRESS (1)" "  ⌕ investigators  1" "  t p-6 Title p-6 zoe")))
       ;; Its role's file gone since it was fetched: still listed.
       (should (equal (agent-workspace-test-app--text
                       (seq-take (agent-workspace--issues-lines
@@ -2213,7 +2213,7 @@ with none has no heading."
                                                    (:id "p-2" :title "Title" :status in_progress :type "task")))
                                  49)
                                 5))
-                     '(" ▾ IN PROGRESS (2)" "  · ghosts  1" "  ▌R t p-1 Title" "  no role  1" "  t p-2 Title"))))))
+                     '("▾ IN PROGRESS (2)" "  · ghosts  1" "  ▌R t p-1 Title" "  no role  1" "  t p-2 Title"))))))
 
 (ert-deftest agent-workspace-app/three-lists-alike ()
   "The same issues in IN PROGRESS, READY and BLOCKED: the same groups,
@@ -2331,7 +2331,7 @@ its count 0, and nothing under it; DEFERRED isn't there."
     (should (equal (agent-workspace-test-app--text
                     (agent-workspace--issues-lines
                      project (agent-workspace--issues-parse project '(:all nil :ready nil :done nil)) 49))
-                   '(" ▾ IN PROGRESS (0)" "" " ▾ READY (0)" "" " ▾ BLOCKED (0)" "" " ▾ DONE TODAY (0)")))))
+                   '("▾ IN PROGRESS (0)" "" "▾ READY (0)" "" "▾ BLOCKED (0)" "" "▾ DONE TODAY (0)")))))
 
 (ert-deftest agent-workspace-app/new-on-the-automatic-heading ()
   "n on the heading automatic: a new agent, its role not said, as the
@@ -3975,8 +3975,8 @@ DONE TODAY not.  A narrow list cuts an epic's title with …."
     (let* ((data (agent-workspace--issues-parse project agent-workspace-test-app--epics))
            (lines (agent-workspace--issues-lines project data 49))
            (text (agent-workspace-test-app--text lines)))
-      (should (equal (seq-take (member " ▾ READY (8)" text) 18)
-                     '(" ▾ READY (8)"
+      (should (equal (seq-take (member "▾ READY (8)" text) 18)
+                     '("▾ READY (8)"
                        "  ⚙ builders  6"
                        "  e e-2 Modules: each one used 1"
                        "    f b-2 Sparkles P1"
@@ -3995,10 +3995,10 @@ DONE TODAY not.  A narrow list cuts an epic's title with …."
                        "  c a-1 Docs"
                        "")))
       (should (equal (seq-take text 5)
-                     '(" ▾ IN PROGRESS (1)" "  ⚙ builders  1" "  e e-1 Agent workspace: enhancements 1"
+                     '("▾ IN PROGRESS (1)" "  ⚙ builders  1" "  e e-1 Agent workspace: enhancements 1"
                        "    ▌A t w-1 On it" "")))
-      (should (equal (seq-take (member " ▾ BLOCKED (1)" text) 5)
-                     '(" ▾ BLOCKED (1)" "  no role  1" "  e e-4 Nothing ready in it 1" "    t x-1 Waits b-1" "")))
+      (should (equal (seq-take (member "▾ BLOCKED (1)" text) 5)
+                     '("▾ BLOCKED (1)" "  no role  1" "  e e-4 Nothing ready in it 1" "    t x-1 Waits b-1" "")))
       ;; DONE TODAY as it was: no epic's heading.
       (should (member "  ▌A t d-1 Set up ada" (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
       ;; A heading carries its epic and its role; the type's look, the epic's.
@@ -4054,7 +4054,7 @@ an epic, its agent's avatar and what blocks it as before."
              (text (agent-workspace-test-app--text lines)))
         (should (equal (mapcar (lambda (line) (replace-regexp-in-string " +zoe\\'" " zoe" line))
                                (seq-take text 9))
-                       '(" ▾ IN PROGRESS (3)"
+                       '("▾ IN PROGRESS (3)"
                          "  ⚙ builders  2"
                          "  e e-1 The parser 1"
                          "    ▌A t w-3 Its tokens"
@@ -4063,8 +4063,8 @@ an epic, its agent's avatar and what blocks it as before."
                          "  ◎ reviewers  1"
                          "  ▌R t w-1 Its errors"
                          "")))
-        (should (equal (seq-take (member " ▾ BLOCKED (6)" text) 15)
-                       '(" ▾ BLOCKED (6)"
+        (should (equal (seq-take (member "▾ BLOCKED (6)" text) 15)
+                       '("▾ BLOCKED (6)"
                          "  ⚙ builders  4"
                          "  e e-1 The parser 2"
                          "    t x-4 Its nodes w-3"
@@ -4092,7 +4092,7 @@ an epic, its agent's avatar and what blocks it as before."
                                     (agent-workspace--issues-lines
                                      project (agent-workspace--issues-parse project agent-workspace-test-app--blocked)
                                      49 '(blocked))))
-                       '(" ▸ BLOCKED (6)")))))))
+                       '("▸ BLOCKED (6)")))))))
 
 (ert-deftest agent-workspace-app/an-epic-s-heading-in-several-sections ()
   "An epic with a heading in IN PROGRESS, READY and BLOCKED, and there under
@@ -4150,12 +4150,43 @@ group's heading and an epic's keep theirs where they were."
           (let* ((lines (agent-workspace--issues-lines project data 49 '(done)))
                  (headings (seq-filter (lambda (line) (get-text-property 0 'agent-workspace-section line)) lines)))
             (should (equal (mapcar #'substring-no-properties headings)
-                           '(" ▾ IN PROGRESS (1)" " ▾ READY (8)" " ▾ BLOCKED (1)" " ▸ DONE TODAY (1)")))
+                           '("▾ IN PROGRESS (1)" "▾ READY (8)" "▾ BLOCKED (1)" "▸ DONE TODAY (1)")))
             (dolist (heading headings)
               (should-not (text-property-not-all 0 (length heading) 'display nil heading)))
             (let ((text (agent-workspace-test-app--text lines)))
               (should (seq-some (lambda (line) (string-suffix-p " builders  6" line)) text))
               (should (seq-some (lambda (line) (string-suffix-p " e-1 Agent workspace: enhancements 3" line)) text)))))))))
+
+;; The user wanted a section's name in line with the icons under it.
+(ert-deftest agent-workspace-app/the-issues-section-names-in-line-with-the-icons ()
+  "Every section's heading, open or folded, in a terminal and in the GUI:
+its arrow at column 0, its name at 2, where what's under it starts (a
+role's icon, a state's badge, an issue's type)."
+  (agent-workspace-test-app "section-columns"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (let* ((issue (lambda (id status) (list :id id :title "Title" :status status :type "task" :role "builder")))
+           (data (list :yours (list (append (list :state "to do" :waited "2h") (funcall issue "p-1" 'yours)))
+                       :doing (list (funcall issue "p-2" 'in_progress))
+                       :ready (list (funcall issue "p-3" 'ready))
+                       :blocked (list (funcall issue "p-4" 'blocked))
+                       :deferred (list (funcall issue "p-5" 'deferred))
+                       :done (list (funcall issue "p-6" 'closed))))
+           (sections '(yours doing ready blocked deferred done)))
+      (dolist (gui '(nil t))
+        (cl-letf (((symbol-function 'agent-workspace--graphic-p) (lambda () gui)))
+          (dolist (folded (list nil sections))
+            (let ((lines (agent-workspace--issues-lines project data 49 folded))
+                  (seen nil))
+              (while lines
+                (when-let* ((section (get-text-property 0 'agent-workspace-section (car lines))))
+                  (push section seen)
+                  (should (string-match-p (if folded "\\`▸ [A-Z]" "\\`▾ [A-Z]") (car lines)))
+                  (should (equal (get-text-property 0 'agent-workspace-issues-link (car lines))
+                                 (cons 'section section)))
+                  (unless folded
+                    (should (string-match-p "\\`  [^ ]\\|\\`   to do" (cadr lines)))))
+                (pop lines))
+              (should (equal (nreverse seen) sections)))))))))
 
 (ert-deftest agent-workspace-app/nothing-after-the-edge-in-the-gui ()
   "In the GUI a line's right part ends at the window's edge, nothing after
@@ -4175,7 +4206,7 @@ headings had it, nothing cut (doom-pbk.201)."
                       (should (or (get-text-property (1- last) 'display line)
                                   (not (memq (aref line (1- last)) '(?\s ?\t))))))))
           ;; Its right part placed as before, its width short of the edge.
-          (let* ((line (agent-workspace--at-right " ▾ READY" "4 " 47))
+          (let* ((line (agent-workspace--at-right "▾ READY" "4 " 47))
                  (at (next-single-property-change 0 'display line)))
             (should (equal (get-text-property at 'display line)
                            `(space :align-to (- right (,(string-pixel-width "4 "))))))
@@ -4251,8 +4282,8 @@ title whole (doom-pbk.200)."
     (let* ((data (agent-workspace--issues-parse project agent-workspace-test-app--leads))
            (lines (agent-workspace--issues-lines project data 49))
            (text (agent-workspace-test-app--text lines)))
-      (should (equal (seq-take (member " ▾ READY (8)" text) 16)
-                     '(" ▾ READY (8)"
+      (should (equal (seq-take (member "▾ READY (8)" text) 16)
+                     '("▾ READY (8)"
                        "  ⚙ builders  8"
                        "  e e-1 Agent workspace: enhancements 3"
                        "    b b-1 a bug, a title long enough to need two"
@@ -4320,8 +4351,8 @@ full. A long title's second row starts under its title, as before."
            (text (agent-workspace-test-app--text lines))
            (done (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
       (should (member "    ▌A t pbk.196 on it" text))
-      (should (equal (seq-take (member " ▾ READY (2)" text) 6)
-                     '(" ▾ READY (2)"
+      (should (equal (seq-take (member "▾ READY (2)" text) 6)
+                     '("▾ READY (2)"
                        "  ⚙ builders  2"
                        "  e pbk Agent workspace: enhancements 1"
                        "    b pbk.199 next"

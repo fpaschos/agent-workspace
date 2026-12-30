@@ -299,8 +299,8 @@ it only waits to be merged."
     (let ((id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")))
       (setq agent-workspace-test-steps--results '(hold))
       (should-not (agent-workspace-steps-going project))
-      (should (equal (seq-take (member " ▾ READY (1)" (agent-workspace-test-steps--list project)) 3)
-                     '(" ▾ READY (1)" "  > automatic 1" "  t demo-1 Lexer")))
+      (should (equal (seq-take (member "▾ READY (1)" (agent-workspace-test-steps--list project)) 3)
+                     '("▾ READY (1)" "  > automatic 1" "  t demo-1 Lexer")))
       (agent-workspace--steps-soon project)
       (should (agent-workspace-test-steps--wait (lambda () agent-workspace-test-steps--held)))
       (should (equal (agent-workspace-test-steps--now id) '("in_progress" "coordinator" ("flow:ship" "step:merge"))))
@@ -310,7 +310,7 @@ it only waits to be merged."
         (should (string-match-p "> │ ▶  demo-1 at merge\\'" lane))
         (should (equal (get-text-property 0 'help-echo lane) "The coordinator does the step merge of demo-1 (Lexer)")))
       (should (equal (seq-take (agent-workspace-test-steps--list project) 5)
-                     '(" ▾ IN PROGRESS (1)" "  > automatic 1" "  ▌☻ t demo-1 Lexer" "" " ▾ READY (0)"))))))
+                     '("▾ IN PROGRESS (1)" "  > automatic 1" "  ▌☻ t demo-1 Lexer" "" "▾ READY (0)"))))))
 
 (ert-deftest agent-workspace-coordinator-steps/one-after-the-other ()
   "Two approved: the second is claimed once the first is over, P0 first."

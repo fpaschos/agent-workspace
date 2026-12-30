@@ -880,8 +880,9 @@ one; each epic's by priority.  Ids without DATA's :prefix, the project's
 issue prefix (`agent-workspace--short-id'), each a link reading its issue.
 Each section's heading carries its section (`yours', `doing',
 `ready', `blocked', `deferred', `done'), ▾ before it, its count after it:
-\"▾ READY (3)\".  Under it, two indentations: 2 columns, and 2 more under
-an epic's heading.  One in FOLDED, its heading alone, ▸ before it, its count
+\"▾ READY (3)\", the ▾ at the line's start, so its name is in line with what's
+under it.  Under it, two indentations: 2 columns, and 2 more under an epic's
+heading.  One in FOLDED, its heading alone, ▸ before it, its count
 kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
   (let ((lines nil)
         (prefix (plist-get data :prefix))
@@ -890,11 +891,11 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
     (cl-flet* ((head (section title count)
                  ;; Non-nil if SECTION is open: its lines to come.
                  (push (propertize
-                        (concat " " (agent-workspace--issues-link
-                                     (propertize (if (memq section folded) "▸" "▾") 'face 'shadow)
-                                     (cons 'section section)
-                                     (format "%s: mouse-1 %s it" title
-                                             (if (memq section folded) "opens" "folds")))
+                        (concat (agent-workspace--issues-link
+                                 (propertize (if (memq section folded) "▸" "▾") 'face 'shadow)
+                                 (cons 'section section)
+                                 (format "%s: mouse-1 %s it" title
+                                         (if (memq section folded) "opens" "folds")))
                                 " " (propertize title 'face '(shadow bold))
                                 " " (propertize (format "(%s)" count) 'face 'shadow))
                         'agent-workspace-section section)
