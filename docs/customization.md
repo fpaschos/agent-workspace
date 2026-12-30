@@ -175,6 +175,19 @@ removes the agents, and gives the issues out ([Loops](working-together.md#loops)
 | `agent-workspace-claim-timeout` *(variable)* | `10` | Seconds `bd` may take to claim an issue you give an agent: longer, it's stopped and asked whether it claimed it. Claimed, the issue is given; not, nothing is given; no answer, the claim is given back, unless the agent held the issue already. |
 | `agent-workspace-bd-tries` *(variable)* | `3` | Times `bd` is run for a claim that fails for a moment. |
 
+The issue list's badges, a step of yours' each, take their colour from a face's foreground:
+
+| Face | Whose | Its colour, unless you or your theme set it |
+|---|---|---|
+| `agent-workspace-step-yellow` | The first step, the fifth... | `ansi-color-yellow`'s |
+| `agent-workspace-step-orange` | The second | `agent-workspace-colour-orange`'s |
+| `agent-workspace-step-violet` | The third | `agent-workspace-colour-violet`'s |
+| `agent-workspace-step-green` | The fourth | `ansi-color-green`'s |
+| `agent-workspace-step-to-do` | `to do` | `agent-workspace-colour-teal`'s |
+
+The tint behind the name is worked out from it. A colour that can't be read on its tint, as many of a light theme's, is
+drawn nearer to the text's.
+
 The app draws an agent's canvases and panels with Agent UI: their colours and keys follow Agent UI's options
 ([Agent UI's customization](https://github.com/smyrgeorge/agent-ui/blob/main/docs/customization.md)). So does the trust
 in a project's dashboards, an agent's panels' too.

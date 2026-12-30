@@ -495,7 +495,7 @@ further in under an epic's heading; a long title wrapped clear of both."
                  40 2)))
       (pcase-dolist (`(,priority ,label ,face) '((0 "P0" error) (1 "P1" warning)))
         (let ((row (car (rows priority))))
-          (should (string-prefix-p "   ◆  t p-1 A title long enough" row))
+          (should (string-prefix-p "    ◆  t p-1 A title long enough" row))
           (should (string-match (concat "[^ ] +" label " 12m *\\'") row))
           (should (eq (get-text-property (string-search label row) 'face row) face))
           (should (eq (get-text-property (string-search "12m" row) 'face row) 'shadow))))

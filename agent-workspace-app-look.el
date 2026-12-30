@@ -46,7 +46,9 @@
 
 ;;; Code:
 
+(require 'ansi-color)
 (require 'cl-lib)
+(require 'color)
 (require 'subr-x)
 (require 'svg)
 (require 'map)
@@ -63,6 +65,7 @@
 (declare-function agent-ui-even-glyphs "agent-ui-core")
 (declare-function agent-ui-svg-image "agent-ui-core")
 (declare-function agent-ui-svg-font "agent-ui-core")
+(declare-function agent-ui-svg-fit-size "agent-ui-core")
 (declare-function agent-ui-blend "agent-ui-core")
 (declare-function agent-ui-color "agent-ui-core")
 (declare-function agent-ui-background "agent-ui-core")
@@ -136,6 +139,38 @@ same for every agent, the colour of its state's words at the desk (none of
 its own: the text's), readable on any agent's colour's tint (3.9 to 6.5 on
 doom-one's; shadow was 1.1 to 1.9)."
   :group 'agent-workspace)
+
+;; The steps of yours, as the issue list's badges have them.  A theme's own
+;; colour where Emacs has a face for it, else an agent's colour, which has one
+;; for a dark background and one for a light one.
+(defface agent-workspace-step-yellow '((t :inherit ansi-color-yellow))
+  "A step's badge in the issue list, yellow (use its foreground).
+See `agent-workspace--step-faces'."
+  :group 'agent-workspace)
+
+(defface agent-workspace-step-orange '((t :inherit agent-workspace-colour-orange))
+  "A step's badge in the issue list, orange (use its foreground).
+See `agent-workspace--step-faces'."
+  :group 'agent-workspace)
+
+(defface agent-workspace-step-violet '((t :inherit agent-workspace-colour-violet))
+  "A step's badge in the issue list, violet (use its foreground).
+See `agent-workspace--step-faces'."
+  :group 'agent-workspace)
+
+(defface agent-workspace-step-green '((t :inherit ansi-color-green))
+  "A step's badge in the issue list, green (use its foreground).
+See `agent-workspace--step-faces'."
+  :group 'agent-workspace)
+
+(defface agent-workspace-step-to-do '((t :inherit agent-workspace-colour-teal))
+  "The badge of to do in the issue list, teal (use its foreground)."
+  :group 'agent-workspace)
+
+(defconst agent-workspace--step-faces
+  '(agent-workspace-step-yellow agent-workspace-step-orange agent-workspace-step-violet agent-workspace-step-green)
+  "The faces of your steps' badges, in the flows' order, then again.
+No blue, the ids' colour, nor red, an error's.")
 
 ;; ====== GLYPHS ======
 
@@ -461,6 +496,70 @@ usage-update) and at a turn's end.  In
                           (eq (agent-workspace-agent-buffer agent) buffer))
                  (agent-workspace--changed agent 'usage)))))
 
+
+;; ====== A STEP'S BADGE ======
+
+(defun agent-workspace--drawn-background ()
+  "The current buffer's background: its default face's, remapped or not.
+A buffer may have one of its own (solaire-mode's darker one)."
+  (let ((specs (cdr (assq 'default face-remapping-alist))))
+    (or (seq-some (lambda (spec)
+                    (let ((colour (cond ((eq spec 'default) nil)
+                                        ((facep spec) (face-background spec nil t))
+                                        ((consp spec) (plist-get spec :background)))))
+                      (and (stringp colour) (not (string-prefix-p "unspecified" colour)) colour)))
+                  (if (keywordp (car-safe specs)) (list specs) (ensure-list specs)))
+        (agent-ui-background))))
+
+(defun agent-workspace--contrast (a b)
+  "The contrast of the colours A and B, WCAG's: 1 (the same) to 21."
+  (let ((lights (mapcar (lambda (colour) (nth 1 (apply #'color-srgb-to-xyz (color-name-to-rgb colour))))
+                        (list a b))))
+    (/ (+ (apply #'max lights) 0.05) (+ (apply #'min lights) 0.05))))
+
+(defun agent-workspace--readable (colour background)
+  "COLOUR, or if text in it can't be read on BACKGROUND, the nearest that can.
+Nearer to the text's colour then.  A light theme's colours are made for
+its background, and a tint of them is too near many (doom-one-light's
+teal: 1.9): 4.5 there.  A dark one's stand out more: 3."
+  (let ((text (agent-ui-color 'default))
+        (least (if (color-dark-p (color-name-to-rgb background)) 3 4.5)))
+    (or (cl-loop for tenths from 0 to 9
+                 for near = (if (= tenths 0) colour (agent-ui-blend colour text (/ tenths 10.0)))
+                 when (>= (agent-workspace--contrast near background) least) return near)
+        text)))
+
+(defun agent-workspace--step-badge (name face count)
+  "The badge of the step NAME, then COUNT, in FACE's colour: \" open  2\".
+NAME bold on a tint of its colour, a blank on each side of it in the
+badge; in the GUI its corners rounded.  With 256 colours or fewer, no
+tint, as `agent-workspace--tint'."
+  (let* ((background (agent-workspace--drawn-background))
+         (tint (and (not (< 0 (display-color-cells) 257))
+                    (agent-ui-blend background (agent-ui-color face) 0.24)))
+         (colour (agent-workspace--readable (agent-ui-color face) (or tint background)))
+         (label (propertize (concat " " name " ")
+                            'face `(:foreground ,colour ,@(and tint (list :background tint)) :weight bold))))
+    (concat (if (and tint (agent-workspace--graphic-p) (image-type-available-p 'svg)
+                     (fboundp 'agent-ui-svg-image))
+                (propertize label 'display (agent-workspace--step-badge-image name colour tint))
+              label)
+            (propertize (format " %d" count) 'face (list :foreground colour)))))
+
+(defun agent-workspace--step-badge-image (name colour tint)
+  "The step NAME's badge as an image, its text in COLOUR on TINT.
+As wide as NAME and a blank on each side, its letters where the buffer's
+are."
+  (let* ((lh (frame-char-height))
+         (label (concat " " name " "))
+         (w (* (string-width label) (frame-char-width)))
+         (font (and (display-graphic-p) (font-info (face-font 'default))))
+         (svg (svg-create w lh)))
+    (svg-rectangle svg 0 1 w (- lh 2) :rx 3.5 :fill tint)
+    (svg-text svg name :x (/ w 2.0) :y (if font (aref font 8) (* 0.77 lh)) :text-anchor "middle"
+              :font-size (agent-ui-svg-fit-size label lh w) :font-weight "bold"
+              :font-family (agent-ui-svg-font) :fill colour)
+    (agent-ui-svg-image svg)))
 
 ;; ====== ITS LINE ======
 

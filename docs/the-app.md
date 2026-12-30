@@ -53,9 +53,12 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
 - **Waiting for you:** what only you can move forward, at the top, and not there with none. The issues at a
   [step of yours](working-together.md#flows) that no agent holds, and those labelled `human`, bd's label for work that
   needs a person. Grouped by their state: the step they're at, whichever their flow, or `to do` for a `human` one at no
-  step of yours. Each group's heading has its name and how many issues it has. The steps with the fewest left to the end
-  of their flow come first (`approve` before `approve-fix`), those with as many left by name, and `to do` last. The
-  order doesn't depend on the issues, so a group keeps its place.
+  step of yours. Each group's heading has its name, on a badge, and how many issues it has. The steps with the fewest
+  left to the end of their flow come first (`approve` before `approve-fix`), those with as many left by name, and
+  `to do` last. The order doesn't depend on the issues, so a group keeps its place.
+  - The steps' badges are yellow, orange, violet and green, in the steps' order, then yellow again. `to do` is teal. A
+    step keeps its colour whether the others have issues or not. With 256 colours or fewer, a badge is its name in its
+    colour, no tint behind it. The colours are [faces](customization.md#the-app).
   - In each group, by epic, under the same headings as in the lists below, the most urgent first. In an epic, that's by
     priority, then the one that came to wait for you last. The epics go by their first issue, and so does `no epic`,
     which isn't always last here. A group whose issues have no open epic has no epics' headings.
@@ -85,6 +88,9 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
   No agent is given one: opened again (`bd undefer ID`), it's under Ready.
 - **Done today:** who closed each, and when. Folded when the app opens: its heading alone, with its count
   (`▸ DONE TODAY (10)`).
+- Under a section's heading, there are two indentations, the same in every section: 2 columns for the headings of its
+  groups and epics and for the issues under no such epic's heading, 4 for an epic's issues and those under `no epic`. An
+  issue's row starts there with the first it has: `◆`, an avatar, or its type.
 - bd's pinned and hooked issues aren't shown.
 - `TAB` on a section's heading folds the section to its heading and count (`▸`), or opens it again (`▾`). `RET` on
   a heading, or a click on its `▾` or `▸`, does the same, and `TAB` on an issue folds its section. `j` and `k` stop on

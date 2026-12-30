@@ -772,10 +772,10 @@ on 1 row, (\"Fix the p…\")."
 (defun agent-workspace--issue-lines (project issue width &optional deeper prefix)
   "ISSUE's rows (one, more when its title is long), WIDTH wide:
 the avatar of PROJECT's agent on it (`agent-workspace--issue-row-agent'),
-the coordinator's if it does its step now, else blank, the columns kept; its
-type (`agent-workspace-type-glyph', a column of its own), its id (a link: a
-click reads it), its title without the lead it shares with its epic's
-\(:lead): \" ▌A f p-1 Fix the parser\".  On the right, in progress, ready or
+the coordinator's if it does its step now, else nothing, no blank kept; its
+type (`agent-workspace-type-glyph'), its id (a link: a click reads it), its
+title without the lead it shares with its epic's (:lead): \"  ▌A f p-1 Fix
+the parser\", \"  f p-1 Fix the parser\".  On the right, in progress, ready or
 blocked, what it has of: its priority, P0 or P1; the open issues that block
 it, their ids links too; the name of one it's assigned to with no avatar on
 the row, not in the crew: \"P1 p-2 zoe\".  Waiting for you (◆ in place of the
@@ -794,10 +794,10 @@ out of its id and its blockers' (`agent-workspace--short-id')."
          (alike (memq status '(in_progress ready blocked)))
          (agent (agent-workspace--issue-row-agent project issue))
          (mine (agent-workspace--steps-mine-p issue))
-         (avatar (cond (agent (agent-workspace-agent-avatar agent))
-                       (mine (agent-workspace--coordinator-avatar))
-                       ((eq status 'yours) (propertize "◆ " 'face 'warning))
-                       (t "  ")))
+         (avatar (cond (agent (concat (agent-workspace-agent-avatar agent) " "))
+                       (mine (concat (agent-workspace--coordinator-avatar) " "))
+                       ((eq status 'yours) (concat (propertize "◆ " 'face 'warning) " "))
+                       (t "")))
          (type (agent-workspace-type-glyph (plist-get issue :type) (eq status 'closed)))
          (id (agent-workspace--issues-id-link (plist-get issue :id) prefix
                                               (if (eq status 'closed) 'shadow 'link)))
@@ -828,8 +828,8 @@ out of its id and its blockers' (`agent-workspace--short-id')."
                     ""))
          (tail (agent-ui-even-glyphs (concat no-flow right " ")))
          (end (if (agent-workspace--graphic-p) (list (string-pixel-width tail)) (+ 2 (string-width tail))))
-         (lead (make-string (1+ (or deeper 0)) ?\s))
-         (indent (+ (length lead) 2 1 1 1 (string-width id) 1))
+         (lead (make-string (+ 2 (or deeper 0)) ?\s))
+         (indent (+ (length lead) (string-width avatar) 1 1 (string-width id) 1))
          ;; In these three, to where a glyph on the right ends, a blank after
          ;; it: WIDTH is one short of the window's, a terminal's last column
          ;; kept for a $, which the GUI doesn't have.
@@ -840,7 +840,7 @@ out of its id and its blockers' (`agent-workspace--short-id')."
                                               (max least (if bare (- edge indent)
                                                            (- width indent (string-width tail) 1)))
                                               (max least (- edge indent))))
-         (first (concat lead avatar " " type " " id " " (propertize (car titles) 'face title-face)
+         (first (concat lead avatar type " " id " " (propertize (car titles) 'face title-face)
                         (unless bare
                           (concat (propertize " " 'display `(space :align-to (- right ,end)))
                                   tail)))))
@@ -868,8 +868,9 @@ their first issue too; each epic's issues in their order."
   "PROJECT's issue list's lines from DATA, WIDTH wide:
 each carrying its issue (and its agent).  WAITING FOR YOU, if any do, is
 grouped by state (`agent-workspace--issues-yours'), each group under its
-heading, \"approve  2\", split by epic as below, but the most urgent first:
-those of no epic aren't always last.  IN PROGRESS, READY and
+heading, a badge in its step's colour and its count
+\(`agent-workspace--step-badge'), split by epic as below, but the most
+urgent first: those of no epic aren't always last.  IN PROGRESS, READY and
 BLOCKED are drawn alike, with no issues their heading alone: grouped by the
 role the issue's labels are for (:role), in the roles' order, whoever has it,
 each group under its heading (carrying its role): \"⚙ builders  2\"; then
@@ -881,11 +882,13 @@ one; each epic's by priority.  Ids without DATA's :prefix, the project's
 issue prefix (`agent-workspace--short-id'), each a link reading its issue.
 Each section's heading carries its section (`yours', `doing',
 `ready', `blocked', `deferred', `done'), ▾ before it, its count after it:
-\"▾ READY (3)\"; one in FOLDED, its heading alone, ▸ before it, its count
+\"▾ READY (3)\".  Under it, two indentations: 2 columns, and 2 more under
+an epic's heading.  One in FOLDED, its heading alone, ▸ before it, its count
 kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
   (let ((lines nil)
         (prefix (plist-get data :prefix))
-        (roles (mapcar #'car (agent-workspace-roles project))))
+        (roles (mapcar #'car (agent-workspace-roles project)))
+        (steps (and (plist-get data :yours) (agent-workspace--flow-yours-order project))))
     (cl-flet* ((head (section title count)
                  ;; Non-nil if SECTION is open: its lines to come.
                  (push (propertize
@@ -915,9 +918,19 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
                    (seq-keep (lambda (role) (assoc role groups))
                              (append (seq-uniq (append roles (seq-filter #'stringp (mapcar #'car groups))))
                                      '(automatic nil)))))
-               ;; A group's heading: its icon, name and count; STATE, its
-               ;; name in WAITING FOR YOU.
-               (role-head (role count &optional state)
+               ;; STATE's heading, in WAITING FOR YOU: a step's colour by its
+               ;; place in the flows, whichever have issues now.
+               (state-head (state count)
+                 (push (concat "  " (agent-workspace--step-badge
+                                     state
+                                     (if (equal state "to do") 'agent-workspace-step-to-do
+                                       (nth (mod (or (seq-position steps state) (length steps))
+                                                 (length agent-workspace--step-faces))
+                                            agent-workspace--step-faces))
+                                     count))
+                       lines))
+               ;; A role's group's heading: its icon, name and count.
+               (role-head (role count)
                  (push (propertize
                         (concat "  "
                                 (cond ((eq role 'automatic) (agent-workspace-glyph 'automatic 'shadow))
@@ -928,8 +941,7 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
                                                                       (or (plist-get spec :glyph) "·"))
                                                                 'shadow)))
                                       (t ""))
-                                (propertize (format "%s  %d" (cond (state)
-                                                                 ((eq role 'automatic) "automatic")
+                                (propertize (format "%s  %d" (cond ((eq role 'automatic) "automatic")
                                                                  (role (concat role "s"))
                                                                  (t "no role"))
                                                     count) 'face 'shadow))
@@ -942,11 +954,11 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
                  (push (propertize
                         (agent-workspace--at-right
                          (if epic
-                             (concat "    " (agent-workspace-type-glyph "epic") " "
+                             (concat "  " (agent-workspace-type-glyph "epic") " "
                                      (agent-workspace--issues-id-link (plist-get epic :id) prefix 'shadow)
                                      " "
                                      (propertize (or (plist-get epic :title) "") 'face 'bold))
-                           (concat "    " (propertize "no epic" 'face 'shadow)))
+                           (concat "  " (propertize "no epic" 'face 'shadow)))
                          (propertize (format "%d " count) 'face 'shadow)
                          width)
                         'agent-workspace-epic epic 'agent-workspace-role role 'agent-workspace-state state)
@@ -961,13 +973,13 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
                      (pcase-dolist (`(,epic . ,its) groups)
                        (epic-head epic (length its) role state)
                        (dolist (issue its) (add issue 2))))))
-               (note (text) (push (propertize (concat "   " text) 'face 'shadow) lines)))
+               (note (text) (push (propertize (concat "  " text) 'face 'shadow) lines)))
       (if-let* ((error (plist-get data :error)))
           (note error)
         (when-let* ((yours (agent-workspace--issues-yours project data)))
           (when (head 'yours "WAITING FOR YOU" (length (plist-get data :yours)))
             (pcase-dolist (`(,state . ,issues) yours)
-              (role-head nil (length issues) state)
+              (state-head state (length issues))
               (add-by-epic issues nil state)))
           (push "" lines))
         (pcase-dolist (`(,section ,title ,issues) `((doing "IN PROGRESS" ,(plist-get data :doing))
@@ -1091,6 +1103,17 @@ not for nobody now, as bd's writes and the crew's changes come."
   "Every open app's issue list drawn again (an option of its look set)."
   (dolist (project (hash-table-keys agent-workspace--apps))
     (agent-workspace--issues-redraw project)))
+
+(defvar agent-workspace--issues-theme-timer nil
+  "The issue lists to be drawn again, a theme enabled or disabled.")
+
+(defun agent-workspace--issues-theme-h (&rest _)
+  "Every open app's issue list drawn again in the theme's colours.
+Its badges' and avatars' are worked out as they're drawn.  Once, after
+all that follows a theme's change (its faces customised for it, another
+theme disabled)."
+  (unless (memq agent-workspace--issues-theme-timer timer-list)
+    (setq agent-workspace--issues-theme-timer (run-at-time 0 nil #'agent-workspace--issues-redraw-all))))
 
 (defun agent-workspace--issues-shown-h (window)
   "The issue list now shown in WINDOW: drawn, if it's stale.

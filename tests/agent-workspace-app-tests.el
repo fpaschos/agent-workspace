@@ -2087,8 +2087,8 @@ others: j and k, RET, n and p in the reader, TAB; folded as the app opens if
           (should (eq (at) 'yours))
           (agent-workspace-issue-fold)
           (should (equal (agent-workspace-test-app--heading 'yours) "▾ WAITING FOR YOU (4)"))
-          (should (string-match-p "(4)\n  approve  1\n +◆ +· y-1 Approve it +… *\n  open  1\n +◆ +· y-2 Open it +… *\n\
-  to do  2\n +◆ +· y-3 Buy it +… *\n +◆ +· y-4 Sign it +⇶ +… *\n\n +▾ IN PROGRESS"
+          (should (string-match-p "(4)\n   approve  1\n  ◆  · y-1 Approve it +… *\n   open  1\n  ◆  · y-2 Open it +… *\n\
+   to do  2\n  ◆  · y-3 Buy it +… *\n  ◆  · y-4 Sign it +⇶ +… *\n\n +▾ IN PROGRESS"
                                   (buffer-substring-no-properties (point-min) (point-max))))
           (agent-workspace--issues-goto-section 'yours)
           (pcase-dolist (`(,key . ,id) '(("j" . "y-1") ("j" . "y-2") ("k" . "y-1")))
@@ -2142,7 +2142,7 @@ TODAY folded as the app opens: the-issues-sections-fold)."
                                (nth 3 (assoc "builder" (agent-workspace--role-rows
                                                         (agent-workspace--role-facts project '("builder")) 200)))))
         (let ((text (buffer-substring-no-properties (point-min) (point-max))))
-          (dolist (part '(" IN PROGRESS" " ▌A · p-1 Fix the parser" " READY" "builders  1" "p-2 Build the lexer, a"
+          (dolist (part '(" IN PROGRESS" "  ▌A · p-1 Fix the parser" " READY" "builders  1" "p-2 Build the lexer, a"
                           "investigators  1" "p-3 Why does it crash"
                           "no role  1" "p-4 Docs" " BLOCKED" "p-5 Release p-2" " DONE TODAY" "p-0 Set up"))
             (should (string-search part text)))
@@ -2192,19 +2192,19 @@ with none has no heading."
                               (funcall issue "p-5" "ken" "build"))
                      '(" ▾ IN PROGRESS (5)"
                        "  ⚙ builders  3"
-                       " ▌A t p-3 Title p-3"
-                       "    t p-4 Title p-4 zoe"
-                       " ▌K t p-5 Title p-5"
+                       "  ▌A t p-3 Title p-3"
+                       "  t p-4 Title p-4 zoe"
+                       "  ▌K t p-5 Title p-5"
                        "  ◎ reviewers  1"
-                       " ▌R t p-1 Title p-1"
+                       "  ▌R t p-1 Title p-1"
                        "  no role  1"
-                       "    t p-2 Title p-2 zoe")))
+                       "  t p-2 Title p-2 zoe")))
       ;; An agent of another role on it: its labels' role, not its agent's.
       (should (equal (funcall drawn (funcall issue "p-3" "rex" "build"))
-                     '(" ▾ IN PROGRESS (1)" "  ⚙ builders  1" " ▌R t p-3 Title p-3")))
+                     '(" ▾ IN PROGRESS (1)" "  ⚙ builders  1" "  ▌R t p-3 Title p-3")))
       ;; A role nobody in the crew has.
       (should (equal (funcall drawn (funcall issue "p-6" "zoe" "investigation"))
-                     '(" ▾ IN PROGRESS (1)" "  ⌕ investigators  1" "    t p-6 Title p-6 zoe")))
+                     '(" ▾ IN PROGRESS (1)" "  ⌕ investigators  1" "  t p-6 Title p-6 zoe")))
       ;; Its role's file gone since it was fetched: still listed.
       (should (equal (agent-workspace-test-app--text
                       (seq-take (agent-workspace--issues-lines
@@ -2213,7 +2213,7 @@ with none has no heading."
                                                    (:id "p-2" :title "Title" :status in_progress :type "task")))
                                  49)
                                 5))
-                     '(" ▾ IN PROGRESS (2)" "  · ghosts  1" " ▌R t p-1 Title" "  no role  1" "    t p-2 Title"))))))
+                     '(" ▾ IN PROGRESS (2)" "  · ghosts  1" "  ▌R t p-1 Title" "  no role  1" "  t p-2 Title"))))))
 
 (ert-deftest agent-workspace-app/three-lists-alike ()
   "The same issues in IN PROGRESS, READY and BLOCKED: the same groups,
@@ -2264,25 +2264,25 @@ it does now."
                              (agent-workspace-test-app--text lines))))
              (expected (lambda (first-merge)
                          `("  ⚙ builders 4"
-                           "    e e-1 The epic 2"
-                           "      t b-3 First in it P1 z-1 z-2 zoe"
-                           "      t b-2 In the epic z-1"
-                           "    no epic 2"
-                           "      t b-4 First of none P0"
-                           "      t b-1 Last"
+                           "  e e-1 The epic 2"
+                           "    t b-3 First in it P1 z-1 z-2 zoe"
+                           "    t b-2 In the epic z-1"
+                           "  no epic 2"
+                           "    t b-4 First of none P0"
+                           "    t b-1 Last"
                            "  ◎ reviewers 1"
-                           " ▌A t r-1 Read it"
+                           "  ▌A t r-1 Read it"
                            "  > automatic 2"
                            ,first-merge
-                           "    t m-1 Merge it"
+                           "  t m-1 Merge it"
                            "  no role 1"
-                           "    t n-1 Loose P0"))))
+                           "  t n-1 Loose P0"))))
         ;; b-4, a P0, after the epic's: those of no epic are last.
-        (should (equal (funcall text (funcall lines 'doing)) (funcall expected " ▌☻ t m-2 Merge first P1")))
+        (should (equal (funcall text (funcall lines 'doing)) (funcall expected "  ▌☻ t m-2 Merge first P1")))
         (dolist (section '(ready blocked))
           (ert-info ((symbol-name section))
             (should (equal (funcall text (funcall lines section))
-                           (funcall expected "    t m-2 Merge first P1 coordinator")))))
+                           (funcall expected "  t m-2 Merge first P1 coordinator")))))
         (dolist (section '(doing ready blocked))
           (let* ((lines (funcall lines section))
                  (line (lambda (text) (seq-find (lambda (line) (string-search text line)) lines)))
@@ -2302,7 +2302,7 @@ it does now."
         ;; The avatar's the minimap's.
         (let ((row (seq-find (lambda (line) (string-search "Merge first" line)) (funcall lines 'doing))))
           (should (equal-including-properties (substring (agent-workspace--coordinator-avatar) 0 2)
-                                              (let ((avatar (substring row 1 3)))
+                                              (let ((avatar (substring row 2 4)))
                                                 (remove-text-properties 0 2 '(agent-workspace-issue nil agent-workspace-agent nil) avatar)
                                                 avatar))))))))
 
@@ -2318,11 +2318,11 @@ on, ready or blocked, nobody's."
                    (substring-no-properties
                     (car (agent-workspace--issue-lines
                           project (list :id "p-1" :title "Lexer" :status status :assignee who :type "task") 49))))))
-        (should (equal (row 'in_progress) " ▌A t p-1 Lexer"))
-        (should (equal (row 'in_progress "coordinator") " ▌☻ t p-1 Lexer"))
-        (should (equal (row 'ready) "    t p-1 Lexer"))
-        (should (equal (row 'blocked) "    t p-1 Lexer"))
-        (should (equal (row 'ready "ada") " ▌A t p-1 Lexer"))))))
+        (should (equal (row 'in_progress) "  ▌A t p-1 Lexer"))
+        (should (equal (row 'in_progress "coordinator") "  ▌☻ t p-1 Lexer"))
+        (should (equal (row 'ready) "  t p-1 Lexer"))
+        (should (equal (row 'blocked) "  t p-1 Lexer"))
+        (should (equal (row 'ready "ada") "  ▌A t p-1 Lexer"))))))
 
 (ert-deftest agent-workspace-app/lists-with-no-issues ()
   "With no issues, IN PROGRESS, READY and BLOCKED each have their heading,
@@ -2411,7 +2411,7 @@ as before."
               (let* ((edge (if gui width (1- width)))
                      (start (string-search "x" (car (rows (issue "x") status width))))
                      (room (- edge start)))
-                (should (= start 10))
+                (should (= start 11))
                 ;; As long as the row: on it whole; a column longer: wrapped.
                 (should (equal (mapcar #'string-width (rows (issue (concat "a " (make-string (- room 2) ?x))) status width))
                                (list edge)))
@@ -2687,21 +2687,20 @@ other is, and without flows none is."
                            '(("t-2" "builder") ("t-3" "builder") ("t-4" "builder") ("t-5" nil))))))))))
 
 (ert-deftest agent-workspace-app/the-issues-types ()
-  "Each issue's type before its id, a column of its own lined up from row to
-row, in every section: in a terminal its first letter in the Beads panel's
+  "Each issue's type before its id, a column of its own, in every section: in a terminal its first letter in the Beads panel's
 colour (config/beads/look.el's, read there), its word on hover; a type with
-no look, or none, a dim ·, the column kept; done today's dimmed. A long
+no look, or none, a dim ·; done today's dimmed. A long
 title's second row starts under its title."
   (agent-workspace-test-app "types"
     (agent-workspace-test-app--crew '("ada" "builder"))
     (agent-workspace-open t)
     (let ((rows (agent-workspace-test-app--rows project agent-workspace-test-app--typed)))
       (should (equal (mapcar #'car rows) '("t-1" "t-2" "t-3" "t-4" "t-5" "t-6" "t-7" "t-8" "t-0")))
-      ;; Lined up: the avatar's 2 columns (or none), the type, its id.
+      ;; The avatar if there's one, the type, its id.
       (pcase-dolist (`(,id . ,row) rows)
-        (should (string-match-p (concat "\\` .. [a-z·] " id " ")
+        (should (string-match-p (concat "\\`  \\(▌A \\)?[a-z·] " id " ")
                                 (substring-no-properties row))))
-      (should (string-prefix-p " ▌A b t-1 Fix the parser" (substring-no-properties (cdr (assoc "t-1" rows)))))
+      (should (string-prefix-p "  ▌A b t-1 Fix the parser" (substring-no-properties (cdr (assoc "t-1" rows)))))
       (should (equal (mapcar (lambda (row) (agent-workspace-test-app--type-at (cdr row))) rows)
                      '(("b" error "bug") ("f" success "feature") ("t" font-lock-function-name-face "task")
                        ("c" shadow "chore") ("d" font-lock-type-face "decision")
@@ -2715,7 +2714,7 @@ title's second row starts under its title."
                        '("·" shadow "feature"))))
       ;; Without it (no Doom): a dim · each, the column kept.
       (let ((agent-workspace-issue-types nil))
-        (should (string-prefix-p " ▌A · t-1 Fix the parser"
+        (should (string-prefix-p "  ▌A · t-1 Fix the parser"
                                  (substring-no-properties (cdr (assoc "t-1" (agent-workspace-test-app--rows project agent-workspace-test-app--typed))))))))
     ;; The long title's second row, under its title.
     (let* ((lines (agent-workspace--issues-lines project (agent-workspace--issues-parse project agent-workspace-test-app--typed) 49))
@@ -2772,7 +2771,7 @@ runs: its list drawn again at once."
         (should (equal (funcall rows)
                        '("f r-1 Agent workspace: the issue list wider,"
                          "its titles on three rows at most, and"
-                         "RET opening an issue below the list, …"))))
+                         "RET opening an issue below the list, be…"))))
       (let ((agent-workspace-issues-title-rows 2))
         (should (= (length (funcall rows)) 2))
         (should (string-suffix-p "…" (cadr (funcall rows)))))
@@ -3588,15 +3587,212 @@ one column before its id; its word on hover; a type with no icon a dim ·."
         (pcase-dolist (`(,id ,icon ,face) '(("t-2" "nf-cod-sparkle" success) ("t-3" "nf-cod-checklist" font-lock-function-name-face)
                                            ("t-4" "nf-cod-tools" shadow) ("t-5" "nf-cod-law" font-lock-type-face)
                                            ("t-8" "nf-cod-bug" error) ("t-0" "nf-cod-checklist" shadow)))
-          (let ((row (cdr (assoc id rows))))
-            (should (equal (substring-no-properties row 4 5) (substring-no-properties (nerd-icons-codicon icon))))
-            (should (memq face (ensure-list (get-text-property 4 'face row))))
-            (should (string-prefix-p (concat " " id " ") (substring-no-properties row 5)))))
+          ;; Its row's first, or after its agent's avatar.
+          (let ((row (cdr (assoc id rows)))
+                (at (if (equal id "t-0") 5 2)))
+            (should (equal (substring-no-properties row at (1+ at)) (substring-no-properties (nerd-icons-codicon icon))))
+            (should (memq face (ensure-list (get-text-property at 'face row))))
+            (should (string-prefix-p (concat " " id " ") (substring-no-properties row (1+ at))))))
         (should (equal (agent-workspace-test-app--type-at (cdr (assoc "t-6" rows))) '("·" shadow "spike")))
-        (should (equal (get-text-property 4 'help-echo (cdr (assoc "t-8" rows))) "bug"))
+        (should (equal (get-text-property 2 'help-echo (cdr (assoc "t-8" rows))) "bug"))
         ;; The epic's icon, as the Beads panel's.
         (should (equal (substring-no-properties (agent-workspace-type-glyph "epic"))
                        (substring-no-properties (nerd-icons-codicon "nf-cod-milestone"))))))))
+
+;; ====== THE LIST'S COLUMNS, THE STEPS' BADGES ======
+
+(ert-deftest agent-workspace-app/a-row-starts-at-its-level ()
+  "An issue's row starts at column 2, or 4 under its epic's heading, with
+the first it has: ◆, an avatar, or its type, no blank for one it hasn't.
+Its title's other rows start under the first; in the GUI too."
+  (agent-workspace-test-app "levels"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (dolist (gui '(nil t))
+      (cl-letf (((symbol-function 'agent-workspace--graphic-p) (lambda () gui))
+                ((symbol-function 'agent-workspace--nerd) #'ignore))
+        (pcase-dolist (`(,first . ,issue) '(("◆  t " :status yours :waited "2h")
+                                            ("▌A t " :status in_progress :assignee "ada")
+                                            ("▌A t " :status closed :assignee "ada")
+                                            ("t " :status ready)
+                                            ("t " :status deferred)))
+          (dolist (deeper '(nil 2))
+            (ert-info ((format "%s, %s, %s" (plist-get issue :status) deeper gui))
+              (let* ((rows (mapcar #'substring-no-properties
+                                   (agent-workspace--issue-lines
+                                    project (append issue (list :id "p-1" :type "task"
+                                                                :title "A title long enough to need two rows here"))
+                                    40 deeper)))
+                     (start (concat (make-string (if deeper 4 2) ?\s) first "p-1 ")))
+                (should (string-prefix-p (concat start "A title") (car rows)))
+                (should (length> rows 1))
+                (dolist (row (cdr rows))
+                  (should (string-match-p (format "\\` \\{%d\\}[^ ]" (length start)) row)))))))))))
+
+(ert-deftest agent-workspace-app/two-indentations-in-every-section ()
+  "Every heading and row of every section is at column 2, or at 4, an epic's
+issue; \"… and 1 more\" at 2."
+  (agent-workspace-test-app "columns"
+    (agent-workspace-test-flows agent-workspace-test-flows--data
+      (agent-workspace-test-app--crew '("ada" "builder"))
+      (let* ((issue (lambda (id status &rest more)
+                      (append (list :id id :title (concat "Title " id) :status status :type "task") more)))
+             (epic '(:epic (:id "e-1" :title "The epic")))
+             (three (lambda (status)
+                      (list (apply issue (format "%s-1" status) status :assignee "ada" epic)
+                            (apply issue (format "%s-2" status) status epic)
+                            (funcall issue (format "%s-3" status) status :role "builder")
+                            (funcall issue (format "%s-4" status) status :automatic t))))
+             (lines (agent-workspace--issues-lines
+                     project
+                     (list :yours (list (apply issue "y-1" 'yours :step "approve" epic)
+                                        (funcall issue "y-2" 'yours :step "approve")
+                                        (funcall issue "y-3" 'yours :step 'human))
+                           :doing (funcall three 'in_progress) :ready (funcall three 'ready)
+                           :blocked (funcall three 'blocked)
+                           :deferred (list (funcall issue "d-1" 'deferred))
+                           :done (cl-loop for n from 1 to 9 collect
+                                          (funcall issue (format "c-%d" n) 'closed :assignee (and (= n 1) "ada"))))
+                     60))
+             (under nil)
+             (columns nil))
+        (dolist (line lines)
+          (let ((column (string-match "[^ ]" line)))
+            (cond ((or (null column) (get-text-property 0 'agent-workspace-section line)) (setq under nil))
+                  ((string-search "◆" line) (push (list 'yours under column) columns))
+                  ((get-text-property 0 'agent-workspace-issue line) (push (list 'issue under column) columns))
+                  ((string-match-p "\\` +\\(e e-1\\|no epic\\) " line) (setq under 'epic) (push (list 'epic nil column) columns))
+                  ;; A badge, its left edge a blank before its name.
+                  ((string-match-p "\\` +\\(approve\\|to do\\)  [0-9]" line)
+                   (setq under nil)
+                   (push (list 'badge nil (text-property-not-all 0 (length line) 'face nil line)) columns))
+                  (t (setq under nil) (push (list 'other nil column) columns)))))
+        (should (equal (sort (mapcar #'prin1-to-string (seq-uniq columns)) #'string<)
+                       '("(badge nil 2)" "(epic nil 2)" "(issue epic 4)" "(issue nil 2)" "(other nil 2)"
+                         "(yours epic 4)" "(yours nil 2)")))
+        (should (member "  … and 1 more" (agent-workspace-test-app--text lines)))))))
+
+(defun agent-workspace-test-app--badges (project steps)
+  "The badges in PROJECT's list of an issue at each of STEPS (`human': none).
+Each (NAME COUNT-S-COLOUR NAME-S-FACE)."
+  (cl-loop for line in (agent-workspace--issues-lines
+                        project (list :yours (cl-loop for step in steps collect
+                                                      (list :id "p-1" :title "Title" :status 'yours :step step :type "task")))
+                        60)
+           when (string-match "\\`   \\([a-z ]+?\\)  \\([0-9]+\\)\\'" line)
+           collect (list (match-string-no-properties 1 line)
+                         (plist-get (get-text-property (match-beginning 2) 'face line) :foreground)
+                         (get-text-property (match-beginning 1) 'face line))))
+
+(defmacro agent-workspace-test-app--colours (background text &rest body)
+  "BODY with the default face BACKGROUND and TEXT, and the badges' faces set.
+Yellow, orange, violet, green and teal: doom-one's.  Colours as they are:
+batch Emacs takes the nearest of 8."
+  (declare (indent 2))
+  `(cl-letf (((symbol-function 'color-name-to-rgb)
+              (lambda (colour &rest _) (mapcar (lambda (part) (/ part 65535.0)) (color-values-from-color-spec colour))))
+             ((symbol-function 'agent-ui-background) (lambda () ,background))
+             ((symbol-function 'agent-ui-color)
+              (lambda (face)
+                (pcase face
+                  ('agent-workspace-step-yellow "#ECBE7B") ('agent-workspace-step-orange "#da8548")
+                  ('agent-workspace-step-violet "#a9a1e1") ('agent-workspace-step-green "#98be65")
+                  ('agent-workspace-step-to-do "#4db5bd") (_ ,text)))))
+     ,@body))
+
+(ert-deftest agent-workspace-app/the-steps-badges ()
+  "Each step's name is a badge in its colour, by its place in the flows
+whichever have issues; the fifth has the first's again; to do teal.  Bold
+on a tint of it over the buffer's own background, the blanks beside it in
+the badge; the count in the colour, no tint."
+  (agent-workspace-test-app "badges"
+    (cl-letf (((symbol-function 'agent-workspace--flow-yours-order) (lambda (_) '("one" "two" "three" "four" "five"))))
+      (agent-workspace-test-app--colours "#282c34" "#bbc2cf"
+        (let ((colours '(("one" . "#ECBE7B") ("two" . "#da8548") ("three" . "#a9a1e1") ("four" . "#98be65")
+                         ("five" . "#ECBE7B") ("to do" . "#4db5bd")))
+              (drawn (lambda (&rest steps)
+                       (mapcar (lambda (badge) (cons (car badge) (cadr badge)))
+                               (agent-workspace-test-app--badges project steps)))))
+          (should (equal (funcall drawn "five" 'human "four" "three" "two" "one") colours))
+          (should (equal (funcall drawn "three" 'human) (list (nth 2 colours) (nth 5 colours))))
+          (should (equal (funcall drawn "two") (list (nth 1 colours)))))
+        (let ((line (agent-workspace--step-badge "open" 'agent-workspace-step-yellow 12)))
+          (should (equal (substring-no-properties line) " open  12"))
+          (dolist (at '(0 1 5))
+            (should (equal (get-text-property at 'face line)
+                           '(:foreground "#ECBE7B" :background "#574f45" :weight bold))))
+          (should (equal (get-text-property 6 'face line) '(:foreground "#ECBE7B"))))
+        ;; A buffer with a background of its own (solaire-mode's).
+        (with-temp-buffer
+          (setq-local face-remapping-alist '((default (:background "#21242b") default)))
+          (should (equal (plist-get (get-text-property 0 'face (agent-workspace--step-badge
+                                                                "open" 'agent-workspace-step-yellow 1))
+                                    :background)
+                         "#52493e")))
+        ;; Few colours: no tint.
+        (cl-letf (((symbol-function 'display-color-cells) (lambda (&rest _) 256)))
+          (should (equal (get-text-property 1 'face (agent-workspace--step-badge "open" 'agent-workspace-step-yellow 1))
+                         '(:foreground "#ECBE7B" :weight bold))))))))
+
+(ert-deftest agent-workspace-app/a-badge-readable-in-a-light-theme ()
+  "In a light theme, a colour too near its tint is darkened until its text
+can be read; one that can be isn't changed."
+  (agent-workspace-test-app--colours "#fafafa" "#383a42"
+    (dolist (face (cons 'agent-workspace-step-to-do agent-workspace--step-faces))
+      (let* ((line (agent-workspace--step-badge "open" face 1))
+             (look (get-text-property 1 'face line)))
+        (should (>= (agent-workspace--contrast (plist-get look :foreground) (plist-get look :background)) 4.5))
+        (should-not (equal (plist-get look :foreground) "#383a42"))))
+    (should (equal (agent-workspace--readable "#383a42" "#fafafa") "#383a42"))))
+
+(ert-deftest agent-workspace-app/a-badge-s-image ()
+  "In the GUI a badge is an image as wide as its text's columns, its corners
+rounded, its text under it; its count is text."
+  (cl-letf (((symbol-function 'agent-workspace--graphic-p) #'always)
+            ((symbol-function 'image-type-available-p) #'always)
+            ((symbol-function 'frame-char-width) (lambda (&rest _) 8))
+            ((symbol-function 'frame-char-height) (lambda (&rest _) 17))
+            ((symbol-function 'agent-ui-svg-image) #'identity))
+    (agent-workspace-test-app--colours "#282c34" "#bbc2cf"
+      (let* ((line (agent-workspace--step-badge "to do" 'agent-workspace-step-to-do 3))
+             (svg (get-text-property 0 'display line))
+             (box (car (dom-by-tag svg 'rect))))
+        (should (equal (substring-no-properties line) " to do  3"))
+        (should (= (dom-attr svg 'width) (dom-attr box 'width) 56))
+        (should (= (dom-attr box 'x) 0))
+        (should (> (dom-attr box 'rx) 0))
+        (should (equal (dom-text (car (dom-by-tag svg 'text))) "to do"))
+        (should (eq (get-text-property 6 'display line) svg))
+        (should-not (get-text-property 7 'display line))))))
+
+(ert-deftest agent-workspace-app/the-badges-in-a-new-theme-s-colours ()
+  "A theme enabled or disabled: the open list is drawn again, once, in its
+colours."
+  (agent-workspace-test-app "theme"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (agent-workspace-open t)
+    (custom-declare-theme 'agent-workspace-test-theme nil)
+    (custom-theme-set-faces 'agent-workspace-test-theme '(agent-workspace-step-to-do ((t :foreground "#ffeedd"))))
+    (with-current-buffer (agent-workspace--issues-buffer project)
+      (setq agent-workspace--issues-data '(:yours ((:id "p-1" :title "Title" :status yours :step human :type "task"))))
+      (agent-workspace--issues-redraw project)
+      (let ((colour (lambda ()
+                      (goto-char (point-min))
+                      (search-forward "to do")
+                      (plist-get (get-text-property (1- (point)) 'face) :foreground)))
+            (draws 0)
+            (redraw (symbol-function 'agent-workspace--issues-redraw)))
+        (should-not (equal (funcall colour) "#ffeedd"))
+        (unwind-protect
+            (cl-letf (((symbol-function 'agent-workspace--issues-redraw)
+                       (lambda (project) (cl-incf draws) (funcall redraw project))))
+              (enable-theme 'agent-workspace-test-theme)
+              (run-hook-with-args 'enable-theme-functions 'user)
+              (agent-workspace-test-app--timers)
+              (should (equal (funcall colour) "#ffeedd"))
+              (should (= draws 1)))
+          (disable-theme 'agent-workspace-test-theme))
+        (agent-workspace-test-app--timers)
+        (should-not (equal (funcall colour) "#ffeedd"))))))
 
 (ert-deftest agent-workspace-app/drawn-for-its-own-frame ()
   "A GUI frame and a terminal one on one Emacs: the app is drawn for the
@@ -3614,8 +3810,8 @@ terminal (doom-pbk.81)."
            (type-at (lambda (id)
                       (with-current-buffer issues
                         (agent-workspace--issues-goto-id id)
-                        (buffer-substring-no-properties (+ (line-beginning-position) 4)
-                                                        (+ (line-beginning-position) 5))))))
+                        (buffer-substring-no-properties (+ (line-beginning-position) 2)
+                                                        (+ (line-beginning-position) 3))))))
       (with-current-buffer issues
         (setq agent-workspace--issues-data (agent-workspace--issues-parse project agent-workspace-test-app--typed)))
       ;; The issue list's window in a GUI frame, the selected one a terminal.
@@ -3742,8 +3938,7 @@ nothing ready.")
 (ert-deftest agent-workspace-app/the-issues-by-epic ()
   "READY's role groups split by epic: each epic's heading (its icon, the
 epic type's; its id; its title; how many of its issues the group has), its
-issues under it 2 columns further in (their type column, their wrapped
-second row too); epics by their first issue (a P1 brings one up), issues by
+issues under it 2 columns further in (their wrapped second row too); epics by their first issue (a P1 brings one up), issues by
 priority; a subtask under its nearest epic; none open, under \"no epic\",
 last; a group with no epic as it was; an epic with nothing ready not shown.
 IN PROGRESS and BLOCKED split so too (the-issues-blocked-by-role-and-epic),
@@ -3757,29 +3952,29 @@ DONE TODAY not.  A narrow list cuts an epic's title with …."
       (should (equal (seq-take (member " ▾ READY (8)" text) 18)
                      '(" ▾ READY (8)"
                        "  ⚙ builders  6"
-                       "    e e-2 Modules: each one used 1"
-                       "      f b-2 Sparkles P1"
-                       "    e e-1 Agent workspace: enhancements 3"
-                       "      b b-1 A bug, a title long enough to need"
-                       "            two rows under its epic"
-                       "      t b-4 A subtask"
-                       "      t b-3 Later"
-                       "    no epic 2"
-                       "      b b-5 Loose"
-                       "      b b-6 Its epic closed"
+                       "  e e-2 Modules: each one used 1"
+                       "    f b-2 Sparkles P1"
+                       "  e e-1 Agent workspace: enhancements 3"
+                       "    b b-1 A bug, a title long enough to need two"
+                       "          rows under its epic"
+                       "    t b-4 A subtask"
+                       "    t b-3 Later"
+                       "  no epic 2"
+                       "    b b-5 Loose"
+                       "    b b-6 Its epic closed"
                        "  ⌕ investigators  1"
-                       "    e e-3 Investigations 1"
-                       "      t i-1 Why"
+                       "  e e-3 Investigations 1"
+                       "    t i-1 Why"
                        "  no role  1"
-                       "    c a-1 Docs"
+                       "  c a-1 Docs"
                        "")))
       (should (equal (seq-take text 5)
-                     '(" ▾ IN PROGRESS (1)" "  ⚙ builders  1" "    e e-1 Agent workspace: enhancements 1"
-                       "   ▌A t w-1 On it" "")))
+                     '(" ▾ IN PROGRESS (1)" "  ⚙ builders  1" "  e e-1 Agent workspace: enhancements 1"
+                       "    ▌A t w-1 On it" "")))
       (should (equal (seq-take (member " ▾ BLOCKED (1)" text) 5)
-                     '(" ▾ BLOCKED (1)" "  no role  1" "    e e-4 Nothing ready in it 1" "      t x-1 Waits b-1" "")))
-      ;; DONE TODAY as it was: no epic's heading, the type at column 4.
-      (should (member " ▌A t d-1 Set up ada" (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
+                     '(" ▾ BLOCKED (1)" "  no role  1" "  e e-4 Nothing ready in it 1" "    t x-1 Waits b-1" "")))
+      ;; DONE TODAY as it was: no epic's heading.
+      (should (member "  ▌A t d-1 Set up ada" (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
       ;; A heading carries its epic and its role; the type's look, the epic's.
       (let ((heading (seq-find (lambda (line) (string-search "e-1 Agent" line)) lines)))
         (should (equal (get-text-property 0 'agent-workspace-epic heading) '(:id "e-1" :title "Agent workspace: enhancements")))
@@ -3789,7 +3984,7 @@ DONE TODAY not.  A narrow list cuts an epic's title with …."
       ;; Narrow: the epic's title cut with ….
       (let ((narrow (agent-workspace-test-app--text (agent-workspace--issues-lines project data 34))))
         ;; A column between it and its count (doom-pbk.84).
-        (should (member "    e e-1 Agent workspace: e… 3" narrow))
+        (should (member "  e e-1 Agent workspace: enh… 3" narrow))
         (should (member "  ⚙ builders  6" narrow))))))
 
 (defconst agent-workspace-test-app--blocked
@@ -3835,28 +4030,28 @@ an epic, its agent's avatar and what blocks it as before."
                                (seq-take text 9))
                        '(" ▾ IN PROGRESS (3)"
                          "  ⚙ builders  2"
-                         "    e e-1 The parser 1"
-                         "   ▌A t w-3 Its tokens"
-                         "    no epic 1"
-                         "      t w-2 Its tables zoe"
+                         "  e e-1 The parser 1"
+                         "    ▌A t w-3 Its tokens"
+                         "  no epic 1"
+                         "    t w-2 Its tables zoe"
                          "  ◎ reviewers  1"
-                         " ▌R t w-1 Its errors"
+                         "  ▌R t w-1 Its errors"
                          "")))
         (should (equal (seq-take (member " ▾ BLOCKED (6)" text) 15)
                        '(" ▾ BLOCKED (6)"
                          "  ⚙ builders  4"
-                         "    e e-1 The parser 2"
-                         "      t x-4 Its nodes w-3"
-                         "      t x-6 Its leaves x-4"
-                         "    e e-2 The lexer 1"
-                         "      t x-5 Its states x-4"
-                         "    no epic 1"
-                         "      b x-3 Loose w-2"
+                         "  e e-1 The parser 2"
+                         "    t x-4 Its nodes w-3"
+                         "    t x-6 Its leaves x-4"
+                         "  e e-2 The lexer 1"
+                         "    t x-5 Its states x-4"
+                         "  no epic 1"
+                         "    b x-3 Loose w-2"
                          "  ◎ reviewers  1"
-                         "    e e-1 The parser 1"
-                         "      t x-2 Read it w-3"
+                         "  e e-1 The parser 1"
+                         "    t x-2 Read it w-3"
                          "  no role  1"
-                         "    t x-1 Release r-1"
+                         "  t x-1 Release r-1"
                          "")))
         (should (eq (get-text-property 0 'agent-workspace-agent
                                        (seq-find (lambda (line) (string-search "w-3 Its" line)) lines))
@@ -4033,25 +4228,25 @@ title whole (doom-pbk.200)."
       (should (equal (seq-take (member " ▾ READY (8)" text) 16)
                      '(" ▾ READY (8)"
                        "  ⚙ builders  8"
-                       "    e e-1 Agent workspace: enhancements 3"
-                       "      b b-1 a bug, a title long enough to need"
-                       "            two rows"
-                       "      t b-2 a subtask"
-                       "      t b-3 Agent workspace:"
-                       "    e e-2 Modules: each one used 1"
-                       "      t b-4 Agent workspace: another epic's"
-                       "    e e-3 A lead of thirty-one characters: x 1"
-                       "      t b-5 A lead of thirty-one characters: y"
-                       "    no epic 3"
-                       "      t b-6 Agent workspace: no epic"
-                       "      t b-7 its keys"
-                       "      t b-8 Lost: its epic not fetched"
+                       "  e e-1 Agent workspace: enhancements 3"
+                       "    b b-1 a bug, a title long enough to need two"
+                       "          rows"
+                       "    t b-2 a subtask"
+                       "    t b-3 Agent workspace:"
+                       "  e e-2 Modules: each one used 1"
+                       "    t b-4 Agent workspace: another epic's"
+                       "  e e-3 A lead of thirty-one characters: x 1"
+                       "    t b-5 A lead of thirty-one characters: y"
+                       "  no epic 3"
+                       "    t b-6 Agent workspace: no epic"
+                       "    t b-7 its keys"
+                       "    t b-8 Lost: its epic not fetched"
                        "")))
-      (should (member "   ▌A t w-1 on it" text))
-      (should (member "      t x-1 waits b-1" text))
+      (should (member "    ▌A t w-1 on it" text))
+      (should (member "    t x-1 waits b-1" text))
       (let ((done (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
-        (should (member " ▌A t d-1 set up ada" done))
-        (should (member " ▌A e e-0 Docs: the app ada" done)))
+        (should (member "  ▌A t d-1 set up ada" done))
+        (should (member "  ▌A e e-0 Docs: the app ada" done)))
       ;; Only drawn so: the issue keeps its title, given to an agent whole.
       (let ((row (seq-find (lambda (line) (string-search "b-1 a bug" line)) lines)))
         (should (equal (plist-get (get-text-property 0 'agent-workspace-issue row) :title)
@@ -4098,16 +4293,16 @@ full. A long title's second row starts under its title, as before."
     (let* ((lines (agent-workspace--issues-lines project (agent-workspace-test-app--prefixed project) 49))
            (text (agent-workspace-test-app--text lines))
            (done (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
-      (should (member "   ▌A t pbk.196 on it" text))
+      (should (member "    ▌A t pbk.196 on it" text))
       (should (equal (seq-take (member " ▾ READY (2)" text) 6)
                      '(" ▾ READY (2)"
                        "  ⚙ builders  2"
-                       "    e pbk Agent workspace: enhancements 1"
-                       "      b pbk.199 next"
-                       "    no epic 1"
-                       "      t other-x1 Imported")))
-      (should (member "    t qkl4 Waits pbk.199 other-x1" text))
-      (should (member " ▌A t raf2.1 Set up ada" done))
+                       "  e pbk Agent workspace: enhancements 1"
+                       "    b pbk.199 next"
+                       "  no epic 1"
+                       "    t other-x1 Imported")))
+      (should (member "  t qkl4 Waits pbk.199 other-x1" text))
+      (should (member "  ▌A t raf2.1 Set up ada" done))
       (should-not (seq-some (lambda (line) (string-search "doom-" line)) text))
       ;; The full id on hover, and what a click does; the row's issue, its
       ;; epic, theirs.
@@ -4132,9 +4327,9 @@ full. A long title's second row starts under its title, as before."
                                                          49)
                           (agent-workspace--issues-lines project (agent-workspace-test-app--prefixed project "") 49)))
         (let ((text (agent-workspace-test-app--text full)))
-          (should (member "   ▌A t doom-pbk.196 on it" text))
-          (should (member "    e doom-pbk Agent workspace: enhancements 1" text))
-          (should (member "    t doom-qkl4 Waits doom-pbk.199 other-x1" text)))))
+          (should (member "    ▌A t doom-pbk.196 on it" text))
+          (should (member "  e doom-pbk Agent workspace: enhancements 1" text))
+          (should (member "  t doom-qkl4 Waits doom-pbk.199 other-x1" text)))))
     ;; A second row under its title, the id shorter.
     (let* ((issues (list :all (agent-workspace-test-app--bd-json
                                '(:id "doom-a1b" :title "A title long enough to need a second row here, wrapped"
