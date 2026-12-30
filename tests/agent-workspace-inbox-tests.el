@@ -851,6 +851,27 @@ stays queued; in E, s does the same."
         (should (eq (key-binding "s") #'agent-workspace-inbox-view-steer))
         (should (string-search "s steer" (agent-workspace--inbox-view-header)))))))
 
+(ert-deftest agent-workspace-inbox/a-click-on-a-button-leaves-no-region ()
+  "A click on a button of the feed (`agent-workspace--inbox-button'), the
+mark left active there by its press: the region dropped before it acts.
+RET leaves a region alone."
+  (let ((active nil)
+        (transient-mark-mode t))
+    (with-temp-buffer
+      (insert "an event\n" (agent-workspace--inbox-button "Drop" (lambda () (push mark-active active))))
+      (goto-char (1- (point-max)))
+      (save-window-excursion
+        (set-window-buffer nil (current-buffer))
+        (let ((map (get-text-property (point) 'keymap)))
+          (push-mark (point) t t)
+          (call-interactively (lookup-key map (kbd "RET")))
+          (should (equal active '(t)))
+          (should (region-active-p))
+          (call-interactively (lookup-key map [mouse-1]) nil
+                              (vector (list 'mouse-1 (list (selected-window) (point) '(0 . 0) 0))))
+          (should (equal active '(nil t)))
+          (should-not mark-active))))))
+
 (provide 'agent-workspace-inbox-tests)
 
 ;;; agent-workspace-inbox-tests.el ends here

@@ -324,6 +324,81 @@ alone, its summary after it; drawn in a terminal at most 80 columns wide."
             (should (string-search "bd didn't answer: bd show e-1"
                                    (agent-workspace--reader-text project "e-1" '(:issue error) 80 nil)))))))))
 
+(defmacro agent-workspace-test-reader--shown (sections &rest body)
+  "BODY in a reader in the selected window, showing the issue p-1.
+Drawn as SECTIONS, a form giving ((SECTION . TEXT)...), read at each
+drawing."
+  (declare (indent 1))
+  `(cl-letf (((symbol-function 'agent-workspace--reader-text)
+              (lambda (&rest _)
+                (mapconcat (pcase-lambda (`(,section . ,text))
+                             (if section (propertize text 'agent-workspace-reader-section section) text))
+                           ,sections "")))
+             ((symbol-function 'agent-workspace--reader-prefix) (lambda (&rest _) "p-"))
+             (transient-mark-mode t))
+     (with-temp-buffer
+       (agent-workspace-reader-mode)
+       (setq agent-workspace--reader-project "/p/" agent-workspace--reader-id "p-1")
+       (save-window-excursion
+         (set-window-buffer nil (current-buffer))
+         (agent-workspace--reader-draw (current-buffer))
+         ,@body))))
+
+(ert-deftest agent-workspace-issues-reader/a-click-on-a-link-leaves-no-region ()
+  "A click on a link, the mark left active there by its press (as Emacs's
+`mouse-drag-region' and Evil's leave it): the region dropped before it's
+followed.  RET on it leaves a region alone."
+  (agent-workspace-test-reader--shown '((nil . "The title\n") (description . "Description\nAfter p-2.\n"))
+    (let ((active nil))
+      (cl-letf (((symbol-function 'agent-workspace--reader-visit)
+                 (lambda (id) (push (cons id mark-active) active))))
+        (goto-char (point-min))
+        (search-forward "p-2")
+        (goto-char (match-beginning 0))
+        (push-mark (point) t t)
+        (agent-workspace-reader-follow)
+        (should (equal active '(("p-2" . t))))
+        (should (region-active-p))
+        (call-interactively (lookup-key (get-text-property (point) 'keymap) [mouse-1]) nil
+                            (vector (list 'mouse-1 (list (selected-window) (point) '(0 . 0) 0))))
+        (should (equal (car active) '("p-2")))
+        (should-not mark-active)))))
+
+(ert-deftest agent-workspace-issues-reader/a-region-through-a-redraw ()
+  "The issue drawn again with an active region: kept, its mark on the same
+line of its section, whatever grew above it, or above the first section;
+its section gone, or another issue drawn, dropped, not left from the
+reader's top."
+  (let ((sections '((nil . "The title\n") (flow . "Flow\nbuild\n") (story . "Story\nfiled\nclaimed\n"))))
+    (agent-workspace-test-reader--shown sections
+      (cl-flet ((region (from to)
+                  (goto-char (point-min))
+                  (search-forward from)
+                  (push-mark (match-beginning 0) t t)
+                  (goto-char (point-min))
+                  (search-forward to)
+                  (set-window-point nil (point))
+                  (should (region-active-p)))
+                (text () (buffer-substring-no-properties (region-beginning) (region-end))))
+        (region "filed" "claimed")
+        (setf (alist-get 'flow sections) "Flow\nbuild\nreview\n")
+        (agent-workspace--reader-draw (current-buffer))
+        (should mark-active)
+        (should-not deactivate-mark)
+        (should (equal (text) "filed\nclaimed"))
+        (region "title" "Flow")
+        (agent-workspace--reader-draw (current-buffer))
+        (should mark-active)
+        (should (equal (text) "title\nFlow"))
+        (region "review" "claimed")
+        (setq sections (assq-delete-all 'flow (copy-sequence sections)))
+        (agent-workspace--reader-draw (current-buffer))
+        (should-not mark-active)
+        (region "filed" "claimed")
+        (setq agent-workspace--reader-id "p-3")
+        (agent-workspace--reader-draw (current-buffer))
+        (should-not mark-active)))))
+
 (provide 'agent-workspace-issues-reader-tests)
 
 ;;; agent-workspace-issues-reader-tests.el ends here

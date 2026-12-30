@@ -1042,6 +1042,52 @@ start on a line folded away, on the nearest one after it."
       (should (string-search "note 05" (car (agent-workspace-test-room--line window 'start))))
       (should (string-search "note 30" (car (agent-workspace-test-room--line window 'point)))))))
 
+(ert-deftest agent-workspace-room/a-region-through-a-redraw ()
+  "The feed drawn again with an active region: kept, its mark on the same
+text in its entry, or at the feed's end; the mark's entry gone (filtered
+out), dropped, not left from the top of the feed, as a command would, for
+Evil to leave its visual state."
+  (agent-workspace-test-room "region"
+    (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-test-room--open project)
+    (agent-workspace-test-room--notes project 1 30)
+    (let ((window (agent-workspace-test-room--window project))
+          (transient-mark-mode t)
+          (commands nil))
+      (with-selected-window window
+        (add-hook 'deactivate-mark-hook (lambda () (push this-command commands)) nil t)
+        (cl-flet ((region (mark)
+                    (goto-char (point-min))
+                    (search-forward "note 20")
+                    (push-mark mark t t)
+                    ;; The notes posted asked for it.
+                    (setq deactivate-mark nil)
+                    (should (region-active-p)))
+                  (at (text)
+                    (save-excursion (goto-char (point-min)) (search-forward text) (match-beginning 0))))
+          (region (at "note 10"))
+          ;; The oldest gone: positions shift.
+          (setq agent-workspace--room-entries (nthcdr 5 agent-workspace--room-entries))
+          (agent-workspace--room-redraw project)
+          (should mark-active)
+          (should-not deactivate-mark)
+          (should (= (mark) (at "note 10")))
+          (should (= (point) (+ (at "note 20") (length "note 20"))))
+          (region (point-max))
+          (agent-workspace--room-redraw project)
+          (should mark-active)
+          (should (= (mark) (point-max)))
+          (should-not commands)
+          (region (at "note 10"))
+          (setq agent-workspace--room-entries
+                (seq-remove (lambda (entry) (string-search "note 10" (plist-get entry :text)))
+                            agent-workspace--room-entries))
+          (let ((this-command nil))
+            (agent-workspace--room-redraw project))
+          (should-not mark-active)
+          (should (= (length commands) 1))
+          (should (car commands)))))))
+
 ;; ====== THE COMPOSE LINE ======
 
 (ert-deftest agent-workspace-room/who-a-message-goes-to ()

@@ -624,7 +624,8 @@ under the first, once unfolded."
 Each window showing it: its cursor on the last line, it follows the end;
 else it stays where it was, its start and its cursor on the same lines,
 kept by their entries (positions shift: the oldest entries dropped, a
-thread folded, a hand's buttons gone)."
+thread folded, a hand's buttons gone).  The region kept so too, or
+dropped, its mark's entry gone."
   (when-let* ((buffer (seq-find (lambda (buffer) (eq (buffer-local-value 'major-mode buffer) 'agent-workspace-room-mode))
                                 (agent-workspace--app-buffers project))))
     (with-current-buffer buffer
@@ -639,6 +640,10 @@ thread folded, a hand's buttons gone)."
                                        (agent-workspace--room-mark (window-start window))
                                        (agent-workspace--room-mark (window-point window))))
                                windows))
+               (mark (and (mark t) (agent-workspace--room-mark (mark t))))
+               (mark-last (eql (mark t) (point-max)))
+               ;; Drawn from a timer: the region not deactivated after.
+               (deactivate-mark nil)
                (drawn (make-hash-table :test #'eq))
                (inhibit-read-only t)
                (width (agent-workspace--room-width project windows)))
@@ -662,6 +667,8 @@ thread folded, a hand's buttons gone)."
                     (put-text-property start (point) 'agent-workspace-entry entry)
                     (puthash entry (cons start (point)) drawn))))))
           (setq agent-workspace--room-drawn agent-workspace--room-entries)
+          (agent-workspace--put-mark (cond (mark-last (point-max))
+                                           ((gethash (car mark) drawn) (agent-workspace--room-find mark drawn))))
           (pcase-dolist (`(,window ,following ,start ,point) places)
             (if following
                 (progn

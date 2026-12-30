@@ -1157,13 +1157,17 @@ Past its section's end: its last line.  Its section gone: the start."
   "BUFFER's issue drawn (the reader's), from what's fetched of it.
 The cursor and the window's start kept on the line of the section they
 were on for the same issue drawn again, whatever grew above it (its flow,
-a step more); another, at its start."
+a step more); another, at its start.  The region kept so too, or dropped,
+its mark's section gone or another issue drawn."
   (with-current-buffer buffer
     (agent-workspace--in-drawing-frame
       (let* ((window (get-buffer-window buffer t))
              (same (equal agent-workspace--reader-drawn agent-workspace--reader-id))
              (point (and same (agent-workspace--reader-spot (if window (window-point window) (point)))))
              (start (and same window (agent-workspace--reader-spot (window-start window))))
+             (mark (and same (mark t) (agent-workspace--reader-spot (mark t))))
+             ;; Drawn from a timer: the region not deactivated after.
+             (deactivate-mark nil)
              (inhibit-read-only t))
         (erase-buffer)
         (when agent-workspace--reader-id
@@ -1173,6 +1177,11 @@ a step more); another, at its start."
           (agent-workspace--reader-linkify (agent-workspace--reader-prefix agent-workspace--reader-project
                                                                            agent-workspace--reader-id)))
         (setq agent-workspace--reader-drawn agent-workspace--reader-id)
+        (agent-workspace--put-mark
+         (and mark
+              (or (not (car mark))
+                  (text-property-any (point-min) (point-max) 'agent-workspace-reader-section (car mark)))
+              (agent-workspace--reader-spot-position mark)))
         (goto-char (if same (agent-workspace--reader-spot-position point) (point-min)))
         (when window
           (set-window-start window (if same (agent-workspace--reader-spot-position start) (point-min)) t)
@@ -1598,9 +1607,10 @@ line, a URL the browser."
          (user-error "No link here: RET follows an issue's id, a commit, a file or a URL")))))
 
 (defun agent-workspace-reader-click (event)
-  "A click on a link in the reader (EVENT): it followed."
+  "A click on a link in the reader (EVENT): it followed, no region left."
   (interactive "e")
   (mouse-set-point event)
+  (agent-workspace--click-drop-region event)
   (with-current-buffer (window-buffer (posn-window (event-end event)))
     (agent-workspace-reader-follow)))
 

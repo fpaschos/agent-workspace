@@ -200,6 +200,36 @@ Its role files checked once a second at most meanwhile
            (progn ,@body)
          (with-selected-frame frame ,@body)))))
 
+(defun agent-workspace--click-drop-region (event)
+  "The region that EVENT's press left dropped, in the buffer clicked.
+EVENT a click (mouse-1): its press (down-mouse-1) is Emacs's
+`mouse-drag-region', or Evil's, which leaves an active mark there.  Not
+bound in a button's keymap instead: Evil's binding wins over it."
+  (with-current-buffer (window-buffer (posn-window (event-end event)))
+    (deactivate-mark)))
+
+(defun agent-workspace--click-command (press)
+  "A command for a click on a button: PRESS called, no region left.
+The region is dropped first (`agent-workspace--click-drop-region'), as
+PRESS may draw the button's buffer again."
+  (lambda (event)
+    (interactive "e")
+    (agent-workspace--click-drop-region event)
+    (funcall press)))
+
+(defun agent-workspace--put-mark (at)
+  "The mark put at AT, its place in the current buffer drawn again.
+A region active stays so.  AT nil, its place gone: the region dropped,
+as erasing the buffer left the mark at its top."
+  (cond ((not (mark t)))
+        (at (set-marker (mark-marker) at))
+        ;; Its text, now from the top, not in the primary selection.  A
+        ;; command named: Evil leaves its visual state only for one, and a
+        ;; timer has none.
+        (t (let ((select-active-regions nil)
+                 (this-command (or this-command 'agent-workspace--put-mark)))
+             (deactivate-mark)))))
+
 (defvar agent-workspace--nerd-font 'unknown
   "Whether the nerd icons' font is installed:
 t, nil, or `unknown' (not looked for yet).")

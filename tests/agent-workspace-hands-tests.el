@@ -810,6 +810,49 @@ a prompt), its options still there; answered, it works."
                                                                    (agent-workspace-test-hands--prompts "ada")))))
       (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk))))))))
 
+(ert-deftest agent-workspace-hands/a-click-leaves-no-region ()
+  "A click on a hand's button in the feed, the mark left active there by its
+press (as Emacs's `mouse-drag-region' and Evil's leave it): the region
+dropped, then its answer given.  RET leaves a region alone; so does a
+click on the button in a header line, whose press leaves no mark."
+  (agent-workspace-test-hands "click"
+    (agent-workspace-send ada "permission please" :submit t)
+    (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state ada) 'hand))))
+    (let ((label (car (car (agent-workspace-hand-options ada))))
+          (answer (symbol-function 'agent-workspace-hand-answer))
+          (transient-mark-mode t)
+          (agent-workspace--activity-pane-shown t)
+          (active nil))
+      ;; A wait gives the batch frame its own size back.
+      (agent-workspace-test-frame-size 220 40)
+      (agent-workspace-layout (agent-workspace--app project))
+      (agent-workspace--activity-pane-open (agent-workspace--app project))
+      (with-selected-window (get-buffer-window (agent-workspace--room-buffer project))
+        (cl-letf (((symbol-function 'agent-workspace-hand-answer)
+                   (lambda (&rest _) (push mark-active active))))
+          (goto-char (point-min))
+          (search-forward (concat "[" label "]"))
+          (goto-char (1+ (match-beginning 0)))
+          (let ((map (get-text-property (point) 'keymap))
+                (click (vector (list 'mouse-1 (list (selected-window) (point) '(0 . 0) 0)))))
+            (push-mark (point) t t)
+            (call-interactively (lookup-key map (kbd "RET")))
+            (call-interactively (lookup-key map [header-line mouse-1]))
+            (should (equal active '(t t)))
+            (should (region-active-p))
+            (call-interactively (lookup-key map [mouse-1]) nil click)
+            (should (equal active '(nil t t)))
+            (should-not mark-active)
+            ;; For real: the feed drawn again, the button gone.
+            (push-mark (point) t t)
+            (fset 'agent-workspace-hand-answer answer)
+            (call-interactively (lookup-key map [mouse-1]) nil click)
+            (should-not mark-active))))
+      (should (agent-workspace-test-hands--wait
+               (lambda () (string-search (format "→ %s (you)" label) (agent-workspace-test-hands--feed project)))))
+      (with-current-buffer (agent-workspace--room-buffer project)
+        (should-not mark-active)))))
+
 (provide 'agent-workspace-hands-tests)
 
 ;;; agent-workspace-hands-tests.el ends here

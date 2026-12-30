@@ -68,6 +68,7 @@
 (require 'agent-workspace-app)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--click-command "agent-workspace-app-look")
 (declare-function agent-workspace--glyph-figure "agent-workspace-app-look")
 (declare-function agent-workspace--percent-escaped "agent-workspace-app-look")
 (declare-function agent-workspace--room-buffer "agent-workspace-room")
@@ -865,7 +866,7 @@ its buttons' line (a message waiting for your OK: messages.el).")
                 'mouse-face 'highlight
                 'help-echo label
                 'keymap (let ((map (make-sparse-keymap)))
-                          (define-key map [mouse-1] command)
+                          (define-key map [mouse-1] (agent-workspace--click-command press))
                           (define-key map (kbd "RET") command)
                           (define-key map [return] command)
                           map))))
