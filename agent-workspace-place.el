@@ -262,6 +262,14 @@ is \"cd /srv/demo/src\"."
         (apply #'concat (nreverse (cons (substring text from) parts))))
     text))
 
+(defun agent-workspace-place-text (agent text)
+  "TEXT with each folder here as the one there, where AGENT's session runs.
+As in the messages it's sent: with ~/demo there /srv/demo, \"see ~/demo/a.el\"
+is \"see /srv/demo/a.el\".  TEXT as it is for one that runs here."
+  (let ((buffer (agent-workspace-agent-buffer agent)))
+    (agent-workspace--place-text
+     (and (buffer-live-p buffer) (buffer-local-value 'agent-workspace--session-place buffer)) text)))
+
 (defun agent-workspace--place-path (place path)
   "PATH, a full path here, as it is in PLACE.
 \"/x/demo/src/\" is \"/srv/demo/src/\"; one in none of its folders is the

@@ -386,6 +386,17 @@ longest first; quoted as it was."
     (let ((place `(:folders ((,home . "/home/me")))))
       (should (equal (agent-workspace--place-text place "~/a, a~/b, ~x") "/home/me/a, a~/b, ~x")))))
 
+(ert-deftest agent-workspace-place/paths-in-text-for-an-agent ()
+  "A text for an agent has the folders of its session's place; here, or with
+no session, as it is."
+  (with-temp-buffer
+    (let ((agent (agent-workspace--make-agent :name "ada" :buffer (current-buffer))))
+      (should (equal (agent-workspace-place-text agent "in /x/demo") "in /x/demo"))
+      (setq agent-workspace--session-place '(:folders (("/x/demo" . "/srv/demo"))))
+      (should (equal (agent-workspace-place-text agent "in /x/demo") "in /srv/demo"))
+      (setf (agent-workspace-agent-buffer agent) nil)
+      (should (equal (agent-workspace-place-text agent "in /x/demo") "in /x/demo")))))
+
 (ert-deftest agent-workspace-place/paths-in-rules ()
   "A rule's folders, as Claude Code writes a tool's path and a command's."
   (let ((place `(:folders (("/x/demo" . "/srv/demo") (,(expand-file-name "~/app") . "/srv/app")))))

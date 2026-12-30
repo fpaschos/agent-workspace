@@ -227,6 +227,8 @@ A place is a plist:
   on what the program needs there is the command's to do, and so is what to do with a path in it.
 - **The folders** are replaced in the agent's session's folder, in what it's told as it starts, in its `tools` and `deny`,
   and in each message sent to it. They're those of its session: another place is asked for as the next one starts.
+- **What a command answers the agent** isn't replaced: `(agent-workspace-place-text AGENT TEXT)` is TEXT with its folders as
+  those there, or as it is for an agent that runs here.
 - **The count** takes the place of the local one: in the agent's `waiting` state, in
   `agent-workspace-background-commands`, and for whether it's free for an issue. It's asked for as the agent's turn ends,
   then every 3 to 30 seconds while it's waiting. While it isn't known, the last one stays, and an agent whose turn just ended
