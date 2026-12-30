@@ -402,9 +402,9 @@ the last time, else since it was created; at a step of yours too, the step's."
                                     (funcall issue "h-2" "open" "human" 'created_at
                                              (agent-workspace-test-flow-pane--ago (* 50 60)))
                                     (funcall issue "h-3" "blocked" "flow:ticket step:approve human")))
-                     '("approve 2" "◆ t p-3 Title of p-3 1h" "◆ t h-3 Title of h-3 3h"
-                       "decide 1" "◆ t p-4 Title of p-4 2h"
-                       "to do 2" "◆ t h-1 Title of h-1 20m" "◆ t h-2 Title of h-2 2d")))
+                     '("approve 2" "t p-3 Title of p-3 1h" "t h-3 Title of h-3 3h"
+                       "decide 1" "t p-4 Title of p-4 2h"
+                       "to do 2" "t h-1 Title of h-1 20m" "t h-2 Title of h-2 2d")))
       ;; The pane's own, at a step: as long, the longest first.
       (should (equal (mapcar (lambda (row) (plist-get row :id))
                              (plist-get (agent-workspace--flow-pane-figures-of project) :waiting))
@@ -448,25 +448,25 @@ with no epic: no such headings."
     (let ((issues (agent-workspace-test-flow-pane--urgent)))
       (should (equal (agent-workspace-test-flow-pane--listed project issues)
                      '("open 7"
-                       "no epic 2" "◆ t n-1 Title of n-1 P0 1h" "◆ t n-2 Title of n-2 2m"
-                       "e e-1 Lexer: its faults 4" "◆ t a-3 Title of a-3 P1 2h" "◆ t a-4 Title of a-4 20m"
-                       "◆ t a-2 Title of a-2 50m" "◆ t a-1 Title of a-1 1m"
-                       "e e-2 The parser 1" "◆ t b-1 Title of b-1 5m"
+                       "no epic 2" "t n-1 Title of n-1 P0 1h" "t n-2 Title of n-2 2m"
+                       "e e-1 Lexer: its faults 4" "t a-3 Title of a-3 P1 2h" "t a-4 Title of a-4 20m"
+                       "t a-2 Title of a-2 50m" "t a-1 Title of a-1 1m"
+                       "e e-2 The parser 1" "t b-1 Title of b-1 5m"
                        "to do 2"
-                       "no epic 1" "◆ t h-2 Title of h-2 3m"
-                       "e e-1 Lexer: its faults 1" "◆ t h-1 Title of h-1 9m")))
+                       "no epic 1" "t h-2 Title of h-2 3m"
+                       "e e-1 Lexer: its faults 1" "t h-1 Title of h-1 9m")))
       ;; As urgent: the epic of the newest first, no epic last if it's the oldest.
       (should (equal (agent-workspace-test-flow-pane--listed
                       project (cons (agent-workspace-test-flow-pane--issue "n-1" "blocked" "flow:ticket step:open")
                                     (seq-filter (lambda (issue) (member (alist-get 'id issue) '("e-1" "e-2" "a-4" "b-1")))
                                                 issues)))
-                     '("open 3" "e e-2 The parser 1" "◆ t b-1 Title of b-1 5m"
-                       "e e-1 Lexer: its faults 1" "◆ t a-4 Title of a-4 20m"
-                       "no epic 1" "◆ t n-1 Title of n-1 1h")))
+                     '("open 3" "e e-2 The parser 1" "t b-1 Title of b-1 5m"
+                       "e e-1 Lexer: its faults 1" "t a-4 Title of a-4 20m"
+                       "no epic 1" "t n-1 Title of n-1 1h")))
       (should (equal (agent-workspace-test-flow-pane--listed
                       project (seq-filter (lambda (issue) (member (alist-get 'id issue) '("n-1" "n-2" "h-2"))) issues))
-                     '("open 2" "◆ t n-1 Title of n-1 P0 1h" "◆ t n-2 Title of n-2 2m"
-                       "to do 1" "◆ t h-2 Title of h-2 3m"))))))
+                     '("open 2" "t n-1 Title of n-1 P0 1h" "t n-2 Title of n-2 2m"
+                       "to do 1" "t h-2 Title of h-2 3m"))))))
 
 (ert-deftest agent-workspace-flow-pane/the-list-s-urgent-ones-not-known-since-when ()
   "Their histories not read yet: by priority all the same, … after P0 or P1."
@@ -476,13 +476,13 @@ with no epic: no such headings."
     (setq held t)
     (should (equal (agent-workspace-test-flow-pane--listed project (agent-workspace-test-flow-pane--urgent))
                    '("open 7"
-                     "no epic 2" "◆ t n-1 Title of n-1 P0 …" "◆ t n-2 Title of n-2 …"
-                     "e e-1 Lexer: its faults 4" "◆ t a-3 Title of a-3 P1 …" "◆ t a-2 Title of a-2 …"
-                     "◆ t a-4 Title of a-4 …" "◆ t a-1 Title of a-1 …"
-                     "e e-2 The parser 1" "◆ t b-1 Title of b-1 …"
+                     "no epic 2" "t n-1 Title of n-1 P0 …" "t n-2 Title of n-2 …"
+                     "e e-1 Lexer: its faults 4" "t a-3 Title of a-3 P1 …" "t a-2 Title of a-2 …"
+                     "t a-4 Title of a-4 …" "t a-1 Title of a-1 …"
+                     "e e-2 The parser 1" "t b-1 Title of b-1 …"
                      "to do 2"
-                     "e e-1 Lexer: its faults 1" "◆ t h-1 Title of h-1 …"
-                     "no epic 1" "◆ t h-2 Title of h-2 …")))))
+                     "e e-1 Lexer: its faults 1" "t h-1 Title of h-1 …"
+                     "no epic 1" "t h-2 Title of h-2 …")))))
 
 (ert-deftest agent-workspace-flow-pane/the-list-s-urgent-one-as-drawn ()
   "P0 and P1 in the other lists' colours, the time in its own; 2 columns
@@ -495,7 +495,7 @@ further in under an epic's heading; a long title wrapped clear of both."
                  40 2)))
       (pcase-dolist (`(,priority ,label ,face) '((0 "P0" error) (1 "P1" warning)))
         (let ((row (car (rows priority))))
-          (should (string-prefix-p "    ◆  t p-1 A title long enough" row))
+          (should (string-prefix-p "    t p-1 A title long enough" row))
           (should (string-match (concat "[^ ] +" label " 12m *\\'") row))
           (should (eq (get-text-property (string-search label row) 'face row) face))
           (should (eq (get-text-property (string-search "12m" row) 'face row) 'shadow))))
@@ -557,8 +557,8 @@ on its issue; the groups in the same order whatever waits, and for how long."
       (agent-workspace-open t)
       (setq held t)
       (should (equal (agent-workspace-test-flow-pane--listed project (list h-1 o-1 a-1 a-2))
-                     '("approve 2" "◆ t a-1 Title of a-1 …" "◆ t a-2 Title of a-2 …"
-                       "open 1" "◆ t o-1 Title of o-1 …" "to do 1" "◆ t h-1 Title of h-1 …")))
+                     '("approve 2" "t a-1 Title of a-1 …" "t a-2 Title of a-2 …"
+                       "open 1" "t o-1 Title of o-1 …" "to do 1" "t h-1 Title of h-1 …")))
       (with-current-buffer (agent-workspace--issues-buffer project)
         (agent-workspace--issues-goto-id "a-1")
         (when-let* ((window (get-buffer-window nil t))) (set-window-point window (point))))
@@ -571,17 +571,17 @@ on its issue; the groups in the same order whatever waits, and for how long."
         (read "a-2" (funcall history '(120 "sam" created "+flow:hotfix" "+step:approve")))
         (should (agent-workspace-test-wait-for
                  (lambda () (equal (seq-take (agent-workspace-test-flow-pane--yours project) 3)
-                                   '("approve 2" "◆ t a-2 Title of a-2 2h" "◆ t a-1 Title of a-1 …")))))
+                                   '("approve 2" "t a-2 Title of a-2 2h" "t a-1 Title of a-1 …")))))
         (should (equal (funcall at) "a-1"))
         (read "a-1" (funcall history '(30 "sam" created "+flow:ticket" "+step:approve")))
         (should (agent-workspace-test-wait-for
                  (lambda () (equal (agent-workspace-test-flow-pane--yours project)
-                                   '("approve 2" "◆ t a-1 Title of a-1 30m" "◆ t a-2 Title of a-2 2h"
-                                     "open 1" "◆ t o-1 Title of o-1 5m" "to do 1" "◆ t h-1 Title of h-1 1m")))))
+                                   '("approve 2" "t a-1 Title of a-1 30m" "t a-2 Title of a-2 2h"
+                                     "open 1" "t o-1 Title of o-1 5m" "to do 1" "t h-1 Title of h-1 1m")))))
         (should (equal (funcall at) "a-1")))
       ;; One gone: its group's heading too, the others where they were.
       (should (equal (agent-workspace-test-flow-pane--listed project (list h-1 o-1))
-                     '("open 1" "◆ t o-1 Title of o-1 5m" "to do 1" "◆ t h-1 Title of h-1 1m")))
+                     '("open 1" "t o-1 Title of o-1 5m" "to do 1" "t h-1 Title of h-1 1m")))
       ;; Its step gone from the flows since they were fetched: listed still.
       (setq flows nil)
       (should (equal (mapcar #'car (agent-workspace--issues-yours project (agent-workspace-issues-data project)))
@@ -598,11 +598,11 @@ drawn again as its time changes, not before.  No other issue's read."
     (agent-workspace-open t)
     (let ((issues (list (agent-workspace-test-flow-pane--issue "h-1" "open" "human")
                         (agent-workspace-test-flow-pane--issue "p-3" "blocked" "flow:ticket step:approve"))))
-      (should (equal (agent-workspace-test-flow-pane--listed project issues) '("to do 1" "◆ t h-1 Title of h-1 …")))
+      (should (equal (agent-workspace-test-flow-pane--listed project issues) '("to do 1" "t h-1 Title of h-1 …")))
       (should (equal (mapcar #'car asked) '("h-1")))
       (funcall (cdar asked) (agent-workspace-test-flow-pane--history '(180 "sam" created) '(62 "sam" "+human")))
       (should (agent-workspace-test-wait-for
-               (lambda () (equal (agent-workspace-test-flow-pane--yours project) '("to do 1" "◆ t h-1 Title of h-1 1h")))))
+               (lambda () (equal (agent-workspace-test-flow-pane--yours project) '("to do 1" "t h-1 Title of h-1 1h")))))
       (with-current-buffer (agent-workspace--issues-buffer project)
         (should (timerp agent-workspace--issues-yours-timer))
         (let ((draws 0) (redraw (symbol-function 'agent-workspace--issues-redraw)) (now (float-time)))
@@ -616,7 +616,7 @@ drawn again as its time changes, not before.  No other issue's read."
                          (lambda (&optional time) (if time (funcall real time) (+ now 3600))))))
               (agent-workspace--issues-yours-look (current-buffer)))
             (should (= draws 1)))))
-      (should (equal (agent-workspace-test-flow-pane--yours project) '("to do 1" "◆ t h-1 Title of h-1 2h")))
+      (should (equal (agent-workspace-test-flow-pane--yours project) '("to do 1" "t h-1 Title of h-1 2h")))
       ;; None: no look to come.
       (should-not (agent-workspace-test-flow-pane--listed project (cdr issues)))
       (should-not (buffer-local-value 'agent-workspace--issues-yours-timer (agent-workspace--issues-buffer project))))))

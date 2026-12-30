@@ -778,11 +778,10 @@ title without the lead it shares with its epic's (:lead): \"  ▌A f p-1 Fix
 the parser\", \"  f p-1 Fix the parser\".  On the right, in progress, ready or
 blocked, what it has of: its priority, P0 or P1; the open issues that block
 it, their ids links too; the name of one it's assigned to with no avatar on
-the row, not in the crew: \"P1 p-2 zoe\".  Waiting for you (◆ in place of the
-avatar), its P0 or P1, then for how long (\"P0 2h\"); deferred, its
-priority; done, by whom and when.  Before that, the flow's glyph, in the
-warning face, if it's in none of its project's flows (:no-flow, why: said
-under the mouse).  Its title on
+the row, not in the crew: \"P1 p-2 zoe\".  Waiting for you, its P0 or P1,
+then for how long (\"P0 2h\"); deferred, its priority; done, by whom and
+when.  Before that, the flow's glyph, in the warning face, if it's in none
+of its project's flows (:no-flow, why: said under the mouse).  Its title on
 `agent-workspace-issues-title-rows' rows at most, each after the first under
 its start; in progress, ready or blocked, to a blank before the list's edge,
 the first too with nothing on its right.
@@ -796,7 +795,6 @@ out of its id and its blockers' (`agent-workspace--short-id')."
          (mine (agent-workspace--steps-mine-p issue))
          (avatar (cond (agent (concat (agent-workspace-agent-avatar agent) " "))
                        (mine (concat (agent-workspace--coordinator-avatar) " "))
-                       ((eq status 'yours) (concat (propertize "◆ " 'face 'warning) " "))
                        (t "")))
          (type (agent-workspace-type-glyph (plist-get issue :type) (eq status 'closed)))
          (id (agent-workspace--issues-id-link (plist-get issue :id) prefix

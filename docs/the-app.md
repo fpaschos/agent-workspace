@@ -62,9 +62,9 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
   - In each group, by epic, under the same headings as in the lists below, the most urgent first. In an epic, that's by
     priority, then the one that came to wait for you last. The epics go by their first issue, and so does `no epic`,
     which isn't always last here. A group whose issues have no open epic has no epics' headings.
-  - Each issue is marked `◆`, with `P0` or `P1` and how long it has waited on its right: `P0 2h`. That's since it came
-    to the step, or got the label (since it was created, if its history doesn't say). Until its history is read, it's
-    `…`, and the issue comes after the others of its priority.
+  - Each issue has `P0` or `P1` and how long it has waited on its right: `P0 2h`. That's since it came to the step, or
+    got the label (since it was created, if its history doesn't say). Until its history is read, it's `…`, and the
+    issue comes after the others of its priority.
   - `x` moves one at a step [on](#moving-an-issue-on-from-a-step-of-yours). One that another open issue blocks is under
     Blocked until that one is closed. One an agent holds, asking you, is under In progress.
 - **In progress, Ready and Blocked:** the three work the same way. Each shows its heading and count, `(0)` and nothing
@@ -90,7 +90,7 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
   (`▸ DONE TODAY (10)`).
 - Under a section's heading, there are two indentations, the same in every section: 2 columns for the headings of its
   groups and epics and for the issues under no such epic's heading, 4 for an epic's issues and those under `no epic`. An
-  issue's row starts there with the first it has: `◆`, an avatar, or its type.
+  issue's row starts there with the first it has: an avatar, or its type.
 - bd's pinned and hooked issues aren't shown.
 - `TAB` on a section's heading folds the section to its heading and count (`▸`), or opens it again (`▾`). `RET` on
   a heading, or a click on its `▾` or `▸`, does the same, and `TAB` on an issue folds its section. `j` and `k` stop on
