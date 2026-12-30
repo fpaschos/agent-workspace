@@ -56,9 +56,10 @@
 ;;   again, or bd); with the agent, the issue, its step, those there are, and
 ;;   why, in words.
 ;; - scaling: what scaling did (scaling-act.el), its action: added, woken,
-;;   started (again), removed, failed (one didn't start), held (a limit stops
-;;   it, said once); with its role, its agent if there's one, and why, in
-;;   words.  The pulse's figures leave it out.
+;;   started (again), removed, kept (one that should go, said once for a
+;;   reason), failed (one didn't start), held (a limit stops it, said once);
+;;   with its role, its agent if there's one, and why, in words.  The
+;;   pulse's figures leave it out.
 ;;
 ;; Written a moment later, its new lines appended at once, never holding
 ;; Emacs; at once as the crew closes.  Nothing ticks: a crew at rest writes
@@ -230,7 +231,7 @@ command, move, step, coordinator, scaling), then its keys: :agent, :role,
 coordinator's :action (gave, reminded, asked, failed), :step and :why;
 :tokens, :cost, :currency; :command, :seconds,
 :part, :ended; scaling's
-:action (added, woken, started, removed, failed, held) and :why.
+:action (added, woken, started, removed, kept, failed, held) and :why.
 While it's read, those read so far."
   (let ((log (agent-workspace--log-get project)))
     (if (plist-get log :reading)

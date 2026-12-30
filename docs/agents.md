@@ -782,7 +782,10 @@ A worker stays while anything of its is unfinished:
 - you're in a conversation with it: the cursor is in its session, text is typed at its prompt, or you wrote to it since
   its last issue, and haven't seen its answer yet or its turn ended less than an hour ago.
 
-The next worker goes instead, once its own time is over.
+The next worker goes instead, once its own time is over. To see why one stays, run
+[`agent-workspace status`](command-line.md#status) (`kept`, in the `pool` of `scaling`), or look at [the flow's
+pane](the-app.md#scaling-in-the-flows-pane) or [the crew's log](#in-the-crews-log). A worker that its worktree keeps is
+tried again after 5 minutes, or once it did something.
 
 The coordinator removes it. From the moment it accepts to, it gives the agent no more issues. It then looks at the
 agent's worktrees and reads the issues again, in the background: Emacs goes on meanwhile. Right before the agent goes,
@@ -822,10 +825,11 @@ time. You can list it after Emacs restarts, for the days the log keeps:
 | `woken` | One asleep was woken |
 | `started` | One whose session had ended, or that was stuck, was started again |
 | `removed` | One [left the crew](#what-it-removes). `why` names its branches that stay |
+| `kept` | One that should go stays, and `why`: `a command runs in its worktree, process 93576: make test`. Written once for a reason, and again if the reason changes, the worker had an issue in between, or Emacs restarted |
 | `failed` | One didn't start, or couldn't be made. `why` says when the next try comes |
 | `held` | A limit stops scaling. Written once, as the Activity panel says it |
 
-`agent` is left out when there is none: a limit, or an agent that couldn't be made. A look that changes nothing writes
+`agent` is left out when there is none: a limit, or an agent that couldn't be made. A look that finds nothing new writes
 no line. In Lisp, [`agent-workspace-log-entries`](lisp.md#the-app) returns them. [The flow's
 pane](the-app.md#scaling-in-the-flows-pane) lists the last 20.
 

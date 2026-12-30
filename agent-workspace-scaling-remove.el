@@ -41,6 +41,10 @@
 ;; One the coordinator refuses to remove, or calls off: the next one,
 ;; idle for long enough too, goes instead.  Kept by its worktrees, it isn't
 ;; asked for again for 5 minutes; bd not saying what it holds, for one.
+;; Why (`agent-workspace--scaling-stays') is said by status, by the flow's
+;; pane, and in the crew's log, once for a reason.  Not why a removal was called
+;; off, an issue that came, say: that's over by the next look, or what still
+;; holds the agent is said then.
 ;;
 ;; CHECKED AGAIN RIGHT BEFORE
 ;; The coordinator asks bd again before one goes.  Last, it's decided anew here
@@ -48,7 +52,7 @@
 ;; changed or another agent gone meanwhile, it stays.
 ;;
 ;; Said in the room, and in the crew's log: who went and why, its branches that
-;; stay.
+;; stay.  In the log alone: who was kept, and why.
 
 ;;; Code:
 
@@ -70,25 +74,54 @@
 An agent to when it's asked for again, a `float-time', and why it's kept,
 in words: (TIME . WHY).")
 
+(defvar agent-workspace--scaling-kept-logged (make-hash-table :test #'eq :weakness 'key)
+  "Why each agent was kept, as the crew's log says it last: an agent to words.")
+
 (defun agent-workspace--scaling-kept-changed-h (agent what)
   "AGENT's WHAT changed: its worktree looked at again, as it did something.
-In `agent-workspace-change-functions'."
+An issue: why it's kept logged anew.  In `agent-workspace-change-functions'."
   (when (memq what '(state issue))
-    (remhash agent agent-workspace--scaling-kept)))
+    (remhash agent agent-workspace--scaling-kept))
+  (when (eq what 'issue)
+    (remhash agent agent-workspace--scaling-kept-logged)))
+
+;; ====== WHY ONE STAYS ======
+
+(defun agent-workspace--scaling-stays (agent now)
+  "Why scaling keeps AGENT at NOW, and until when: (WHY . UNTIL), or nil.
+WHY, in words: what the coordinator refuses to remove it for, UNTIL t
+\(nobody knows), or what its last look at its worktrees found, UNTIL when
+it's asked for again, a `float-time'.  For example, (\"its hand is raised\"
+. t).  From what Emacs knows: nothing is run."
+  (if-let* ((why (agent-workspace-coordinator-stays agent now)))
+      (cons why t)
+    (pcase (gethash agent agent-workspace--scaling-kept)
+      ((and `(,until . ,why) (guard (> until now))) (cons why until)))))
+
+(defun agent-workspace--scaling-log-kept (project agent why)
+  "That AGENT of PROJECT, one to go, is kept, WHY in words, in the crew's log.
+Once for a reason, until it's another or AGENT had an issue.  Return nil."
+  (unless (equal why (gethash agent agent-workspace--scaling-kept-logged))
+    (puthash agent why agent-workspace--scaling-kept-logged)
+    (agent-workspace--scaling-log project 'kept (agent-workspace-agent-role agent)
+                                  (agent-workspace-agent-name agent) why))
+  nil)
 
 ;; ====== ONE FEWER ======
 
 (defun agent-workspace--scaling-leave (project decisions now)
   "One agent of PROJECT that DECISIONS let go asked to be removed at NOW.
-The first that the coordinator doesn't refuse; none while one is leaving."
+The first that nothing keeps, why those before it stay logged; none while
+one is leaving."
   (unless (agent-workspace--scaling-leaving-p project)
     (seq-some
      (lambda (decision)
        (and (eq (plist-get decision :action) 'remove)
             (seq-some (lambda (name)
-                        (when-let* ((agent (agent-workspace-agent name project))
-                                    ((<= (or (car (gethash agent agent-workspace--scaling-kept)) 0) now)))
-                          (agent-workspace--scaling-remove project agent decision)))
+                        (when-let* ((agent (agent-workspace-agent name project)))
+                          (if-let* ((stays (agent-workspace--scaling-stays agent now)))
+                              (agent-workspace--scaling-log-kept project agent (car stays))
+                            (agent-workspace--scaling-remove project agent decision))))
                       (plist-get decision :agents))))
      decisions)))
 
@@ -113,6 +146,7 @@ Non-nil if the coordinator accepts; what comes of it is said, or kept."
                                                             agent-workspace--scaling-every))
                                           more)
                               agent-workspace--scaling-kept)
+                     (agent-workspace--scaling-log-kept project agent more)
                      ;; The next one, in its place.
                      (agent-workspace--scaling-soon project))))))))
 

@@ -575,7 +575,7 @@ first worker is to be added; asking adds nobody.  Off: nil."
                    '(:workers 0 :places 7 :busy 0 :free 0 :min 0
                      :down-to-one-after-minutes 15 :down-to-zero-after-minutes 60
                      :action stay :why "the crew has no worker"
-                     :agent nil :may-leave nil :until nil :limit nil :held nil)))
+                     :agent nil :may-leave nil :until nil :limit nil :held nil :kept nil)))
     (should (equal (agent-workspace-test-act--status project "lead")
                    '(:role "lead" :scales nil :action stay :why "it leads the crew, and no worker leads"
                      :agent nil :may-leave nil :until nil :limit nil :held nil)))
@@ -1007,7 +1007,8 @@ its own time is over, and its own why is said."
       (puthash ivy (- (float-time) 1200) agent-workspace--queue-rested)
       (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
       (should (equal (agent-workspace-test-act--logged project)
-                     '(("removed" nil "ivy"
+                     '(("kept" nil "ken" "kept")
+                       ("removed" nil "ivy"
                         "ivy has been idle for 20m, and it goes after down_to_one_after_minutes (15)")))))))
 
 (ert-deftest agent-workspace-scaling-act/one-whose-issue-is-in-review-goes ()
@@ -1306,6 +1307,83 @@ cursor in its session: it stays."
       (should (string-search "for one job" (agent-workspace-test-act--why project ken))))
     (puthash (agent-workspace-test-act--settled (agent-workspace-create :role "tester" :name "ivy"))
              (list :maker ken) agent-workspace--once)))
+
+;; ====== WHY ONE STAYS, SAID ======
+
+(defun agent-workspace-test-act--status-kept (project)
+  "The workers of PROJECT that status says are kept: (NAME . WHY) each.
+Asking runs no program."
+  (let ((ran nil))
+    (cl-letf (((symbol-function 'make-process) (lambda (&rest args) (push args ran) nil))
+              ((symbol-function 'call-process) (lambda (&rest args) (push args ran) 0))
+              ((symbol-function 'process-file) (lambda (&rest args) (push args ran) 0)))
+      (prog1 (mapcar (lambda (kept) (cons (plist-get kept :agent) (plist-get kept :why)))
+                     (plist-get (plist-get (agent-workspace-test-act--status project) :pool) :kept))
+        (should-not ran)))))
+
+(ert-deftest agent-workspace-scaling-act/kept-by-a-command-said ()
+  "A command running in its worktree: status and the log name it, the log once
+however many times it's looked at, its worktree looked at again too.  The
+command over, status says that nothing keeps it, and it goes."
+  (agent-workspace-test-act "kept-command"
+    (let* ((ken (agent-workspace-test-act--idle project "ken"))
+           (default-directory (agent-workspace-agent-worktree ken))
+           (process (start-process "awsc-sleep" nil "sleep" "60"))
+           (why nil))
+      (unwind-protect
+          (progn
+            (agent-workspace-test-act--wait
+             (lambda ()
+               (setq why (agent-workspace--removal-command
+                          ken (agent-workspace--git-run (agent-workspace--at-work-steps) project)))))
+            ;; Its program with its folder, on some systems.
+            (should (string-match-p (format "\\`process %d: .*sleep 60\\'" (process-id process)) why))
+            (setq why (concat "a command runs in its worktree, " why))
+            (agent-workspace-test-act--fetch project)
+            (should-not (agent-workspace-test-act--status-kept project))
+            (dotimes (_ 3)
+              (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
+              (should (equal (agent-workspace-test-act--status-kept project) (list (cons "ken" why))))
+              (should (equal (agent-workspace-test-act--logged project) (list (list "kept" nil "ken" why))))
+              ;; Time to look at its worktree again.
+              (remhash ken agent-workspace--scaling-kept)))
+        (delete-process process))
+      (should-not (agent-workspace-test-act--status-kept project))
+      (should (equal (agent-workspace-test-act--fewer project) '("lea")))
+      (should (equal (mapcar #'car (agent-workspace-test-act--logged project)) '("kept" "removed"))))))
+
+(ert-deftest agent-workspace-scaling-act/kept-at-once-said ()
+  "Text typed at its prompt, which the coordinator refuses it for at once: said
+the same.  Another reason, though its worktree isn't to be looked at yet: a
+line more.  The same after an issue: one more."
+  (agent-workspace-test-act "kept-typed"
+    (let ((ken (agent-workspace-test-act--idle project "ken"))
+          (typed '("kept" nil "ken" "its prompt has text typed, not sent"))
+          (changes '("kept" nil "ken" "its worktree has changes not committed"))
+          (typing t))
+      (agent-workspace-test-act--fetch project)
+      (cl-letf (((symbol-function 'agent-workspace--typed-p) (lambda (agent) (and typing (eq agent ken)))))
+        (dotimes (_ 2)
+          (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken"))))
+        (should (equal (agent-workspace-test-act--status-kept project)
+                       '(("ken" . "its prompt has text typed, not sent"))))
+        (should (equal (agent-workspace-test-act--logged project) (list typed)))
+        (setq typing nil)
+        (write-region "new\n" nil (expand-file-name "new.txt" (agent-workspace-agent-worktree ken)))
+        (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
+        (should (equal (agent-workspace-test-act--logged project) (list typed changes)))
+        (setq typing t)
+        (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
+        (should (equal (agent-workspace-test-act--logged project) (list typed changes typed)))
+        ;; An issue taken and done.
+        (setf (agent-workspace-agent-issue ken) "demo-1")
+        (agent-workspace--changed ken 'issue)
+        (setf (agent-workspace-agent-issue ken) nil)
+        (agent-workspace--changed ken 'issue)
+        (puthash ken (- (float-time) 7200) agent-workspace--queue-rested)
+        (dotimes (_ 2)
+          (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken"))))
+        (should (equal (agent-workspace-test-act--logged project) (list typed changes typed typed)))))))
 
 ;; ====== EMACS NEVER WAITS FOR ITS REMOVAL ======
 

@@ -637,13 +637,13 @@ for them alone.
 |---|---|
 | Scaling now | Under the graph: what scaling waits for, a row for each role whose issues wait, and one for the idle workers (`workers`): the role, the agent it's about, what it waits for, and until when. No other role is listed. With nothing to wait for, or with [the crew paused](working-together.md#pausing-the-crew), it's one line that says so |
 | Scaling's settings | Under a line, right before What scaling did, the [options](agents.md#its-options-for-scaling) it goes by, as in force: every general one, those left at their defaults too, then a row for each role that differs. Folded, the line alone |
-| What scaling did | At the bottom, one line once you fold it: the last 20 things, the newest first: when, what (`added`, `woken`, `started again`, `removed`, `failed`, `held` by a limit), the agent, its role, and why. They come from [the crew's log](agents.md#in-the-crews-log), so they're there after Emacs restarts |
+| What scaling did | At the bottom, one line once you fold it: the last 20 things, the newest first: when, what (`added`, `woken`, `started again`, `removed`, `kept` when one that should go stays, `failed`, `held` by a limit), the agent, its role, and why. They come from [the crew's log](agents.md#in-the-crews-log), so they're there after Emacs restarts |
 
 Scaling now has a row for:
 
 - **the idle workers:** the one that goes next, and when, also while another works: `linus has been
   idle for 6m: it goes after down_to_one_after_minutes (10)`, until `22:46`. Once it's time, that it goes at the next
-  look, or why it stays: `but it stays: its hand is raised`;
+  look, or why it stays: `but it stays: its hand is raised`. [`status`](command-line.md#status) gives the same reason;
 - **issues waiting:** when one more worker comes, or why none does: the work is held up further on, or a worker is about
   to be free, say;
 - **a limit** that stops a worker the role needs, in the warning colour, the last place too;

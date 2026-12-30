@@ -509,7 +509,8 @@ as crew.json names it, an until nobody knows null."
                  (lambda (_project)
                    '(:stopped nil :agents 2 :max-agents 8
                      :pool (:workers 2 :places 7 :busy 1 :free 0 :min 0 :down-to-one-after-minutes 15
-                            :down-to-zero-after-minutes 60 :action stay :why "idle" :may-leave ("ada") :until 1000.4)
+                            :down-to-zero-after-minutes 60 :action stay :why "idle" :may-leave ("ada") :until 1000.4
+                            :kept ((:agent "ada" :why "its hand is raised")))
                      :roles ((:role "lead" :scales nil :action stay :why "it leads")
                              (:role "builder" :scales t :action stay :why "waits" :until 1000.4
                               :min 0 :max 3 :add-after-minutes 10)
@@ -520,7 +521,8 @@ as crew.json names it, an until nobody knows null."
                        '(:on t :stopped :null :agents 2 :max_agents 8
                          :pool (:workers 2 :places 7 :busy 1 :free 0 :min 0 :down_to_one_after_minutes 15
                                 :down_to_zero_after_minutes 60 :action "stay" :why "idle" :agent :null
-                                :may_leave ("ada") :until 1000 :limit :null :limit_why :null)
+                                :may_leave ("ada") :until 1000 :limit :null :limit_why :null
+                                :kept ((:agent "ada" :why "its hand is raised")))
                          :roles ((:role "lead" :scales :false :action "stay" :why "it leads" :agent :null
                                   :may_leave nil :until :null :limit :null :limit_why :null :min :null :max :null
                                   :add_after_minutes :null)

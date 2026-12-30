@@ -277,7 +277,8 @@ The crew as it is. It works from any shell, an agent's too.
              "pool": {"workers": 1, "places": 7, "busy": 1, "free": 0, "min": 0,
                       "down_to_one_after_minutes": 1, "down_to_zero_after_minutes": 1,
                       "action": "stay", "why": "the crew's worker isn't idle",
-                      "agent": null, "may_leave": [], "until": null, "limit": null, "limit_why": null},
+                      "agent": null, "may_leave": [], "until": null, "limit": null, "limit_why": null,
+                      "kept": []},
              "roles": [{"role": "reviewer", "scales": true, "action": "stay", "why": "no issue is ready for it",
                         "agent": null, "may_leave": [], "until": null, "limit": null, "limit_why": null,
                         "min": 0, "max": 3, "add_after_minutes": 10}, ...]}}
@@ -322,6 +323,7 @@ The crew as it is. It works from any shell, an agent's too.
 | `action` | A role's: `add` (a new worker), `wake` (`agent`, started again) or `stay`. The pool's: `add` (up to its `min`), `remove` (one of `may_leave`) or `stay`. It's done within a minute, one worker at a time |
 | `why` | The reason, in words |
 | `may_leave` | The pool's: the workers that may go, each by its own idle time, the one idle the longest first: with `remove`, those that may go now; with `stay`, the one that goes at `until`. Never one at work |
+| `kept` | The pool's: the workers in `may_leave` that [something keeps](agents.md#what-it-removes), each its `agent` and `why`, in the words of [the flow's pane](the-app.md#scaling-in-the-flows-pane): `[{"agent": "grace", "why": "a command runs in its worktree, process 93576: make test"}]`. Empty when nothing keeps one. What runs in a worktree, or isn't committed there, is known once scaling has tried to remove its worker, and left out for the moment it looks there again, every 5 minutes |
 | `until` | When what it waits for is over (seconds since the epoch): its issues have waited long enough, the agent in `may_leave` has been idle long enough, its next try, a worker [about to be free](agents.md#what-scaling-decides) no longer counts. Null: nothing, or nobody knows |
 | `limit`, `limit_why` | The [limit](agents.md#the-pools-limits) that stops one more now, whether it needs one or not, and that in words, or null: `max` (its role file's), `roles` (its own `max` in the options), `max_per_role`, `max_agents` or `last_place`. Null with `scales` true and nothing `stopped`: an issue labelled for it brings a worker, if none is free |
 | `min`, `max` | How many workers the pool keeps for it, and the most agents of it at once |

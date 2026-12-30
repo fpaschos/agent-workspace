@@ -509,6 +509,20 @@ a line about none, said, nothing opened.  On every line of a wrapped row."
       (goto-char (window-point (get-buffer-window pane)))
       (should (string-search "first why" (buffer-substring (pos-bol) (pos-eol)))))))
 
+(ert-deftest agent-workspace-flow-pane-scaling/one-kept-in-its-list ()
+  "A worker that should go but stays: a line of what scaling did, its agent
+and why."
+  (agent-workspace-test-flow-scaling "kept"
+    (let ((pane "*flow · kept*"))
+      (setq rows (list (agent-workspace-test-flow-scaling--row "builder"))
+            workers (agent-workspace-test-flow-scaling--workers
+                     :going (list (cons "ken" (- (float-time) 7200)))))
+      (agent-workspace-test-flow-scaling--on " *bar · flow · kept*" "RET")
+      (cl-letf (((symbol-function 'agent-workspace-coordinator-stays) (lambda (&rest _) "its hand is raised")))
+        (agent-workspace--scaling-look project)
+        (should (string-match-p "[0-9:]+ kept [^\n]*ken[^\n]* its hand is raised"
+                                (agent-workspace-test-flow-scaling--text pane)))))))
+
 (ert-deftest agent-workspace-flow-pane-scaling/with-no-log ()
   "The log off: said, in place of what it did."
   (let ((agent-workspace-log-days 0))

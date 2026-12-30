@@ -61,10 +61,15 @@
 ;; In the room: each worker added or woken, and why; a limit that stops it
 ;; while issues wait, or the crew has fewer workers than its min, once, until
 ;; the role has no issue ready, gets a worker or meets another limit.
-;; In the crew's log (log.el), a scaling line for each of these, one removed
-;; and a failure, with the role it's for, if one, and why
-;; (`agent-workspace--scaling-log'): it lasts, Emacs restarted or not.  A look
-;; that changes nothing: no line.
+;; In the crew's log (log.el), a scaling line for each of these, one removed,
+;; one that should go but is kept, and a failure, with the role it's for, if
+;; one, and why (`agent-workspace--scaling-log'): it lasts, Emacs restarted or
+;; not.  One kept is said once for a reason, again once that's another or it had
+;; an issue.  A look that finds nothing new: no line.
+;;
+;; To the shell (bin/agent-workspace status), what's decided as it asks, and
+;; which of the workers that may go something keeps, and why, in the words of
+;; the flow's pane (`agent-workspace--scaling-stays', scaling-remove.el).
 ;;
 ;; In the header lines of the minimap and of the crew under treemacs
 ;; (`agent-workspace--scaling-text'): ⇅ and the crew's agents of max_agents.
@@ -101,6 +106,7 @@
 (declare-function agent-workspace--log-write "agent-workspace-log")
 (declare-function agent-workspace--dispatch-get "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--scaling-leave "agent-workspace-scaling-remove")
+(declare-function agent-workspace--scaling-stays "agent-workspace-scaling-remove")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-on-hold-p "agent-workspace-holds")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
@@ -167,8 +173,8 @@ work yet, :failures, in a row, :until, when its next may be.")
 (defun agent-workspace--scaling-log (project action role name why)
   "ACTION of scaling's for ROLE written in PROJECT's crew's log, WHY in words.
 ROLE nil: for no role, the pool's.
-ACTION: added, woken, started (again), removed, failed, or held (a limit
-stops it).  NAME: its agent, or nil."
+ACTION: added, woken, started (again), removed, kept (one that should go),
+failed, or held (a limit stops it).  NAME: its agent, or nil."
   (agent-workspace--log-write project (list :kind 'scaling :action action :agent name :role role :why why)))
 
 (defun agent-workspace--scaling-did (project action role name why)
@@ -499,9 +505,19 @@ stops one more now, needed or not: before an issue is filed for it, say."
                     :max (agent-workspace--scaling-role-max row options)
                     :add-after-minutes (car (agent-workspace--scaling-add-after row options)))))))
 
-(defun agent-workspace--scaling-pool-status (rows decision facts options)
+(defun agent-workspace--scaling-kept-status (project decision now)
+  "Those of PROJECT that DECISION, the pool's, lets go but something keeps.
+At NOW, each with why, in words: ((:agent \"ken\" :why \"its hand is
+raised\")...)."
+  (cl-loop for name in (plist-get decision :agents)
+           for agent = (agent-workspace-agent name project)
+           for stays = (and agent (agent-workspace--scaling-stays agent now))
+           when stays collect (list :agent name :why (car stays))))
+
+(defun agent-workspace--scaling-pool-status (rows decision facts options kept)
   "DECISION, the pool's by FACTS and OPTIONS, with its figures: a plist.
-ROWS: the roles'.  As `agent-workspace--scaling-status' has it."
+ROWS: the roles'.  KEPT: `agent-workspace--scaling-kept-status'.
+As `agent-workspace--scaling-status' has it."
   (let ((pool (plist-get facts :pool))
         (workers (plist-get facts :workers)))
     (append (list :workers (plist-get workers :count) :places (plist-get pool :places) :busy (plist-get pool :busy)
@@ -510,7 +526,8 @@ ROWS: the roles'.  As `agent-workspace--scaling-status' has it."
                   :down-to-one-after-minutes (plist-get options :down-to-one-after-minutes)
                   :down-to-zero-after-minutes (plist-get options :down-to-zero-after-minutes))
             (agent-workspace--scaling-decision-status
-             decision (and (plist-get decision :limit) (cons (plist-get decision :limit) (plist-get decision :held)))))))
+             decision (and (plist-get decision :limit) (cons (plist-get decision :limit) (plist-get decision :held))))
+            (list :kept kept))))
 
 (defun agent-workspace--scaling-status (project)
   "PROJECT's scaling as bin/agent-workspace status says it, or nil if it's off.
@@ -525,8 +542,10 @@ Of each, what's decided of it now, :action, :why, :agent, :until, as
 
 The pool's: :workers, how many there are, :places, how many there may be,
 :busy, those with an issue, :free, those free for one (:workers and :free nil
-while the queues aren't known), :min, and how long an idle one stays,
-:down-to-one-after-minutes and :down-to-zero-after-minutes.  A role's: :role;
+while the queues aren't known), :min, how long an idle one stays,
+:down-to-one-after-minutes and :down-to-zero-after-minutes, and :kept, those
+of its :may-leave that something keeps now, and why: ((:agent NAME :why
+WHY)...).  A role's: :role;
 :scales, nil for one that never does; :min, :max and :add-after-minutes, if it
 scales.
 
@@ -537,6 +556,7 @@ is started or removed, nothing run."
            (options (agent-workspace-scaling-options project))
            (facts (agent-workspace--scaling-facts project options now))
            (decisions (agent-workspace--scaling-decide facts options now))
+           (pool (car (last decisions)))
            (roles (agent-workspace-roles project))
            ;; Its queues not known, a row is its name alone.
            (rows (mapcar (lambda (row) (append row (cdr (assoc (plist-get row :role) roles))))
@@ -544,7 +564,8 @@ is started or removed, nothing run."
       (list :stopped (agent-workspace--scaling-stopped project (plist-get facts :unknown))
             :agents (plist-get facts :agents)
             :max-agents (plist-get options :max-agents)
-            :pool (agent-workspace--scaling-pool-status rows (car (last decisions)) facts options)
+            :pool (agent-workspace--scaling-pool-status
+                   rows pool facts options (agent-workspace--scaling-kept-status project pool now))
             :roles (cl-mapcar (lambda (row decision) (agent-workspace--scaling-role-status row decision facts options))
                               rows decisions)))))
 

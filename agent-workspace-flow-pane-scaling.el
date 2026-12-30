@@ -35,8 +35,8 @@
 ;; NOW, FROM ITS OWN LOOKS
 ;; What it waits for is what its last look decided (its :decisions in the
 ;; variable `agent-workspace--scaling-runs'), never worked out again here:
-;; the two can't disagree.  Why an agent that may go stays is asked as it is
-;; at a look (scaling-remove.el).
+;; the two can't disagree.  Why an agent that may go stays is asked as status
+;; and a look ask it (`agent-workspace--scaling-stays', scaling-remove.el).
 ;;
 ;; ITS SETTINGS, AS IN FORCE
 ;; The merged options scaling itself decides by (scaling.el), read as they're
@@ -79,7 +79,7 @@
 
 (defconst agent-workspace--flow-scaling-actions
   '((added "added") (woken "woken") (started "started again") (removed "removed")
-    (failed "failed" error) (held "held" warning))
+    (kept "kept") (failed "failed" error) (held "held" warning))
   "What scaling does, as the flow's pane says it: (ACTION WORDS FACE) each.")
 
 ;; ====== WHAT IT DID ======
@@ -122,25 +122,18 @@ goes by now: one added as ada, renamed bea since, bea."
 A wait as `agent-workspace--flow-scaling-waits' has them: the first that
 nothing holds, else the first and why each stays.  nil: they left since."
   (let* ((agents (seq-keep (lambda (name) (agent-workspace-agent name project)) (plist-get decision :agents)))
-         (kept (lambda (agent)
-                 (when-let* ((kept (gethash agent agent-workspace--scaling-kept))
-                             ((> (car kept) now)))
-                   kept)))
-         (stays (lambda (agent)
-                  (or (agent-workspace-coordinator-stays agent now) (cdr (funcall kept agent)))))
+         (stays (lambda (agent) (agent-workspace--scaling-stays agent now)))
          (why (lambda (agent) (agent-workspace--scaling-why decision (agent-workspace-agent-name agent)))))
     (when agents
       (if-let* ((goes (seq-find (lambda (agent) (not (funcall stays agent))) agents)))
           (list :agent (agent-workspace-agent-name goes) :why (funcall why goes) :until 'next)
         (list :agent (agent-workspace-agent-name (car agents))
-              :why (concat (funcall why (car agents)) ", but it stays: " (funcall stays (car agents))
+              :why (concat (funcall why (car agents)) ", but it stays: " (car (funcall stays (car agents)))
                            (mapconcat (lambda (agent)
                                         (format "; %s stays: %s" (agent-workspace-agent-name agent)
-                                                (funcall stays agent)))
+                                                (car (funcall stays agent))))
                                       (cdr agents) ""))
-              :until (if (agent-workspace-coordinator-stays (car agents) now)
-                         t
-                       (car (funcall kept (car agents)))))))))
+              :until (cdr (funcall stays (car agents))))))))
 
 (defun agent-workspace--flow-scaling-waits (project now)
   "What PROJECT's scaling waits for at NOW, by its last look: a plist each.

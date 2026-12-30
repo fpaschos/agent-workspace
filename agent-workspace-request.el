@@ -74,10 +74,11 @@
 ;;        "max_agents", "pool": {"workers", "places", "busy", "free",
 ;;        "min", "down_to_one_after_minutes", "down_to_zero_after_minutes",
 ;;        "action" (add, remove, stay), "why", "agent", "may_leave", "until",
-;;        "limit", "limit_why"}, "roles": [{"role", "scales", "action" (add,
-;;        wake, stay), "why", "agent", "may_leave", "until", "limit",
-;;        "limit_why", "min", "max", "add_after_minutes"}...]}, every role:
-;;        scaling-act.el)}
+;;        "limit", "limit_why", "kept": [{"agent", "why"}...] (those of
+;;        may_leave that something keeps)}, "roles": [{"role", "scales",
+;;        "action" (add, wake, stay), "why", "agent", "may_leave", "until",
+;;        "limit", "limit_why", "min", "max", "add_after_minutes"}...]},
+;;        every role: scaling-act.el)}
 ;;   flows {"name": "ticket"} (name: optional, all without) -> {"ok": true,
 ;;        "project", "flows": [{"name", "description", "steps": [{"name",
 ;;        "kind" (role, workflow; merge, run: code does it), "role"
@@ -544,7 +545,8 @@ oldest first: plists."
                 :min (plist-get pool :min)
                 :down_to_one_after_minutes (plist-get pool :down-to-one-after-minutes)
                 :down_to_zero_after_minutes (plist-get pool :down-to-zero-after-minutes))
-          (agent-workspace--request-scaling-decision pool)))
+          (agent-workspace--request-scaling-decision pool)
+          (list :kept (vconcat (plist-get pool :kept)))))
 
 (defun agent-workspace--request-scaling (project)
   "PROJECT's scaling as status says it, a plist; off, that alone."

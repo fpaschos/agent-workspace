@@ -76,7 +76,9 @@
 #                                "down_to_one_after_minutes",
 #                                "down_to_zero_after_minutes", and "action"
 #                                (add|remove|stay) to "limit_why", as a
-#                                role's}, "roles": [{"role", "scales",
+#                                role's, "kept": [{"agent", "why"}...]
+#                                (those of "may_leave" that something
+#                                keeps)}, "roles": [{"role", "scales",
 #                                "action" (add|wake|stay), "why", "agent",
 #                                "may_leave", "until", "limit" (what stops
 #                                one more, or null), "limit_why", "min",
