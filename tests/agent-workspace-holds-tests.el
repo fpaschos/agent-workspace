@@ -123,8 +123,11 @@ whole.  TEXT in the wide ones; BUTTON nil: none."
   "Click the button in AGENT's line, its pane's (nil) or FOLDED, 60 columns."
   (let* ((line (agent-workspace-test-holds--line agent 60 folded))
          (at (text-property-any 0 (length line) 'agent-workspace-button t line)))
-    (call-interactively (if folded (lookup-key (get-text-property at 'keymap line) [mouse-1])
-                          (lookup-key (get-text-property at 'local-map line) [header-line mouse-1])))))
+    (if folded
+        ;; In a buffer's text: its command takes the click.
+        (call-interactively (lookup-key (get-text-property at 'keymap line) [mouse-1]) nil
+                            (vector (list 'mouse-1 (list (selected-window) (point) '(0 . 0) 0))))
+      (call-interactively (lookup-key (get-text-property at 'local-map line) [header-line mouse-1])))))
 
 (defun agent-workspace-test-holds--key (agent)
   "H in AGENT's session, after the prefix."
