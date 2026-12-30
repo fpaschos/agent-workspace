@@ -47,7 +47,8 @@
 ;;
 ;; ITS PLACES
 ;; With scaling on, max_agents less the agents that take no issue of the queue:
-;; those that aren't workers, and the workers whose loop is off, holding none.
+;; those that aren't workers, and the workers whose loop is off, or that you
+;; hold (holds.el), with none.
 ;; With scaling off nobody is added: as many as there are workers that can be
 ;; given an issue, or hold one.
 ;;
@@ -62,6 +63,7 @@
 (require 'agent-workspace-core)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace-on-hold-p "agent-workspace-holds")
 (declare-function agent-workspace--pulse-plural "agent-workspace-pulse")
 (declare-function agent-workspace--scaling-on-p "agent-workspace-scaling")
 (declare-function agent-workspace--scaling-read "agent-workspace-scaling")
@@ -81,6 +83,10 @@ nil: a worker with no issue."
   "Non-nil if WORKER has an issue, or one on its way to it."
   (or (agent-workspace-agent-issue worker) (agent-workspace--giving-id worker)))
 
+(defun agent-workspace--pool-takes-p (worker)
+  "Non-nil if WORKER takes the queue's issues: its loop on, not on hold."
+  (and (agent-workspace-agent-loop worker) (not (agent-workspace-on-hold-p worker))))
+
 (defun agent-workspace--pool-options (project)
   "The options PROJECT's crew scales by, or nil if scaling is off.
 As `agent-workspace-scaling-options' merges them; what's wrong in them is
@@ -96,6 +102,7 @@ limits hold; nil: none of them does; crew: PROJECT's, while it's on.
 :places, how many workers there may be at once; :busy, how many of them have
 an issue; :agents, how many agents the crew has, but those gone home, and
 :up, those of them that run (not asleep, nor a worker stuck with no issue);
+:held and :up-held, how many of each you hold;
 :counts, how many of each role run, and :working, how many of these are
 workers with an issue, ((ROLE . N)...) both;
 :max, the most its role file allows, ((ROLE . MAX)...); :options, OPTIONS."
@@ -121,18 +128,20 @@ workers with an issue, ((ROLE . N)...) both;
                         (seq-count (lambda (agent)
                                      (not (and (agent-workspace-worker-p agent)
                                                (or (eq agent but)
-                                                   (agent-workspace-agent-loop agent)
+                                                   (agent-workspace--pool-takes-p agent)
                                                    (agent-workspace--pool-busy-p agent)))))
                                    crew)))
             (seq-count (lambda (worker)
                          (or (eq worker but)
                              (agent-workspace--pool-busy-p worker)
-                             (and (agent-workspace-agent-loop worker)
+                             (and (agent-workspace--pool-takes-p worker)
                                   (not (memq (agent-workspace-agent-state worker) '(asleep stuck))))))
                        workers))
           :busy (seq-count #'agent-workspace--pool-busy-p (remq but workers))
           :agents (length crew)
           :up (length up)
+          :held (seq-count #'agent-workspace-on-hold-p crew)
+          :up-held (seq-count #'agent-workspace-on-hold-p up)
           :counts (funcall by-role up)
           :working (funcall by-role (seq-filter (lambda (agent)
                                                   (and (agent-workspace-worker-p agent)
@@ -183,6 +192,7 @@ added.  ROLE nil: a worker with no issue, max_agents alone."
   (let* ((n (alist-get role (plist-get pool :counts) 0 nil #'equal))
          (most (and role (agent-workspace--pool-most pool role)))
          (agents (pcase how ('add (plist-get pool :agents)) ('wake (plist-get pool :up))))
+         (held (or (plist-get pool (if (eq how 'wake) :up-held :held)) 0))
          (max-agents (plist-get (plist-get pool :options) :max-agents)))
     (cond
      ((and most (>= n (cdr most)))
@@ -194,8 +204,9 @@ added.  ROLE nil: a worker with no issue, max_agents alone."
                       ('roles (format "and its max in roles is %d" (cdr most)))
                       ('max-per-role (format "and max_per_role is %d" (cdr most)))))))
      ((and agents max-agents (>= agents max-agents))
-      (cons 'max-agents (format "the crew has %d agent%s%s, and max_agents is %d" agents (if (= agents 1) "" "s")
-                                (if (eq how 'wake) " running" "") max-agents)))
+      (cons 'max-agents (format "the crew has %d agent%s%s, and max_agents is %d%s" agents (if (= agents 1) "" "s")
+                                (if (eq how 'wake) " running" "") max-agents
+                                (if (> held 0) (format ", %d of them held" held) ""))))
      ((and role
            (> (plist-get pool :places) 1)
            (>= (1+ (plist-get pool :busy)) (plist-get pool :places))

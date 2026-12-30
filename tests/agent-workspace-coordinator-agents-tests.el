@@ -135,6 +135,12 @@ its work there as it was."
                                    (lambda () (setf (agent-workspace-agent-state ken) 'desk)))
                              (list "it's pinned"
                                    (lambda () (agent-workspace-pin ken t)) (lambda () (agent-workspace-pin ken nil)))
+                             (list "it's held"
+                                   (lambda () (agent-workspace-hold ken t)) (lambda () (agent-workspace-hold ken nil)))
+                             (list "its step has just ended, and its chat is on screen"
+                                   (lambda () (puthash ken (list :until (+ (float-time) 60) :timer (run-at-time 60 nil #'ignore))
+                                                       agent-workspace--looks))
+                                   (lambda () (agent-workspace--look-end ken)))
                              (list "it's taking an issue"
                                    (lambda () (agent-workspace--dispatch-put ken :busy t))
                                    (lambda () (agent-workspace--dispatch-put ken :busy nil)))

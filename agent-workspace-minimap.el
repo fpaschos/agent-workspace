@@ -73,6 +73,9 @@
 (require 'agent-workspace-app-look)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--hold-mark "agent-workspace-holds")
+(declare-function agent-workspace--hold-shown "agent-workspace-holds")
+(declare-function agent-workspace--shown-role-text "agent-workspace-holds")
 (declare-function agent-workspace-agent-folder "agent-workspace-worktree-borrow")
 (declare-function agent-workspace-activity "agent-workspace-minimap-activity")
 (declare-function agent-workspace--activity-kept "agent-workspace-minimap-activity")
@@ -597,7 +600,7 @@ Held behind the main branch at rest, a ⚠ in the icon's place
                    (list :foreground (agent-ui-blend (agent-ui-background)
                                                      (agent-ui-color (agent-workspace-agent-face agent)) 0.4))
                  (agent-workspace--fg agent)))
-         (who (format "%s · %s" (agent-workspace-agent-name agent) (agent-workspace-role-text agent)))
+         (who (format "%s · %s" (agent-workspace-agent-name agent) (agent-workspace--shown-role-text agent)))
          (held (agent-workspace-held-mark agent who)))
     (concat (propertize (concat (agent-workspace-agent-avatar agent) " ") 'help-echo who)
             ;; In the icon's two columns, and the ↻'s looping or not: every
@@ -605,7 +608,8 @@ Held behind the main branch at rest, a ⚠ in the icon's place
             (if held
                 (concat held (propertize " " 'help-echo (get-text-property 0 'help-echo held)))
               (propertize (agent-workspace-role-glyph agent face) 'help-echo who))
-            (cond ((agent-workspace-agent-loop agent)
+            (cond ((agent-workspace--hold-mark agent))
+                  ((agent-workspace-agent-loop agent)
                    (propertize (agent-workspace-glyph 'loop face) 'help-echo agent-workspace--loop-echo))
                   ;; Made for one job, it never loops: its mark there.
                   ((agent-workspace-once-mark agent face))
@@ -631,7 +635,7 @@ desk...) its state in words, dimmed: waiting, what on, after its glyph
                     (concat "…" (substring file (- (length file) (max 0 (1- room)))))
                   file)
                 (or line ""))))
-     (t (agent-workspace--fit (propertize (if (eq state 'waiting)
+     (t (agent-workspace--fit (propertize (if (or (eq state 'waiting) (agent-workspace--hold-shown agent))
                                               (agent-workspace-state-words agent)
                                             (agent-workspace-state-text agent))
                                           'face 'shadow)

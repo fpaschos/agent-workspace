@@ -388,7 +388,7 @@ An issue ready for it calls that off: one more would be one too many."
 One scaling makes, marked.  In `agent-workspace-change-functions'."
   (when (and (eq what 'created) agent-workspace--scaling-adding)
     (agent-workspace--scaled-set agent t))
-  (when (memq what '(created state issue loop role forgotten))
+  (when (memq what '(created state issue loop hold role forgotten))
     (agent-workspace--scaling-soon (agent-workspace-agent-project agent))))
 
 (defun agent-workspace--scaling-fetched-h (project _data)

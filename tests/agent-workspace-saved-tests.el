@@ -2252,6 +2252,45 @@ no word of it.  Unpinned by hand (gR), it is."
       (agent-workspace-crew-save project)
       (should-not (string-search "pinned" (agent-workspace-test-saved--file project))))))
 
+(ert-deftest agent-workspace-saved/a-hold-kept ()
+  "A worker held: in crew.json with the role it had, held as its crew opens
+again, its line saying that role; released, no word of it; by hand (gR), it
+follows the file.  Never in the project's crew file, nor read from it."
+  (agent-workspace-test-saved "hold"
+    (agent-workspace-open t)
+    (let ((ada (agent-workspace-create :worker t :name "ada"))
+          (held (lambda () (agent-workspace-on-hold-p (agent-workspace-agent "ada" project)))))
+      (agent-workspace--hold-set ada t "builder")
+      (agent-workspace-crew-save project)
+      (let ((text (agent-workspace-test-saved--file project)))
+        (should (string-search "\"hold\": true" text))
+        (should (string-search "\"hold_role\": \"builder\"" text)))
+      (should-not (string-search "hold" (agent-workspace--crew-project-text project)))
+      (agent-workspace-test-saved--again project)
+      (should-not (eq (agent-workspace-agent "ada" project) ada))
+      (setq ada (agent-workspace-agent "ada" project))
+      (should (funcall held))
+      (should-not (agent-workspace-agent-role ada))
+      (should (equal (agent-workspace--shown-role-text ada) "builder"))
+      (agent-workspace-crew-save project)
+      (should (string-search "\"hold_role\": \"builder\"" (agent-workspace-test-saved--file project)))
+      (agent-workspace-test-saved--write
+       project (string-replace "\"hold\": true" "\"hold\": false" (agent-workspace-test-saved--file project)))
+      (with-current-buffer (agent-workspace--issues-buffer project) (agent-workspace-crew-reload))
+      (should-not (funcall held))
+      (agent-workspace-crew-save project)
+      (should-not (string-search "hold" (agent-workspace-test-saved--file project))))))
+
+(ert-deftest agent-workspace-saved/a-hold-in-the-project-s-crew-ignored ()
+  "A hold is this machine's: one in the project crew file holds nobody."
+  (agent-workspace-test-saved "project-hold"
+    (agent-workspace-test-saved--write-project
+     project "{\"version\": 2, \"agents\": [
+  {\"name\": \"ada\", \"worker\": true, \"colour\": \"blue\", \"hold\": true, \"hold_role\": \"builder\"}]}\n")
+    (agent-workspace-open t)
+    (should (agent-workspace-worker-p (agent-workspace-agent "ada" project)))
+    (should-not (agent-workspace-on-hold-p (agent-workspace-agent "ada" project)))))
+
 (ert-deftest agent-workspace-saved/a-pin-in-the-project-s-crew ()
   "An agent the project crew file pins is pinned in a fresh clone, and on a
 machine whose crew.json has it and says nothing of a pin.  Unpinned here:

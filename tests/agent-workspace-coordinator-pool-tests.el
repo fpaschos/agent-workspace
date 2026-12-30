@@ -136,6 +136,26 @@ for one started again, those that run; giving a free one an issue, nobody."
     (agent-workspace-test-pool crew '(:max-agents 6)
       (should-not (agent-workspace-test-pool--full "reviewer" 'add)))))
 
+(ert-deftest agent-workspace-coordinator-pool/those-held ()
+  "A worker you hold, at rest: counted in max_agents, said in the reason, and
+none of the pool's places; at work, it has one."
+  (let ((crew '(("lea" "lead") ("w1" "builder" :worker t) ("w2" nil :worker t) ("w3" nil :worker t)
+                ("w4" nil :worker t :state asleep))))
+    (agent-workspace-test-pool crew '(:max-agents 5)
+      (let ((places (lambda () (plist-get (agent-workspace--pool project) :places))))
+        (should (= (funcall places) 4))
+        (dolist (name '("w2" "w4"))
+          (agent-workspace--hold-set (agent-workspace-agent name project) t "builder"))
+        (should (= (funcall places) 2))
+        (should (equal (agent-workspace-test-pool--full "reviewer" 'add)
+                       '(max-agents . "the crew has 5 agents, and max_agents is 5, 2 of them held")))
+        (agent-workspace--hold-set (agent-workspace-agent "w1" project) t)
+        (should (= (funcall places) 2))))
+    (agent-workspace-test-pool crew '(:max-agents 4)
+      (agent-workspace--hold-set (agent-workspace-agent "w4" project) t)
+      (should (equal (agent-workspace-test-pool--full "reviewer" 'wake)
+                     '(max-agents . "the crew has 4 agents running, and max_agents is 4"))))))
+
 ;; ====== THE LAST PLACE ======
 
 (ert-deftest agent-workspace-coordinator-pool/its-places ()

@@ -30,8 +30,8 @@
 ;; coordinator-agents.el).
 ;;
 ;; WHO GOES
-;; Any worker but a pinned one (pins.el), yours too, once it has been idle for
-;; long enough itself, no issue ready that it takes, the crew with more workers
+;; Any worker but a pinned one (pins.el) and one you hold (holds.el), yours
+;; too, once it has been idle for long enough itself, no issue ready that it takes, the crew with more workers
 ;; than the sum of its roles' mins: the one idle the longest first, one at a
 ;; time (scaling-act.el).  An agent that isn't a worker never.  Nor the crew's
 ;; last agent: with none, a crew isn't scaled.

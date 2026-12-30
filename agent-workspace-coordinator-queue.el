@@ -41,7 +41,8 @@
 ;; About to be free: a worker whose issue went (it handed it on with finish)
 ;; while its turn goes on, for the few seconds that turn takes to end.  Until
 ;; `agent-workspace--queue-ending-most' seconds after, no longer: its turn may
-;; go on to something else.
+;; go on to something else.  One in its minute to look (holds.el) is too,
+;; until that's over.  One you hold is neither free nor about to be.
 ;;
 ;; From what Emacs has already: the issue list as last fetched, the pulse's
 ;; histories (since when each issue is ready) and closed issues (a role's
@@ -63,6 +64,8 @@
 (require 'agent-workspace-coordinator-pool)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--look-until "agent-workspace-holds")
+(declare-function agent-workspace-on-hold-p "agent-workspace-holds")
 (declare-function agent-workspace--at-rest-p "agent-workspace-free")
 (declare-function agent-workspace--rests-next-p "agent-workspace-free")
 (declare-function agent-workspace--dispatch-active-p "agent-workspace-coordinator-dispatch")
@@ -100,11 +103,13 @@ assigned to it)."
 
 (defun agent-workspace--queue-free-p (agent data)
   "Non-nil if AGENT, a worker, would be given an issue of the queue now.
-Its loop on, at rest (free.el), holding no issue of DATA's, the issues as
-fetched, none on its way to it, and not being removed.  Done with its turn,
+Its loop on, not held nor in its minute to look (holds.el), at rest
+\(free.el), holding no issue of DATA's, the issues as fetched, none on its way
+to it, and not being removed.  Done with its turn,
 its issue still in progress (it asked you something in its reply, say), it
 isn't: it waits for you."
   (and (agent-workspace--dispatch-active-p agent)
+       (not (agent-workspace--look-until agent))
        (agent-workspace--at-rest-p agent)
        (not (agent-workspace-coordinator-leaving-p agent))
        (not (agent-workspace--giving-id agent))
@@ -117,7 +122,19 @@ Its issue went while its turn went on, less than
 or just over, and nothing known keeps it from an issue then: its loop on,
 nothing queued, typed or on its way to it, not being removed, holding none of
 DATA's, the issues as fetched.  Not one that is free already
-\(`agent-workspace--queue-free-p')."
+\(`agent-workspace--queue-free-p').  In its minute to look, at rest: until
+that's over."
+  (if (agent-workspace--look-until agent)
+      (and (memq (agent-workspace-agent-state agent) agent-workspace--queue-rest)
+           (agent-workspace--dispatch-active-p agent)
+           (agent-workspace--rests-next-p agent)
+           (not (agent-workspace-coordinator-leaving-p agent))
+           (agent-workspace--look-until agent))
+    (agent-workspace--queue-turn-until agent data now)))
+
+(defun agent-workspace--queue-turn-until (agent data now)
+  "Until when AGENT, its turn ending, counts as about to be free by NOW, or nil.
+DATA: the issues as fetched (`agent-workspace--queue-ending-until')."
   (when-let* ((since (gethash agent agent-workspace--queue-ending))
               (until (+ since agent-workspace--queue-ending-most))
               ((< now until))
@@ -135,19 +152,23 @@ DATA's, the issues as fetched.  Not one that is free already
 (defun agent-workspace--queue-startable-p (agent data)
   "Non-nil if AGENT doesn't run, and once started again is given an issue.
 A worker, asleep, or stuck (its session didn't start, too many failures), its
-loop on and holding no issue of DATA's.  Not one tried again in a moment."
+loop on, not held, and holding no issue of DATA's.  Not one tried again in a
+moment."
   (and (agent-workspace-worker-p agent)
        (agent-workspace-agent-loop agent)
+       (not (agent-workspace-on-hold-p agent))
        (memq (agent-workspace-agent-state agent) '(asleep stuck))
        (not (agent-workspace--dispatch-get agent :timer))
        (not (agent-workspace--queue-holds-p agent data))))
 
 (defun agent-workspace--queue-starting-p (agent data)
   "Non-nil if AGENT starts, and is given an issue then.
-A worker, its loop on, waking or tried again in a moment, holding none of
-DATA's, the issues as fetched: not one that starts for the issue it has."
+A worker, its loop on, not held, waking or tried again in a moment, holding
+none of DATA's, the issues as fetched: not one that starts for the issue it
+has."
   (and (agent-workspace-worker-p agent)
        (agent-workspace-agent-loop agent)
+       (not (agent-workspace-on-hold-p agent))
        (pcase (agent-workspace-agent-state agent)
          ('waking t)
          ('stuck (agent-workspace--dispatch-get agent :timer)))

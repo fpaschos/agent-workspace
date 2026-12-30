@@ -58,7 +58,8 @@
 ;;
 ;; WHO STAYS (`agent-workspace--removal-stays', then
 ;; `agent-workspace--removal-work-steps', slower: git, lsof and ps)
-;; - A pinned one (pins.el), a lead, one made for one job, the crew's last.
+;; - A pinned one (pins.el), one you hold, or in its minute to look (holds.el),
+;;   a lead, one made for one job, the crew's last.
 ;; - One with something unfinished: an issue, its hand raised, a prompt, an
 ;;   event or a message waiting, an answer it waits for, a one-job agent or a
 ;;   temporary monitor it made, its background work.
@@ -87,6 +88,7 @@
 (require 'agent-workspace-worktree)
 (require 'agent-workspace-worktree-repositories)
 (require 'agent-workspace-pins)
+(require 'agent-workspace-holds)
 (require 'agent-workspace-coordinator)
 (require 'agent-workspace-coordinator-queue)
 
@@ -241,6 +243,8 @@ apart (`agent-workspace--removal-work-steps')."
          (state (agent-workspace-agent-state agent)))
     (cond
      ((agent-workspace-pinned-p agent) "it's pinned")
+     ((agent-workspace-on-hold-p agent) "it's held")
+     ((agent-workspace--look-until agent) "its step has just ended, and its chat is on screen")
      ((plist-get (agent-workspace-role agent) :leads) "it leads the crew")
      ((agent-workspace-once-p agent) "it was made for one job")
      ((null (cdr (seq-remove #'agent-workspace-once-p agents))) "it's the crew's last agent")

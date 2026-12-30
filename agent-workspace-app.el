@@ -49,6 +49,9 @@
 (require 'subr-x)
 (require 'agent-workspace)
 (require 'agent-workspace-core)
+(declare-function agent-workspace--hold-shown "agent-workspace-holds")
+(declare-function agent-workspace--hold-since "agent-workspace-holds")
+(declare-function agent-workspace--look-until "agent-workspace-holds")
 (declare-function agent-workspace--pause-mark "agent-workspace-pause")
 (declare-function agent-workspace-coordinator-remove "agent-workspace-coordinator-agents")
 (declare-function agent-workspace-crew-pause-state "agent-workspace-pause")
@@ -1428,7 +1431,7 @@ minimap's).  While a session starts: once it's over
         (push (cons agent what) (cdr agent-workspace--changes-held))
       (agent-workspace--change-draw app agent what))
     ;; Its time's ticks (drawn just now: not again).
-    (when (memq what '(state created forgotten issue))
+    (when (memq what '(state created forgotten issue hold))
       (agent-workspace--tick-schedule))))
 
 (defun agent-workspace--retile-due-p (app agent what)
@@ -1488,11 +1491,11 @@ made anew.  In another's FUNCTION: drawn as that one ends."
   "The turns' times drawn again in the apps shown.
 
 The turns' times drawn again in the apps shown (the lines of their
-agents working only, the others' showing no time:
-`agent-workspace--redraw-lines'), then the next tick timed."
+agents only whose line shows a time: `agent-workspace--redraw-lines'),
+then the next tick timed."
   (setq agent-workspace--timer nil)
   (dolist (app (seq-filter #'agent-workspace--shown-p (hash-table-values agent-workspace--apps)))
-    (when-let* ((working (seq-filter #'agent-workspace-agent-since
+    (when-let* ((working (seq-filter #'agent-workspace--tick-in
                                      (agent-workspace-agents (agent-workspace--app-project app)))))
       (agent-workspace--redraw-lines app working)
       ;; Its issue reader's holder, its turn's time.
@@ -1500,26 +1503,40 @@ agents working only, the others' showing no time:
         (agent-workspace--reader-holder-update (agent-workspace--app-project app)))))
   (agent-workspace--tick-schedule))
 
+(defun agent-workspace--tick-in (agent &optional now)
+  "Seconds from NOW until what AGENT's line shows of time changes, or nil.
+Its turn's time, or while it's held or in its minute to look that of its
+rest (`agent-workspace--time-since': by the second in its first minute,
+then by the minute), and that minute's countdown, by the second.  NOW: a
+`float-time', this moment's by default."
+  (when-let* ((since (or (agent-workspace-agent-since agent) (agent-workspace--hold-since agent))))
+    (let* ((now (or now (float-time)))
+           (elapsed (max 0.0 (- now since)))
+           (in (if (< elapsed 60)
+                   (- 1 (- elapsed (ffloor elapsed)))
+                 (- 60 (mod elapsed 60))))
+           (left (and (eq (agent-workspace--hold-shown agent) 'look)
+                      (- (agent-workspace--look-until agent) now))))
+      ;; Its seconds left are rounded up: the next is shown as one is over.
+      (if (and left (> left 0))
+          (min in (let ((part (- left (ffloor left)))) (if (> part 0) part 1)))
+        in))))
+
 (defun agent-workspace--tick-next ()
-  "Seconds until a turn's time shown in an app changes (`agent-workspace-time':
-by the second in its first minute, then by the minute), or nil: no app
-shown with an agent working."
+  "Seconds until a time shown in an app changes (`agent-workspace--tick-in').
+nil: no app shown with an agent whose line has one."
   (let ((now (float-time))
         next)
     (dolist (app (hash-table-values agent-workspace--apps))
       (when (agent-workspace--shown-p app)
         (dolist (agent (agent-workspace-agents (agent-workspace--app-project app)))
-          (when-let* ((since (agent-workspace-agent-since agent)))
-            (let* ((elapsed (max 0 (- now since)))
-                   (in (if (< elapsed 60)
-                           (- 1 (- elapsed (ffloor elapsed)))
-                         (- 60 (mod elapsed 60)))))
-              (setq next (min (or next in) in)))))))
+          (when-let* ((in (agent-workspace--tick-in agent now)))
+            (setq next (min (or next in) in))))))
     (and next (max next 0.05))))
 
 (defun agent-workspace--tick-schedule ()
   "The next tick timed (`agent-workspace--tick-next'), the one before dropped;
-none while no app is shown with an agent working."
+none while no app is shown with an agent whose line has a time."
   (when (timerp agent-workspace--timer)
     (cancel-timer agent-workspace--timer))
   (setq agent-workspace--timer
@@ -1894,6 +1911,7 @@ header), its pane."
                                      ("Loop on or off" . agent-workspace-loop-here)
                                      ("Favourite or not" . agent-workspace-favourite-here)
                                      ("Pinned or not" . agent-workspace-pin-here)
+                                     ("Held or not" . agent-workspace-hold-here)
                                      ("Restart fresh" . agent-workspace-restart-here)
                                      ("Kill (gone home)" . agent-workspace-kill-here)
                                      ("Forget (out of the crew)..." . agent-workspace-forget-here)
@@ -2212,6 +2230,7 @@ its agent selected, the cursor on what it asks."
      (agent-workspace-loop-here . "loop")
      (agent-workspace-favourite-here . "favourite or not")
      (agent-workspace-pin-here . "pinned or not")
+     (agent-workspace-hold-here . "hold it, its chat kept / release it")
      (agent-workspace-panels-here . "canvas, panels")
      (agent-workspace-full-here . "full size")
      (agent-workspace-talk . "talk to it in the Activity panel"))

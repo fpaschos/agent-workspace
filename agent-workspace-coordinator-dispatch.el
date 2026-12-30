@@ -96,6 +96,9 @@
 (require 'agent-workspace-workers)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--hold-keeps-p "agent-workspace-holds")
+(declare-function agent-workspace--look-until "agent-workspace-holds")
+(declare-function agent-workspace-on-hold-p "agent-workspace-holds")
 (declare-function agent-workspace--at-rest-p "agent-workspace-free")
 (declare-function agent-workspace--bd-ask "agent-workspace-issues")
 (declare-function agent-workspace--bd-issue "agent-workspace-issues")
@@ -202,26 +205,44 @@ its run goes on (one you start begins it again).")
   (dolist (key '(:failures :stopped :napped :paused))
     (agent-workspace--dispatch-put agent key nil)))
 
-(defun agent-workspace--dispatch-active-p (agent)
-  "Non-nil if the coordinator may give AGENT issues:
-a worker, its loop on, AGENT in its crew, its session running, not stopped,
-its crew not paused."
+(defun agent-workspace--dispatch-follows-p (agent)
+  "Non-nil if the coordinator follows AGENT: what it holds, and what it does.
+A worker, its loop on, AGENT in its crew, its session running, not stopped,
+its crew not paused.  One on hold (holds.el) until it has finished: its issue
+closed or handed on is noted, as any worker's."
   (and (agent-workspace-worker-p agent)
        (agent-workspace-agent-loop agent)
+       (or (not (agent-workspace-on-hold-p agent))
+           (agent-workspace-agent-issue agent)
+           (agent-workspace-agent-role agent))
        (not (agent-workspace-paused-p (agent-workspace-agent-project agent)))
        (memq agent (agent-workspace-agents (agent-workspace-agent-project agent)))
        (agent-workspace-live-p agent)
        (not (agent-workspace--dispatch-get agent :stopped))))
 
-(defun agent-workspace--dispatch-free-p (agent)
-  "Non-nil if AGENT may be given an issue now, if it holds none.
-At rest, nothing on its way to it, no try after a failure to come, not
-being removed (coordinator-agents.el)."
-  (and (agent-workspace--dispatch-active-p agent)
+(defun agent-workspace--dispatch-active-p (agent)
+  "Non-nil if the coordinator may give AGENT issues.
+One it follows (`agent-workspace--dispatch-follows-p'), not on hold."
+  (and (not (agent-workspace-on-hold-p agent))
+       (agent-workspace--dispatch-follows-p agent)))
+
+(defun agent-workspace--dispatch-rests-p (agent)
+  "Non-nil if a look asks what AGENT holds: it may have finished with it.
+One the coordinator follows, at rest, nothing on its way to it, no try after a
+failure to come, not being removed (coordinator-agents.el), nor in its minute
+to look (holds.el)."
+  (and (agent-workspace--dispatch-follows-p agent)
+       (not (agent-workspace--look-until agent))
        (not (agent-workspace-coordinator-leaving-p agent))
        (not (agent-workspace--dispatch-get agent :busy))
        (not (agent-workspace--dispatch-get agent :timer))
        (agent-workspace--at-rest-p agent)))
+
+(defun agent-workspace--dispatch-free-p (agent)
+  "Non-nil if AGENT may be given an issue now, if it holds none.
+At rest (`agent-workspace--dispatch-rests-p'), not on hold."
+  (and (agent-workspace--dispatch-active-p agent)
+       (agent-workspace--dispatch-rests-p agent)))
 
 (defun agent-workspace--dispatch-labels (agent)
   "The labels of the issues AGENT, a worker, is for: those of its roles."
@@ -273,6 +294,7 @@ steps it does itself are coordinator-steps.el's."
 
 (defun agent-workspace--dispatch-look (project &optional poll)
   "Look for issues to give PROJECT's free agents, now.
+One on hold at rest with an issue is asked about too: it gets no other.
 None free: nothing.  A look going on: once more after it, as what changed may
 be missing from its answers; not for POLL, the look every few minutes, which
 knows of no change (a bd slower than those would never be idle).
@@ -280,7 +302,7 @@ Its role files checked once (`agent-workspace--roles-checked-now')."
   (when-let* ((timer (agent-workspace--dispatch-look-get project :timer)))
     (cancel-timer timer)
     (agent-workspace--dispatch-look-put project :timer nil))
-  (when-let* ((free (seq-filter #'agent-workspace--dispatch-free-p (agent-workspace-agents project))))
+  (when-let* ((free (seq-filter #'agent-workspace--dispatch-rests-p (agent-workspace-agents project))))
     (if (agent-workspace--dispatch-look-get project :work)
         (unless poll (agent-workspace--dispatch-look-put project :again t))
       ;; Each with what it's called and holds as bd is asked: an answer of
@@ -288,7 +310,10 @@ Its role files checked once (`agent-workspace--roles-checked-now')."
       (when-let* ((agent-workspace--roles-checked (agent-workspace--roles-checked-now project))
                   (agents (mapcar (lambda (agent)
                                     (list agent (agent-workspace-agent-name agent) (agent-workspace-agent-issue agent)))
-                                  (seq-filter #'agent-workspace--dispatch-labelled-p free)))
+                                  (seq-filter (lambda (agent)
+                                                (or (agent-workspace-on-hold-p agent)
+                                                    (agent-workspace--dispatch-labelled-p agent)))
+                                              free)))
                   (work (list :project (agent-workspace--root project) :agents agents)))
         (agent-workspace--dispatch-look-put project :work work)
         (agent-workspace--dispatch-look-put project :again nil)
@@ -343,7 +368,7 @@ The role files checked once a second at most (`agent-workspace--roles-checked').
 Once in the log: it's the look's, not theirs."
   (agent-workspace--coordinator-log (plist-get work :project) 'failed :why why)
   (pcase-dolist (`(,agent . ,_) (plist-get work :agents))
-    (when (agent-workspace--dispatch-free-p agent)
+    (when (agent-workspace--dispatch-rests-p agent)
       (agent-workspace--dispatch-failed agent why t)))
   (agent-workspace--dispatch-over work))
 
@@ -369,7 +394,7 @@ noted as its issue.  One without is free: what it had is closed, or handed
 over."
   (pcase-dolist (`(,agent ,name ,issue) (plist-get work :agents))
     (cond
-     ((not (agent-workspace--dispatch-free-p agent)))
+     ((not (agent-workspace--dispatch-rests-p agent)))
      ;; Renamed, or given another since bd was asked.
      ((not (and (equal name (agent-workspace-agent-name agent)) (equal issue (agent-workspace-agent-issue agent))))
       (agent-workspace--dispatch-look-put (plist-get work :project) :again t))
@@ -591,9 +616,11 @@ LOGGED: it's in the log already, as every agent's."
 
 (defun agent-workspace--dispatch-stuck (agent)
   "AGENT, its loop on, got stuck (its turn's error, its session not started):
-a failure, if it still is.  Run once its error is set."
+a failure, if it still is.  Run once its error is set.  Not one on hold that
+has finished: a try would start its session again."
   (when (and (eq (agent-workspace-agent-state agent) 'stuck)
              (agent-workspace-agent-loop agent)
+             (not (agent-workspace--hold-keeps-p agent))
              (memq agent (agent-workspace-agents (agent-workspace-agent-project agent)))
              (not (agent-workspace--dispatch-get agent :stopped))
              (not (agent-workspace--dispatch-get agent :timer)))

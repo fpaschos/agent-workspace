@@ -917,6 +917,29 @@ the crew.  The pool's last place not to a role that has one busy."
                      "new"))
       (should (equal (agent-workspace-test-coordinator--match nil) '(nil))))))
 
+(ert-deftest agent-workspace-coordinator/one-held-gets-none ()
+  "One you hold gets no issue, however long it's free; one assigned to it says
+so.  Nobody else free: just that.  One in its minute to look gets none either,
+and is said if there's no other."
+  (agent-workspace-test-coordinator--matching nil
+      '(("ken" 5) ("bob" 400))
+    (let ((bob (agent-workspace-agent "bob" project))
+          (ken (agent-workspace-agent "ken" project))
+          (issue (list (agent-workspace-test-coordinator--ready "demo-1" '("build"))))
+          (his (list (agent-workspace-test-coordinator--ready "demo-2" '("build") "bob"))))
+      (should (equal (agent-workspace-test-coordinator--match issue) '((("demo-1" . "bob")))))
+      (agent-workspace--hold-set bob t "builder")
+      (should (equal (agent-workspace-test-coordinator--match issue) '((("demo-1" . "ken")))))
+      (should (equal (agent-workspace-test-coordinator--match his)
+                     '(nil ("demo-2" off "it's assigned to bob, who is held"))))
+      (puthash ken (list :until (+ (float-time) 60)) agent-workspace--looks)
+      (unwind-protect
+          (should (equal (agent-workspace-test-coordinator--match issue)
+                         '(nil ("demo-1" role "no worker is free yet: ken's step has just ended, and its chat is on screen"))))
+        (remhash ken agent-workspace--looks))
+      (agent-workspace--hold-set ken t)
+      (should (equal (agent-workspace-test-coordinator--match issue) '(nil ("demo-1" role "no worker is free")))))))
+
 (ert-deftest agent-workspace-coordinator/waiting-each-reason ()
   "The ready issues that go to nobody, each with why, of those the app has.
 Not one an agent holds or is being given, nor one about to be given; one

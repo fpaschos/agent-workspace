@@ -143,6 +143,8 @@
 
 ;; Agent UI's dashboards' (agent-ui-dashboards.el), loaded with its parts.
 (defvar agent-ui-dashboard-blocking)
+(declare-function agent-workspace--hold-keeps-p "agent-workspace-holds")
+(declare-function agent-workspace--look-until "agent-workspace-holds")
 (declare-function agent-ui-dashboard-trusted-p "agent-ui-dashboards" (file &optional hash))
 (declare-function agent-ui-dashboard-trust "agent-ui-dashboards" (file &optional hash))
 (declare-function agent-ui-trust-project "agent-ui-trust" (root))
@@ -1394,13 +1396,16 @@ background work waited on, text typed at its prompt and not sent:
 Its worktree, branch and issue kept, its conversation gone.  Idle (an
 \(:idle MINUTES)'s), not while something would be lost
 \(`agent-workspace--monitor-held'): it waits for its next rest, said
-\(\"not started again: its hand is raised\").  Started, its restart in
+\(\"not started again: its hand is raised\").  Nor one you hold, or in its
+minute to look (holds.el): its chat stays.  Started, its restart in
 the room says why (\"ada started again, fresh: 10m idle\"): its firing
 :quiet.  Nothing to follow after: :settled.  A user error if its session
 didn't start."
   (let* ((agent (plist-get event :agent))
          (name (agent-workspace-agent-name agent))
-         (held (and (eq (plist-get event :kind) 'idle) (agent-workspace--monitor-held agent event))))
+         (held (cond ((agent-workspace--hold-keeps-p agent) "it's held")
+                     ((agent-workspace--look-until agent) "its step has just ended, and its chat is on screen")
+                     ((eq (plist-get event :kind) 'idle) (agent-workspace--monitor-held agent event)))))
     (cond (held (list :did (concat "not started again: " held) :settled t))
           ((or (agent-workspace-restart agent (agent-workspace--monitor-why event))
                ;; bd asked first where its issue is: it starts once it's said.

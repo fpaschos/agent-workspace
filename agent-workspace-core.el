@@ -205,7 +205,8 @@ or mode), `mode' (its session's changed, for that session), `issue',
 rest, held behind the main branch, or no longer), `panels' (one opened
 or closed), `canvas' (one of its Agent UI canvases closed or emptied),
 `loop' (turned on or off), `session' (a new one started), `favourite'
-\(marked or unmarked), `pinned' (or unpinned), `moved' (its worktree, to
+\(marked or unmarked), `pinned' (or unpinned), `hold' (held or
+released, or its minute to look begun or over), `moved' (its worktree, to
 its folder, as its session starts), `unmoved' (a move failed),
 `forgotten', `closed' (its crew closed).")
 
@@ -252,7 +253,8 @@ for each request, a second one while the first still waits too.")
 
 (defconst agent-workspace--change-handlers
   ;; Scaling's first: an agent it makes is marked before the app draws it.
-  '(agent-workspace--scaling-look-h agent-workspace--panels-changed-h agent-workspace--names-changed-h
+  '(agent-workspace--scaling-look-h agent-workspace--hold-changed-h
+    agent-workspace--panels-changed-h agent-workspace--names-changed-h
     agent-workspace--headers-stale agent-workspace--crew-panels-h
     agent-workspace--favourites-changed-h
     agent-workspace--crew-changed-h agent-workspace--dispatch-changed-h
@@ -326,7 +328,7 @@ called first where `agent-workspace-open-functions' runs.")
 called first where `agent-workspace-layout-functions' runs.")
 
 (defconst agent-workspace--offer-skip-handlers
-  '(agent-workspace-agent-loop agent-workspace-once-p)
+  '(agent-workspace-agent-loop agent-workspace-once-p agent-workspace-on-hold-p)
   "Its parts' own handlers:
 called first where `agent-workspace-offer-skip-functions' runs.")
 

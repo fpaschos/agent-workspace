@@ -24,7 +24,7 @@ watched once neither, its look cancelled."
          (notified 0)
          (watch (lambda () (gethash root agent-workspace--beads-watches))))
     (cl-letf (((symbol-function 'agent-workspace-agents) (lambda (_project) (list 'ada)))
-              ((symbol-function 'agent-workspace--dispatch-active-p) (lambda (_agent) looping))
+              ((symbol-function 'agent-workspace--dispatch-follows-p) (lambda (_agent) looping))
               ((symbol-function 'agent-workspace--app) (lambda (_project) open))
               ((symbol-function 'agent-workspace--beads-notify) (lambda (&rest _) (cl-incf notified))))
       (agent-workspace--beads-watch-update root)

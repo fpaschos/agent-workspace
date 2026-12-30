@@ -58,6 +58,8 @@
 (require 'agent-workspace-worktree)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--hold-keeps-p "agent-workspace-holds")
+(declare-function agent-workspace--look-until "agent-workspace-holds")
 (declare-function agent-workspace--give-ready-p "agent-workspace-issues-give")
 (declare-function agent-workspace--given-id "agent-workspace-issues-give")
 (declare-function agent-workspace--shell-quote "agent-workspace-session")
@@ -281,12 +283,15 @@ it has opened in its own as its next turn starts."
 (defun agent-workspace--borrow-leave (agent)
   "AGENT's session out of a worktree of yours it no longer borrows.
 Started again, fresh, in its own, once it rests with nothing to lose; not
-while it's being given an issue, which starts it again itself."
+while it's being given an issue, which starts it again itself; nor while you
+hold it, or in its minute to look (holds.el): once that's over."
   (when-let* ((timer (gethash agent agent-workspace--borrow-timers)))
     (cancel-timer timer)
     (remhash agent agent-workspace--borrow-timers))
   (when (and (gethash agent agent-workspace--borrow-sessions)
              (agent-workspace--borrow-misplaced-p agent)
+             (not (agent-workspace--hold-keeps-p agent))
+             (not (agent-workspace--look-until agent))
              (memq agent (agent-workspace-agents (agent-workspace-agent-project agent)))
              (memq (agent-workspace-agent-state agent) '(desk done nap)))
     (if (and (agent-workspace--give-ready-p agent)

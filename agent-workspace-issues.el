@@ -74,6 +74,7 @@
 (require 'agent-workspace-app-look)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace-on-hold-p "agent-workspace-holds")
 (declare-function agent-workspace--borrow-ask "agent-workspace-worktree-borrow")
 (declare-function agent-workspace--borrow-set "agent-workspace-worktree-borrow")
 (defvar agent-workspace--borrows)
@@ -1708,7 +1709,10 @@ woken for it."
       (or (car answer) (user-error "%s" (cadr answer))))))
 
 (defun agent-workspace--give-check (agent id)
-  "A user error if AGENT can't be given issue ID now, bd not asked."
+  "A user error if AGENT can't be given issue ID now, bd not asked.
+On hold, it's given none: its chat would go."
+  (when (agent-workspace-on-hold-p agent)
+    (user-error "%s not given: %s is held: release it first (H)" id (agent-workspace-agent-name agent)))
   (unless (or (agent-workspace--pause-slept-p agent) (agent-workspace--start-asked-p agent))
     (agent-workspace--live-or-error agent))
   (let ((name (agent-workspace-agent-name agent)))

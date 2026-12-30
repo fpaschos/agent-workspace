@@ -783,6 +783,52 @@ whose issue is in review, nobody's or another's, is idle."
                                                              "b-1" "reviewer" "review" 900 reviewer))))
                          '(("linus" . 100) ("joan" . 200) ("ivan" . 400)))))))))
 
+(ert-deftest agent-workspace-scaling-decide/one-held-or-looked-at-stays ()
+  "A worker you hold, or in its minute to look, isn't one that goes, however
+long it's idle; why nobody goes says it.  An issue ready while one is in its
+minute: nobody is added until that's over, that worker taking it then; once
+it's held, one is."
+  (agent-workspace-test-decide nil
+    (let* ((now agent-workspace-test-decide--now)
+           (ivan (agent-workspace-test-decide--agent "ivan" nil 'desk))
+           (ken (agent-workspace-test-decide--agent "ken" nil 'nap))
+           (agents (list ivan ken))
+           (data (list :ready (list (agent-workspace-test-decide--issue "b-1" "builder" "build" 900))))
+           (options '(:add-after-minutes 10 :down-to-one-after-minutes 15 :down-to-zero-after-minutes 60
+                      :max-per-role 3 :max-agents 8))
+           (figures (lambda (&rest keys) (apply #'agent-workspace-test-decide--workers nil agents keys)))
+           (builders (lambda ()
+                       (let ((facts (agent-workspace-test-decide--known data agents nil nil now)))
+                         (agent-workspace-test-decide--said
+                          (seq-find (lambda (decision) (equal (plist-get decision :role) "builder"))
+                                    (agent-workspace--scaling-decide facts options now)))))))
+      (dolist (agent agents)
+        (setf (agent-workspace-agent-loop agent) t)
+        (puthash agent 1 agent-workspace--queue-rested))
+      ;; Its loop alone stands in for this one elsewhere here.
+      (cl-letf (((symbol-function 'agent-workspace--dispatch-active-p)
+                 (lambda (agent) (and (agent-workspace-agent-loop agent) (not (agent-workspace-on-hold-p agent))))))
+        (should (equal (funcall figures :going :kept) '((("ivan" . 1) ("ken" . 1)) nil)))
+        (agent-workspace--hold-set ken t "builder")
+        (puthash ivan (list :until (+ now 40)) agent-workspace--looks)
+        (unwind-protect
+            (progn
+              (should (equal (funcall figures :going :looks :free) (list nil (list (+ now 40)) 0)))
+              (should (equal (sort (car (funcall figures :kept)) #'string<) '(held look)))
+              (should (equal (funcall builders)
+                             '(stay nil "1 issue is ready, and a worker is about to be free: its step has just ended, and its chat is on screen"))))
+          (remhash ivan agent-workspace--looks))
+        (agent-workspace--hold-set ivan t)
+        (should (equal (funcall figures :going :kept :startable) '(nil (held held) nil)))
+        (should (equal (funcall builders) '(add nil "1 issue is ready for it, and no worker is busy with one"))))))
+  (cl-flet ((why (&rest workers) (cdr (agent-workspace--scaling-judge-kept workers))))
+    (should (equal (why :count 1 :idle 1 :pinned 0 :kept '(held)) '("the crew's worker is held")))
+    (should (equal (why :count 3 :idle 1 :pinned 0 :kept '(held)) '("the idle worker is held")))
+    (should (equal (why :count 3 :idle 2 :pinned 0 :kept '(held held)) '("the idle workers are held")))
+    (should (equal (why :count 3 :idle 2 :pinned 1 :kept '(held pinned)) '("the idle workers are pinned or held")))
+    (should (equal (why :count 3 :idle 2 :pinned 0 :kept '(held look) :looks '(90 60))
+                   '("the step of an idle worker has just ended, and its chat is on screen" 60)))))
+
 (ert-deftest agent-workspace-scaling-decide/where-its-work-goes-on ()
   "By the flows' steps after a role's, not back; without flows, by
 hands-to, and theirs, \"any\" aside; not two that go on to each other."

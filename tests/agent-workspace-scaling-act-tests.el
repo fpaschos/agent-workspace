@@ -1026,6 +1026,20 @@ unpinned, it goes.  The crew's last agent stays, pinned or not."
       (agent-workspace-test-act--settled (agent-workspace-create :role "lead" :name "max"))
       (should (equal (agent-workspace-test-act--fewer project) '("max"))))))
 
+(ert-deftest agent-workspace-scaling-act/one-held-stays ()
+  "Held: it stays however long it's idle.  Released, its idle time starts from
+zero, and once it's long enough, it goes."
+  (agent-workspace-test-act "held"
+    (let ((ken (agent-workspace-test-act--idle project "ken" 300)))
+      (agent-workspace-hold ken t)
+      (agent-workspace-test-act--fetch project)
+      (should (string-search "held" (agent-workspace-test-act--why project ken)))
+      (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
+      (agent-workspace-hold ken nil)
+      (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
+      (puthash ken (- (float-time) (* 300 60)) agent-workspace--queue-rested)
+      (should (equal (agent-workspace-test-act--fewer project) '("lea"))))))
+
 (ert-deftest agent-workspace-scaling-act/a-min-reached-and-kept ()
   "A min of 2, no issue: two workers added, one a look, no third; idle for
 long, they stay, the one above it goes.  A limit that stops it: said once."

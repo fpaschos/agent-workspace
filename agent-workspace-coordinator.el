@@ -107,6 +107,9 @@
 (require 'agent-workspace-flow-prompt)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--look-until "agent-workspace-holds")
+(declare-function agent-workspace-on-hold-p "agent-workspace-holds")
+(declare-function agent-workspace--hold-shown "agent-workspace-holds")
 (declare-function agent-workspace--at-rest-p "agent-workspace-free")
 (declare-function agent-workspace--bd-ask "agent-workspace-issues")
 (declare-function agent-workspace--bd-issue "agent-workspace-issues")
@@ -1099,13 +1102,16 @@ epic, or one at a step of yours or one that code does."
   "PROJECT's agents that can start on an issue now, the one free longest first.
 At rest, on no issue, whether their loop is on or not.  Since when isn't
 known of one: last.  Free as long: in the crew's order.  Not one made for
-one job: it takes no issue of the queue; nor one being removed."
+one job: it takes no issue of the queue; nor one being removed, one you hold,
+nor one in its minute to look (holds.el)."
   (let ((since (lambda (agent) (or (gethash agent agent-workspace--queue-rested) 1.0e+INF))))
     (sort (seq-filter (lambda (agent)
                         (and (agent-workspace-live-p agent)
                              (agent-workspace--at-rest-p agent)
                              (not (agent-workspace-agent-issue agent))
                              (not (agent-workspace-once-p agent))
+                             (not (agent-workspace-on-hold-p agent))
+                             (not (agent-workspace--look-until agent))
                              (not (agent-workspace-coordinator-leaving-p agent))))
                       (agent-workspace-agents project))
           (lambda (a b) (< (funcall since a) (funcall since b))))))
@@ -1120,17 +1126,26 @@ HELD: as `agent-workspace-coordinator-match' takes it."
 (defun agent-workspace--coordinator-no-worker (project role pool)
   "Why no worker of PROJECT is free for ROLE, none being: (REASON . WHY).
 POOL: its workers now, `agent-workspace--pool'.  While it scales, the limit
-that keeps one from being added, or started again, for ROLE."
+that keeps one from being added, or started again, for ROLE.  One in its
+minute to look takes it after: that one is said."
   (let* ((workers (seq-filter (lambda (agent) (and (agent-workspace-worker-p agent)
                                                    (not (eq (agent-workspace-agent-state agent) 'home))))
                               (agent-workspace-agents project)))
          (sleeps (seq-some (lambda (worker)
                              (and (agent-workspace-agent-loop worker)
+                                  (not (agent-workspace-on-hold-p worker))
                                   (not (agent-workspace-agent-issue worker))
                                   (memq (agent-workspace-agent-state worker) '(asleep stuck))))
                            workers))
+         (looked (seq-find (lambda (worker)
+                             (eq (agent-workspace--hold-shown worker) 'look))
+                           workers))
          (none (if workers "no worker is free" "the crew has no worker")))
-    (pcase (and (plist-get pool :options) (agent-workspace--pool-full pool role (if sleeps 'wake 'add)))
+    (pcase (and (plist-get pool :options)
+                (agent-workspace--pool-full pool role (cond (looked nil) (sleeps 'wake) (t 'add))))
+      ((and 'nil (guard looked))
+       (cons 'role (format "%s yet: %s's step has just ended, and its chat is on screen" none
+                           (agent-workspace-agent-name looked))))
       ('nil (cons 'role none))
       (`(max-agents . ,why) (cons 'limit (concat none ": " why)))
       (`(,_ . ,why) (cons 'limit why)))))
@@ -1152,6 +1167,7 @@ REASON and WHY are: `agent-workspace-coordinator-match'."
      ((and yours (not agent)) (cons 'assignee (format "it's assigned to %s, who isn't in the crew" name)))
      ((and yours (not (agent-workspace-worker-p agent)))
       (cons 'off (format "it's assigned to %s, who isn't a worker: it gets only what you give it" name)))
+     ((and yours (agent-workspace-on-hold-p agent)) (cons 'off (format "it's assigned to %s, who is held" name)))
      ((not (member role (agent-workspace--worker-roles project)))
       (cons 'role (cdr (agent-workspace--worker-role-for project issue))))
      (branch (cons 'branch branch))
@@ -1184,8 +1200,8 @@ Return a plist:
 paused, the crew is;
 assignee, it's assigned to an agent that isn't free, that gets another
 first, or that isn't in the crew;
-off, it's assigned to one that takes no issue by itself (not a worker, or its
-loop is off), or the loop of each worker that's free is;
+off, it's assigned to one that takes no issue by itself (not a worker, held,
+or its loop is off), or the loop of each worker that's free is;
 branch, HELD says so of a worker free for it;
 limit, its role has as many workers as it may have now
 \(`agent-workspace--pool-full'), or the crew as many agents;

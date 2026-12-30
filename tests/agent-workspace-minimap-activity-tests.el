@@ -243,6 +243,7 @@ Emacs waits for: what the turn changed is worked out in the background
       (let ((agent-workspace--dispatch-looks (make-hash-table :test #'equal))
             (asked nil))
         (cl-letf (((symbol-function 'agent-workspace--dispatch-labels) (lambda (_) '("build")))
+                  ((symbol-function 'agent-workspace--dispatch-rests-p) #'always)
                   ((symbol-function 'agent-workspace--dispatch-free-p) #'always)
                   ((symbol-function 'agent-workspace--bd-ask)
                    (lambda (_project _actor args callback)

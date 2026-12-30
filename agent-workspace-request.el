@@ -61,7 +61,8 @@
 ;;
 ;;   status {} -> {"ok": true, "project", "agents": [{"name", "role",
 ;;        "state", "words" (as its bar says them), "time" (its turn's),
-;;        "loop", "pinned", "issue", "issue_title", "branch", "worktree",
+;;        "loop", "pinned", "on_hold" (you hold it), "issue",
+;;        "issue_title", "branch", "worktree",
 ;;        "repositories" ([{"name", "repository", "worktree", "branch"}...]:
 ;;        its worktrees of other repositories), "changed" (its files),
 ;;        "asking" ({"kind", "title", "words"}: its raised hand), "events"
@@ -143,6 +144,8 @@
 ;;        as L does (`agent-workspace-loop-set')
 ;;   pin {"name": "linus", "on": true} -> {"ok": true, "name", ..., "pinned"}:
 ;;        as p does (`agent-workspace-pin')
+;;   hold {"name": "linus", "on": true} -> {"ok": true, "name", ..., "on_hold"}:
+;;        as H does (`agent-workspace-hold')
 ;;   pause {"now": true} -> {"ok": true, "pause": {"state": "pausing" |
 ;;        "paused", "since" (seconds since the epoch), "finishing": [names]}}:
 ;;        as gp does, gP with "now" (not asked), `agent-workspace-crew-pause'
@@ -158,9 +161,9 @@
 ;; the project it used, "project", after "ok".  A folder whose project can
 ;; have no crew: "No crew here (/home/you/notes): not a git repository...".
 ;;
-;; give, move, wake, sleep, loop, pin, pause and resume come with "agent" too: from
-;; an agent's shell (AGENT_WORKSPACE_AGENT), its name, and they're refused unless its role
-;; leads (leads: true, roles.el); from yours or a script's, none, and they
+;; give, move, wake, sleep, loop, pin, hold, pause and resume come with
+;; "agent" too: from an agent's shell (AGENT_WORKSPACE_AGENT), its name, and
+;; they're refused unless its role leads (leads: true, roles.el); from yours or a script's, none, and they
 ;; all work.  Each said in the room, by who did it: "linus woke ken", "shell
 ;; gave proj-a1b to grace".  new, crew and crew-save alike, but new with
 ;; "once": an agent whose role names that role (spawns: roles.el) may, within
@@ -183,6 +186,8 @@
 (require 'agent-workspace-core)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace-hold "agent-workspace-holds")
+(declare-function agent-workspace-on-hold-p "agent-workspace-holds")
 (declare-function agent-workspace-agent-folder "agent-workspace-worktree-borrow")
 (declare-function agent-workspace-borrowing-p "agent-workspace-worktree-borrow")
 (declare-function agent-workspace-crew-make "agent-workspace-crews")
@@ -461,6 +466,7 @@ NAMED: DIRECTORY was named with --project, and the error names it:
            :made_by (agent-workspace--request-or-null (agent-workspace-once-maker-name agent))
            :scaled (if (agent-workspace-scaled-p agent) t :false)
            :pinned (if (agent-workspace-pinned-p agent) t :false)
+           :on_hold (if (agent-workspace-on-hold-p agent) t :false)
            :issue (agent-workspace--request-or-null (agent-workspace-agent-issue agent))
            :issue_title (agent-workspace--request-or-null (agent-workspace-agent-issue-title agent))
            :branch (agent-workspace--request-or-null (agent-workspace-agent-branch agent))
@@ -1058,6 +1064,23 @@ room only if it changed."
     (append (list :ok t) (agent-workspace--request-agent agent)
             (list :pinned (if (agent-workspace-pinned-p agent) t :false)))))
 
+(defun agent-workspace--request-hold (directory payload)
+  "Hold a worker of DIRECTORY's project or release it, as PAYLOAD.
+As H does: PAYLOAD, a plist, its :on.  The reply, a plist.  Said in the
+room only if it changed."
+  (let* ((project (agent-workspace--request-project directory))
+         (actor (agent-workspace--request-actor project payload))
+         (agent (agent-workspace--request-target project payload :name "hold: whom? hold NAME on|off"))
+         (was (agent-workspace-on-hold-p agent)))
+    (unless (plist-member payload :on)
+      (user-error "hold: On or off? hold NAME on|off"))
+    (agent-workspace-hold agent (plist-get payload :on))
+    (unless (eq was (agent-workspace-on-hold-p agent))
+      (agent-workspace--request-said project actor 'note agent
+                                     (format (if was "released %s" "held %s") (agent-workspace-agent-name agent))))
+    (append (list :ok t) (agent-workspace--request-agent agent)
+            (list :on_hold (if (agent-workspace-on-hold-p agent) t :false)))))
+
 (defun agent-workspace--request-pause-state (project)
   "PROJECT's crew's pause as a reply says it: a plist, or null, not paused."
   (if-let* ((state (agent-workspace-crew-pause-state project)))
@@ -1161,12 +1184,13 @@ repository, resume), the script waiting for it."
                   ("sleep" (agent-workspace--request-sleep directory payload))
                   ("loop" (agent-workspace--request-loop directory payload))
                   ("pin" (agent-workspace--request-pin directory payload))
+                  ("hold" (agent-workspace--request-hold directory payload))
                   ("pause" (agent-workspace--request-pause directory payload))
                   ("resume" (agent-workspace--request-resume directory payload write))
                   ("suite" (agent-workspace--request-suite directory))
                   (_ (list :ok :false
                            :error (format "unknown operation %S; operations: %s" op
-                                          "new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, move, take, repository, wake, sleep, loop, pin, pause, resume, suite")))))
+                                          "new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, move, take, repository, wake, sleep, loop, pin, hold, pause, resume, suite")))))
             (json-parse-error (list :ok :false :error (format "not JSON: %s" (error-message-string err))))
             (error (list :ok :false :error (error-message-string err))))))
     (if (eq reply 'later)

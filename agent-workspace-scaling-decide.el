@@ -60,8 +60,8 @@
 ;;   been idle for down_to_one_after_minutes, with several workers, busy ones
 ;;   counted, or for down_to_zero_after_minutes, with one.  Each worker's time
 ;;   is its own: another at work, or idle since later, doesn't hold it.  Never
-;;   a pinned one (pins.el), nor one that leaves fewer than its min; the one
-;;   idle the longest first.
+;;   a pinned one (pins.el), one you hold or in its minute to look (holds.el),
+;;   nor one that leaves fewer than its min; the one idle the longest first.
 ;;
 ;; Then all of them together (`agent-workspace--scaling-decide'): the first
 ;; workers, then those up to the min, then one more of a role, those whose
@@ -100,6 +100,8 @@
 (require 'agent-workspace-scaling)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--look-until "agent-workspace-holds")
+(declare-function agent-workspace-on-hold-p "agent-workspace-holds")
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-reached "agent-workspace-flows")
 (declare-function agent-workspace--scaling-tried-until "agent-workspace-scaling-act")
@@ -190,14 +192,23 @@ oldest of them became ready, a `float-time', nil while no history says;
                :pace (plist-get its :pace))))
      (plist-get queue :roles))))
 
+(defun agent-workspace--scaling-kept-by (agent)
+  "Why scaling leaves AGENT however long it's idle, a symbol, or nil.
+pinned; held, by you; look, for now, in its minute to look."
+  (cond ((agent-workspace-pinned-p agent) 'pinned)
+        ((agent-workspace-on-hold-p agent) 'held)
+        ((agent-workspace--look-until agent) 'look)))
+
 (defun agent-workspace--scaling-workers (project queue now)
   "What's to know of PROJECT's workers at NOW, by QUEUE: a plist.
 :count, how many there are, asleep too; :free, how many the coordinator would
 give an issue now, :starting, how many once they've started; :ending, until
 when each of those about to be free counts as such, the latest first;
 :startable, the names of those to start again before one is added, those
-asleep first; :idle, how many are idle; :pinned, how many are pinned, and
-:going, the idle ones that aren't, each with since when, the one idle the
+asleep first; :idle, how many are idle; :pinned, how many are pinned; :kept,
+why each idle one that scaling leaves is left, a symbol each: pinned, held, or
+look, in its minute to look (holds.el), and :looks, when each such minute is
+over; :going, the other idle ones, each with since when, the one idle the
 longest first, the order they go in: ((\"linus\" . 1766512800.0)...);
 :tried-until, when the next try to add one up to the min may be, the last one
 failed, or nil."
@@ -208,8 +219,10 @@ failed, or nil."
         :startable (mapcar #'agent-workspace-agent-name (plist-get queue :startable))
         :idle (length (plist-get queue :idle))
         :pinned (seq-count #'agent-workspace-pinned-p (plist-get queue :workers))
+        :kept (seq-keep (pcase-lambda (`(,agent . ,_)) (agent-workspace--scaling-kept-by agent)) (plist-get queue :idle))
+        :looks (seq-keep #'agent-workspace--look-until (plist-get queue :workers))
         :going (cl-loop for (agent . since) in (plist-get queue :idle)
-                        unless (agent-workspace-pinned-p agent)
+                        unless (agent-workspace--scaling-kept-by agent)
                         collect (cons (agent-workspace-agent-name agent) since))
         :tried-until (agent-workspace--scaling-tried-until project nil now)))
 
@@ -308,7 +321,8 @@ Each worker that's free takes one, then each that starts, then each about to
 be free, in the order the coordinator gives them out, within the pool's
 limits.  ROWS: FACTS' roles, each with :covered, how many of its ready issues
 are so taken, :soon, non-nil if by one that starts, and :ending, if by one
-about to be free, until when it counts as such; POOL: FACTS' once they are."
+about to be free, until when it counts as such, :look non-nil if that's the
+end of its minute to look; POOL: FACTS' once they are."
   (let* ((pool (plist-get facts :pool))
          (workers (plist-get facts :workers))
          ;; Those about to be free the latest first: a role's last one is the
@@ -332,7 +346,10 @@ about to be free, until when it counts as such; POOL: FACTS' once they are."
     (cons (mapcar (lambda (row)
                     (append (list :covered (alist-get (plist-get row :role) covered 0 nil #'equal)
                                   :soon (and (member (plist-get row :role) soon) t)
-                                  :ending (alist-get (plist-get row :role) ending nil nil #'equal))
+                                  :ending (alist-get (plist-get row :role) ending nil nil #'equal)
+                                  :look (and (member (alist-get (plist-get row :role) ending nil nil #'equal)
+                                                     (plist-get workers :looks))
+                                             t))
                             row))
                   (plist-get facts :roles))
           pool)))
@@ -382,7 +399,10 @@ more, one more; stay.  WHY in words, a sentence without its role.  UNTIL, as
      ((and (= ready 0) (not (agent-workspace--scaling-out row options))) (list 'stay "no issue is ready for it"))
      ;; Free, or soon: no role is asked whether it scales.
      ((plist-get row :ending)
-      (list 'stay (format "%s, and a worker is about to be free: its turn is ending" issues) (plist-get row :ending)))
+      (list 'stay (format "%s, and a worker is about to be free: %s" issues
+                          (if (plist-get row :look) "its step has just ended, and its chat is on screen"
+                            "its turn is ending"))
+            (plist-get row :ending)))
      ((plist-get row :soon) (list 'stay (format "%s, and a worker is starting already" issues) t))
      ((> covered 0)
       (list 'stay (format "%s, and %s free to take the next" issues
@@ -437,6 +457,23 @@ by OPTIONS (`agent-workspace--scaling-min')."
       (format "the crew has %s, and the mins in roles add up to %d"
               (if (= count 0) "no worker" (agent-workspace--scaling-n-workers count)) min))))
 
+(defun agent-workspace--scaling-judge-kept (workers)
+  "That none of WORKERS goes, each idle one being left: (stay WHY UNTIL).
+WORKERS: `agent-workspace--scaling-facts'' :workers.  By its :kept: pinned,
+held, or in its minute to look, UNTIL the first of these is over."
+  (let* ((kept (plist-get workers :kept))
+         (how (cond ((not (or (memq 'held kept) (memq 'look kept))) "pinned")
+                    ((not (or (memq 'pinned kept) (memq 'look kept))) "held")
+                    ((not (memq 'look kept)) "pinned or held"))))
+    (if (not how)
+        (list 'stay "the step of an idle worker has just ended, and its chat is on screen"
+              (apply #'min (plist-get workers :looks)))
+      (list 'stay (cond ((= (plist-get workers :count) 1) (concat "the crew's worker is " how))
+                        ((and (equal how "pinned") (>= (plist-get workers :pinned) (plist-get workers :count)))
+                         "the workers are all pinned")
+                        ((= (plist-get workers :idle) 1) (concat "the idle worker is " how))
+                        (t (concat "the idle workers are " how)))))))
+
 (defun agent-workspace--scaling-judge-pool (workers rows options now taken)
   "Whether one of WORKERS goes at NOW by OPTIONS: (ACTION WHY UNTIL GOING).
 WORKERS, ROWS: `agent-workspace--scaling-facts'' :workers and :roles.  TAKEN:
@@ -469,10 +506,7 @@ by its own time: those past it may go, else the next one waits."
       (list 'stay (format "the crew has %s, and the mins in roles add up to %d"
                           (agent-workspace--scaling-n-workers count) min)))
      ((not going)
-      (list 'stay (cond ((= count 1) "the crew's worker is pinned")
-                        ((>= (plist-get workers :pinned) count) "the workers are all pinned")
-                        ((= (plist-get workers :idle) 1) "the idle worker is pinned")
-                        (t "the idle workers are pinned"))))
+      (agent-workspace--scaling-judge-kept workers))
      (over
       (let ((may (mapcar (apply-partially why "%s has been idle for %s, and it goes after %s (%s)") over)))
         (list 'remove (cdar may) nil may)))

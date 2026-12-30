@@ -732,33 +732,37 @@ KEY, if the one KEY names no longer waits (`agent-workspace-hand-keys')."
             (plist-put entry :answered label))))
       (agent-workspace--room-redraw-soon project))))
 
+(defun agent-workspace--line-button (label help press)
+  "A button LABEL in an agent's line or the room, HELP on hover.
+A click on it, RET too, calls PRESS, a function of no argument."
+  (let ((map (make-sparse-keymap))
+        (header (make-sparse-keymap))
+        (press (lambda () (interactive) (funcall press))))
+    (define-key header [header-line mouse-1] press)
+    (define-key map [mouse-1] (agent-workspace--click-command press))
+    (define-key map [header-line mouse-1] press)
+    (define-key map (kbd "RET") press)
+    (propertize (concat "[" label "]")
+                'agent-workspace-button t
+                'face 'agent-workspace-button
+                'mouse-face 'highlight
+                'help-echo help
+                'local-map header
+                'keymap map)))
+
 (defun agent-workspace--hand-buttons (agent ask-key)
   "Buttons for what AGENT's raised hand ASK-KEY names asks, if it waits:
 its options, each pressing it."
   (when (agent-workspace-hand-ask agent ask-key)
     (mapconcat (lambda (option)
                  (let ((label (car option)))
-                   (propertize (concat "[" label "]")
-                               'agent-workspace-button t
-                               'face 'agent-workspace-button
-                               'mouse-face 'highlight
-                               'help-echo (format "%s: %s" (agent-workspace-agent-name agent) label)
-                               'local-map (let ((map (make-sparse-keymap))
-                                                (press (lambda () (interactive)
-                                                         (agent-workspace-hand-answer agent label ask-key))))
-                                            (define-key map [header-line mouse-1] press)
-                                            map)
-                               'keymap (let ((map (make-sparse-keymap))
-                                             (press (lambda () (interactive)
-                                                      (agent-workspace-hand-answer agent label ask-key))))
-                                         (define-key map [mouse-1] (agent-workspace--click-command press))
-                                         (define-key map [header-line mouse-1] press)
-                                         (define-key map (kbd "RET") press)
-                                         map))))
+                   (agent-workspace--line-button
+                    label (format "%s: %s" (agent-workspace-agent-name agent) label)
+                    (lambda () (agent-workspace-hand-answer agent label ask-key)))))
                (agent-workspace-hand-options agent ask-key) " ")))
 
 (defface agent-workspace-button '((t :inherit (warning bold)))
-  "A raised hand's button."
+  "A button in an agent's line: a raised hand's, one that holds it."
   :group 'agent-workspace)
 
 (defun agent-workspace--room-hand-line (project entry)

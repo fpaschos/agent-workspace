@@ -43,7 +43,7 @@
 ;; between agents and the events from outside wait (inbox.el): each asks
 ;; `agent-workspace-paused-p'.  No switch of theirs is changed, so Resume
 ;; has nothing to put back.  A lead is neither interrupted nor put to
-;; sleep.
+;; sleep, nor is a worker you hold, once it has finished.
 ;;
 ;; WHAT YOU DO GOES THROUGH
 ;; A message you write to an agent the pause put to sleep, or an issue you
@@ -69,6 +69,7 @@
 (require 'agent-workspace-app-look)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--hold-keeps-p "agent-workspace-holds")
 (declare-function agent-workspace--app "agent-workspace-app")
 ;; A struct slot, no defun to find.
 (declare-function agent-workspace--app-project "agent-workspace-app" t t)
@@ -258,11 +259,14 @@ Its crew is paused."
 ;; ====== WHO WORKS STILL ======
 
 (defun agent-workspace--pause-exempt-p (agent)
-  "Non-nil if a pause leaves AGENT alone: its role leads the crew."
-  (and (plist-get (agent-workspace-role agent) :leads) t))
+  "Non-nil if a pause leaves AGENT alone.
+Its role leads the crew, or you hold it and it has finished (holds.el)."
+  (and (or (plist-get (agent-workspace-role agent) :leads)
+           (agent-workspace--hold-keeps-p agent))
+       t))
 
 (defun agent-workspace--pause-held (project)
-  "PROJECT's agents a pause holds: every one but a lead."
+  "PROJECT's agents a pause holds: every one but those it leaves alone."
   (seq-remove #'agent-workspace--pause-exempt-p (agent-workspace-agents project)))
 
 (defun agent-workspace--pause-job-p (agent)
@@ -403,6 +407,10 @@ One kept awake by you looked at again later.  The last one finishing
 asleep: said."
   (when-let* ((pause (agent-workspace--pause project)))
     (let ((later nil) (table nil))
+      ;; Finished on hold: Resume has nothing to wake.
+      (dolist (agent (agent-workspace-agents project))
+        (when (and (agent-workspace--hold-keeps-p agent) (agent-workspace-live-p agent))
+          (agent-workspace--pause-forget agent)))
       (dolist (agent (agent-workspace--pause-held project))
         (cond
          ((agent-workspace--pause-at-work-p agent))
@@ -783,7 +791,7 @@ An issue no longer on its way to it too: it can sleep.  One made: yours,
 unless an agent made it for its job.  In `agent-workspace-change-functions'."
   (let ((project (agent-workspace-agent-project agent)))
     ;; Its crew closed (none of its agents left): kept as it closed.
-    (when (and (memq what '(created state session issue giving loop role forgotten))
+    (when (and (memq what '(created state session issue giving loop hold role forgotten))
                (agent-workspace-agents project)
                (agent-workspace-paused-p project))
       (pcase what

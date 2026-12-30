@@ -41,7 +41,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--app "agent-workspace-app")
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
-(declare-function agent-workspace--dispatch-active-p "agent-workspace-coordinator-dispatch")
+(declare-function agent-workspace--dispatch-follows-p "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--dispatch-look-all "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--steps-p "agent-workspace-coordinator-steps")
 
@@ -123,7 +123,7 @@ for all; looked at every few minutes but for the app alone.  None: not
 watched."
   (let* ((key (agent-workspace--root project))
          (agents (agent-workspace-agents key))
-         (looping (or (seq-some #'agent-workspace--dispatch-active-p agents)
+         (looping (or (seq-some #'agent-workspace--dispatch-follows-p agents)
                       (and agents (agent-workspace--steps-p key))))
          (watch (gethash key agent-workspace--beads-watches))
          (timer (plist-get watch :timer)))

@@ -216,19 +216,19 @@ talk setting. From an agent's shell too, any role's."
         (should (equal (plist-get reply :project) (directory-file-name project)))
         (should (equal (plist-get reply :agents)
                        (list (list :name "sam" :role "builder" :state "asleep" :words "asleep" :time :null
-                                   :loop :false :once :false :made_by :null :scaled :false :pinned :false :issue :null :issue_title :null
+                                   :loop :false :once :false :made_by :null :scaled :false :pinned :false :on_hold :false :issue :null :issue_title :null
                                    :branch "agent/sam" :held :null
                                    :worktree (expand-file-name ".agent-shell/worktrees/sam" project) :borrowed :false
                                    :repositories nil
                                    :changed nil :asking :null :events 0)
                              (list :name "ada" :role "builder" :state "working" :words "demo-1"
-                                   :time "5m" :loop t :once :false :made_by :null :scaled :false :pinned :false :issue "demo-1" :issue_title "the lexer"
+                                   :time "5m" :loop t :once :false :made_by :null :scaled :false :pinned :false :on_hold :false :issue "demo-1" :issue_title "the lexer"
                                    :branch "task/demo-1-the-lexer" :held :null
                                    :worktree (expand-file-name ".agent-shell/worktrees/ada" project) :borrowed :false
                                    :repositories nil
                                    :changed '("src/lexer.el" "README") :asking :null :events 0)
                              (list :name "linus" :role "reviewer" :state "hand" :words "wants to run npm install"
-                                   :time "40s" :loop :false :once :false :made_by :null :scaled :false :pinned :false :issue :null :issue_title :null
+                                   :time "40s" :loop :false :once :false :made_by :null :scaled :false :pinned :false :on_hold :false :issue :null :issue_title :null
                                    :branch "agent/linus" :held :null
                                    :worktree (expand-file-name ".agent-shell/worktrees/linus" project) :borrowed :false
                                    :repositories nil
@@ -859,6 +859,37 @@ one with a role of its own, on or off not said."
     (should (equal (agent-workspace-test-request--error "pin" "{\"name\":\"ada\"}") "pin: On or off? pin NAME on|off"))
     (should (equal (agent-workspace-test-request--error "pin" "{\"on\":true}") "pin: whom? pin NAME on|off"))))
 
+;; ====== HELD ======
+
+(ert-deftest agent-workspace-request/hold ()
+  "hold NAME on|off, as H does: status says it, its held as it was; said in the
+room, once.  One with a role of its own: refused, as H does."
+  (agent-workspace-test-request "hold" nil (("ada" "builder") ("max" "lead"))
+    (should (equal (agent-workspace-test-request--error "hold" "{\"name\":\"ada\",\"on\":true}")
+                   "ada has a role of its own, builder, so it gets only what you give it: only a worker is held"))
+    (agent-workspace--worker-set ada t)
+    (setf (agent-workspace-agent-role ada) nil
+          (agent-workspace-agent-state ada) 'desk)
+    (cl-flet ((says (key)
+                (plist-get (seq-find (lambda (one) (equal (plist-get one :name) "ada"))
+                                     (plist-get (agent-workspace-test-request--request "status" "{}") :agents))
+                           key)))
+      (should (eq (says :on_hold) :false))
+      (dotimes (_ 2)
+        (should (eq (plist-get (agent-workspace-test-request--request "hold" "{\"name\":\"ada\",\"on\":true}") :on_hold) t)))
+      (should (agent-workspace-on-hold-p ada))
+      (should (eq (says :on_hold) t))
+      (should (equal (says :words) "held"))
+      (should (eq (says :role) :null))
+      (should (eq (says :held) :null))
+      (should (eq (plist-get (agent-workspace-test-request--request "hold" "{\"name\":\"ada\",\"on\":false}") :on_hold)
+                  :false))
+      (should-not (agent-workspace-on-hold-p ada)))
+    (should (equal (mapcar (lambda (said) (nth 3 said)) (agent-workspace-test-request--said project))
+                   '("held ada" "released ada")))
+    (should (equal (agent-workspace-test-request--error "hold" "{\"name\":\"ada\"}") "hold: On or off? hold NAME on|off"))
+    (should (equal (agent-workspace-test-request--error "hold" "{\"on\":true}") "hold: whom? hold NAME on|off"))))
+
 ;; ====== PAUSE, RESUME ======
 
 (ert-deftest agent-workspace-request/pause-and-resume ()
@@ -945,6 +976,7 @@ to sleep."
                     ("sleep" "{\"name\":\"max\",\"agent\":\"ada\"}")
                     ("loop" "{\"name\":\"ada\",\"on\":true,\"agent\":\"ada\"}")
                     ("pin" "{\"name\":\"ada\",\"on\":true,\"agent\":\"ada\"}")
+                    ("hold" "{\"name\":\"ada\",\"on\":true,\"agent\":\"ada\"}")
                     ("pause" "{\"now\":false,\"agent\":\"ada\"}")
                     ("pause" "{\"now\":true,\"agent\":\"ada\"}")
                     ("resume" "{\"agent\":\"ada\"}")))
@@ -1080,6 +1112,9 @@ sleep."
         (should (= (car run) 0))
         (should (string-search "\"pinned\":true" (cdr run)))
         (should (agent-workspace-pinned-p ada)))
+      (let ((run (agent-workspace-test-request--run "hold" "ada" "on")))
+        (should (= (car run) 1))
+        (should (string-search "only a worker is held" (cdr run))))
       (let ((process-environment (cons "AGENT_WORKSPACE_AGENT=ada" process-environment)))
         (should (= (car (agent-workspace-test-request--run "status")) 0))
         (let ((run (agent-workspace-test-request--run "sleep" "ada")))
@@ -1378,6 +1413,8 @@ too (your terminal there isn't her session) (doom-pbk.148)."
                     (("loop" "ada" "on" "now") "loop: unknown argument \\\"now\\\"")
                     (("pin") "pin: whose? agent-workspace pin NAME on|off")
                     (("pin" "ada") "pin: on or off? agent-workspace pin ada on|off")
+                    (("hold") "hold: whose? agent-workspace hold NAME on|off")
+                    (("hold" "ada" "yes") "hold: \\\"yes\\\" isn't on or off; agent-workspace hold ada on|off")
                     (("pause" "now") "pause: unknown argument \\\"now\\\"; agent-workspace pause [--now]")
                     (("pause" "--now" "ada") "pause: unknown argument \\\"ada\\\"")
                     (("resume" "ada") "resume: unknown argument \\\"ada\\\"; agent-workspace resume")
@@ -1395,7 +1432,7 @@ too (your terminal there isn't her session) (doom-pbk.148)."
                     (("monitor" "add" "--when" "stuck" "--soon") "monitor add: unknown argument \\\"--soon\\\"")
                     (("monitor" "remove") "monitor remove: which one? agent-workspace monitor remove NAME")
                     (("monitor" "remove" "a" "b") "monitor remove: unknown argument \\\"b\\\"")
-                    (("fly") "operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, move, take, repository, wake, sleep, loop, pin, pause, resume, suite")
+                    (("fly") "operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, finish, move, take, repository, wake, sleep, loop, pin, hold, pause, resume, suite")
                     (("suite" "make") "suite: unknown argument \\\"make\\\"; agent-workspace suite [--name NAME] [--no-wait]")
                     (("suite" "--name") "--name: give it a value")))
       (let ((run (apply #'agent-workspace-test-request--run (car case))))

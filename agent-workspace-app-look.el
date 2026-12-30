@@ -74,6 +74,11 @@
 (declare-function agent-workspace--background-words "agent-workspace-background")
 (declare-function agent-workspace--favourite-mark "agent-workspace-favourites")
 (declare-function agent-workspace--held "agent-workspace-worktree")
+(declare-function agent-workspace--hold-button "agent-workspace-holds")
+(declare-function agent-workspace--hold-shown "agent-workspace-holds")
+(declare-function agent-workspace--hold-since "agent-workspace-holds")
+(declare-function agent-workspace--shown-role-text "agent-workspace-holds")
+(declare-function agent-workspace-on-hold-p "agent-workspace-holds")
 (declare-function agent-workspace--pin-mark "agent-workspace-pins")
 (declare-function agent-workspace-once-mark "agent-workspace-once")
 ;; agent-shell's own, internal: guarded.
@@ -97,6 +102,7 @@
     (once         "nf-md-numeric_1_circle_outline"  "➀")
     (favourite    "nf-md-star"                      "★")
     (pin          "nf-md-pin"                       "⚲")
+    (hold         "nf-md-pause"                     "⏸")
     (asleep       "nf-md-power_sleep"               "⏻")
     (pause        "nf-md-pause_circle_outline"      "⏸")
     (stuck        "nf-md-alert_outline"             "⚠")
@@ -341,14 +347,26 @@ it isn't there to work (waking, asleep, gone home)."
   (alist-get (agent-workspace-agent-state agent) agent-workspace--state-faces))
 
 (defun agent-workspace-state-glyph (agent)
-  "AGENT's state's glyph: its role's while it works."
+  "AGENT's state's glyph: its role's while it works.
+Held at rest, ⏸; in its minute to look, that of a turn done."
   (let ((face (agent-workspace-state-face agent)))
-    (if (eq (agent-workspace-agent-state agent) 'working)
-        (agent-workspace-role-glyph agent face)
-      (agent-workspace-glyph (agent-workspace-agent-state agent) face))))
+    (pcase (agent-workspace--hold-shown agent)
+      ('held (agent-workspace-glyph 'hold))
+      ('look (agent-workspace-glyph 'done 'success))
+      (_ (if (eq (agent-workspace-agent-state agent) 'working)
+             (agent-workspace-role-glyph agent face)
+           (agent-workspace-glyph (agent-workspace-agent-state agent) face))))))
 
 (defun agent-workspace-state-words (agent)
   "AGENT's state in words, as its bar says them after its glyph.
+Held at rest, \"held\"; in its minute to look, \"done, have a look\"."
+  (pcase (agent-workspace--hold-shown agent)
+    ('held "held")
+    ('look (propertize "done, have a look" 'face 'success))
+    (_ (agent-workspace--state-words agent))))
+
+(defun agent-workspace--state-words (agent)
+  "AGENT's state alone in words (`agent-workspace-state-words').
 
 In its state's face: \"at the desk\", \"wants to run npm install\",
 gone home struck through, then why if that's known.  Working, its
@@ -381,10 +399,15 @@ issue alone, \"proj-a1b\", or \"\" on none: the sentences say
 (defun agent-workspace-time (agent)
   "How long AGENT's turn has run (\"4m\", \"1h 12m\"), or nil."
   (when-let* ((since (agent-workspace-agent-since agent)))
-    (let ((m (floor (- (float-time) since) 60)))
-      (cond ((< m 1) (format "%ds" (floor (- (float-time) since))))
-            ((< m 60) (format "%dm" m))
-            (t (format "%dh %dm" (/ m 60) (% m 60)))))))
+    (agent-workspace--time-since since)))
+
+(defun agent-workspace--time-since (since)
+  "How long ago SINCE, a `float-time', was: \"18s\", \"4m\", \"1h 12m\"."
+  (let* ((seconds (max 0 (- (float-time) since)))
+         (m (floor seconds 60)))
+    (cond ((< m 1) (format "%ds" (floor seconds)))
+          ((< m 60) (format "%dm" m))
+          (t (format "%dh %dm" (/ m 60) (% m 60))))))
 
 (defun agent-workspace-time-text (agent time)
   "AGENT's turn TIME in its state's face, as its state's words:
@@ -683,18 +706,23 @@ or its bar (FOLDED: ▸).  A star before its name if it's a favourite, a
 blank as wide if another is (`agent-workspace--favourite-mark'); after
 it, a ⚲ if it's pinned (`agent-workspace--pin-mark'), a ➀ if it was
 made for one job (`agent-workspace-once-mark'), a ⚠ while it's held at
-rest (`agent-workspace-held-mark').  TABS (its canvas and panels', one
+rest (`agent-workspace-held-mark').  A worker you hold, or whose step has
+just ended while you look, says so, with its time at rest and the role it
+had; the button that holds or releases it is at its right
+\(`agent-workspace--hold-button').  TABS (its canvas and panels', one
 shown full size in its pane) at its right, for its mode, model and
 branch."
   (let* ((hand (eq (agent-workspace-agent-state agent) 'hand))
          (sep (propertize " · " 'face 'agent-workspace-label))
          (narrow (< width 90))
-         (time (agent-workspace-time agent))
+         (time (if-let* ((since (agent-workspace--hold-since agent)))
+                   (agent-workspace--time-since since)
+                 (agent-workspace-time agent)))
          (left (concat (if folded "▸" "▾") " "
                        (agent-workspace-agent-avatar agent) " "
                        (if (fboundp 'agent-workspace--favourite-mark) (agent-workspace--favourite-mark agent) "")
                        (agent-workspace-agent-name-text agent)
-                       (if (agent-workspace-agent-loop agent)
+                       (if (and (agent-workspace-agent-loop agent) (not (agent-workspace-on-hold-p agent)))
                            (concat " " (propertize (string-trim-right (agent-workspace-glyph 'loop))
                                                    'help-echo agent-workspace--loop-echo))
                          "")
@@ -702,7 +730,7 @@ branch."
                        ;; Made for one job, it never loops.
                        (if-let* ((once (agent-workspace-once-mark agent))) (concat " " (string-trim-right once)) "")
                        (if-let* ((held (agent-workspace-held-mark agent))) (concat " " held) "")
-                       (if narrow "" (concat sep (propertize (agent-workspace-role-text agent) 'face 'agent-workspace-label)))
+                       (if narrow "" (concat sep (propertize (agent-workspace--shown-role-text agent) 'face 'agent-workspace-label)))
                        sep
                        (let ((words (agent-workspace-state-words agent)))
                          (if (string-empty-p words)
@@ -717,11 +745,13 @@ branch."
                          "")))
          (mode (agent-workspace-mode-of agent))
          (model (agent-workspace-model-of agent))
-         (buttons (and hand (fboundp 'agent-workspace--hand-buttons)
-                       (agent-workspace--hand-buttons
-                        agent (agent-workspace--ask-key (agent-workspace-agent-ask agent)))))
+         (buttons (if hand
+                      (and (fboundp 'agent-workspace--hand-buttons)
+                           (agent-workspace--hand-buttons
+                            agent (agent-workspace--ask-key (agent-workspace-agent-ask agent))))
+                    (agent-workspace--hold-button agent)))
          (badge (and (not tabs) (agent-workspace-badge agent)))
-         ;; Its context used, first after a raised hand's buttons.
+         ;; Its context used, first after its buttons.
          (usage (agent-workspace-usage-text agent))
          (right (cond
                  (tabs (concat (if buttons (concat buttons "  ") "") (if usage (concat usage "  ") "") tabs " "))
