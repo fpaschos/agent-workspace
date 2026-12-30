@@ -46,19 +46,24 @@
 ;; the command doesn't run here.  So you are when the machine failed, not the
 ;; command (`agent-workspace--steps-machine-statuses').
 ;;
-;; A step holds repositories while it runs: a merge the project's own, and
-;; those its holds: adds; a command those its holds: names, and without one it
-;; runs alone in the project.  A merge in several repositories holds those
-;; where the issue's branch has something to merge: its agent had a branch in
-;; the project whatever it changed.  So a look finds the branches first (git, in
-;; the background), and they're looked for again once the issue is claimed.
-;; Two repositories are one by their true folder.
-;; A step starts once all it holds are free, and takes them together, so no
-;; two wait for each other.  Bd ready's order, the coordinator's own first: one
-;; that can't start keeps its place, what it holds kept from those after it, so
-;; it isn't overtaken for ever (`agent-workspace--steps-plan').  At most
-;; `agent-workspace-steps-at-once' run at once, or as many as the project's
-;; crew.json says (THE LIMIT).
+;; A step holds repositories while it runs.  A command: those its holds:
+;; names, and for changed there, each that the roles list and that has the
+;; issue's branch; without a holds: it runs alone in the project.  A merge:
+;; those where the issue's branch has something to merge (its agent had a
+;; branch in the project whatever it changed), and those its holds: adds; none
+;; at all if it has nothing to merge.  A step reads repositories too: what the
+;; tests of those it changes read, as crew.json says (WHAT THE TESTS READ).
+;; Those that read one share it; one that holds it has it alone.  Two
+;; repositories are one by their true folder.
+;; So a look finds the branches first (git, in the background), and they're
+;; looked for again once the issue is claimed: a step that then holds something
+;; else waits its turn with that.  What can't be told runs alone.
+;; A step starts once it can have all it holds and reads, and takes them
+;; together, so no two wait for each other.  Bd ready's order, the coordinator's
+;; own first: one that can't start keeps its place, what it holds and reads kept
+;; from those after it, so it isn't overtaken for ever
+;; (`agent-workspace--steps-plan').  At most `agent-workspace-steps-at-once' run
+;; at once, or as many as the project's crew.json says (THE LIMIT).
 ;;
 ;; An issue is claimed only as its step starts, so in Beads in progress means
 ;; at work, or waiting for you.  One look at a time says which start; each then
@@ -127,6 +132,7 @@
 (declare-function agent-workspace--log-write "agent-workspace-log")
 (declare-function agent-workspace--beads-watch-update "agent-workspace-issues-watch")
 (declare-function agent-workspace--coordinator-changed "agent-workspace-minimap-coordinator")
+(declare-function agent-workspace--crew-json-object-p "agent-workspace-saved")
 (declare-function agent-workspace--crew-file-name "agent-workspace-saved")
 (declare-function agent-workspace--crew-project-settings "agent-workspace-saved")
 (declare-function agent-workspace--crew-settings "agent-workspace-saved")
@@ -169,8 +175,9 @@ aren't asked."
 
 (defcustom agent-workspace-steps-at-once 2
   "How many merges and commands of flows run at once in a project, at most.
-Only those that hold different repositories do (a step's holds:, in its
-flow's file); a command that says none runs alone.  1: one at a time.
+Only those that hold different repositories do, none that another reads (a
+step's holds:, in its flow's file, and crew.json's reads); a command that
+says none runs alone.  1: one at a time.
 A project's crew.json may say its own, which wins: \"settings\":
 {\"coordinator\": {\"steps_at_once\": 4}}."
   :type 'natnum
@@ -229,14 +236,14 @@ Its own limit would end it, failed, before you're asked.")
   "What the coordinator does in each project, by its root: a plist.
 :timer and :due, its next look; :look, the one under way, or nil: a work
 with no issue; :again, non-nil if something changed during it: it looks
-again after; :merges, what the last look found to merge for each issue at a
-merge in several repositories, (ID . FOUND)
-\(`agent-workspace--steps-found-steps'); :works, the steps it does, the
-first begun first, a plist each:
-:project, :id, its issue's, and :holds, what it holds
-\(`agent-workspace--steps-holds'), then, once it has begun, :job, :title,
-:since and :does (merge or run), its :spec, its flow's job, a merge's
-:found, what it merges, or :unknown, why that isn't known, and
+again after; :found, the branches that the last look found for each issue at
+a step that goes by them, ((ID . JOB) . FOUND)
+\(`agent-workspace--steps-found-steps'), FOUND `unknown' if they can't be
+looked for; :works, the steps it does, the first begun first, a plist each:
+:project, :id, its issue's, :holds and :reads, what it holds and reads
+\(`agent-workspace--steps-takes'), then, once it has begun, :job, :title,
+:since and :does (merge or run), its :spec, its flow's job, :found, the
+branches it goes by, or :unknown, why they aren't known, and
 :stop, while its merge or its command runs, a function that stops it, nil if
 it's too late, :timer, which asks you once it's long, :question, that
 question, open, and :stopped, non-nil once you stopped it;
@@ -308,12 +315,13 @@ merge, or run, a command.  nil if it does none."
 (defun agent-workspace-steps-waiting (project)
   "PROJECT's issues that wait for the coordinator to do their step.
 A plist each: :issue, its step's name, :job, and :after, what it waits for:
-the ids of the issues that hold a repository it needs, or come before it for
-one; `limit', as many steps run as may (`agent-workspace--steps-limit'); or
-nil, it starts in a moment.  :alone, non-nil if its step runs alone.  Those
-the coordinator has already first (Emacs stopped in the middle), then the
-ready ones, in bd ready's order, as the app last fetched them.  Not those
-whose step it does now, nor one it asked you about.  Runs nothing."
+the ids of the issues that hold a repository it needs, or read one it
+changes, or come before it for one; `limit', as many steps run as may
+\(`agent-workspace--steps-limit'); or nil, it starts in a moment.  :alone,
+non-nil if its step runs alone.  Those the coordinator has already first
+\(Emacs stopped in the middle), then the ready ones, in bd ready's order, as
+the app last fetched them.  Not those whose step it does now, nor one it
+asked you about.  Runs nothing."
   (let* ((data (agent-workspace-issues-data project))
          (out (append (mapcar (lambda (step) (plist-get step :id)) (agent-workspace-steps-going project))
                       (mapcar (lambda (question) (plist-get question :issue)) (agent-workspace--steps-questions project)))))
@@ -361,22 +369,31 @@ Yours, then the committed one's: ((\"crew.json\" :steps_at_once 4)
   "Say what's wrong in what PROJECT's crew files say of the coordinator.
 As they're read: its crew opened, gR.  Then those that waited only for the
 limit are looked for."
-  (pcase-dolist (`(,file . ,settings) (agent-workspace--steps-limit-files project))
-    (cl-loop for (key value) on settings by #'cddr
-             for name = (agent-workspace--scaling-key-name key)
-             for wrong = (cond ((not (eq key :steps_at_once))
-                                (format "unknown key %s" (agent-workspace--scaling-shown name)))
-                               ((not (agent-workspace--scaling-right-p 'count value))
-                                (format "%s %s isn't a whole number above 0" name (agent-workspace--scaling-shown value))))
-             when wrong
-             do (display-warning 'agent-workspace (format "%s: its settings' coordinator: %s: ignored" file wrong))))
+  (let ((reads (agent-workspace--steps-reads-file project)))
+    (pcase-dolist (`(,file . ,settings) (agent-workspace--steps-limit-files project))
+      (cl-flet ((say (wrong then)
+                  (display-warning 'agent-workspace (format "%s: its settings' coordinator: %s: %s" file wrong then))))
+        (cl-loop for (key value) on settings by #'cddr
+                 for name = (agent-workspace--scaling-key-name key)
+                 do (pcase key
+                      (:steps_at_once
+                       (unless (agent-workspace--scaling-right-p 'count value)
+                         (say (format "%s %s isn't a whole number above 0" name (agent-workspace--scaling-shown value))
+                              "ignored")))
+                      (:reads
+                       (dolist (wrong (cdr (agent-workspace--steps-reads-read project value)))
+                         ;; Not the next file's instead: it may say less.
+                         (say wrong (if (equal file (car reads)) "until it's mended, a step that changes a repository runs alone"
+                                      "ignored"))))
+                      (_ (say (format "unknown key %s" (agent-workspace--scaling-shown name)) "ignored")))))))
   ;; With none going, none waits for it.
   (when (agent-workspace--steps-get project :works)
     (agent-workspace--steps-limit-changed project)))
 
 (defun agent-workspace--steps-limit-changed (project)
   "PROJECT's limit may be another: a higher one starts steps that waited for it.
-A lower one stops none.  The flow's pane, which says it, drawn again."
+Or what its tests read.  A lower limit stops none.  The flow's pane, which
+says it, drawn again."
   (agent-workspace--steps-soon project)
   (agent-workspace--coordinator-changed project))
 
@@ -386,55 +403,132 @@ In `agent-workspace-crew-setting-functions'."
   (when (eq package 'coordinator)
     (agent-workspace--steps-limit-changed project)))
 
+;; ====== WHAT THE TESTS READ ======
+
+;; crew.json's settings say it, beside the limit: "coordinator": {"reads":
+;; {"app": ["lib"], "project": ["lib", "app"]}}, for each repository those its
+;; tests read, by the names a holds: has.  Yours is instead of the project's
+;; committed one, whole: what one leaves out isn't taken from the other.
+
+(defun agent-workspace--steps-reads-file (project)
+  "The crew file that says what the tests of PROJECT's repositories read.
+\(FILE . READS), READS as it has it; nil if none does."
+  (cl-loop for (file . settings) in (agent-workspace--steps-limit-files project)
+           for reads = (plist-member settings :reads)
+           when reads return (cons file (cadr reads))))
+
+(defun agent-workspace--steps-reads-read (project reads)
+  "READS, as a crew file of PROJECT has it: (READ . PROBLEMS).
+\(:app [\"lib\"]) is (((\"/dev/app/\" \"/dev/lib/\"))): each repository's true
+folder, then those its tests read.  PROBLEMS: what's wrong, in words each."
+  (let ((own (agent-workspace--flow-true-folder project))
+        (repositories (agent-workspace--flow-repositories project))
+        (problems nil))
+    (cl-flet* ((wrong (format &rest args) (ignore (push (apply #'format format args) problems)))
+               (folder (name)
+                 (pcase (if (equal name "project") (list own) (cdr (assoc name repositories)))
+                   (`(,dir) dir)
+                   ('nil (wrong "reads: %s: no such repository (%s)" (agent-workspace--scaling-shown name)
+                                (string-join (cons "project" (mapcar #'car repositories)) ", ")))
+                   (dirs (wrong "reads: %s: the roles give several repositories of that name (%s)"
+                                (agent-workspace--scaling-shown name) (mapconcat #'abbreviate-file-name dirs ", "))))))
+      (let ((read (if (not (agent-workspace--crew-json-object-p reads))
+                      (wrong "reads %s isn't an object, each repository with those its tests read (\"app\": [\"lib\"])"
+                             (agent-workspace--scaling-shown reads))
+                    (cl-loop for (key names) on reads by #'cddr
+                             for name = (agent-workspace--scaling-key-name key)
+                             for dir = (folder name)
+                             if (and (vectorp names) (seq-every-p #'stringp names))
+                             collect (cons dir (mapcar #'folder names))
+                             else do (wrong "reads: %s's %s isn't an array of repositories' names" name
+                                            (agent-workspace--scaling-shown names))))))
+        (cons read (nreverse problems))))))
+
+(defun agent-workspace--steps-reads (project)
+  "What the tests of each of PROJECT's repositories read: (DIR DIR...) each.
+True folders, each repository's first.  `unknown' if the file that says it
+has a mistake: what it leaves out could be what a step changes."
+  (pcase (agent-workspace--steps-reads-file project)
+    (`(,_ . ,reads)
+     (pcase-let ((`(,read . ,problems) (agent-workspace--steps-reads-read project reads)))
+       (if problems 'unknown read)))))
+
 ;; ====== WHAT EACH HOLDS, AND WHICH MAY START ======
 
 (defun agent-workspace--steps-several-p (spec)
   "Non-nil if SPEC, a flow's job, merges in other repositories too."
   (and (eq (plist-get spec :kind) 'merge) (plist-get spec :repositories) t))
 
-(defun agent-workspace--steps-holds (project spec &optional issue found)
-  "The repositories that SPEC, a job of a flow of PROJECT, holds as it runs.
-Their true folders; t, all there are: it runs alone.  A merge holds
-PROJECT's own too.  One in several repositories holds those where ISSUE's
-branch has something to merge, as FOUND says
-\(`agent-workspace--steps-found-steps'); FOUND nil, not known: each it may
-merge in.  A name that no role's repositories have any more, or several do,
-could be any: alone."
-  (let ((merge (eq (plist-get spec :kind) 'merge))
-        (names (plist-get spec :holds)))
-    (if (not (or merge names)) t
-      (let* ((repositories (and names (agent-workspace--flow-repositories project)))
-             (own (agent-workspace--flow-true-folder project))
-             (merged (cond ((not merge) nil)
-                           ((not (agent-workspace--steps-several-p spec)) (list own))
-                           (found (mapcar (lambda (place) (plist-get place :dir)) (agent-workspace--steps-to-merge found)))
-                           (t (cons own (mapcar #'cadr (agent-workspace--steps-named
-                                                        project issue (plist-get spec :repositories)))))))
-             (folders (mapcar (lambda (name)
-                                (if (equal name "project") own
-                                  (pcase (cdr (assoc name repositories))
-                                    (`(,folder) folder))))
-                              names)))
-        (if (memq nil folders) t (seq-uniq (append merged folders)))))))
+(defun agent-workspace--steps-looks-p (spec)
+  "Non-nil if what SPEC, a flow's job, holds goes by its issue's branches.
+A merge, and a command that holds changed."
+  (or (eq (plist-get spec :kind) 'merge) (member "changed" (plist-get spec :holds))))
 
-(defun agent-workspace--steps-clash-p (holds others)
-  "Non-nil if a step that HOLDS and one that holds OTHERS can't run together."
-  (or (eq holds t) (eq others t) (seq-intersection holds others)))
+(defun agent-workspace--steps-changes (project spec issue found)
+  "The repositories that SPEC, a job of PROJECT's, works on for ISSUE.
+Their true folders: where a merge has something to merge, or those a
+command's changed is, as FOUND says (`agent-workspace--steps-found-steps').
+FOUND nil, not looked for yet: as ISSUE's labels say, to show it."
+  (let ((merge (eq (plist-get spec :kind) 'merge)))
+    (cond ((not (agent-workspace--steps-looks-p spec)) nil)
+          ((and found merge) (mapcar (lambda (place) (plist-get place :dir)) (agent-workspace--steps-to-merge found)))
+          (found (plist-get found :changed))
+          (merge (cons (agent-workspace--flow-true-folder project)
+                       (mapcar #'cadr (agent-workspace--steps-named project issue (plist-get spec :repositories)))))
+          (t (mapcar #'cdr (agent-workspace--steps-repositories project issue))))))
+
+(defun agent-workspace--steps-takes (project spec &optional issue found)
+  "What SPEC, a job of a flow of PROJECT, has as it runs: (HOLDS . READS).
+Repositories, their true folders: those it holds, no other step beside it
+in them, and those it reads, which it shares with others that do.  HOLDS t,
+all there are: it runs alone.  Those it changes for ISSUE, by FOUND
+\(`agent-workspace--steps-changes'), and those its holds: names; what the
+tests of the first read (`agent-workspace--steps-reads').  A merge with
+nothing to merge has none: (nil).  Alone: a command without a holds:, a
+name that no role's repositories have any more, or several do, as it could
+be any, FOUND `unknown', and what the tests read, needed and not known."
+  (let ((names (plist-get spec :holds))
+        (merge (eq (plist-get spec :kind) 'merge)))
+    (if (or (eq found 'unknown) (not (or merge names))) (list t)
+      (let ((changes (agent-workspace--steps-changes project spec issue found)))
+        (if (and merge (not changes)) (list nil)
+          (let* ((repositories (agent-workspace--flow-repositories project))
+                 (folders (mapcar (lambda (name)
+                                    (if (equal name "project") (agent-workspace--flow-true-folder project)
+                                      (pcase (cdr (assoc name repositories))
+                                        (`(,folder) folder))))
+                                  (remove "changed" names)))
+                 (reads (and changes (agent-workspace--steps-reads project))))
+            (if (or (memq nil folders) (eq reads 'unknown)) (list t)
+              (let ((holds (seq-uniq (append changes folders))))
+                (cons holds (seq-difference (seq-uniq (seq-mapcat (lambda (dir) (cdr (assoc dir reads))) changes))
+                                            holds))))))))))
+
+(defun agent-workspace--steps-clash-p (takes others)
+  "Non-nil if a step that TAKES and one that OTHERS can't run together.
+\(HOLDS . READS) each: one runs alone, or holds what the other holds or
+reads.  Both may read one."
+  (pcase-let ((`(,holds . ,reads) takes)
+              (`(,theirs . ,read) others))
+    (or (eq holds t) (eq theirs t)
+        (seq-intersection holds (append theirs read))
+        (seq-intersection reads theirs))))
 
 (defun agent-workspace--steps-queue (project issues out)
   "ISSUES of PROJECT at a step the coordinator does, but those whose id is OUT.
 In their order, each once, a plist each: :id, :issue, :at, its (FLOW . JOB),
-and :holds."
+:holds and :reads."
   (let ((seen (copy-sequence out)))
     (cl-loop for issue in issues
              for id = (plist-get issue :id)
              for at = (and (not (member id seen)) (agent-workspace--steps-at project issue))
              when (consp at)
-             collect (progn (push id seen)
-                            (list :id id :issue issue :at at
-                                  :holds (agent-workspace--steps-holds
-                                          project (agent-workspace--flow-job (car at) (cdr at)) issue
-                                          (cdr (assoc id (agent-workspace--steps-get project :merges)))))))))
+             collect (pcase-let ((`(,holds . ,reads)
+                                  (agent-workspace--steps-takes
+                                   project (agent-workspace--flow-job (car at) (cdr at)) issue
+                                   (cdr (assoc (cons id (cdr at)) (agent-workspace--steps-get project :found))))))
+                       (push id seen)
+                       (list :id id :issue issue :at at :holds holds :reads reads)))))
 
 (defun agent-workspace--steps-spec (step)
   "The flow's job that STEP, one of `agent-workspace--steps-queue', is."
@@ -444,27 +538,27 @@ and :holds."
   "What each step of QUEUE waits for in PROJECT: ((STEP . AFTER)...).
 QUEUE: as `agent-workspace--steps-queue' gives it.  AFTER: nil, it may start
 now, with those that start before it here; the ids of the steps going that
-hold what it needs, else of the first before it that waits for that; or
-`limit'.  One that waits keeps what it holds from those after it."
-  (let* ((going (mapcar (lambda (work) (cons (plist-get work :id) (plist-get work :holds)))
-                        (agent-workspace--steps-get project :works)))
-         (waiting nil))
-    (cl-loop
-     for step in queue
-     for (id holds) = (list (plist-get step :id) (plist-get step :holds))
-     collect
-     (cons step
-           ;; Its issue being claimed: it has its place already.
-           (unless (assoc id going)
-             (cl-flet ((clashing (steps)
-                         (cl-loop for (other . others) in steps
-                                  when (agent-workspace--steps-clash-p holds others) collect other)))
-               (let ((after (or (clashing going)
-                                (take 1 (clashing (reverse waiting)))
-                                (and (>= (length going) (agent-workspace--steps-most project)) 'limit))))
-                 (if after (push (cons id holds) waiting)
-                   (setq going (append going (list (cons id holds)))))
-                 after)))))))
+can't run beside it, else of the first before it that waits and can't; or
+`limit'.  One that waits keeps what it holds and reads from those after it."
+  (cl-flet ((taken (step) (cons (plist-get step :id) (cons (plist-get step :holds) (plist-get step :reads)))))
+    (let ((going (mapcar #'taken (agent-workspace--steps-get project :works)))
+          (waiting nil))
+      (cl-loop
+       for step in queue
+       for (id . takes) = (taken step)
+       collect
+       (cons step
+             ;; Its issue being claimed: it has its place already.
+             (unless (assoc id going)
+               (cl-flet ((clashing (steps)
+                           (cl-loop for (other . others) in steps
+                                    when (agent-workspace--steps-clash-p takes others) collect other)))
+                 (let ((after (or (clashing going)
+                                  (take 1 (clashing (reverse waiting)))
+                                  (and (>= (length going) (agent-workspace--steps-most project)) 'limit))))
+                   (if after (push (cons id takes) waiting)
+                     (setq going (append going (list (cons id takes)))))
+                   after))))))))
 
 ;; ====== WHEN IT LOOKS ======
 
@@ -659,20 +753,21 @@ waits, and keeps no place."
 
 (defun agent-workspace--steps-start (look issues)
   "Start the steps of ISSUES, in their order, that may start now, for LOOK.
-What those that merge in several repositories have to merge is looked for
-first: they hold no other."
+The branches that say what some of them hold are looked for first."
   (let* ((project (plist-get look :project))
-         (several (seq-filter (lambda (step) (agent-workspace--steps-several-p (agent-workspace--steps-spec step)))
-                              (agent-workspace--steps-queue project issues (agent-workspace--steps-out project)))))
-    (if (not several)
+         (those (seq-filter (lambda (step) (agent-workspace--steps-looks-p (agent-workspace--steps-spec step)))
+                            (agent-workspace--steps-queue project issues (agent-workspace--steps-out project)))))
+    (if (not those)
         (agent-workspace--steps-start-those look issues)
       (agent-workspace--git-go
-       (agent-workspace--steps-merges-steps project several) project
-       (lambda (_why merges)
+       (agent-workspace--steps-found-all-steps project those) project
+       (lambda (why found)
          (agent-workspace--steps-call
           look
           (lambda ()
-            (agent-workspace--steps-put project :merges merges)
+            (agent-workspace--steps-put
+             project :found
+             (if why (mapcar (lambda (step) (cons (agent-workspace--steps-key step) 'unknown)) those) found))
             (agent-workspace--steps-start-those look issues))))))))
 
 (defun agent-workspace--steps-start-those (look issues)
@@ -685,7 +780,8 @@ asked for its issue."
                                                   project (agent-workspace--steps-queue
                                                            project issues (agent-workspace--steps-out project)))
                            unless after
-                           collect (cons (list :project project :id (plist-get step :id) :holds (plist-get step :holds))
+                           collect (cons (list :project project :id (plist-get step :id)
+                                               :holds (plist-get step :holds) :reads (plist-get step :reads))
                                          (plist-get step :issue))))))
     (agent-workspace--steps-put project :works (append (agent-workspace--steps-get project :works) (mapcar #'car works)))
     (agent-workspace--steps-over look 'none)
@@ -710,7 +806,8 @@ asked for its issue."
 (defun agent-workspace--steps-begin (work issue)
   "ISSUE, the coordinator's, read again, then its step done, for WORK.
 Its labels may have changed since it was listed: bd's guards don't cover
-them.  What it merges in several repositories is looked for again too."
+them.  The branches that what it holds goes by are looked for again too: one
+may have been made since."
   (agent-workspace--steps-bd
    work (list "show" (plist-get issue :id) "--json")
    (lambda (result)
@@ -722,7 +819,7 @@ them.  What it merges in several repositories is looked for again too."
        (cond
         ((not issue) (agent-workspace--steps-over work agent-workspace--steps-retry))
         ((not spec) (agent-workspace--steps-over work))
-        ((agent-workspace--steps-several-p spec)
+        ((agent-workspace--steps-looks-p spec)
          (agent-workspace--git-go
           (agent-workspace--steps-found-steps project issue spec) project
           (lambda (why found)
@@ -731,11 +828,12 @@ them.  What it merges in several repositories is looked for again too."
 
 (defun agent-workspace--steps-begin-there (work issue job spec &optional found why)
   "ISSUE's step JOB, SPEC in its flow, done for WORK.
-FOUND: what a merge in several repositories merges, or WHY it isn't known.
-At a step that holds something else than WORK does, it waits its turn as
-the coordinator's own: WORK is over."
+FOUND: the branches it goes by, or WHY they aren't known.  At a step that
+holds or reads something else than WORK does, it waits its turn as the
+coordinator's own: WORK is over."
   (let ((project (plist-get work :project)))
-    (if (not (equal (agent-workspace--steps-holds project spec issue found) (plist-get work :holds)))
+    (if (not (equal (agent-workspace--steps-takes project spec issue (if why 'unknown found))
+                    (cons (plist-get work :holds) (plist-get work :reads))))
         (agent-workspace--steps-over work)
       (cl-loop for (key value) on (list :job job :since (float-time)
                                         :title (agent-workspace--unfinished-title issue)
@@ -1009,18 +1107,27 @@ Nothing if it didn't run, or WORK is nil."
   "How long WORK's step has run: \"1h 4m\"."
   (agent-workspace--pulse-duration (- (float-time) (plist-get work :since))))
 
+(defun agent-workspace--steps-keeps-told (work)
+  "The steps that WORK's keeps waiting, in words; \"\" if it has no repository.
+\", and the steps that need lib or change ui wait\": it holds lib, reads ui."
+  (pcase-let (((map :holds :reads) work))
+    (cl-flet ((named (dirs) (mapconcat (lambda (dir) (file-name-nondirectory (directory-file-name dir))) dirs " or ")))
+      (cond ((eq holds t) ", and the steps after it wait")
+            ((or holds reads)
+             (format ", and the steps that %s wait"
+                     (string-join (delq nil (list (and holds (concat "need " (named holds)))
+                                                  (and reads (concat "change " (named reads)))))
+                                  " or ")))
+            (t "")))))
+
 (defun agent-workspace--steps-long (work)
   "WORK's step has run for long: you're asked whether to stop it.
 It goes on meanwhile, and the question closes once it ends."
   (plist-put work :timer nil)
   (when (and (agent-workspace--steps-on-p work) (plist-get work :stop))
-    (pcase-let* (((map :project :id :job :title :holds) work)
-                 (text (format "%s, at %s: it has run for %s, and the steps %s wait. Keep waiting, or stop it?"
-                               title job (agent-workspace--steps-took work)
-                               (if (eq holds t) "after it"
-                                 (format "that need %s"
-                                         (mapconcat (lambda (dir) (file-name-nondirectory (directory-file-name dir)))
-                                                    holds " or "))))))
+    (pcase-let* (((map :project :id :job :title) work)
+                 (text (format "%s, at %s: it has run for %s%s. Keep waiting, or stop it?"
+                               title job (agent-workspace--steps-took work) (agent-workspace--steps-keeps-told work))))
       (agent-workspace--steps-say project id job "asked" text t)
       (plist-put
        work :question
@@ -1164,12 +1271,15 @@ Killed `agent-workspace--steps-grace' seconds later, if it hasn't ended."
 ;; ====== A MERGE ======
 
 (iter-defun agent-workspace--steps-branch-steps (project issue)
-  "The steps finding the branch ISSUE of PROJECT has: (BRANCH . COMMIT), or nil."
+  "The steps finding the branch ISSUE of PROJECT has: (BRANCH . COMMIT), or nil.
+An error if git can't say: that isn't no branch."
   (let* ((branch (iter-yield-from (agent-workspace--issue-branch-there-steps
                                    project (plist-get issue :id) (plist-get issue :type) (plist-get issue :title))))
          (commit (iter-yield (list :in project "rev-parse" "--verify" "--quiet" (concat "refs/heads/" branch)))))
-    (when (eql 0 (car commit))
-      (cons branch (cdr commit)))))
+    (pcase (car commit)
+      (0 (cons branch (cdr commit)))
+      (1 nil)
+      (_ (user-error "%s: git: %s" (abbreviate-file-name (directory-file-name project)) (cdr commit))))))
 
 (defun agent-workspace--steps-repository-p (dir)
   "Non-nil if DIR is there, a git repository of its own."
@@ -1215,18 +1325,41 @@ branch there; an error if there's no repository."
             :ahead (iter-yield-from (agent-workspace--ahead-p-steps dir (cdr found) main))))))
 
 (iter-defun agent-workspace--steps-found-steps (project issue spec)
-  "The steps finding what SPEC, a merge in several repositories, merges.
-Of ISSUE of PROJECT: a plist, :places, those where it has a branch, in the
-order they merge, PROJECT the last (`agent-workspace--steps-place-steps'),
-and :left, those that SPEC doesn't name, with something to merge."
+  "The steps finding the branches of ISSUE of PROJECT that SPEC goes by.
+A plist: a merge's as `agent-workspace--steps-found-merge-steps' has it, a
+command's with :changed, the folders `agent-workspace--steps-changed-steps'
+gives."
+  (if (eq (plist-get spec :kind) 'merge)
+      (iter-yield-from (agent-workspace--steps-found-merge-steps project issue spec))
+    (list :changed (iter-yield-from (agent-workspace--steps-changed-steps project issue)))))
+
+(iter-defun agent-workspace--steps-changed-steps (project issue)
+  "The steps finding which repositories have ISSUE's branch: their true folders.
+Of those PROJECT's roles list, whatever ISSUE's labels say, and whether or
+not there's something to merge: a command that runs again after it pushed
+works on it still.  One that isn't there has none."
+  (let ((found nil))
+    (dolist (dir (seq-uniq (seq-mapcat #'cdr (agent-workspace--flow-repositories project))))
+      (when (and (agent-workspace--steps-repository-p dir)
+                 (iter-yield-from (agent-workspace--steps-branch-steps dir issue)))
+        (push dir found)))
+    (nreverse found)))
+
+(iter-defun agent-workspace--steps-found-merge-steps (project issue spec)
+  "The steps finding what SPEC, a merge, merges of ISSUE of PROJECT.
+A plist, :places, those where it has a branch, in the order they merge,
+PROJECT the last (`agent-workspace--steps-place-steps'), its name nil if
+SPEC merges there alone, and :left, those that a SPEC in several
+repositories doesn't name, with something to merge."
   (let ((named (agent-workspace--steps-named project issue (plist-get spec :repositories)))
+        (several (agent-workspace--steps-several-p spec))
         (places nil)
         (left nil))
-    (pcase-dolist (`(,name ,dir ,command) (append named (list (list "project" (agent-workspace--flow-true-folder project)
+    (pcase-dolist (`(,name ,dir ,command) (append named (list (list (and several "project") (agent-workspace--flow-true-folder project)
                                                                     (plist-get spec :suite)))))
       (when-let* ((place (iter-yield-from (agent-workspace--steps-place-steps issue name dir command))))
         (push place places)))
-    (pcase-dolist (`(,name . ,dir) (agent-workspace--steps-repositories project issue))
+    (pcase-dolist (`(,name . ,dir) (and several (agent-workspace--steps-repositories project issue)))
       (when (and (not (seq-some (lambda (its) (equal (cadr its) dir)) named))
                  (agent-workspace--steps-repository-p dir))
         (when-let* ((place (iter-yield-from (agent-workspace--steps-place-steps issue name dir nil)))
@@ -1234,20 +1367,25 @@ and :left, those that SPEC doesn't name, with something to merge."
           (push place left))))
     (list :places (nreverse places) :left (nreverse left))))
 
-(iter-defun agent-workspace--steps-merges-steps (project steps)
-  "The steps finding what STEPS merge, each in several repositories of PROJECT.
-STEPS: as `agent-workspace--steps-queue' gives them.  (ID . FOUND) each
-\(`agent-workspace--steps-found-steps'); one that can't be told isn't there:
-it says why once it begins."
-  (let ((merges nil))
+(defun agent-workspace--steps-key (step)
+  "What STEP, one of `agent-workspace--steps-queue', is found by: (ID . JOB).
+Its issue moved on to another step, what was found for this one isn't its."
+  (cons (plist-get step :id) (cdr (plist-get step :at))))
+
+(iter-defun agent-workspace--steps-found-all-steps (project steps)
+  "The steps finding the branches that each of STEPS of PROJECT goes by.
+STEPS: as `agent-workspace--steps-queue' gives them.  (KEY . FOUND) each
+\(`agent-workspace--steps-key', `agent-workspace--steps-found-steps'); FOUND
+is `unknown' for one that can't be told: it says why once it begins."
+  (let ((all nil))
     (dolist (step steps)
-      (condition-case nil
-          (push (cons (plist-get step :id)
+      (push (cons (agent-workspace--steps-key step)
+                  (condition-case nil
                       (iter-yield-from (agent-workspace--steps-found-steps
-                                        project (plist-get step :issue) (agent-workspace--steps-spec step))))
-                merges)
-        (error nil)))
-    merges))
+                                        project (plist-get step :issue) (agent-workspace--steps-spec step)))
+                    (error 'unknown)))
+            all))
+    all))
 
 (defun agent-workspace--steps-to-merge (found)
   "The places of FOUND with something to merge."
@@ -1255,30 +1393,15 @@ it says why once it begins."
 
 (defun agent-workspace--steps-merge (work issue)
   "Merge ISSUE's branch, for WORK, whose step is a merge.
-Its suite's file not trusted yet: you're asked first.  No branch: nothing
-to merge, done."
+Its suite's file not trusted yet: you're asked first.  No branch, or one
+that adds nothing: nothing to merge, done."
   (pcase-let ((`(,commands ,file ,hash ,trusted ,spec) (agent-workspace--steps-command work issue))
-              ((map :project :id :found :unknown) work))
+              ((map :id :found :unknown) work))
     (cond
      ;; Its flow's file changed since what it merges was looked for.
      ((not (equal spec (plist-get work :spec))) (agent-workspace--steps-over work))
      ((not trusted) (agent-workspace--steps-trust-ask work commands file hash (agent-workspace--steps-label work)))
      (unknown (agent-workspace--steps-broken work (format "its branches can't be looked for: %s" unknown)))
-     ((not (agent-workspace--steps-several-p spec))
-      (agent-workspace--git-go
-       (agent-workspace--steps-branch-steps project issue) project
-       (lambda (why found)
-         (agent-workspace--steps-call
-          work
-          (lambda ()
-            (cond
-             (why (agent-workspace--steps-broken work (format "its branch can't be looked for: %s" why)))
-             ((not found)
-              (agent-workspace--steps-done work (format "%s has no branch: nothing to merge" id)))
-             (t
-              (plist-put work :found (list :places (list (list :dir project :branch (car found) :commit (cdr found)
-                                                               :suite (plist-get spec :suite) :ahead t))))
-              (agent-workspace--steps-merge-go work))))))))
      ((agent-workspace--steps-to-merge found) (agent-workspace--steps-merge-go work))
      ((plist-get found :places)
       (agent-workspace--steps-merge-done work (agent-workspace--steps-nothing-told (plist-get found :places))))
@@ -1557,10 +1680,11 @@ Or, at a step with a runs-on:, on another machine, on a copy of it.  Its
 flow's file not trusted yet: you're asked first."
   (pcase-let ((`(,commands ,file ,hash ,trusted ,spec) (agent-workspace--steps-command work issue))
               ((map :project) work))
-    ;; Where it runs is of the same content as the command.
-    (plist-put work :spec spec)
-    (if (not trusted)
-        (agent-workspace--steps-trust-ask work commands file hash (agent-workspace--steps-label work))
+    (cond
+     ;; Its flow's file changed since what it holds was worked out.
+     ((not (equal spec (plist-get work :spec))) (agent-workspace--steps-over work))
+     ((not trusted) (agent-workspace--steps-trust-ask work commands file hash (agent-workspace--steps-label work)))
+     (t
       (agent-workspace--git-go
        (agent-workspace--steps-run-branches-steps project issue) project
        (lambda (why found)
@@ -1569,7 +1693,7 @@ flow's file not trusted yet: you're asked first."
           (lambda ()
             (if why
                 (agent-workspace--steps-broken work (format "its branch can't be looked for: %s" why))
-              (agent-workspace--steps-run-go work (car commands) (car found) (cdr found))))))))))
+              (agent-workspace--steps-run-go work (car commands) (car found) (cdr found)))))))))))
 
 (defun agent-workspace--steps-run-go (work command branch branches)
   "Run COMMAND for WORK, whose issue has BRANCH, or none: nil.

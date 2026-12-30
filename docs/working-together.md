@@ -502,16 +502,25 @@ Each merge and command holds repositories while it runs, and those that hold dif
 - `project` is the project's own repository. Any other name is the folder's name of a repository that one of the roles
   lists ([Other repositories](roles.md#other-repositories)): `lib` for `~/dev/lib`. A name that no role lists, or that
   the roles give to different folders, is an error of the flow's file: `M-x agent-workspace-check-roles` lists it.
-- A merge always holds `project`. Give it a `holds` for what its `suite` reads besides, `holds: lib` say.
-- [A merge in several repositories](#a-merge-in-several-repositories) holds those where the issue's branch has something
-  to merge, and those its `holds` adds. So two issues, each with changes in a nested repository of its own alone, are
-  merged at the same time. If its suites there read the project, say `holds: project`.
+- `changed`, for a command, is every repository that the roles list and that has the issue's branch, whatever the issue's
+  labels say. It can stand beside names: `holds: [project, changed]`. So two issues that change different repositories
+  are published at the same time, by one script. An issue with no such branch holds nothing for it.
+  - A merge finds its repositories itself, so `changed` is an error there.
+  - The word is taken, as `project` is: a repository whose folder is called `changed` can't be named in `holds`.
+  - An Agent workflow from before `changed` takes it for a repository that no role lists, an error: update the two
+    together.
+- **A merge** holds each repository where the issue's branch has something to merge: `project`, and those of [a merge in
+  several repositories](#a-merge-in-several-repositories). So two issues, each with changes in a nested repository of
+  its own alone, are merged at the same time. Its `holds` adds others.
+- A merge with nothing to merge holds nothing, whatever its `holds` says.
 - **A command without `holds` runs alone:** nothing else runs beside it, as it could touch anything. Say what it holds,
   and other steps needn't wait for it.
 - Two names of one folder, one a link to the other say, are one repository. A repository nested in another is one of its
   own.
-- A step starts once every repository it holds is free, and takes them all together, so no two steps wait for each
-  other.
+- The branches are looked for before a step starts, and again once its issue is claimed. If one was made in between, the
+  step waits its turn with what it holds now. If they can't be looked for, as git can't read a repository, it runs alone.
+- A step starts once it can have every repository it holds or [reads](#what-the-tests-read), and takes them all together,
+  so no two steps wait for each other.
 - They start in `bd ready`'s order. One that has to wait keeps its place: a later one that needs a repository it waits
   for waits too, and one that needs none of them starts. Behind one that runs alone, all wait.
 - At most 2 run at once in a project. Its `crew.json` can say another number, `steps_at_once`
@@ -520,11 +529,33 @@ Each merge and command holds repositories while it runs, and those that hold dif
 - An issue is claimed only as its step starts. [The flow's pane](the-app.md#the-coordinator-in-the-flows-pane) says what
   each waits for: the issue that holds its repository, or the limit.
 
+### What the tests read
+
+The tests of one repository often read another: an app's run against its library. Say so once for the project, in its
+`crew.json`, and no step changes the library while the app is tested:
+
+```json
+"settings": {
+  "coordinator": {
+    "reads": {"app": ["lib"], "project": ["lib", "app"]}
+  }
+}
+```
+
+- Each repository, then those its tests read, by the names that [`holds`](#steps-that-run-at-the-same-time) has. List
+  them all: what `lib` reads isn't added to what `app` does.
+- A step reads what this lists for each repository that `changed` gives it, and for each one where a merge has something
+  to merge. A repository that a command's `holds` names adds nothing: a script that runs no tests isn't kept waiting.
+- **Steps share what they read.** Two that read `lib` run together. One that holds `lib` waits for those that read it, and
+  they wait for it. So here, publishing `lib` and publishing `app` go one after the other.
+- Where the file is, which one wins, and what a mistake does: [The coordinator's
+  options](agents.md#what-the-tests-read).
+
 ### A step that takes too long
 
-A merge or a command that hangs holds back those that need its repositories, and takes one of the places. It's never
-stopped by itself. After an hour (`agent-workspace-step-limit`, [in minutes](customization.md#steps-that-code-does))
-you're asked, in the Activity panel, while it goes on:
+A merge or a command that hangs holds back those that need its repositories, or change what it reads, and takes one of
+the places. It's never stopped by itself. After an hour (`agent-workspace-step-limit`, [in
+minutes](customization.md#steps-that-code-does)) you're asked, in the Activity panel, while it goes on:
 
 | Answer | What happens |
 |---|---|

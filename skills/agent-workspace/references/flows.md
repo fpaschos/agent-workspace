@@ -148,10 +148,18 @@ jobs:
 - **`holds` says which repositories the step works on**, so that steps on different ones run at the same time:
   `holds: [project, lib]`, or one name. `project` is the project's own; another is the folder's name of a repository in
   a role's `repositories`. Any other name is an error in `problems`, and so is one that roles give to different folders.
-  - A merge always holds `project`: name what its `suite` reads besides. With `repositories`, it holds those where the
-    issue has something to merge instead: name `project` too if a nested one's tests read it.
+  - `changed`, of a `run` alone, is every repository that a role lists and that has the issue's branch, whatever its labels
+    say: `holds: changed`, or `[project, changed]`. For a script that works on those the issue changed, so that issues
+    that change different ones don't wait for each other. An error on a merge, which finds its own.
+  - A merge holds the repositories where the issue has something to merge, `project` or those of its `repositories`, and
+    those its `holds` adds. With nothing to merge, it holds none, whatever its `holds` says.
   - A `run` without `holds` runs alone in the project: no other merge or `run` beside it. Name every repository that the
     script changes or reads. One left out may change under it.
+  - What a repository's tests read is written once, in the project's `crew.json`, by the names `holds` has:
+    `"settings": {"coordinator": {"reads": {"app": ["lib"], "project": ["lib", "app"]}}}`. A step reads those of each
+    repository that `changed` gives it, or that it merges in, and shares them with others that read them. One that holds
+    a repository waits for its readers, and they for it. A repository that a `run` names itself adds none.
+  - What isn't known runs alone: git can't read a repository, or `reads` has a mistake, a warning that names the file.
   - Steps that hold the same repository run one after the other, in `bd ready`'s order. One that waits isn't overtaken by
     a later one that needs what it waits for. At most 2 run at once, or as many as the
     project's `crew.json` says: `"settings": {"coordinator": {"steps_at_once": 4}}`. The user's own `crew.json` wins

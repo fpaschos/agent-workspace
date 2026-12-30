@@ -521,6 +521,29 @@ name that two roles give to different folders."
      (should-not (agent-workspace-flows project))
      (should (string-search "its file has errors" (cdr (agent-workspace--flow-of project '("flow:good"))))))))
 
+(ert-deftest agent-workspace-flows/a-step-holds-what-changed ()
+  "With Agent workflow itself: a command may hold changed, though two roles
+give that name to different folders; on a merge it's an error."
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")
+                    (progn (require 'agent-workflow-parts nil t)
+                           ;; One from before it: an unknown repository.
+                           (string-search "HOLDS-CHANGED" (or (documentation 'agent-workflow-flows) "")))))
+  (agent-workspace-test-flows--project
+   (pcase-dolist (`(,name . ,path) '(("keeper" . "one/changed") ("porter" . "two/changed")))
+     (let ((file (expand-file-name (format ".agent-workspace/roles/%s.md" name) project)))
+       (make-directory (file-name-directory file) t)
+       (write-region (format "---\ndescription: %s\nlabels: %s\nrepositories: %s: %s\n---\nWork.\n" name name name path)
+                     nil file nil 'silent)))
+   (agent-workspace-test-flows--write project "good" (format agent-workspace-test-flows--holding "changed"))
+   (should-not (agent-workspace-check-roles project))
+   (should (equal (plist-get (agent-workspace--flow-job (cdr (assoc "good" (agent-workspace-flows project))) "publish") :holds)
+                  '("project" "changed")))
+   (agent-workspace-test-flows--write
+    project "bad" (string-replace "run: make" "uses: merge" (format agent-workspace-test-flows--holding "changed")))
+   (let ((problems (agent-workspace-check-roles project)))
+     (should (equal (mapcar #'car problems) '(error)))
+     (should (string-search "bad.yml:8: job publish: holds changed: only of a command" (cadr (car problems)))))))
+
 (ert-deftest agent-workspace-flows/a-merge-in-several-repositories ()
   "With Agent workflow itself: the other repositories that a merge names are
 read, each with its command; one of a name that two roles give to different
@@ -871,9 +894,9 @@ from before them: errors, its flow left out, never a step of nobody's."
   "Agent workflow is told that such steps are known here; one from before
 them, which has no such key, reads the flows all the same."
   (cl-letf (((symbol-function 'agent-workflow-flows)
-             (cl-function (lambda (directory &key roles code-steps merge-repositories runs-on)
-                            (list directory roles code-steps merge-repositories runs-on)))))
-    (should (equal (agent-workspace--flows-parsed "/d/" :roles '("builder")) '("/d/" ("builder") t t t))))
+             (cl-function (lambda (directory &key roles code-steps merge-repositories runs-on holds-changed)
+                            (list directory roles code-steps merge-repositories runs-on holds-changed)))))
+    (should (equal (agent-workspace--flows-parsed "/d/" :roles '("builder")) '("/d/" ("builder") t t t t))))
   (cl-letf (((symbol-function 'agent-workflow-flows)
              (cl-function (lambda (directory &key roles) (list directory roles)))))
     (should (equal (agent-workspace--flows-parsed "/d/" :roles '("builder")) '("/d/" ("builder"))))))

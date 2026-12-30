@@ -1058,6 +1058,29 @@ It comes from the first of these that has it:
   `crew.json: its settings' coordinator: steps_at_once "4" isn't a whole number above 0: ignored`. The next place's
   value applies instead.
 
+### What the tests read
+
+`reads`, beside `steps_at_once`, says which other repositories each one's tests read, so that [a step that changes one of
+them waits](working-together.md#what-the-tests-read) while they're tested:
+
+```json
+"settings": {
+  "coordinator": {
+    "steps_at_once": 4,
+    "reads": {"app": ["lib"], "project": ["lib", "app"]}
+  }
+}
+```
+
+- `project` is the project's own repository. Any other name is the folder's name of a repository that a role lists.
+- It comes from your `crew.json` if that has a `reads`, else from the committed one: whole, not merged. `{}` in yours says
+  that no tests read another repository. There's no Emacs option for it.
+- An edit is read as the limit's is.
+- A mistake (a repository that no role lists, a name that roles give to different folders, something that isn't a list of
+  names) is a warning naming its file. If that's the file that counts, a step that changes a repository runs alone until
+  it's mended: `crew.json: its settings' coordinator: reads: "lob": no such repository (project, lib, app): until it's
+  mended, a step that changes a repository runs alone`. The other file's isn't taken instead, as it may say less.
+
 ## Closing a crew
 
 `Q` in the app, killing its workspace, or quitting Emacs stops every agent at once, without asking, even one working or

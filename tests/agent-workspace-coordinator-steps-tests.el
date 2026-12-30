@@ -189,6 +189,9 @@ Its crew: ken, a builder at his desk.  `flows', its flows, may be changed."
                  ((symbol-function 'agent-ui-dashboard-trusted-p)
                   (lambda (&rest args) (or agent-workspace-test-steps--trusted (apply trusted-p args))))
                  ((symbol-function 'agent-workflow-merge-branch) #'agent-workspace-test-steps--merge)
+                 ;; Agent workflow's own, when it's there.
+                 ((symbol-function 'agent-workflow-main-branch)
+                  (if (fboundp 'agent-workflow-main-branch) (symbol-function 'agent-workflow-main-branch) (lambda (_) "main")))
                  ((symbol-function 'agent-workflow-merge-stop)
                   (lambda (merging) (push merging agent-workspace-test-steps--stopped))))
          (unwind-protect (progn ,@body)
@@ -341,7 +344,7 @@ it only waits to be merged."
     (agent-workspace-test-steps--look project)
     (should (equal (agent-workspace-test-steps--get "demo-1" 'close_reason) "demo-1 has no branch: nothing to merge"))
     (should (equal (agent-workspace-test-steps--get "demo-2" 'close_reason) "main has all of task/demo-2-walk: nothing to merge"))
-    (should (= (length agent-workspace-test-steps--merges) 1))
+    (should-not agent-workspace-test-steps--merges)
     (should (agent-workspace-test-steps--wait (lambda () (not (agent-workspace-test-steps--branches)))))))
 
 (ert-deftest agent-workspace-coordinator-steps/on-to-the-next-step ()
@@ -1017,7 +1020,8 @@ it started, its issue waits with a question, and the next one's begins."
 ;; ====== SEVERAL AT ONCE ======
 
 (defconst agent-workspace-test-steps--holds
-  '(("lib" "lib") ("other" "other") ("both" "lib" "other") ("htob" "other" "lib") ("own" "project") ("any"))
+  '(("lib" "lib") ("other" "other") ("both" "lib" "other") ("htob" "other" "lib") ("own" "project") ("any")
+    ("changed" "changed") ("mine" "project" "changed"))
   "The steps of `agent-workspace-test-steps-several', each with what it holds.")
 
 (defmacro agent-workspace-test-steps-several (&rest body)
@@ -1130,7 +1134,7 @@ beside it, one that holds project waits."
       (setq agent-workspace-test-steps--results '(hold))
       (agent-workspace--steps-soon project)
       (agent-workspace-test-steps--ran "+demo-3")
-      (should agent-workspace-test-steps--held)
+      (should (agent-workspace-test-steps--wait (lambda () agent-workspace-test-steps--held)))
       (should (equal (agent-workspace-test-steps--going project) '("demo-1" "demo-3")))
       (funcall (car agent-workspace-test-steps--held) '(:branch "task/demo-1-lexer" :into "main" :result nothing))
       (agent-workspace-test-steps--ran "+demo-3" "+demo-2")
@@ -1317,7 +1321,7 @@ role has: everything.  A repository by two names is one."
   (agent-workspace-test-steps-several
     (let* ((lib (file-name-as-directory (file-truename (expand-file-name "lib" repositories))))
            (roles (agent-workspace-roles))
-           (holds (lambda (&rest spec) (agent-workspace--steps-holds project spec))))
+           (holds (lambda (&rest spec) (car (agent-workspace--steps-takes project spec)))))
       (make-symbolic-link lib (expand-file-name "alias" repositories))
       (cl-letf (((symbol-function 'agent-workspace-roles)
                  (lambda (&optional _)
@@ -1332,16 +1336,200 @@ role has: everything.  A repository by two names is one."
         ;; each it may merge in, by the issue's labels.
         (let ((spec '(:kind merge :repositories (("lib" . "make") ("other"))))
               (issue '(:id "demo-1" :labels ("lib"))))
-          (should (equal (agent-workspace--steps-holds project spec issue) (list project lib)))
-          (should (equal (agent-workspace--steps-holds
+          (should (equal (agent-workspace--steps-takes project spec issue) (list (list project lib))))
+          (should (equal (agent-workspace--steps-takes
                           project spec issue (list :places (list (list :dir lib :ahead t) (list :dir project))))
-                         (list lib)))
-          (should (equal (agent-workspace--steps-holds
+                         (list (list lib))))
+          (should (equal (agent-workspace--steps-takes
                           project (append spec '(:holds ("project"))) issue (list :places (list (list :dir lib :ahead t))))
-                         (list lib project)))
-          (should-not (agent-workspace--steps-holds project spec issue '(:places nil :left nil))))
+                         (list (list lib project))))
+          (should (equal (agent-workspace--steps-takes project spec issue '(:places nil :left nil)) '(nil)))
+          ;; Nothing to merge: not its holds: either.
+          (should (equal (agent-workspace--steps-takes
+                          project (append spec '(:holds ("other"))) issue (list :places (list (list :dir lib))))
+                         '(nil)))
+          (should (equal (agent-workspace--steps-takes project spec issue 'unknown) '(t))))
+        ;; What the issue changed: as found, else as its labels say.
+        (let ((issue '(:id "demo-1" :labels ("lib"))))
+          (pcase-dolist (`(,names ,found ,takes)
+                         `((("changed") (:changed (,lib)) ((,lib)))
+                           (("project" "changed") (:changed nil) ((,project)))
+                           (("changed") (:changed nil) (nil))
+                           (("changed") nil ((,lib)))
+                           (("changed") unknown (t))))
+            (should (equal (agent-workspace--steps-takes project (list :kind 'run :holds names) issue found) takes))))
         (should (eq (funcall holds :kind 'run) t))
         (should (eq (funcall holds :kind 'run :holds '("lib" "gone")) t))))))
+
+;; ====== WHAT AN ISSUE CHANGED, AND WHAT THE TESTS READ ======
+
+(defun agent-workspace-test-steps--changed (repositories &rest changes)
+  "The issues of CHANGES, (ID NAME...) each, have a branch in each NAME.
+A repository of the folder REPOSITORIES, made one if it isn't yet."
+  (pcase-dolist (`(,id . ,names) changes)
+    (dolist (name names)
+      (let ((default-directory (file-name-as-directory (expand-file-name name repositories))))
+        (unless (file-exists-p ".git")
+          (agent-workspace-test--call "git" "init" "-q" "-b" "main")
+          (agent-workspace-test-git-user)
+          (agent-workspace-test-steps--commit "a.el" "one\n"))
+        (agent-workspace-test--call "git" "branch" (concat "task/" id "-changed"))))))
+
+(defun agent-workspace-test-steps--waits (project)
+  "The issues that wait for a step in PROJECT, and what for: (ID AFTER) each."
+  (cl-letf (((symbol-function 'agent-workspace-issues-data)
+             (lambda (_) (list :doing (mapcar #'agent-workspace--issue (agent-workspace-test-steps--json "list"))
+                               :ready (mapcar #'agent-workspace--issue (agent-workspace-test-steps--json "ready"))))))
+    (mapcar (lambda (wait) (list (plist-get (plist-get wait :issue) :id) (plist-get wait :after)))
+            (agent-workspace-steps-waiting project))))
+
+(ert-deftest agent-workspace-coordinator-steps/what-the-issue-changed ()
+  "Commands that hold changed: together when their issues changed different
+repositories, one after the other in the same one, which it's said to wait
+for.  One whose issue changed none runs beside them."
+  (agent-workspace-test-steps-several
+    (let ((agent-workspace-steps-at-once 5))
+      (agent-workspace-test-steps--at-each "changed" "changed" "changed" "changed" "mine")
+      (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "other") '("demo-3" "lib"))
+      (agent-workspace--steps-soon project)
+      (agent-workspace-test-steps--ran '("+demo-1" "+demo-2" "+demo-4" "+demo-5"))
+      (should (equal (agent-workspace-test-steps--waits project) '(("demo-3" ("demo-1")))))
+      (should-not (plist-get (agent-workspace--steps-work project "demo-4") :holds))
+      (should (equal (plist-get (agent-workspace--steps-work project "demo-5") :holds) (list project)))
+      (agent-workspace-test-steps--go "demo-1")
+      (agent-workspace-test-steps--ran '("+demo-1" "+demo-2" "+demo-4" "+demo-5") "-demo-1" "+demo-3")
+      (agent-workspace-test-steps--go "demo-2" "demo-3" "demo-4" "demo-5")
+      (agent-workspace-test-steps--rest project))))
+
+(ert-deftest agent-workspace-coordinator-steps/what-the-tests-read ()
+  "Two steps whose tests read one repository run together; one that changes it
+waits for both, and isn't overtaken by a third that reads it."
+  (agent-workspace-test-steps-several
+    (let ((agent-workspace-steps-at-once 5))
+      (agent-workspace-test-steps--crew-files project nil "{\"reads\": {\"other\": [\"lib\"], \"project\": [\"lib\", \"project\"]}}")
+      (agent-workspace-test-steps--at-each "changed")
+      (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")
+      (agent-workspace-test-steps--at-each "changed" "changed" "lib" "own")
+      (agent-workspace-test-steps--changed repositories '("demo-1" "other") '("demo-3" "lib") '("demo-4" "other"))
+      (setq agent-workspace-test-steps--results '(hold))
+      (agent-workspace--steps-soon project)
+      (agent-workspace-test-steps--ran "+demo-1")
+      (should (agent-workspace-test-steps--wait (lambda () agent-workspace-test-steps--held)))
+      (should (equal (agent-workspace-test-steps--going project) '("demo-1" "demo-2")))
+      (should (equal (agent-workspace-test-steps--waits project)
+                     '(("demo-3" ("demo-1" "demo-2")) ("demo-4" ("demo-1")) ("demo-5" ("demo-1" "demo-2")) ("demo-6" ("demo-2")))))
+      (funcall (car agent-workspace-test-steps--held) '(:branch "task/demo-2-lexer" :into "main" :result nothing))
+      ;; demo-6 names the project outright: it reads nothing, so waits for no more.
+      (agent-workspace-test-steps--ran "+demo-1" "+demo-6")
+      (agent-workspace-test-steps--go "demo-1")
+      (agent-workspace-test-steps--ran "+demo-1" "+demo-6" "-demo-1" "+demo-3")
+      (should (equal (agent-workspace-test-steps--waits project) '(("demo-4" ("demo-3")) ("demo-5" ("demo-3")))))
+      (agent-workspace-test-steps--go "demo-3" "demo-4" "demo-5" "demo-6")
+      (agent-workspace-test-steps--rest project)
+      (should (equal (seq-filter (lambda (line) (string-match-p "[345]" line)) (agent-workspace-test-steps--lines "ran"))
+                     '("+demo-3" "-demo-3" "+demo-4" "-demo-4" "+demo-5" "-demo-5"))))))
+
+(ert-deftest agent-workspace-coordinator-steps/nothing-to-merge-holds-none ()
+  "A merge with nothing to merge passes beside a step that holds what its
+holds: names; one with something to merge waits for it."
+  (agent-workspace-test-steps-several
+    (let ((agent-workspace-steps-at-once 5))
+      ;; A copy: the merge's job is the one every test here has.
+      (setq flows (copy-tree flows))
+      (nconc (cdr (assoc "merge" (plist-get (cdar flows) :jobs))) (list :holds '("lib")))
+      (agent-workspace-test-steps--at-each "lib" "merge" "own")
+      (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")
+      (agent-workspace--steps-soon project)
+      (agent-workspace-test-steps--ran '("+demo-1" "+demo-3"))
+      (should (agent-workspace-test-steps--closed-p "demo-2"))
+      (should (equal (agent-workspace-test-steps--waits project) '(("demo-4" ("demo-1" "demo-3")))))
+      (agent-workspace-test-steps--go "demo-1" "demo-3")
+      (agent-workspace-test-steps--rest project)
+      (should (equal (agent-workspace-test-steps--merged) '("Merge branch 'task/demo-4-lexer'"))))))
+
+(ert-deftest agent-workspace-coordinator-steps/not-known-runs-alone ()
+  "A repository git can't read, or a mistake in what the tests read: the step
+runs alone, nothing beside it."
+  (agent-workspace-test-steps-several
+    (let ((agent-workspace-steps-at-once 5))
+      (agent-workspace-test-steps--at-each "changed" "own" "changed" "own")
+      (agent-workspace-test-steps--changed repositories '("demo-3" "other"))
+      ;; There, but no repository git can read.
+      (make-directory (expand-file-name "lib/.git" repositories))
+      (agent-workspace--steps-soon project)
+      (agent-workspace-test-steps--ran "+demo-1")
+      (should (eq (plist-get (agent-workspace--steps-work project "demo-1") :holds) t))
+      (delete-directory (expand-file-name "lib/.git" repositories))
+      (cl-letf (((symbol-function 'display-warning) #'ignore))
+        (agent-workspace-test-steps--crew-files project nil "{\"reads\": {\"gone\": [\"lib\"]}}"))
+      (agent-workspace-test-steps--go "demo-1")
+      (agent-workspace-test-steps--ran "+demo-1" "-demo-1" "+demo-2")
+      (agent-workspace-test-steps--go "demo-2")
+      (agent-workspace-test-steps--ran "+demo-1" "-demo-1" "+demo-2" "-demo-2" "+demo-3")
+      (should (eq (plist-get (agent-workspace--steps-work project "demo-3") :holds) t))
+      (agent-workspace-test-steps--go "demo-3" "demo-4")
+      (agent-workspace-test-steps--rest project))))
+
+(ert-deftest agent-workspace-coordinator-steps/a-branch-made-meanwhile ()
+  "A branch made after the look, before the issue is claimed: the step waits
+its turn, as the coordinator's own, with what it holds now."
+  (agent-workspace-test-steps-several
+    (agent-workspace-test-steps--at-each "lib" "changed")
+    (let ((claim (symbol-function 'agent-workspace-coordinator-claim)))
+      (cl-letf (((symbol-function 'agent-workspace-coordinator-claim)
+                 (lambda (project id &rest args)
+                   (when (equal id "demo-2") (agent-workspace-test-steps--changed repositories '("demo-2" "lib")))
+                   (apply claim project id args))))
+        (agent-workspace--steps-soon project)
+        (should (agent-workspace-test-steps--wait
+                 (lambda () (and (equal (car (agent-workspace-test-steps--now "demo-2")) "in_progress")
+                                 (equal (agent-workspace-test-steps--going project) '("demo-1"))
+                                 (not (agent-workspace--steps-work project "demo-2"))))))
+        (agent-workspace-test-steps--ran "+demo-1")
+        (should (equal (agent-workspace-test-steps--waits project) '(("demo-2" ("demo-1")))))
+        (agent-workspace-test-steps--go "demo-1" "demo-2")
+        (agent-workspace-test-steps--rest project)
+        (should (equal (agent-workspace-test-steps--lines "ran") '("+demo-1" "-demo-1" "+demo-2" "-demo-2")))))))
+
+(ert-deftest agent-workspace-coordinator-steps/which-file-s-reads ()
+  "Your crew.json's reads instead of the committed one's, whole.  A mistake is
+said with its file: in the one that counts, what's read isn't known."
+  (agent-workspace-test-steps-several
+    (let* ((said nil)
+           (dir (lambda (name) (file-name-as-directory (file-truename (expand-file-name name repositories)))))
+           (lib (funcall dir "lib"))
+           (other (funcall dir "other"))
+           (then ": until it's mended, a step that changes a repository runs alone"))
+      (cl-letf (((symbol-function 'display-warning) (lambda (_ message &rest _) (push message said))))
+        (pcase-dolist (`(,mine ,ours ,reads . ,problems)
+                       `((nil "{\"steps_at_once\": 4}" nil)
+                         (nil "{\"reads\": {\"other\": [\"lib\"], \"project\": [\"lib\", \"other\"]}}"
+                              ((,other ,lib) (,project ,lib ,other)))
+                         ("{\"reads\": {\"other\": [\"project\"]}}" "{\"reads\": {\"lib\": [\"other\"]}}" ((,other ,project)))
+                         ("{\"reads\": {}}" "{\"reads\": {\"lib\": [\"other\"]}}" nil)
+                         ("{\"reads\": {}}" "{\"reads\": [\"lib\"]}" nil
+                          ".agent-workspace/crew.json: its settings' coordinator: reads [\"lib\"] isn't an object, each repository with those its tests read (\"app\": [\"lib\"]): ignored")
+                         ("{\"reads\": null}" "{\"reads\": {\"lib\": [\"other\"]}}" unknown
+                          ,(concat "crew.json: its settings' coordinator: reads null isn't an object, each repository with those its tests read (\"app\": [\"lib\"])" then))
+                         (nil "{\"reads\": {\"lib\": \"other\", \"gone\": [], \"other\": [\"lob\"]}}" unknown
+                              ,(concat ".agent-workspace/crew.json: its settings' coordinator: reads: lib's \"other\" isn't an array of repositories' names" then)
+                              ,(concat ".agent-workspace/crew.json: its settings' coordinator: reads: \"gone\": no such repository (project, lib, other)" then)
+                              ,(concat ".agent-workspace/crew.json: its settings' coordinator: reads: \"lob\": no such repository (project, lib, other)" then))))
+          (setq said nil)
+          (agent-workspace-test-steps--crew-files project mine ours)
+          (ert-info ((format "%s over %s" mine ours))
+            (should (equal (agent-workspace--steps-reads project) reads))
+            (should (equal (reverse said) problems))))))))
+
+(ert-deftest agent-workspace-coordinator-steps/who-a-long-one-keeps ()
+  "The steps said to wait for one that's long: those that need what it holds,
+or change what it reads; none when it has no repository."
+  (pcase-dolist (`(,holds ,reads ,told)
+                 '((t nil ", and the steps after it wait")
+                   (("/d/lib/" "/d/app/") nil ", and the steps that need lib or app wait")
+                   (("/d/app/") ("/d/lib/" "/d/ui/") ", and the steps that need app or change lib or ui wait")
+                   (nil nil "")))
+    (should (equal (agent-workspace--steps-keeps-told (list :holds holds :reads reads)) told))))
 
 (ert-deftest agent-workspace-coordinator-steps/asked-during-a-look ()
   "A step that ends while the issues are listed: the question it asks isn't

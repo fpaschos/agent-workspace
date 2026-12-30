@@ -38,8 +38,8 @@
 ;; (coordinator-steps.el).  Agent workflow gives them only to a reader that
 ;; says it knows them (`agent-workspace--flows-parsed').  Such a step may say
 ;; which repositories it holds: the project's own, or one that a role lists,
-;; by its folder's name.  Two roles' folders of one name: an error, of the
-;; flows that hold it.
+;; by its folder's name, or, a command, those that its issue changed.  Two
+;; roles' folders of one name: an error, of the flows that hold it.
 ;;
 ;; Whoever files an issue asks which labels it gets, and its status, at each
 ;; step where one may start (`agent-workspace-flow-starts'; from a shell,
@@ -146,10 +146,12 @@ entry file is loaded for that."
 (defun agent-workspace--flows-parsed (directory &rest options)
   "DIRECTORY's flows as `agent-workflow-flows' gives them, with OPTIONS.
 OPTIONS: its keys.  The steps that code does too, a merge's other
-repositories and the machine a step runs on, this version knowing them.
+repositories, the machine a step runs on and the repositories that an issue
+changed, this version knowing them.
 An Agent workflow from before them doesn't know those keys: they're let
 through, and the steps are errors, as keys a flow doesn't take."
-  (apply #'agent-workflow-flows directory :code-steps t :merge-repositories t :runs-on t :allow-other-keys t options))
+  (apply #'agent-workflow-flows directory :code-steps t :merge-repositories t :runs-on t :holds-changed t
+         :allow-other-keys t options))
 
 (defun agent-workspace--flow-job-line (file job &optional key)
   "The line of the flow FILE where JOB is, or its KEY (\"role\").
@@ -246,7 +248,7 @@ gives its problems.  REPOSITORIES: as the function
            for file = (plist-get flow :file)
            append (cl-loop for (job . spec) in (plist-get flow :jobs)
                            append (cl-loop for (key what . names) in
-                                           `(("holds" "holds" ,@(remove "project" (plist-get spec :holds)))
+                                           `(("holds" "holds" ,@(seq-difference (plist-get spec :holds) '("project" "changed")))
                                              ("with" "repositories:" ,@(mapcar #'car (plist-get spec :repositories))))
                                            append (agent-workspace--flows-ambiguous-in
                                                    file job key what names repositories)))))
