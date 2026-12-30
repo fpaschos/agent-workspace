@@ -33,6 +33,8 @@ In short, before a change is done:
 - The change comes with tests (`tests/agent-workspace-FILE-tests.el`). A fix comes with a test that fails without it.
 - Tests run with `make test`, in `emacs -Q --batch`. Don't load the test files into a running Emacs: the test helper
   points `user-emacs-directory` at a temp folder, empties git's global config and turns file watches off.
+- On a Mac with Docker running, `make test` runs them in a Linux container. `TESTS_ON=local make test` runs them on the
+  Mac, for a change to what differs there: CI doesn't ([CONTRIBUTING.md](CONTRIBUTING.md#on-a-mac-in-docker)).
 - A change to what agents are told, to role or crew files, or to the command line updates [docs/](docs/) with it, and
   the skill (`skills/agent-workspace/`) and the starters (`starters/`) when they're affected. The tests check the starters as they ship.
 - An agent is a struct (`agent-workspace-agent`); other records are plists (`plist-get`). JSON from `bd` is read as
