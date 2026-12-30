@@ -54,7 +54,8 @@
 ;; it was added for.  While a worker is being removed, none is started: an issue
 ;; ready for it calls the removal off.  A worker that doesn't run is started
 ;; again instead of a new one (asleep, or stuck without an issue:
-;; coordinator-queue.el; one scaling added whose session ended too).
+;; coordinator-queue.el; one scaling added whose session ended too), but one
+;; on hold (holds.el): it would take no issue.
 ;;
 ;; WHAT IT SAYS
 ;; In the room: each worker added or woken, and why; a limit that stops it
@@ -101,6 +102,7 @@
 (declare-function agent-workspace--dispatch-get "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--scaling-leave "agent-workspace-scaling-remove")
 (declare-function agent-workspace-room-post "agent-workspace-room")
+(declare-function agent-workspace-on-hold-p "agent-workspace-holds")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 (defvar agent-workspace--roles-checked)
 
@@ -233,12 +235,13 @@ or nil (`agent-workspace-create')."
 
 (defun agent-workspace--scaling-ended (project)
   "A worker scaling added to PROJECT's crew whose session ended, or nil.
-Its loop on, holding no issue."
+Its loop on, holding no issue; not one on hold, which would get none."
   (seq-find (lambda (agent)
               (and (agent-workspace-worker-p agent)
                    (eq (agent-workspace-agent-state agent) 'home)
                    (agent-workspace-scaled-p agent)
                    (agent-workspace-agent-loop agent)
+                   (not (agent-workspace-on-hold-p agent))
                    (not (agent-workspace-agent-issue agent))))
             (agent-workspace-agents project)))
 

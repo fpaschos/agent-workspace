@@ -518,6 +518,33 @@ whose loop is off left asleep, a new one added."
                      '(("woken" "builder" "ken" "1 issue is ready for it, and no worker is busy with one"))))
       (agent-workspace-test-act--wait (lambda () (agent-workspace-agent-issue ken))))))
 
+(ert-deftest agent-workspace-scaling-act/one-held-whose-session-ended ()
+  "One scaling added, held, its session ended: left home, a new one added for
+the ready issue.  Released: started again for the next, none added."
+  (agent-workspace-test-act "held-home"
+    (let ((ken (let ((agent-workspace--scaling-adding t))
+                 (agent-workspace-test-act--settled (agent-workspace-create :worker t :name "ken")))))
+      (should (agent-workspace-scaled-p ken))
+      (agent-workspace-hold ken t)
+      (agent-workspace-kill ken)
+      (agent-workspace-test-act--wait (lambda () (eq (agent-workspace-agent-state ken) 'home)))
+      (agent-workspace-test-act--issue project "hold: one" "build")
+      (agent-workspace-test-act--fetch project)
+      (agent-workspace-test-act--look project)
+      (should (eq (agent-workspace-agent-state ken) 'home))
+      (should (agent-workspace-on-hold-p ken))
+      (let ((new (remq ken (agent-workspace-test-act--crew project))))
+        (should (= (length new) 1))
+        (agent-workspace-test-act--wait (lambda () (agent-workspace-agent-issue (car new)))))
+      (should (equal (mapcar #'car (agent-workspace-test-act--logged project)) '("added")))
+      (agent-workspace-hold ken nil)
+      (agent-workspace-test-act--issue project "hold: two" "build")
+      (agent-workspace-test-act--fetch project)
+      (agent-workspace-test-act--waited (agent-workspace-test-act--look project))
+      (should (= (length (agent-workspace-test-act--crew project)) 2))
+      (should (equal (mapcar #'car (agent-workspace-test-act--logged project)) '("added" "started")))
+      (agent-workspace-test-act--wait (lambda () (agent-workspace-agent-issue ken))))))
+
 ;; ====== AS THE SHELL ASKS ======
 
 (defun agent-workspace-test-act--status (project &optional role)
