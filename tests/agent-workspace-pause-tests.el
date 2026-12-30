@@ -182,6 +182,24 @@ loops as they were, the ready issue taken."
                        "⏸ paused: those finishing are done, and sleep now"
                        "▶ Resume: the crew goes on, paused <1m"))))))
 
+(ert-deftest agent-workspace-pause/one-held-stays-awake ()
+  "Pause: a worker you hold, at rest, isn't put to sleep, and its session is
+the same after Resume; one not held sleeps."
+  (agent-workspace-test-pause "held"
+    (let* ((ken (agent-workspace-test-pause--make "ken" :worker t))
+           (ada (agent-workspace-test-pause--make "ada" :worker t))
+           (buffer (agent-workspace-agent-buffer ken)))
+      (agent-workspace-hold ken t)
+      (agent-workspace-crew-pause project)
+      (agent-workspace-test-pause--state '(asleep) ada)
+      (should (equal (agent-workspace-test-pause--state-of project) '(paused)))
+      (should (eq (agent-workspace-agent-state ken) 'desk))
+      (agent-workspace-crew-resume project)
+      (agent-workspace-test-pause--state '(desk) ada)
+      (should (eq (agent-workspace-agent-buffer ken) buffer))
+      (should (agent-workspace-live-p ken))
+      (should (agent-workspace-on-hold-p ken)))))
+
 (ert-deftest agent-workspace-pause/a-claim-on-its-way-is-given-back ()
   "An issue being claimed for an agent as its crew is paused is open again."
   (agent-workspace-test-pause "claim"

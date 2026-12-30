@@ -310,9 +310,11 @@ its answers are there."
                                        (lambda () (agent-workspace--hold-toggle agent t))))))
 
 (defun agent-workspace--hold-mark (agent)
-  "The ⏸ of AGENT, on hold, two columns, or nil: in its lane, for its ↻."
+  "The ⏸ of AGENT, on hold, two columns, or nil: in its lane, for its ↻.
+At rest, two blanks: the ⏸ is its state's there, drawn once."
   (when (agent-workspace-on-hold-p agent)
-    (propertize (agent-workspace-glyph 'hold (if (agent-workspace-dim-p agent) 'shadow (agent-workspace--fg agent)))
+    (propertize (if (eq (agent-workspace--hold-shown agent) 'held) "  "
+                  (agent-workspace-glyph 'hold (if (agent-workspace-dim-p agent) 'shadow (agent-workspace--fg agent))))
                 'help-echo "Held: it takes no new issue, and its chat stays (H releases it)")))
 
 (provide 'agent-workspace-holds)

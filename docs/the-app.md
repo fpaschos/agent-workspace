@@ -1056,6 +1056,8 @@ order, then what the crew's coordinator did.
   lane shows it at once.
 - A `➀` in the `↻`'s place: the agent was [made for one job](agents.md#made-for-one-job), as on its bar. Hover it for
   who made it and the job's first line.
+- A `⏸` in the `↻`'s place: you [hold](agents.md#holding-one) the worker, still at work. At rest, its state says it:
+  `⏸ held`.
 - The last line is always [the coordinator's](#the-coordinators-lane), with no agents too.
 - While [the crew is paused](working-together.md#pausing-the-crew), its header says so in place of `15 minutes` and
   `where now`: `CREW ⏸ pausing: 2 finishing`, then `CREW ⏸ paused 12m`. Hover it for since when and who still finishes;

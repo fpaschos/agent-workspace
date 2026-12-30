@@ -593,7 +593,8 @@ columns each, two blank ones for an agent that doesn't loop: the icon and
 ↻ in its colour, dimmed while it is, as its avatar (not shadow: hard to
 read on the minimap's background); its name and role on hover, \"ada ·
 scribe\", what a loop does on the ↻ (`agent-workspace--loop-echo').
-Made for one job, a ➀ in the ↻'s place (`agent-workspace-once-mark').
+Made for one job, a ➀ in the ↻'s place (`agent-workspace-once-mark'); held
+by you and not at rest, a ⏸ (`agent-workspace--hold-mark').
 Held behind the main branch at rest, a ⚠ in the icon's place
 \(`agent-workspace-held-mark'), why on hover."
   (let* ((face (if (and (agent-workspace-dim-p agent) (fboundp 'agent-ui-blend))

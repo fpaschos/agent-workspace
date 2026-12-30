@@ -230,6 +230,25 @@ its folded bar, each fitting in 120 columns and in 60."
     (agent-workspace-test-holds--says ada "ada ↻ · worker · " "[Hold]")
     (should-not (string-search "have a look" (agent-workspace-test-holds--line ada)))))
 
+(ert-deftest agent-workspace-holds/its-lane-in-the-minimap ()
+  "Held at work, a ⏸ for its ↻; at rest, one alone, its state's, beside
+\"held\", the role it had on hover; released, as before."
+  (agent-workspace-test-holds "lane"
+    (cl-flet ((lane () (seq-find (lambda (lane) (eq (get-text-property 0 'agent-workspace-minimap-agent lane) ada))
+                                 (car (agent-workspace--minimap-parts project 100)))))
+      (agent-workspace-test-holds--works ada "demo-1")
+      (should (string-search "↻" (lane)))
+      (agent-workspace-hold ada t)
+      (should-not (string-search "↻" (lane)))
+      (should (string-search "⏸" (lane)))
+      (agent-workspace-test-holds--ends ada)
+      (should-not (string-search "↻" (lane)))
+      (should (string-match-p "\\`[^⏸]*⏸  ?held *\\'" (lane)))
+      (should (equal (get-text-property 1 'help-echo (lane)) "ada · builder"))
+      (agent-workspace-hold ada nil)
+      (should (string-search "↻" (lane)))
+      (should-not (string-search "held" (lane))))))
+
 (ert-deftest agent-workspace-holds/a-permission-s-buttons-alone ()
   "Its hand raised, held or not: the permission's buttons, no other."
   (agent-workspace-test-holds "hand"
