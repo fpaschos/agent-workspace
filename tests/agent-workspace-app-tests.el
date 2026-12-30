@@ -3760,7 +3760,7 @@ rounded, its text under it; its count is text."
         (should (= (dom-attr svg 'width) (dom-attr box 'width) 56))
         (should (= (dom-attr box 'x) 0))
         (should (> (dom-attr box 'rx) 0))
-        (should (equal (dom-text (car (dom-by-tag svg 'text))) "to do"))
+        (should (equal (dom-children (car (dom-by-tag svg 'text))) '("to do")))
         (should (eq (get-text-property 6 'display line) svg))
         (should-not (get-text-property 7 'display line))))))
 
