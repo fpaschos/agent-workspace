@@ -175,8 +175,8 @@ refused meanwhile; so are an issue, a message, a new name and a new role."
         (should (stringp (plist-get (cadr (agent-workspace--worktrees project)) :locked)))))))
 
 (ert-deftest agent-workspace-session/git-asked-once-as-it-s-made ()
-  "Git lists the worktrees once at most, and says the main branch once at
-most, before its session starts: waited for, in the background, its role
+  "Git lists the worktrees once, and is never asked the main branch (its
+.git/HEAD says it), before its session starts: waited for, in the background, its role
 naming the main branch, and for an issue."
   (agent-workspace-test-session--with-crew "asked-once"
     (let ((roles agent-workspace-role-function))
@@ -193,7 +193,7 @@ naming the main branch, and for an issue."
               (should (agent-workspace-test-session--wait (lambda () (agent-workspace-agent-buffer agent))))
               (should (= (asked "worktree add") 1))
               (should (= (asked "worktree list") 1))
-              (should (= (asked "branch --show-current") 1))
+              (should (= (asked "branch --show-current") 0))
               (when (plist-get args :issue)
                 (should (string-match-p "\\`fix/demo-[12]-" (agent-workspace-agent-branch agent)))))))))))
 

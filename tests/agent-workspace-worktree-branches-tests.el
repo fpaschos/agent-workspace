@@ -511,8 +511,8 @@ nothing on a timer."
 
 (ert-deftest agent-workspace-worktree-branches/only-what-moved ()
   "A turn's end with the view shown and nothing moved: git asked for the
-main branch, the branches, the worktrees and the notes, once each, whatever
-the crew; no branch counted or merged again. A commit on one branch: that
+branches, the worktrees and the notes, once each, whatever the crew (the
+main branch read from its .git/HEAD); no branch counted or merged again. A commit on one branch: that
 branch alone counted and merged again; main moved: each (doom-pbk.38)."
   (agent-workspace-test-branches "moved"
     (pcase-let ((`(,ken ,ada) (agent-workspace-test-branches--crew)))
@@ -530,10 +530,10 @@ branch alone counted and merged again; main moved: each (doom-pbk.38)."
                       (agent-workspace--set-state agent 'done)
                       (should (agent-workspace-test-branches--idle project)))
                     (sort (copy-sequence calls) #'string<)))
-          (should (equal (turn ada) '("branch" "config" "for-each-ref" "worktree")))
+          (should (equal (turn ada) '("config" "for-each-ref" "worktree")))
           ;; ada commits: her branch alone again.
           (agent-workspace-test-branches--commit (agent-workspace-agent-worktree ada) "more" "x\n" "more")
-          (should (equal (turn ada) '("branch" "config" "for-each-ref" "merge-tree" "rev-list" "worktree")))
+          (should (equal (turn ada) '("config" "for-each-ref" "merge-tree" "rev-list" "worktree")))
           (with-current-buffer (agent-workspace-test-branches--view project)
             (should (= (plist-get (seq-find (lambda (row) (equal (plist-get row :name) "ada"))
                                             agent-workspace--branches-rows)
