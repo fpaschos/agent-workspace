@@ -63,6 +63,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace-agent-folder "agent-workspace-worktree-borrow")
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
+(declare-function agent-workspace--main-head "agent-workspace-worktree")
 (declare-function agent-workspace--stalls-tool-call "agent-workspace-stalls")
 (declare-function agent-workspace--stalls-answered "agent-workspace-stalls")
 (declare-function agent-workspace--stall-background-p "agent-workspace-stalls")
@@ -439,17 +440,6 @@ In `agent-workspace-session-functions'."
 \(RUN . FILES), RUN its latest run's token (an earlier run's answer is
 dropped: its worktree may have moved since), FILES those noted meanwhile
 \(a file written), kept with git's answer.")
-
-(defun agent-workspace--main-head (project)
-  "The branch PROJECT's main checkout is on, read from its .git/HEAD.
-
-The branch PROJECT's main checkout is on, read from its .git/HEAD (git not
-run), or nil (a commit checked out, a .git file)."
-  (condition-case nil
-      (with-temp-buffer
-        (insert-file-contents (expand-file-name ".git/HEAD" project))
-        (and (looking-at "ref: refs/heads/\\(.+\\)") (match-string 1)))
-    (error nil)))
 
 (defun agent-workspace--branch-changes-later (agent)
   "The files AGENT's worktree changed worked out in the background.

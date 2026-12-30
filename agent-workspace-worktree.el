@@ -138,6 +138,46 @@ not a worktree): read from its git files, git not run."
     (and (string-match "\\`ref: refs/heads/\\([^\n]+\\)" head)
          (match-string 1 head))))
 
+(defconst agent-workspace--commit-regexp "[0-9a-f]\\{40\\}\\(?:[0-9a-f]\\{24\\}\\)?"
+  "A commit's whole hash, as git's files have it (SHA-1's, or SHA-256's).")
+
+(defun agent-workspace--main-head (project)
+  "What PROJECT's main checkout is on, read from its .git/HEAD, or nil.
+Its branch (\"main\"), or its commit when none is checked out, git not run.
+nil: the file doesn't say (a .git file, the reftable format's HEAD)."
+  (condition-case nil
+      (with-temp-buffer
+        (insert-file-contents (expand-file-name ".git/HEAD" project))
+        (cond ((looking-at "ref: refs/heads/\\(.+\\)")
+               ;; What git writes there when its refs are in a reftable.
+               (unless (equal (match-string 1) ".invalid") (match-string 1)))
+              ((looking-at (concat agent-workspace--commit-regexp "$")) (match-string 0))))
+    (file-error nil)))
+
+(defun agent-workspace--branch-commit (project branch)
+  "The commit PROJECT's BRANCH is at, read from git's files, or nil.
+git isn't run: its loose ref (.git/refs/heads/BRANCH), else its line in
+.git/packed-refs.  BRANCH may be a commit's whole hash: itself.  nil: they
+don't say (no such branch, a .git file, the reftable format, a symbolic ref)."
+  (let ((case-fold-search nil)
+        (loose (expand-file-name (concat ".git/refs/heads/" branch) project)))
+    (if (string-match-p (concat "\\`" agent-workspace--commit-regexp "\\'") branch)
+        branch
+      (condition-case nil
+          (with-temp-buffer
+            ;; The loose one first: git packs a ref, then deletes its file.
+            (condition-case nil
+                (insert-file-contents loose)
+              (file-error
+               (insert-file-contents (expand-file-name ".git/packed-refs" project))
+               (if (re-search-forward (concat "^" agent-workspace--commit-regexp " refs/heads/"
+                                              (regexp-quote branch) "$")
+                                      nil t)
+                   (goto-char (match-beginning 0))
+                 (goto-char (point-max)))))
+            (and (looking-at agent-workspace--commit-regexp) (match-string 0)))
+        (file-error nil)))))
+
 (defun agent-workspace--worktree-branch-name (dir)
   "The agent's name the worktree DIR's branch says (agent/NAME: at rest).
 
@@ -811,8 +851,11 @@ known (git not run again for each agent)."
                             (agent-workspace-agent-project agent)))
 
 (iter-defun agent-workspace--ahead-p-steps (project branch main)
-  "The steps saying whether PROJECT's BRANCH has commits MAIN hasn't."
-  (not (eql 0 (car (iter-yield (list :in project "merge-base" "--is-ancestor" branch main))))))
+  "The steps saying whether PROJECT's BRANCH has commits MAIN hasn't.
+None when git's files say both are at the same commit."
+  (let ((commit (agent-workspace--branch-commit project branch)))
+    (unless (and commit (equal commit (agent-workspace--branch-commit project main)))
+      (not (eql 0 (car (iter-yield (list :in project "merge-base" "--is-ancestor" branch main))))))))
 
 (defun agent-workspace--ahead-p (project branch main)
   "Non-nil if PROJECT's BRANCH has commits MAIN hasn't."
@@ -884,16 +927,16 @@ on it), or nil: changes it hasn't committed, or work of it that isn't here
 Nothing new: nothing the main branch hasn't.  Non-nil if it was."
   (agent-workspace--git-run (agent-workspace--branch-drop-steps project branch) project))
 
-(iter-defun agent-workspace--branch-switch-steps (agent branch &optional start reset)
+(iter-defun agent-workspace--branch-switch-steps (agent branch &optional start reset fresh)
   "The steps of `agent-workspace--branch-switch'.
-AGENT, BRANCH, START and RESET: as it takes them."
+AGENT, BRANCH, START, RESET and FRESH: as it takes them."
   (let* ((project (agent-workspace-agent-project agent))
          (dir (agent-workspace-agent-worktree agent))
          (name (agent-workspace-agent-name agent))
          (rest (agent-workspace-branch name))
          (old (agent-workspace--worktree-head dir))
          (switch (cond (reset (list "--no-track" "-C" branch start))
-                       ((iter-yield-from (agent-workspace--branch-p-steps dir branch))
+                       ((and (not fresh) (iter-yield-from (agent-workspace--branch-p-steps dir branch)))
                         (unless (equal old branch) (list branch)))
                        (start (list "--no-track" "-c" branch start))
                        (t (list "-c" branch)))))
@@ -911,13 +954,15 @@ AGENT, BRANCH, START and RESET: as it takes them."
       (iter-yield-from (agent-workspace--branch-drop-steps project old)))
     (agent-workspace--branch-sync agent branch)))
 
-(defun agent-workspace--branch-switch (agent branch &optional start reset)
+(defun agent-workspace--branch-switch (agent branch &optional start reset fresh)
   "AGENT's worktree switched to BRANCH:
 made from START if it isn't there (RESET: made there even if it is; no
-START: where it is), noted as AGENT's work (but agent/NAME).  The branch
+START: where it is), noted as AGENT's work (but agent/NAME).  FRESH:
+BRANCH is known not to be there (`agent-workspace--fresh-branch'), git not
+asked again.  The branch
 it leaves is deleted if it holds nothing the main branch hasn't (never
 agent/NAME).  Its branch slot set, said."
-  (agent-workspace--git-run (agent-workspace--branch-switch-steps agent branch start reset)
+  (agent-workspace--git-run (agent-workspace--branch-switch-steps agent branch start reset fresh)
                             (agent-workspace-agent-project agent)))
 
 (defun agent-workspace--branch-sync (agent &optional branch)
@@ -1349,6 +1394,9 @@ and docs/x), or one of `agent-workspace--branch-folders'."
 ;; (NO BRANCH FOR ONE THAT CAN'T EDIT) and is never merged: this alone keeps
 ;; it current. Another branch (an issue's, a builder's a reviewer is on) is
 ;; never moved, nor anything for a prompt steered into a turn running.
+;; Emacs waits for each git command here, seconds on a busy machine: what
+;; git's files say (the main checkout's branch, both branches' commits) is
+;; read from them, so a turn at main's tip runs none.
 (defcustom agent-workspace-rest-follows-main t
   "Non-nil: an agent at rest follows the main checkout's branch.
 
@@ -1412,9 +1460,16 @@ not committed\".  nil: at its tip (fast-forwarded there now, if need
 be), or ahead of it."
   (let* ((project (agent-workspace-agent-project agent))
          (main (agent-workspace-main-branch project))
-         (why (cond ((not (agent-workspace--ahead-p project main head)) nil)
+         (at (agent-workspace--branch-commit project head))
+         (tip (agent-workspace--branch-commit project main))
+         (own (agent-workspace--ahead-p project head main))
+         (why (cond ((if (and at tip (not own))
+                         ;; Nothing of its own: behind, if not at the same commit.
+                         (equal at tip)
+                       (not (agent-workspace--ahead-p project main head)))
+                     nil)
                     ((agent-workspace--work-elsewhere agent))
-                    ((agent-workspace--ahead-p project head main) (format "it holds commits %s hasn't" main))
+                    (own (format "it holds commits %s hasn't" main))
                     ((agent-workspace--changes dir) "it has changes not committed")
                     (t (let ((default-directory dir))
                          (condition-case err
@@ -1473,7 +1528,7 @@ PROMPT's quiet mark taken."
                  (not (agent-workspace--ahead-p project head (agent-workspace-main-branch project)))
                  (not (agent-workspace--work-elsewhere agent)))
             (agent-workspace--branch-switch
-             agent (agent-workspace--fresh-branch project (agent-workspace-slug prompt))))))
+             agent (agent-workspace--fresh-branch project (agent-workspace-slug prompt)) nil nil t))))
       (error (agent-workspace--branch-say agent (concat "got no branch of its own: " (error-message-string err)))))))
 
 (defun agent-workspace--turn-branch-back (agent was)
@@ -1494,12 +1549,14 @@ starts, if it gets it."
        ;; Its line without a space: a warning of git's comes with it.
        (cl-flet ((name (output)
                    (seq-find (lambda (line) (not (string-search " " line))) (split-string output "\n" t))))
-         (or (name (cdr (iter-yield (list :in project "branch" "--show-current"))))
+         (or (agent-workspace--main-head project)
+             (name (cdr (iter-yield (list :in project "branch" "--show-current"))))
              (name (iter-yield-from (agent-workspace--git-step :in project "rev-parse" "HEAD"))))))))
 
 (defun agent-workspace-main-branch (project)
   "The branch PROJECT's main checkout is on (\"main\"), or its commit.
-Asked once while an agent is made (`agent-workspace--git-known')."
+Read from its .git/HEAD.  git is asked when that doesn't say, once while an
+agent is made (`agent-workspace--git-known')."
   (agent-workspace--git-run (agent-workspace--main-branch-steps project) project))
 
 (iter-defun agent-workspace--worktree-work-steps (agent)

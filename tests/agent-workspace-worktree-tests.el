@@ -722,6 +722,110 @@ branch, unmarked at once (back at rest, its next turn says)."
         ;; Said as it was held, each time, not at the turns between.
         (should (= (cl-count (concat "meg " why) said :test #'equal) 2))))))
 
+(defun agent-workspace-test-worktree--waited (agent prompt)
+  "AGENT's turn starts with PROMPT: the git commands Emacs waits for, in order.
+Each its arguments."
+  (let ((process-file (symbol-function 'process-file))
+        (commands nil))
+    (cl-letf (((symbol-function 'process-file)
+               (lambda (program &optional infile buffer display &rest args)
+                 (push args commands)
+                 (apply process-file program infile buffer display args))))
+      (agent-workspace-test-worktree--turn agent prompt))
+    (nreverse commands)))
+
+(defun agent-workspace-test-worktree--waits (project)
+  "Check how many git commands a turn's start waits for in PROJECT.
+At main's tip, then with main moved on: a lead's, which gets no branch, and
+a builder's, which gets one."
+  (let* ((lead (agent-workspace--make-agent :name "max" :role "lead" :colour "white" :project project))
+         (ada (agent-workspace-test-worktree--agent project "ada"))
+         (ken (agent-workspace-test-worktree--agent project "ken"))
+         (his (agent-workspace-worktree-ensure lead))
+         (rev (lambda (ref) (agent-workspace-test-worktree--rev project ref))))
+    (agent-workspace-worktree-ensure ada)
+    (agent-workspace-worktree-ensure ken)
+    (agent-workspace-test-worktree--with-crew project (list lead ada ken)
+      (should-not (agent-workspace-test-worktree--waited lead "What's ready?"))
+      (should (<= (length (agent-workspace-test-worktree--waited ada "Fix the lexer")) 3))
+      (should (equal (agent-workspace-agent-branch ada) "fix-the-lexer"))
+      (agent-workspace-test-worktree--change project "more" "more\n" "more")
+      (should (<= (length (agent-workspace-test-worktree--waited lead "And now?")) 3))
+      (should (file-exists-p (expand-file-name "more" his)))
+      (should (equal (funcall rev "agent/max") (funcall rev "HEAD")))
+      (should-not (agent-workspace-test-worktree--waited lead "And then?"))
+      ;; The name its prompt gives is taken: the next one, no more asked.
+      (should (<= (length (agent-workspace-test-worktree--waited ken "Fix the lexer")) 6))
+      (should (equal (agent-workspace-agent-branch ken) "fix-the-lexer-2"))
+      (should (equal (funcall rev "fix-the-lexer-2") (funcall rev "HEAD"))))))
+
+(ert-deftest agent-workspace-worktree/a-turn-waits-for-few-git-commands ()
+  "A turn's start at rest runs no git command at main's tip, 3 at most for a
+new branch there; main moved on, 3 at most, 6 with a new branch, its name
+taken too.  The same with the main checkout on a commit, no branch."
+  (agent-workspace-test-worktree--waits (agent-workspace-test-worktree--project "waits"))
+  (let* ((project (agent-workspace-test-worktree--project "waits-detached"))
+         (default-directory project))
+    (agent-workspace-test-worktree--git "checkout" "-q" "--detach")
+    (should (equal (agent-workspace-main-branch project) (agent-workspace-test-worktree--rev project "HEAD")))
+    (agent-workspace-test-worktree--waits project)))
+
+(ert-deftest agent-workspace-worktree/a-turn-with-packed-refs ()
+  "Branches packed (.git/packed-refs, no file of their own): a turn at main's
+tip runs no git command; main moved on, its ref loose again, it follows."
+  (let* ((project (agent-workspace-test-worktree--project "packed"))
+         (default-directory project)
+         (lead (agent-workspace--make-agent :name "max" :role "lead" :colour "white" :project project))
+         (rev (lambda (ref) (agent-workspace-test-worktree--rev project ref))))
+    (agent-workspace-worktree-ensure lead)
+    ;; Names main's and its own are part of, at another commit.
+    (agent-workspace-test-worktree--change project "more" "more\n" "more")
+    (agent-workspace-test-worktree--git "branch" "x/main")
+    (agent-workspace-test-worktree--git "branch" "main2")
+    (agent-workspace-test-worktree--git "reset" "-q" "--hard" "HEAD~1")
+    (agent-workspace-test-worktree--git "pack-refs" "--all")
+    (should-not (file-exists-p (expand-file-name ".git/refs/heads/main" project)))
+    (dolist (branch '("main" "main2" "x/main" "agent/max"))
+      (should (equal (agent-workspace--branch-commit project branch) (funcall rev branch))))
+    (should-not (agent-workspace--branch-commit project "mai"))
+    (agent-workspace-test-worktree--with-crew project (list lead)
+      (should-not (agent-workspace-test-worktree--waited lead "What's ready?"))
+      (agent-workspace-test-worktree--change project "last" "last\n" "last")
+      (should (<= (length (agent-workspace-test-worktree--waited lead "And now?")) 3))
+      (should (equal (funcall rev "agent/max") (funcall rev "main"))))))
+
+(ert-deftest agent-workspace-worktree/a-turn-git-s-files-say-nothing ()
+  "git's files not saying (the repository's .git a file): git is asked, a
+turn does the same.  Nor is a reftable's HEAD taken for a branch."
+  (let* ((project (agent-workspace-test-worktree--project "elsewhere"))
+         (default-directory project)
+         (meg (agent-workspace--make-agent :name "meg" :role "scribe" :colour "blue" :project project))
+         (hers (agent-workspace-worktree-ensure meg))
+         (rev (lambda (ref) (agent-workspace-test-worktree--rev project ref)))
+         (git (expand-file-name "aww/elsewhere-git" agent-workspace-test-tmp)))
+    (when (file-exists-p git) (delete-directory git t))
+    (agent-workspace-test-worktree--git "init" "-q" "--separate-git-dir" git)
+    (agent-workspace-test-worktree--git "worktree" "repair" (directory-file-name hers))
+    (should-not (agent-workspace--main-head project))
+    (should-not (agent-workspace--branch-commit project "main"))
+    (should (equal (agent-workspace-main-branch project) "main"))
+    (agent-workspace-test-worktree--with-crew project (list meg)
+      ;; At main's tip, changes not committed: not held, as it isn't behind.
+      (agent-workspace-test-worktree--change hers "scratch" "draft\n")
+      (agent-workspace-test-worktree--turn meg "What's left?")
+      (should-not (agent-workspace--held meg))
+      (agent-workspace-test-worktree--change project "more" "more\n" "more")
+      (agent-workspace-test-worktree--turn meg "And now?")
+      (should (equal (agent-workspace--held meg) "stays on agent/meg, behind main: it has changes not committed"))
+      (delete-file (expand-file-name "scratch" hers))
+      (agent-workspace-test-worktree--turn meg "Go on")
+      (should-not (agent-workspace--held meg))
+      (should (equal (funcall rev "agent/meg") (funcall rev "main")))))
+  (let ((dir (agent-workspace-test-worktree--dir "reftable")))
+    (make-directory (expand-file-name ".git" dir))
+    (write-region "ref: refs/heads/.invalid\n" nil (expand-file-name ".git/HEAD" dir))
+    (should-not (agent-workspace--main-head dir))))
+
 (ert-deftest agent-workspace-worktree/a-prompt-named-as-a-folder ()
   "A prompt's branch never a folder of branches, nor one the app makes:
 \"Fix\" gets fix-2 (a bug still gets its fix/ID-... after), \"agent\"
