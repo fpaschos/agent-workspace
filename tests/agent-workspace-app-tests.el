@@ -3719,7 +3719,7 @@ the badge; the count in the colour, no tint."
           (should (equal (substring-no-properties line) " open  12"))
           (dolist (at '(0 1 5))
             (should (equal (get-text-property at 'face line)
-                           '(:foreground "#ECBE7B" :background "#574f45" :weight bold))))
+                           `(:foreground "#ECBE7B" :background ,(agent-ui-blend "#282c34" "#ECBE7B" 0.24) :weight bold))))
           (should (equal (get-text-property 6 'face line) '(:foreground "#ECBE7B"))))
         ;; A buffer with a background of its own (solaire-mode's).
         (with-temp-buffer
@@ -3727,7 +3727,7 @@ the badge; the count in the colour, no tint."
           (should (equal (plist-get (get-text-property 0 'face (agent-workspace--step-badge
                                                                 "open" 'agent-workspace-step-yellow 1))
                                     :background)
-                         "#52493e")))
+                         (agent-ui-blend "#21242b" "#ECBE7B" 0.24))))
         ;; Few colours: no tint.
         (cl-letf (((symbol-function 'display-color-cells) (lambda (&rest _) 256)))
           (should (equal (get-text-property 1 'face (agent-workspace--step-badge "open" 'agent-workspace-step-yellow 1))
