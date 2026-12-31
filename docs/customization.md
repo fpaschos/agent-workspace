@@ -86,7 +86,7 @@ command](working-together.md#a-command) by itself, once a flow of the project ha
   `agent-workflow-script-timeout` doesn't apply to a `suite` here.
 - A command gets `AGENT_WORKSPACE_ISSUE`, `AGENT_WORKSPACE_BRANCH`, `AGENT_WORKSPACE_BATCH`, `AGENT_WORKSPACE_PROJECT`
   and `AGENT_WORKSPACE_STEP` in its environment. Exit status 0 is `done`, 1 is `failed`, and any other asks you.
-- A command whose step has a `batch` may run [once for several issues](working-together.md#once-for-several-issues).
+- A step with a `batch`, a command or a merge, may be done [once for several issues](working-together.md#once-for-several-issues).
 - A step whose `runs-on` names a label has its commands run on [another
   machine](working-together.md#on-another-machine), which needs Agent workspace remote.
 - Two failures of the step return an issue to the step its `failed` leads to. At the third, you're asked.

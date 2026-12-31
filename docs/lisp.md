@@ -179,7 +179,7 @@ run. It's a function of four arguments:
 | COMMAND | The step's command, or a merge's `suite`, as the flow's file has it |
 | LABEL | The label the machine must have |
 | PROJECT | The project's main checkout |
-| VARIABLES | The names of the environment's variables that mean something there too, `("BRANCH" "MAIN_BRANCH")`. A command that runs [for several issues](working-together.md#once-for-several-issues) has `AGENT_WORKSPACE_BATCH` there, not `AGENT_WORKSPACE_ISSUE` and `AGENT_WORKSPACE_BRANCH` |
+| VARIABLES | The names of the environment's variables that mean something there too, `("BRANCH" "BRANCHES" "MAIN_BRANCH")`. A command that runs [for several issues](working-together.md#once-for-several-issues) has `AGENT_WORKSPACE_BATCH` there, not `AGENT_WORKSPACE_ISSUE` and `AGENT_WORKSPACE_BRANCH`, and a merge of several has no `BRANCH` there |
 
 It returns a command for bash, which is run here in COMMAND's place, in the folder whose files the machine needs, with
 VARIABLES set. A `user-error` says why it can't, and asks you. The command it returns:

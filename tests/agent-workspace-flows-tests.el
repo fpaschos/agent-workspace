@@ -891,9 +891,10 @@ from before them: errors, its flow left out, never a step of nobody's."
                               (cdr (agent-workspace--flow-of project '("build" "flow:shipped"))))))))
 
 (ert-deftest agent-workspace-flows/a-command-for-several-issues ()
-  "With Agent workflow itself: a command's batch: read, an error where it's on
-a merge or isn't a whole number above 0.  One from before it warns of it, and
-its command is done for one issue at a time."
+  "With Agent workflow itself: a step's batch: read, a merge's too, an error
+where it isn't a whole number above 0, or on a merge in several repositories.
+One from before it warns of it, and its command is done for one issue at a
+time; one that knows it of a command alone has an error for a merge's."
   (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml") (agent-workspace-test-flows-code-steps-p)))
   (agent-workspace-test-flows--project
    (cl-flet ((batch (after value)
@@ -910,9 +911,16 @@ its command is done for one issue at a time."
          (should (= (agent-workspace--steps-most-issues
                      (agent-workspace--flow-job (cdar (agent-workspace-flows project)) "publish"))
                     4))
-         (pcase-dolist (`(,after ,value) `((,run 0) (,run -1) (,run 1.5) (,run many) ("    uses: merge\n" 4)))
+         (pcase-dolist (`(,after ,value) `((,run 0) (,run -1) (,run 1.5) (,run many)
+                                         ("    uses: merge\n" "4\n    holds: project\n    with:\n      repositories:\n        lib:")))
            (should (assq 'error (batch after value)))
-           (should-not (agent-workspace-flows project))))))))
+           (should-not (agent-workspace-flows project)))
+         (if (fboundp 'agent-workflow-merge-batch)
+             (progn (should-not (batch "    uses: merge\n" 4))
+                    (should (= (agent-workspace--steps-most-issues
+                                (agent-workspace--flow-job (cdar (agent-workspace-flows project)) "merge"))
+                               4)))
+           (should (assq 'error (batch "    uses: merge\n" 4)))))))))
 
 (ert-deftest agent-workspace-flows/asked-for-with-steps-code-does ()
   "Agent workflow is told that such steps are known here; one from before

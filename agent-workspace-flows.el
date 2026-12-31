@@ -147,7 +147,7 @@ entry file is loaded for that."
   "DIRECTORY's flows as `agent-workflow-flows' gives them, with OPTIONS.
 OPTIONS: its keys.  The steps that code does too, a merge's other
 repositories, the machine a step runs on, the repositories that an issue
-changed and a command run for several, this version knowing them.
+changed and a step done for several issues, this version knowing them.
 An Agent workflow from before them doesn't know those keys: they're let
 through, and the steps are errors, as keys a flow doesn't take."
   (apply #'agent-workflow-flows directory :code-steps t :merge-repositories t :runs-on t :holds-changed t :batch t

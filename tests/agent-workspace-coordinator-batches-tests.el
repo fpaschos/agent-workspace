@@ -1,4 +1,4 @@
-;;; agent-workspace-coordinator-batches-tests.el --- Tests of a command run once for several issues  -*- lexical-binding: t; -*-
+;;; agent-workspace-coordinator-batches-tests.el --- Tests of a step done once for several issues  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -11,7 +11,9 @@
 ;; A flow's command with a batch: (coordinator-batches.el): which issues one
 ;; run is for, what it's told, one that fails split in halves, one that breaks
 ;; or is stopped, an issue that leaves it, a restart in the middle, and where
-;; it's shown.  On the stand-in bd and real git, its commands real.
+;; it's shown.  On the stand-in bd and real git, its commands real.  Then a
+;; merge with a batch:, git's own, Agent workflow's stood in for (its suite
+;; too), and once with Agent workflow itself.
 
 ;;; Code:
 
@@ -540,6 +542,309 @@ on hover what each repository has, and what waits for it."
   (let ((with (agent-workspace--issue-with '("demo-2" "demo-3" "demo-4" "demo-5") "demo-")))
     (should (equal (substring-no-properties with) "with 2 3 +2"))
     (should (string-search "demo-4, demo-5" (get-text-property 0 'help-echo with)))))
+
+;; ====== A MERGE ======
+
+(defvar agent-workspace-test-merges--suites nil "The branches each suite ran for, the last run first.")
+(defvar agent-workspace-test-merges--bad nil "The branches whose suite fails.")
+
+(defun agent-workspace-test-merges--try (project branches)
+  "What `agent-workflow-merge-batch' does with BRANCHES of PROJECT: its result.
+Made in its checkout, taken back if it isn't to land.  Its suite fails for
+those in `agent-workspace-test-merges--bad'."
+  (let* ((default-directory project)
+         (git (lambda (&rest args) (cdr (apply #'agent-workspace-test-steps--git args))))
+         (from (funcall git "rev-parse" "main"))
+         (made nil)
+         (own (mapcar (lambda (branch)
+                        (cond ((eql 0 (car (agent-workspace-test-steps--git "merge-base" "--is-ancestor" branch from))) '(:result nothing))
+                              ((eql 0 (car (agent-workspace-test-steps--git "merge" "-q" "--no-ff" "--no-edit" branch)))
+                               (push branch made)
+                               (list :result 'merged :commit (funcall git "rev-parse" "HEAD")))
+                              (t (prog1 (list :result 'conflict :with (reverse made)
+                                              :files (split-string (funcall git "diff" "--name-only" "--diff-filter=U") "\n" t))
+                                   (funcall git "merge" "--abort")))))
+                      branches))
+         (cannot (seq-find (lambda (one) (eq (plist-get one :result) 'conflict)) own))
+         (whole (cond (cannot (append cannot '(:branch "one")))
+                      ((not made) '(:result nothing))
+                      ((progn (push (reverse made) agent-workspace-test-merges--suites)
+                              (seq-intersection made agent-workspace-test-merges--bad))
+                       '(:result suite-failed :status 1 :output "bad\n"))
+                      (t (list :result 'merged :commit (funcall git "rev-parse" "HEAD"))))))
+    (unless (eq (plist-get whole :result) 'merged) (funcall git "reset" "-q" "--hard" from))
+    (append whole
+            (list :into "main"
+                  :merges (cl-mapcar (lambda (branch one)
+                                       (append (if (and (eq (plist-get one :result) 'merged) (not (eq (plist-get whole :result) 'merged)))
+                                                   '(:result held :why "nothing was merged")
+                                                 one)
+                                               (list :branch branch :into "main")))
+                                     branches own)))))
+
+(defmacro agent-workspace-test-merges (&rest body)
+  "BODY as in `agent-workspace-test-steps', its flow's merge for 4 issues.
+A merge asked for is in `agent-workspace-test-steps--merges', its branches
+first, a name alone for one issue's.  `agent-workspace-test-steps--results':
+what the next answer, instead of what git makes of them."
+  (declare (indent 0))
+  `(agent-workspace-test-steps
+     (let ((agent-workspace-test-merges--suites nil)
+           (agent-workspace-test-merges--bad nil))
+       (setq flows (copy-tree flows))
+       (nconc (cdr (assoc "merge" (plist-get (cdar flows) :jobs))) (list :batch 4))
+       (cl-flet ((answer (asked branches callback)
+                   (push asked agent-workspace-test-steps--merges)
+                   (let ((result (pop agent-workspace-test-steps--results)))
+                     (if (eq result 'hold) (push callback agent-workspace-test-steps--held)
+                       (run-at-time 0 nil (lambda () (funcall callback (or result (agent-workspace-test-merges--try project branches)))))))
+                   'merging))
+         (cl-letf (((symbol-function 'agent-workflow-merge-batch)
+                    (lambda (_project branches callback &rest keys)
+                      (let ((names (mapcar (lambda (branch) (plist-get branch :branch)) branches)))
+                        (answer (cons names (append (list :branches branches) keys)) names callback))))
+                   ((symbol-function 'agent-workflow-merge-branch)
+                    (lambda (_project branch callback &rest keys)
+                      (answer (cons branch keys) (list branch)
+                              (lambda (result)
+                                ;; Its own, as one merge answers.
+                                (funcall callback (if (memq (plist-get result :result) '(suite-failed stopped)) result
+                                                    (or (car (plist-get result :merges)) result))))))))
+           ,@body)))))
+
+(defun agent-workspace-test-merges--asked ()
+  "The branches of each merge asked for, in order, by their issues' numbers.
+\((1 2) 3): demo-1's and demo-2's together, then demo-3's alone."
+  (let ((number (lambda (branch) (string-to-number (nth 1 (split-string branch "-"))))))
+    (mapcar (lambda (asked) (if (consp (car asked)) (mapcar number (car asked)) (funcall number (car asked))))
+            (reverse agent-workspace-test-steps--merges))))
+
+(defun agent-workspace-test-merges--parents ()
+  "The second parent of each merge of main, the first merge first."
+  (split-string (cdr (agent-workspace-test-steps--git "log" "--first-parent" "--merges" "--reverse" "--format=%P" "main")) "\n" t))
+
+(ert-deftest agent-workspace-coordinator-batches/merged-together ()
+  "Three with something to merge: one run of the suite, a merge commit each,
+its own in each one's notes, and the branches gone.  One with nothing to
+merge isn't among them: it passes by itself."
+  (agent-workspace-test-merges
+    (agent-workspace-test-steps--bd "sam" "create" "--title" "None" "--labels" "flow:ship,step:merge")
+    (dolist (name '("a" "b" "c")) (agent-workspace-test-steps--approved name (concat name ".el") "new\n"))
+    (let ((tips (mapcar (lambda (branch) (cdr (agent-workspace-test-steps--git "rev-parse" branch)))
+                        '("task/demo-2-a" "task/demo-3-b" "task/demo-4-c"))))
+      (agent-workspace-test-steps--look project)
+      (should (equal (agent-workspace-test-merges--asked) '((2 3 4))))
+      (should (= (length agent-workspace-test-merges--suites) 1))
+      (should (equal (mapcar (lambda (parents) (nth 1 (split-string parents " "))) (agent-workspace-test-merges--parents)) tips)))
+    (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2" "demo-3" "demo-4") "closed closed closed closed"))
+    (should (equal (agent-workspace-test-steps--get "demo-1" 'close_reason) "demo-1 has no branch: nothing to merge"))
+    (let ((commits (split-string (cdr (agent-workspace-test-steps--git "log" "--first-parent" "--merges" "--reverse" "--format=%H" "main")) "\n")))
+      (should (equal (mapcar (lambda (id) (agent-workspace-test-steps--get id 'close_reason)) '("demo-2" "demo-3" "demo-4"))
+                     (cl-mapcar (lambda (branch commit others) (format "Merged %s into main (%s), with %s" branch (substring commit 0 10) others))
+                                '("task/demo-2-a" "task/demo-3-b" "task/demo-4-c") commits
+                                '("demo-3 and demo-4" "demo-2 and demo-4" "demo-2 and demo-3")))))
+    (let ((keys (cdar agent-workspace-test-steps--merges)))
+      (should (equal (plist-get keys :suite) "make test"))
+      (should (equal (mapcar (lambda (branch) (plist-get branch :name)) (plist-get keys :branches)) '("demo-2" "demo-3" "demo-4"))))
+    (should (agent-workspace-test-steps--said "merging task/demo-2-a, task/demo-3-b, task/demo-4-c, for demo-2, demo-3 and demo-4 together, once this passes: make test"))
+    (should (agent-workspace-test-steps--wait (lambda () (not (agent-workspace-test-steps--branches)))))
+    (should-not (agent-workspace-questions project))))
+
+(ert-deftest agent-workspace-coordinator-batches/merge-halved ()
+  "A suite that fails for several is halved: the one at fault alone returns."
+  (agent-workspace-test-merges
+    (dolist (name '("a" "b" "c")) (agent-workspace-test-steps--approved name (concat name ".el") "new\n"))
+    (setq agent-workspace-test-merges--bad '("task/demo-2-b"))
+    (agent-workspace-test-steps--look project)
+    (should (equal (agent-workspace-test-merges--asked) '((1 2 3) (1 2) 1 2 3)))
+    (should (equal (agent-workspace-test-batches--states "demo-1" "demo-3") "closed closed"))
+    (should (equal (agent-workspace-test-steps--now "demo-2") '("open" nil ("build" "flow:ship"))))
+    (should (string-search "task/demo-2-b merged with main doesn't pass make test: exit status 1. Nothing was merged."
+                           (agent-workspace-test-steps--get "demo-2" 'notes)))
+    (should (equal (agent-workspace-test-batches--failed) '("demo-2")))
+    (should (= (length (agent-workspace-test-merges--parents)) 2))
+    (should (agent-workspace-test-steps--said
+             "demo-1, demo-2 and demo-3 failed together at merge: make test: exit status 1. It runs again for demo-1 and demo-2, then for demo-3"))
+    (should (agent-workspace-test-steps--said "merging task/demo-3-c again, for demo-3, once this passes: make test"))))
+
+(ert-deftest agent-workspace-coordinator-batches/merge-conflicts-with-main ()
+  "A branch that conflicts with main returns its issue; the others merge."
+  (agent-workspace-test-merges
+    (agent-workspace-test-steps--approved "a" "lexer.el" "theirs\n")
+    (dolist (name '("b" "c")) (agent-workspace-test-steps--approved name (concat name ".el") "new\n"))
+    (agent-workspace-test-steps--commit "lexer.el" "yours\n")
+    (agent-workspace-test-steps--look project)
+    (should (equal (agent-workspace-test-merges--asked) '((1 2 3) (2 3))))
+    (should (equal agent-workspace-test-merges--suites '(("task/demo-2-b" "task/demo-3-c"))))
+    (should (equal (agent-workspace-test-steps--now "demo-1") '("open" nil ("build" "flow:ship"))))
+    (should (string-search "task/demo-1-a conflicts with main in lexer.el. Nothing was merged" (agent-workspace-test-steps--get "demo-1" 'notes)))
+    (should (equal (agent-workspace-test-batches--states "demo-2" "demo-3") "closed closed"))))
+
+(ert-deftest agent-workspace-coordinator-batches/merge-conflicts-with-another ()
+  "A branch that conflicts with an earlier one is tried again after that one:
+returned if it landed, as it conflicts with main then, merged if it didn't."
+  (dolist (bad '(nil ("task/demo-1-a")))
+    (agent-workspace-test-merges
+      (agent-workspace-test-steps--approved "a" "lexer.el" "a\n")
+      (agent-workspace-test-steps--approved "b" "lexer.el" "b\n")
+      (agent-workspace-test-steps--approved "c" "c.el" "new\n")
+      (setq agent-workspace-test-merges--bad bad)
+      (agent-workspace-test-steps--look project)
+      (should (equal (agent-workspace-test-merges--asked) (if bad '((1 2 3) (1 3) 1 3 2) '((1 2 3) (1 3) 2))))
+      (should (agent-workspace-test-steps--said "demo-2, at merge: task/demo-2-b conflicts with main, or with a branch merged before it: lexer.el. It's tried again after those"))
+      (let ((built '("open" nil ("build" "flow:ship"))))
+        (should (equal (equal (agent-workspace-test-steps--now "demo-1") built) (and bad t)))
+        (should (equal (equal (agent-workspace-test-steps--now "demo-2") built) (not bad))))
+      (should (equal (agent-workspace-test-batches--failed) (if bad '("demo-1") '("demo-2"))))
+      (should (equal (agent-workspace-test-batches--states "demo-3") "closed")))))
+
+(ert-deftest agent-workspace-coordinator-batches/merge-asks-about-its-own ()
+  "A branch that needs your go, and one that a file of yours is in the way of:
+you're asked about each by itself, and the others merge."
+  (agent-workspace-test-merges
+    (dolist (name '("a" "b" "c" "d")) (agent-workspace-test-steps--approved name (concat name ".el") "new\n"))
+    (setq agent-workspace-test-steps--results
+          '((:result needs-go :branch "task/demo-1-a" :into "main"
+                     :merges ((:result needs-go :files (".agent-workflow/a.sh") :into "main") (:result held :why "x")
+                              (:result waiting :files ("c.el") :why "your checkout has changes in c.el" :into "main") (:result held :why "x")))))
+    (agent-workspace-test-steps--look project)
+    (should (equal (agent-workspace-test-merges--asked) '((1 2 3 4) (2 4))))
+    (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2" "demo-3" "demo-4") "in_progress closed in_progress closed"))
+    (let ((questions (sort (copy-sequence (agent-workspace-questions project))
+                           (lambda (a b) (string< (plist-get a :issue) (plist-get b :issue))))))
+      (should (equal (mapcar (lambda (question) (plist-get question :issues)) questions) '(("demo-1") ("demo-3"))))
+      (should (string-search "changes what the project's workflows run (.agent-workflow/a.sh). Merge it?" (plist-get (car questions) :text)))
+      (should (string-search "your checkout has changes in c.el" (plist-get (cadr questions) :text)))
+      ;; Your go is its own, at its commit.
+      (let ((done nil))
+        (agent-workspace-question-answer (plist-get (car questions) :id) "Merge it" (lambda (why) (setq done (list why))))
+        (should (agent-workspace-test-steps--wait (lambda () done)))
+        (should (equal done '(nil)))))
+    (agent-workspace-test-steps--rest project)
+    (should (plist-get (cdar agent-workspace-test-steps--merges) :go))
+    (should (equal (agent-workspace-test-batches--states "demo-1" "demo-3") "closed in_progress"))
+    (should-not (agent-workspace-test-batches--failed))))
+
+(ert-deftest agent-workspace-coordinator-batches/merge-asks-once ()
+  "What keeps them all from merging is asked once: main checked out elsewhere,
+the suite's machine that failed, a merge that couldn't be made."
+  (pcase-dolist (`(,on ,text . ,result)
+                 '((nil "main is checked out in /x"
+                        :result waiting :branch "task/demo-1-a" :why "main is checked out in /x"
+                        :merges ((:result waiting :why "main is checked out in /x" :into "main")
+                                 (:result waiting :why "main is checked out in /x" :into "main")))
+                   ("heavy" "make test on heavy broke on task/demo-1-a, task/demo-2-b merged with main: it couldn't be run there"
+                    :result suite-failed :status 125 :into "main" :merges ((:result held) (:result held)))
+                   (nil "task/demo-1-a, task/demo-2-b weren't merged: no space left"
+                        :result broken :why "no space left" :merges ((:result held) (:result held)))))
+    (agent-workspace-test-merges
+      (let ((agent-workspace-runs-on-function (lambda (command &rest _) command)))
+        (when on (nconc (cdr (assoc "merge" (plist-get (cdar flows) :jobs))) (list :runs-on on)))
+        (dolist (name '("a" "b")) (agent-workspace-test-steps--approved name (concat name ".el") "new\n"))
+        (setq agent-workspace-test-steps--results (list result))
+        (agent-workspace-test-steps--look project)
+        (let ((question (agent-workspace-test-steps--question project)))
+          (should (string-prefix-p "demo-1 (a) and demo-2 (b), at merge: " (plist-get question :text)))
+          (should (string-search text (plist-get question :text)))
+          (should (equal (plist-get question :issues) '("demo-1" "demo-2"))))
+        (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2") "in_progress in_progress"))
+        (should-not (agent-workspace-test-steps--answer project "Try again"))
+        (agent-workspace-test-steps--rest project)
+        (should (equal (mapcar (lambda (asked) (sort (copy-sequence asked) #'<)) (agent-workspace-test-merges--asked)) '((1 2) (1 2))))
+        (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2") "closed closed"))))))
+
+(ert-deftest agent-workspace-coordinator-batches/merge-on-another-machine ()
+  "The suite's variables that go along: BRANCHES, and BRANCH only for one."
+  (agent-workspace-test-merges
+    (nconc (cdr (assoc "merge" (plist-get (cdar flows) :jobs))) (list :runs-on "heavy"))
+    (let* ((asked nil)
+           (agent-workspace-runs-on-function (lambda (command _label _project variables) (push variables asked) command)))
+      (dolist (name '("a" "b")) (agent-workspace-test-steps--approved name (concat name ".el") "new\n"))
+      (setq agent-workspace-test-merges--bad '("task/demo-2-b"))
+      (agent-workspace-test-steps--look project)
+      (should (equal (reverse asked) '(("BRANCHES" "MAIN_BRANCH") ("BRANCH" "BRANCHES" "MAIN_BRANCH") ("BRANCH" "BRANCHES" "MAIN_BRANCH")))))))
+
+(ert-deftest agent-workspace-coordinator-batches/merge-stopped ()
+  "Stopped: you're asked once, and each issue is still at its step."
+  (agent-workspace-test-merges
+    (dolist (name '("a" "b")) (agent-workspace-test-steps--approved name (concat name ".el") "new\n"))
+    (setq agent-workspace-test-steps--results '(hold))
+    (agent-workspace--steps-soon project)
+    (should (agent-workspace-test-steps--wait (lambda () agent-workspace-test-steps--held)))
+    (should (equal (agent-workspace-test-steps--going project) '("demo-1" "demo-2")))
+    (should-not (agent-workspace--steps-stop (car (agent-workspace--batch-runs project))))
+    (should (equal agent-workspace-test-steps--stopped '(merging)))
+    (funcall (car agent-workspace-test-steps--held) '(:result stopped :why "stopped" :merges ((:result held) (:result held))))
+    (agent-workspace-test-steps--rest project)
+    (let ((question (agent-workspace-test-steps--question project)))
+      (should (string-search "demo-1 (a) and demo-2 (b), at merge: stopped after <1m, nothing was merged." (plist-get question :text)))
+      (should (equal (plist-get question :issues) '("demo-1" "demo-2"))))
+    (dolist (id '("demo-1" "demo-2"))
+      (should (equal (agent-workspace-test-steps--now id) '("in_progress" "coordinator" ("flow:ship" "step:merge")))))
+    (should-not (agent-workspace-test-steps--merged))))
+
+(ert-deftest agent-workspace-coordinator-batches/merge-of-one ()
+  "One issue: the merge of one branch, as without a batch:.  One in several
+repositories is of one issue, whatever it says."
+  (agent-workspace-test-merges
+    (agent-workspace-test-steps--approved "a" "a.el" "new\n")
+    (agent-workspace-test-steps--look project)
+    (should (equal (agent-workspace-test-merges--asked) '(1)))
+    (should (string-match-p "\\`Merged task/demo-1-a into main ([0-9a-f]+)\\'" (agent-workspace-test-steps--get "demo-1" 'close_reason))))
+  (should (= (agent-workspace--steps-most-issues '(:kind merge :batch 4)) 4))
+  (should (= (agent-workspace--steps-most-issues '(:kind merge :batch 4 :repositories (("lib")))) 1))
+  (should (= (agent-workspace--steps-most-issues '(:kind merge)) 1)))
+
+(ert-deftest agent-workspace-coordinator-batches/merged-by-agent-workflow ()
+  "Agent workflow's own merges: one with a conflict with main and one whose
+suite fails returned, one with a file of yours in its way and one that needs a
+go asked about, the others merged; then two stopped in their suite."
+  ;; Whole, before what it stands in for: loaded later, it would take its place.
+  (skip-unless (and (require 'agent-workflow-parts nil t) (fboundp 'agent-workflow-merge-batch)))
+  (let ((one (symbol-function 'agent-workflow-merge-branch))
+        (stop (symbol-function 'agent-workflow-merge-stop)))
+    (agent-workspace-test-steps
+      (cl-letf (((symbol-function 'agent-workflow-merge-branch) one)
+                ((symbol-function 'agent-workflow-merge-stop) stop))
+        (setq flows (copy-tree flows))
+        (let ((job (cdr (assoc "merge" (plist-get (cdar flows) :jobs))))
+              (git (lambda (&rest args) (cdr (apply #'agent-workspace-test-steps--git args)))))
+          (nconc job (list :batch 6))
+          (plist-put job :suite (format "echo $BRANCHES >> %s; ! test -e bad.el" (expand-file-name "ran" project)))
+          (make-directory ".agent-workflow")
+          (agent-workspace-test-steps--commit ".agent-workflow/check.sh" "one\n")
+          (agent-workspace-test-steps--approved "a" "a.el" "new\n")
+          (agent-workspace-test-steps--approved "b" "lexer.el" "theirs\n")
+          (agent-workspace-test-steps--approved "c" "bad.el" "new\n")
+          (agent-workspace-test-steps--approved "d" ".agent-workflow/check.sh" "two\n")
+          (agent-workspace-test-steps--approved "e" "e.el" "new\n")
+          (agent-workspace-test-steps--approved "f" "f.el" "new\n")
+          (agent-workspace-test-steps--commit "lexer.el" "yours\n")
+          (write-region "mine\n" nil "e.el" nil 'silent)
+          (let ((tips (mapcar (lambda (branch) (funcall git "rev-parse" branch)) '("task/demo-1-a" "task/demo-6-f"))))
+            (agent-workspace-test-steps--look project)
+            (should (equal (mapcar (lambda (parents) (nth 1 (split-string parents " "))) (agent-workspace-test-merges--parents)) tips)))
+          (should (equal (agent-workspace-test-steps--lines "ran")
+                         '("task/demo-1-a task/demo-3-c task/demo-6-f" "task/demo-1-a task/demo-3-c" "task/demo-1-a" "task/demo-3-c"
+                           "task/demo-6-f")))
+          (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2" "demo-3" "demo-4" "demo-5" "demo-6")
+                         "closed open open in_progress in_progress closed"))
+          (should (equal (sort (seq-mapcat (lambda (question) (copy-sequence (plist-get question :issues))) (agent-workspace-questions project)) #'string<)
+                         '("demo-4" "demo-5")))
+          ;; Stopped.
+          (plist-put job :suite (format "echo $$ >> %s; exec sleep 600" (expand-file-name "pids" project)))
+          (agent-workspace-test-steps--approved "g" "g.el" "new\n")
+          (agent-workspace-test-steps--approved "h" "h.el" "new\n")
+          (let ((main (funcall git "rev-parse" "main")))
+            (agent-workspace--steps-soon project)
+            (should (agent-workspace-test-steps--wait (lambda () (agent-workspace-test-steps--lines "pids"))))
+            (should-not (agent-workspace--steps-stop (car (agent-workspace--batch-runs project))))
+            (agent-workspace-test-steps--rest project)
+            (agent-workspace-test-steps--gone "pids")
+            (should (equal (funcall git "rev-parse" "main") main))
+            (should (= (length (split-string (funcall git "worktree" "list") "\n")) 1))
+            (dolist (id '("demo-7" "demo-8"))
+              (should (equal (agent-workspace-test-steps--now id) '("in_progress" "coordinator" ("flow:ship" "step:merge")))))))))))
 
 (provide 'agent-workspace-coordinator-batches-tests)
 

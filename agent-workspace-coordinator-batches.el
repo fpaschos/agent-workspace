@@ -1,4 +1,4 @@
-;;; agent-workspace-coordinator-batches.el --- A command run once for several issues  -*- lexical-binding: t; -*-
+;;; agent-workspace-coordinator-batches.el --- A flow's step done once for several issues  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -23,15 +23,18 @@
 
 ;;; Commentary:
 
-;; A flow's command whose batch: says how many issues one run may be for, done
-;; by the coordinator (coordinator-steps.el) for those that wait together.
+;; A flow's command, or its merge, whose batch: says how many issues one run may
+;; be for, done by the coordinator (coordinator-steps.el) for those that wait
+;; together.  A merge merges their branches one after another, a merge commit
+;; each, with one run of its suite.
 ;;
 ;; WHICH
 ;; As the step of one starts, later issues that wait join it, up to that
 ;; number (`agent-workspace--steps-plan'): each at the same step of the same
 ;; flow, with a branch in a repository where the first has one too
 ;; (`agent-workspace--steps-shares'), and needing nothing that a step going, or
-;; an earlier one that waits, keeps from it.  It never waits for more.
+;; an earlier one that waits, keeps from it.  Of a merge, each with something to
+;; merge.  It never waits for more.
 ;;
 ;; A BATCH
 ;; Each of its issues is a work of its own, claimed, read again, moved on or
@@ -50,7 +53,11 @@
 ;; wrong isn't known.  The command runs again on the first half, then on the
 ;; second, and halves again a half that fails.  One that fails alone is
 ;; returned, its step's only failure.  Any other end, or your stopping it, asks
-;; you once about all those whose outcome isn't known.
+;; you once about all those whose outcome isn't known.  A merge whose suite
+;; fails is halved likewise.  A branch that can't be merged is known before the
+;; suite runs: its issue alone leaves, returned or asked about, and the others
+;; are merged without it; but one that may conflict only with another of them is
+;; tried again after those (`agent-workspace--steps-together-over').
 
 ;;; Code:
 
@@ -69,6 +76,7 @@
 (declare-function agent-workspace--steps-bd "agent-workspace-coordinator-steps")
 (declare-function agent-workspace--steps-broke-ask "agent-workspace-coordinator-steps")
 (declare-function agent-workspace--steps-call "agent-workspace-coordinator-steps")
+(declare-function agent-workspace--steps-doer "agent-workspace-coordinator-steps")
 (declare-function agent-workspace--steps-get "agent-workspace-coordinator-steps")
 (declare-function agent-workspace--steps-line "agent-workspace-coordinator-steps")
 (declare-function agent-workspace--steps-mine-p "agent-workspace-coordinator-steps")
@@ -76,8 +84,6 @@
 (declare-function agent-workspace--steps-on-p "agent-workspace-coordinator-steps")
 (declare-function agent-workspace--steps-over "agent-workspace-coordinator-steps")
 (declare-function agent-workspace--steps-ran "agent-workspace-coordinator-steps")
-(declare-function agent-workspace--steps-run "agent-workspace-coordinator-steps")
-(declare-function agent-workspace--steps-run-go "agent-workspace-coordinator-steps")
 (declare-function agent-workspace--steps-same-p "agent-workspace-coordinator-steps")
 (declare-function agent-workspace--steps-took "agent-workspace-coordinator-steps")
 (declare-function agent-workspace-room-post "agent-workspace-room")
@@ -160,19 +166,20 @@ WORK's :ready says so.  One left: it's done alone, as if it had been so."
     (if (not (cdr works))
         (let ((work (car works)))
           (plist-put work :batch nil)
-          (agent-workspace--steps-call work #'agent-workspace--steps-run work))
+          (agent-workspace--steps-call work (agent-workspace--steps-doer (plist-get work :spec)) work))
       (agent-workspace--batch-taken batch works)
       (plist-put batch :halves (list works))
       (dolist (key '(:job :since :does :spec))
         (plist-put batch key (plist-get (car works) key)))
       (agent-workspace--issues-redraw (plist-get batch :project))
-      (agent-workspace--steps-call batch #'agent-workspace--steps-run batch))))
+      (agent-workspace--steps-call batch (agent-workspace--steps-doer (plist-get batch :spec)) batch))))
 
 ;; ====== RUN AFTER RUN ======
 
 (defun agent-workspace--batch-split (batch command works how)
-  "BATCH's COMMAND failed for WORKS, several, HOW in words: none is returned.
-It runs again on each half of them, before what was still to come."
+  "BATCH's COMMAND, or its suite, failed for WORKS, several: none is returned.
+HOW: in words.  It runs again on each half of them, before what was still to
+come."
   (pcase-let* (((map :project :job :halves) batch)
                (half (/ (1+ (length works)) 2))
                (first (take half works))
@@ -193,10 +200,11 @@ Nothing for a work alone."
   (when (plist-member run :works)
     (plist-put run :halves (cdr (plist-get run :halves)))))
 
-(defun agent-workspace--batch-next (run command)
-  "RUN's COMMAND run again, for the next half of its batch, if there's one.
-Stopped meanwhile: you're asked about all those left.  An issue moved by hand
-while the others ran has left by then."
+(defun agent-workspace--batch-next (run what go)
+  "RUN's step done again, for the next half of its batch, if there's one.
+GO, a function, does it; WHAT it is, in words.  Stopped meanwhile: you're
+asked about all those left.  An issue moved by hand while the others ran has
+left by then."
   (when (plist-member run :works)
     (plist-put run :halves (seq-filter (lambda (half) (seq-some #'agent-workspace--steps-on-p half)) (plist-get run :halves)))
     (when (plist-get run :halves)
@@ -208,10 +216,9 @@ while the others ran has left by then."
          (agent-workspace--steps-ran run)
          (cond ((plist-get run :stopped)
                 (agent-workspace--steps-broke-ask
-                 run (format "%s%s was stopped after %s, before it ran again" command (agent-workspace--steps-on run)
-                             (agent-workspace--steps-took run))))
-               ((agent-workspace--batch-now run) (agent-workspace--steps-run-go run command t))
-               (t (agent-workspace--batch-next run command))))))))
+                 run (format "%s was stopped after %s, before it ran again" what (agent-workspace--steps-took run))))
+               ((agent-workspace--batch-now run) (funcall go))
+               (t (agent-workspace--batch-next run what go))))))))
 
 (defun agent-workspace--batch-look (run works then)
   "WORKS of RUN read again, one by one: those moved by hand leave.  Then THEN."

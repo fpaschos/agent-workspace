@@ -454,7 +454,8 @@ Its exit status says what comes next:
 
 ### Once for several issues
 
-A command that takes long, and that several issues wait for, can do them in one run. Its `batch` says how many at most:
+A command that takes long, or a merge's `suite`, and that several issues wait for, can do them in one run. The step's
+`batch` says how many at most:
 
 ```yaml
   publish:
@@ -462,20 +463,26 @@ A command that takes long, and that several issues wait for, can do them in one 
     run: scripts/publish.sh
     holds: changed
     batch: 4
+  merge:
+    needs: publish
+    uses: merge
+    batch: 4
+    with:
+      suite: make test
 ```
 
 As the step of one issue starts, later ones that wait join it, up to 4 in all. Each of those:
 
 - is at the same step of the same flow;
 - has its branch in a repository where the first one has its own too: one that the roles list, or the project's, if
-  `holds` names `project` or isn't there;
+  `holds` names `project` or isn't there. For a merge, both have something to merge;
 - needs no repository that a running step has, or that an earlier issue waits for.
 
 It never waits for more to come: one issue alone starts at once. One with a branch in none of these repositories runs by
 itself. A batch holds and [reads](#what-the-tests-read) all that its issues do, until the last of them is over, and
 takes one of the [places](#steps-that-run-at-the-same-time).
 
-**What the command is told.** `AGENT_WORKSPACE_BATCH` has a line for each issue, in the queue's order. With several,
+**What a command is told.** `AGENT_WORKSPACE_BATCH` has a line for each issue, in the queue's order. With several,
 `AGENT_WORKSPACE_ISSUE` and `AGENT_WORKSPACE_BRANCH` aren't set, so a script that doesn't know of batches doesn't take
 one issue for all. With one, they are, as ever, so read the batch in both cases:
 
@@ -485,7 +492,7 @@ printf '%s\n' "$AGENT_WORKSPACE_BATCH" | while read -r id branch; do
 done
 ```
 
-**What its exit status means** for several:
+**What a command's exit status means** for several:
 
 | Exit status | What happens |
 |---|---|
@@ -493,17 +500,33 @@ done
 | 1 | Which one is wrong isn't known, so none is returned. The command runs again on the first half of them, then on the second, and a half that fails is halved again. Only an issue that fails alone goes where `failed` leads, and only that counts as a failure |
 | Any other, or killed by a signal | You're asked once, for all those whose outcome isn't known yet. `Try again` and `Leave it to me` are for each of them |
 
-- **Write it for that.** It works on every issue it's told of, all or none, and it's run again on some of them: after
-  status 1 it must leave nothing that stops the next run, and what it did already has to pass.
+- **Write the command for that.** It works on every issue it's told of, all or none, and it's run again on some of
+  them: after status 1 it must leave nothing that stops the next run, and what it did already has to pass.
 - The issues of a half that passed move on at once, while the other half runs.
 - An issue you moved by hand leaves the batch, before the command starts or between two runs. So does one that has its
   branch in other repositories as the command starts: it waits its turn again.
 - [Stopping it](#a-step-that-takes-too-long), on any of its issues, stops it for all. Emacs asks first, and names them.
 - If Emacs stops in the middle, all of them stay at their step, and it runs again as the crew starts.
 - Each issue's log has the output of the last run it was in.
-- `batch` on a merge is an error, and so is one that isn't a whole number above 0.
+- `batch` on a merge [in several repositories](#a-merge-in-several-repositories) is an error, and so is one that isn't a
+  whole number above 0.
 - Agent workflow and Agent workspace both have to know `batch`: with only one updated, the flow has an error and [isn't
   followed](#a-flow-that-cant-be-followed), or its command runs for one issue at a time, with a warning.
+
+**A merge** merges the issues' branches one after another, in the queue's order, each with a merge commit of its own. Its
+`suite` runs once, on all of them together, and your branch then moves to the last merge.
+
+- Each issue moves on by itself. Its notes give its own merge commit, and say which others it merged with. Its branch is
+  deleted once it's closed, as ever.
+- A branch that can't be merged is found before the `suite` runs, and leaves the batch. The others are merged without it.
+  - It conflicts with your branch: its issue goes where `failed` leads.
+  - It conflicts, and others were merged before it: it's tried again after them, and returned only if it still conflicts.
+  - It needs your go, or a file you changed is in its way: you're asked about that issue alone.
+- A `suite` that fails on several is run again on each half of them, as a command is. Only an issue whose branch fails
+  alone goes where `failed` leads.
+- For several branches, the `suite` has `BRANCHES` in its environment, one a line, and no `BRANCH`. For one, it has both.
+- If your branch moves meanwhile, all of them are tried again on it.
+- An issue with nothing to merge isn't in a batch: it passes by itself.
 
 ### On another machine
 
@@ -528,7 +551,8 @@ machines and what a command finds there.
 - **A `run` step's command** runs on a copy of the project's main checkout.
 - **The copy has no `.git`,** so a command that asks git something fails there. What a command changes in the copy doesn't
   come back.
-- **Its environment** has `BRANCH` and `MAIN_BRANCH` for a merge, and `AGENT_WORKSPACE_ISSUE`, `AGENT_WORKSPACE_BRANCH`,
+- **Its environment** has `BRANCH`, `BRANCHES` and `MAIN_BRANCH` for a merge (no `BRANCH` for
+  [several](#once-for-several-issues)), and `AGENT_WORKSPACE_ISSUE`, `AGENT_WORKSPACE_BRANCH`,
   `AGENT_WORKSPACE_BATCH` and `AGENT_WORKSPACE_STEP` for a `run`. The variables that hold a path here aren't there.
 - **Its exit status** means what it means here, but for three. 124 is a command that took too long for the machine, 125
   one that couldn't run there (no machine has the label, or none can be reached), and 130 one that you stopped there, by

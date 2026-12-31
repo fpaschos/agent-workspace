@@ -145,14 +145,18 @@ jobs:
     the command, its output's end and its log's path in the notes. Any other means that the script broke (no network,
     say): the user is asked, and it's no failure.
   - Write it safe to run twice: after a restart it runs again from its start. It gets no input.
-- **`batch` lets one run of a `run` do several issues**: `batch: 4`, at most 4. For a slow command that issues queue
-  for. An error on a merge, and if it isn't a whole number above 0.
+- **`batch` lets one run of a `run`, or of a merge's `suite`, do several issues**: `batch: 4`, at most 4. For a slow
+  command that issues queue for. An error on a merge with `repositories`, and if it isn't a whole number above 0.
   - As one starts, later issues that wait at the same step join it: those with a branch in a repository where the first
     has one too, that need nothing a running step or an earlier waiting issue keeps. It never waits for more.
-  - The script reads `AGENT_WORKSPACE_BATCH`, a line for each issue, `id branch`:
+  - A merge merges the issues' branches one after another, a merge commit each, then runs `suite` once on them all. A
+    branch that conflicts, or that needs the user, leaves with its own issue, and the others are merged without it. A
+    `suite` that fails is run again on each half. For several it has `BRANCHES`, one a line, and no `BRANCH`. An issue
+    with nothing to merge passes by itself.
+  - A `run`'s script reads `AGENT_WORKSPACE_BATCH`, a line for each issue, `id branch`:
     `printf '%s\n' "$AGENT_WORKSPACE_BATCH" | while read -r id branch; do ...; done`. With several issues,
     `AGENT_WORKSPACE_ISSUE` and `AGENT_WORKSPACE_BRANCH` are unset. With one, all three are set.
-  - 0 moves each issue on. 1 returns none of several: the command runs again on each half, halving on, and only an issue
+  - Its exit status: 0 moves each issue on. 1 returns none of several: the command runs again on each half, halving on, and only an issue
     that fails alone is returned. Any other status asks the user once, for all of them.
   - So don't set it on a script that knows one issue alone. Write the script to work on all or none, to leave nothing
     after status 1 that stops the next run, and to pass over what's done already.
