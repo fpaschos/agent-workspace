@@ -422,12 +422,13 @@ An issue at a `run: COMMAND` step goes as [a merge](#a-merge) does: claimed by t
 the same places, and moved on by its outcome. Bash runs the command in the project's main checkout, as you, so a script
 is your checkout's, never the one on the issue's branch. A change under review can't change how it's published.
 
-Its environment says which issue it's for:
+Its environment says which issue it's for (several issues, with [`batch`](#once-for-several-issues)):
 
 | Variable | What it is |
 |---|---|
 | `AGENT_WORKSPACE_ISSUE` | The issue's id: `demo-1` |
 | `AGENT_WORKSPACE_BRANCH` | The issue's branch. When the project has none, the one in [another repository](agents.md#its-worktrees-of-other-repositories) that the issue's labels name. Empty when there's none |
+| `AGENT_WORKSPACE_BATCH` | Each issue it's for, a line each: the id, a space, and the branch, which may be empty |
 | `AGENT_WORKSPACE_PROJECT` | The project's main checkout, where the command runs |
 | `AGENT_WORKSPACE_STEP` | The step's name in the flow: `publish` |
 
@@ -450,6 +451,59 @@ Its exit status says what comes next:
   waiting, so [you're asked](#a-step-that-takes-too-long). Closing the crew kills it, with what it started.
 - When it closes the issue, the issue's branch is deleted as after a merge, if your branch has all its commits. So are
   those in the other repositories that the flow's merge names.
+
+### Once for several issues
+
+A command that takes long, and that several issues wait for, can do them in one run. Its `batch` says how many at most:
+
+```yaml
+  publish:
+    needs: review
+    run: scripts/publish.sh
+    holds: changed
+    batch: 4
+```
+
+As the step of one issue starts, later ones that wait join it, up to 4 in all. Each of those:
+
+- is at the same step of the same flow;
+- has its branch in a repository where the first one has its own too: one that the roles list, or the project's, if
+  `holds` names `project` or isn't there;
+- needs no repository that a running step has, or that an earlier issue waits for.
+
+It never waits for more to come: one issue alone starts at once. One with a branch in none of these repositories runs by
+itself. A batch holds and [reads](#what-the-tests-read) all that its issues do, until the last of them is over, and
+takes one of the [places](#steps-that-run-at-the-same-time).
+
+**What the command is told.** `AGENT_WORKSPACE_BATCH` has a line for each issue, in the queue's order. With several,
+`AGENT_WORKSPACE_ISSUE` and `AGENT_WORKSPACE_BRANCH` aren't set, so a script that doesn't know of batches doesn't take
+one issue for all. With one, they are, as ever, so read the batch in both cases:
+
+```bash
+printf '%s\n' "$AGENT_WORKSPACE_BATCH" | while read -r id branch; do
+  echo "$id is on $branch"
+done
+```
+
+**What its exit status means** for several:
+
+| Exit status | What happens |
+|---|---|
+| 0 | Each issue is `done`, and moves on by itself. Its notes say which others it ran with |
+| 1 | Which one is wrong isn't known, so none is returned. The command runs again on the first half of them, then on the second, and a half that fails is halved again. Only an issue that fails alone goes where `failed` leads, and only that counts as a failure |
+| Any other, or killed by a signal | You're asked once, for all those whose outcome isn't known yet. `Try again` and `Leave it to me` are for each of them |
+
+- **Write it for that.** It works on every issue it's told of, all or none, and it's run again on some of them: after
+  status 1 it must leave nothing that stops the next run, and what it did already has to pass.
+- The issues of a half that passed move on at once, while the other half runs.
+- An issue you moved by hand leaves the batch, before the command starts or between two runs. So does one that has its
+  branch in other repositories as the command starts: it waits its turn again.
+- [Stopping it](#a-step-that-takes-too-long), on any of its issues, stops it for all. Emacs asks first, and names them.
+- If Emacs stops in the middle, all of them stay at their step, and it runs again as the crew starts.
+- Each issue's log has the output of the last run it was in.
+- `batch` on a merge is an error, and so is one that isn't a whole number above 0.
+- Agent workflow and Agent workspace both have to know `batch`: with only one updated, the flow has an error and [isn't
+  followed](#a-flow-that-cant-be-followed), or its command runs for one issue at a time, with a warning.
 
 ### On another machine
 
@@ -474,8 +528,8 @@ machines and what a command finds there.
 - **A `run` step's command** runs on a copy of the project's main checkout.
 - **The copy has no `.git`,** so a command that asks git something fails there. What a command changes in the copy doesn't
   come back.
-- **Its environment** has `BRANCH` and `MAIN_BRANCH` for a merge, and `AGENT_WORKSPACE_ISSUE`, `AGENT_WORKSPACE_BRANCH` and
-  `AGENT_WORKSPACE_STEP` for a `run`. The variables that hold a path here aren't there.
+- **Its environment** has `BRANCH` and `MAIN_BRANCH` for a merge, and `AGENT_WORKSPACE_ISSUE`, `AGENT_WORKSPACE_BRANCH`,
+  `AGENT_WORKSPACE_BATCH` and `AGENT_WORKSPACE_STEP` for a `run`. The variables that hold a path here aren't there.
 - **Its exit status** means what it means here, but for three. 124 is a command that took too long for the machine, 125
   one that couldn't run there (no machine has the label, or none can be reached), and 130 one that you stopped there, by
   cancelling its job in the machines' pane for example. You're asked, `Try again` or `Leave it to
@@ -563,8 +617,8 @@ minutes](customization.md#steps-that-code-does)) you're asked, in the Activity p
 | `Stop it` | It's stopped |
 
 The question closes by itself if the step ends first. You don't have to wait for it: `S` on the issue stops its step,
-and no other, at any time, in [the flow's pane](the-app.md#the-flow), the issue list and the issue reader. It asks you
-to confirm.
+and no other, at any time (a command that runs [for several issues](#once-for-several-issues), for all of them), in [the
+flow's pane](the-app.md#the-flow), the issue list and the issue reader. It asks you to confirm.
 
 - Stopping ends the merge's `suite`, or the command, with what it started, and removes the worktree the merge was tried
   in. Nothing is merged. What a command did already isn't undone, and a process it detached from itself, a daemon, stays.

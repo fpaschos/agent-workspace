@@ -80,8 +80,9 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
   - On an issue's left, the avatar of the crew's agent on it, or the coordinator's (`▌☻` in a terminal) while it does
     the issue's step. The agent's state is in the [minimap](#the-minimap).
   - On its right, `P0` or `P1`, the open issues that block it (a click on an id reads that one), and the name of
-    somebody not in the crew it's assigned to. With nothing on its right, a title runs to the list's edge, a blank kept
-    there.
+    somebody not in the crew it's assigned to. While one command runs [for several
+    issues](working-together.md#once-for-several-issues), each says which others: `with 3 4`. With nothing on its right,
+    a title runs to the list's edge, a blank kept there.
   - bd's `blocked` status puts an issue under Blocked too, except at a step of yours, where every issue has it: only
     another open issue blocks one there.
 - **Deferred:** put off with bd's `deferred` status, by priority. Folded when the app opens, and not there with none.
@@ -588,8 +589,8 @@ Coordinator now has a row for:
 
 | What | When |
 |---|---|
-| `merging`, `running` | A merge or a command it does now, a row each: at which step, for how long |
-| `asks you` | A question it has open for you, in the warning colour. `RET` goes to it, to answer it |
+| `merging`, `running` | A merge or a command it does now, a row for each issue: at which step, for how long, and which others [its command runs for](working-together.md#once-for-several-issues) (`with 2, 3`) |
+| `asks you` | A question it has open for you, about one issue or several, in the warning colour. `RET` goes to it, to answer it |
 | `next` | Issues whose merge or command waits its turn, and what for: the issue that [holds its repository](working-together.md#steps-that-run-at-the-same-time), or [reads it](working-together.md#what-the-tests-read), or comes before it for one (`after a1b, for its repository`), those it can't run beside (`after a1b, as it runs alone`), or the project's [limit](agents.md#the-coordinators-options), with its number and what sets it (`steps_at_once in .agent-workspace/crew.json: 4`) |
 | `waits` | Ready issues that it gives to no agent, and why |
 | `reminded` | An agent that [ended its turn with no outcome](working-together.md#no-outcome-reported), and when it was reminded. It goes once the agent's issue moves on |
@@ -884,7 +885,7 @@ and an agent's canvas have keys of their own only.
 | `TAB` | the issues | Fold the section, or open it (on its heading); on an issue, fold its section |
 | `t` | the issues | Give the issue to an agent, on a [branch of its own](agents.md#its-branches), in a [fresh session](working-together.md#work-handed-on-through-issues) if its own had a turn: now if it's free, after its turn if it's working |
 | `x` | the issues, the issue, the flow | [Move the issue on](#moving-an-issue-on-from-a-step-of-yours) from a step of yours |
-| `S` | the issues, the issue, the flow | [Stop](working-together.md#a-step-that-takes-too-long) the issue's merge or command, while it runs |
+| `S` | the issues, the issue, the flow | [Stop](working-together.md#a-step-that-takes-too-long) the issue's merge or command, while it runs, for [all the issues it runs for](working-together.md#once-for-several-issues) |
 | `gr` | the issues | Read the issues again, their counts said in the echo area |
 | `j` / `k` | a bar | The next / previous agent, the cursor in its pane; after the last, [the pulse](#the-pulse), [the flow](#the-flow), [the monitors](#the-monitors), then [the Activity panel](#the-activity-panel) |
 | `RET` / `TAB` | a bar | Its pane / open or fold it |
@@ -1130,13 +1131,17 @@ these that holds:
 | Its state | Its words | When |
 |---|---|---|
 | A hand, in the warning colour | `asks you: k4cr, no outcome` | It [asks you](working-together.md#no-outcome-reported) something, till you answer |
-| At work | `k4cr at publish`, `k4cr at publish, 7thv at load` | It does a step, or several at once |
+| At work | `k4cr at publish`, `3 at publish, fyn5 at merge` | It does a step, or several at once. `3 at publish`: a command that runs [for 3 issues](working-together.md#once-for-several-issues) |
+| At work | `publish 2, merge 1, load 1` | Several at once, with no room to name them: how many of each step, one that runs for several issues counted once |
 | A pause, dimmed | `paused` | The crew is paused, and no step of its is still running |
 | At the desk, dimmed | `3 issues wait: no worker is free` | Issues are ready, and it can give them to nobody |
 | At the desk, dimmed | `issues unknown` | The issues couldn't be read |
 | At the desk, dimmed | `nothing to do` | None of these |
 
-- Hover over the lane for all of it: each issue's title and its step, the whole question, or which issues wait.
+- Hover over the lane for all of it: the whole question first, if it asks you one, or which issues wait. At work,
+  there's a line for each repository: which issues run there, at which step, and which wait for it (`agent-workspace:
+  8ma4, k5pu, kcmd at publish; fyn5 waits`). A step that holds no repository has its own line, and one that runs alone
+  is under `every repository`.
 - A cell shows a hand for a minute it asked you, a play for one it ran a step in, a paper plane for one it gave an issue
   in (`!`, `>` and `→` in a terminal). Of several in a minute, the first of these shows. A step that runs for several
   minutes fills each of them.

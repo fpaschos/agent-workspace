@@ -115,6 +115,7 @@
 (declare-function agent-workspace--in-turn-p "agent-workspace-core")
 (declare-function agent-workspace--steps-at "agent-workspace-coordinator-steps")
 (declare-function agent-workspace--steps-mine-p "agent-workspace-coordinator-steps")
+(declare-function agent-workspace-steps-going "agent-workspace-coordinator-steps")
 (declare-function agent-workspace--worker-settle "agent-workspace-workers")
 (declare-function agent-workspace--worker-take "agent-workspace-workers")
 (defvar agent-workspace--branch-next)
@@ -779,7 +780,8 @@ title without the lead it shares with its epic's (:lead): \"  ▌A f p-1 Fix
 the parser\", \"  f p-1 Fix the parser\".  On the right, in progress, ready or
 blocked, what it has of: its priority, P0 or P1; the open issues that block
 it, their ids links too; the name of one it's assigned to with no avatar on
-the row, not in the crew: \"P1 p-2 zoe\".  Waiting for you, its P0 or P1,
+the row, not in the crew: \"P1 p-2 zoe\"; those that the coordinator's
+command runs for too, \"with p-3 p-4\".  Waiting for you, its P0 or P1,
 then for how long (\"P0 2h\"); deferred, its priority; done, by whom and
 when.  Before that, the flow's glyph, in the warning face, if it's in none
 of its project's flows (:no-flow, why: said under the mouse).  Its title on
@@ -794,6 +796,10 @@ out of its id and its blockers' (`agent-workspace--short-id')."
          (alike (memq status '(in_progress ready blocked)))
          (agent (agent-workspace--issue-row-agent project issue))
          (mine (agent-workspace--steps-mine-p issue))
+         ;; Those its command runs for too.
+         (with (and mine (plist-get (seq-find (lambda (step) (equal (plist-get step :id) (plist-get issue :id)))
+                                              (agent-workspace-steps-going project))
+                                    :with)))
          (avatar (cond (agent (concat (agent-workspace-agent-avatar agent) " "))
                        (mine (concat (agent-workspace--coordinator-avatar) " "))
                        (t "")))
@@ -812,6 +818,7 @@ out of its id and its blockers' (`agent-workspace--short-id')."
                                 `(,priority
                                   ,@(mapcar (lambda (id) (agent-workspace--issues-id-link id prefix 'shadow))
                                             (plist-get issue :blocked-by))
+                                  ,(if with (agent-workspace--issue-with with prefix) "")
                                   ,(if (or agent mine) ""
                                      (propertize (or (plist-get issue :assignee) "") 'face 'shadow))))
                     " "))
@@ -846,6 +853,16 @@ out of its id and its blockers' (`agent-workspace--short-id')."
     (cons first
           (mapcar (lambda (title) (concat (make-string indent ?\s) (propertize title 'face title-face)))
                   (cdr titles)))))
+
+(defun agent-workspace--issue-with (ids prefix)
+  "IDS, the issues that one's command runs with, for its row: \"with 3 4 +2\".
+Links, two of them at most; all of them under the mouse on the words.
+PREFIX left out."
+  (cl-flet ((words (text)
+              (propertize text 'face 'shadow 'help-echo (concat "one command runs for it and for " (string-join ids ", ")))))
+    (concat (words "with") " "
+            (mapconcat (lambda (id) (agent-workspace--issues-id-link id prefix 'shadow)) (take 2 ids) " ")
+            (if (nthcdr 2 ids) (concat " " (words (format "+%d" (- (length ids) 2)))) ""))))
 
 (defun agent-workspace--by-epic (issues &optional none-in-order)
   "ISSUES (a group's, in their section's order) by their epic (:epic):

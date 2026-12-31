@@ -71,7 +71,8 @@ is the label of the answer you gave, nil if it closed by itself.")
 (defun agent-workspace-questions (project)
   "PROJECT's crew's questions to you that are open, the oldest first.
 Each a plist: :id, a string no other question has; :project; :issue, the id
-of the one it's about, or nil; :agent, the name of the agent it's about, or
+of the one it's about, or nil; :issues, the ids of all of them, that one the
+first; :agent, the name of the agent it's about, or
 nil; :text, what it asks; :short, that in two or three words, \"no
 outcome\", or nil; :answers, a plist each, its :label, which
 `agent-workspace-question-answer' takes, and :help, what it does, in more
@@ -83,17 +84,21 @@ words, or nil; :asked, when, a `float-time'."
   "The open question whose id is ID, or nil: it's closed."
   (seq-find (lambda (question) (equal (plist-get question :id) id)) agent-workspace--questions))
 
-(cl-defun agent-workspace-question-open (project text answers &key issue agent stands short)
+(cl-defun agent-workspace-question-open (project text answers &key issue issues agent stands short)
   "Ask you TEXT, about PROJECT's crew, with ANSWERS.  Return the question.
 ANSWERS: a plist each, :label, :help, and :do, a function that does it.
 It's called with a function to call once done: with nil, or with why it
-isn't, a string.  ISSUE, the id of the issue it's about, and AGENT, the name
-of the agent.  STANDS: called with ISSUE as each fetch has it (an issue
-plist, nil if it's gone), nil once the question no longer holds: it closes.
+isn't, a string.  ISSUE, the id of the issue it's about, or ISSUES, those of
+several, and AGENT, the name of the agent.  STANDS: called with ISSUE as
+each fetch has it (an issue plist, nil if it's gone), nil once the question
+no longer holds: it closes.  Of several issues, one that's moved, or for
+which it no longer holds, is dropped: it closes with the last.
 SHORT: TEXT in two or three words, for where there's no room for it."
-  (let ((question (list :id (format "%x.%d" (truncate (* 1000000 (float-time)))
+  (let* ((issues (or issues (and issue (list issue))))
+         (issue (car issues))
+         (question (list :id (format "%x.%d" (truncate (* 1000000 (float-time)))
                                     (cl-incf agent-workspace--question-count))
-                        :project (agent-workspace--root project) :issue issue :agent agent :text text :short short
+                        :project (agent-workspace--root project) :issue issue :issues issues :agent agent :text text :short short
                         :answers answers :asked (float-time) :stands stands :answering nil :answered nil)))
     ;; Open before its line is drawn: its buttons are.
     (setq agent-workspace--questions (append agent-workspace--questions (list question)))
@@ -129,10 +134,33 @@ answered so."
       (agent-workspace--room-redraw-soon project))))
 
 (defun agent-workspace--questions-moved (project id)
-  "Issue ID of PROJECT moved: the questions about it are closed."
+  "Issue ID of PROJECT moved: the questions about it are closed.
+One about others too is about those alone from now on."
   (dolist (question (agent-workspace-questions project))
-    (when (equal (plist-get question :issue) id)
-      (agent-workspace--question-close question))))
+    (when (member id (plist-get question :issues))
+      (agent-workspace--question-about question (remove id (plist-get question :issues))))))
+
+(defun agent-workspace--question-about (question ids)
+  "QUESTION is about the issues IDS alone, some of its own; none: closed.
+Return IDS."
+  (cond ((not ids) (agent-workspace--question-close question))
+        ((not (equal ids (plist-get question :issues)))
+         (plist-put question :issues ids)
+         (plist-put question :issue (car ids))
+         (agent-workspace--coordinator-changed (plist-get question :project))))
+  ids)
+
+(defun agent-workspace--question-holds (question issues)
+  "Non-nil if QUESTION still holds, by ISSUES, as they're now; else it's closed.
+Of its several issues, those it no longer holds for are dropped."
+  (let ((stands (plist-get question :stands)))
+    (cl-flet ((holds (id) (funcall stands (seq-find (lambda (issue) (equal (plist-get issue :id) id)) issues))))
+      (cond ((not stands))
+            ((plist-get question :issues)
+             (agent-workspace--question-about question (seq-filter #'holds (plist-get question :issues))))
+            ;; About none: STANDS says it by itself.
+            ((holds nil))
+            (t (agent-workspace--question-close question) nil)))))
 
 (defun agent-workspace--questions-fetched-h (project data)
   "PROJECT's issues fetched (DATA): the questions that no longer hold, closed.
@@ -140,11 +168,8 @@ Not by a fetch started before one was asked.  In
 `agent-workspace-issues-fetched-functions'."
   (unless (plist-get data :error)
     (dolist (question (agent-workspace-questions project))
-      (when-let* ((stands (plist-get question :stands))
-                  ((> (or (plist-get data :started) 0) (plist-get question :asked)))
-                  ((not (funcall stands (seq-find (lambda (issue) (equal (plist-get issue :id) (plist-get question :issue)))
-                                                  (plist-get data :issues))))))
-        (agent-workspace--question-close question)))))
+      (when (> (or (plist-get data :started) 0) (plist-get question :asked))
+        (agent-workspace--question-holds question (plist-get data :issues))))))
 
 (defun agent-workspace--questions-changed-h (agent what)
   "AGENT's WHAT changed: out of its crew, the questions about it are closed.

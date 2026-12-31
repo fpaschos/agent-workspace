@@ -17,7 +17,8 @@
 
 (defvar agent-workspace-test-lane--does nil
   "What the coordinator does, stood in for: a plist.
-:steps, :questions, :waiting, as its functions say them; :paused; :unknown.")
+:steps, :to-come, those that wait for theirs, :questions, :waiting, as its
+functions say them; :paused; :unknown.")
 
 (defmacro agent-workspace-test-lane (name &rest body)
   "BODY in a new project NAME, as `agent-workspace-test-minimap'.
@@ -30,6 +31,8 @@ prefix is demo-."
      (agent-workspace-test-minimap ,name
        (cl-letf (((symbol-function 'agent-workspace-steps-going)
                   (lambda (_) (plist-get agent-workspace-test-lane--does :steps)))
+                 ((symbol-function 'agent-workspace-steps-waiting)
+                  (lambda (_) (plist-get agent-workspace-test-lane--does :to-come)))
                  ((symbol-function 'agent-workspace-questions)
                   (lambda (_) (plist-get agent-workspace-test-lane--does :questions)))
                  ((symbol-function 'agent-workspace-coordinator-waiting)
@@ -77,11 +80,11 @@ it goes on to its end."
                     (should (get-text-property at 'agent-workspace-minimap-coordinator lane))))))
       (let ((publish (agent-workspace-test-lane--step "demo-k4cr" "publish" "Lexer"))
             (load (agent-workspace-test-lane--step "demo-7thv" "load" "Parser"))
-            (question '(:issue "demo-k4cr" :short "no outcome" :text "ada holds demo-k4cr. What now?"))
-            (publishes "The coordinator does the step publish of demo-k4cr (Lexer)"))
+            (question '(:issue "demo-k4cr" :issues ("demo-k4cr") :short "no outcome" :text "ada holds demo-k4cr. What now?"))
+            (publishes "k4cr at publish"))
         (lane "▶" "k4cr at publish" nil publishes :steps (list publish))
         (lane "▶" "k4cr at publish, 7thv at load" nil
-              (concat publishes "\nThe coordinator does the step load of demo-7thv (Parser)")
+              (concat publishes "\n7thv at load")
               :steps (list publish load))
         (lane "!" "asks you: k4cr, no outcome" 'warning
               (concat "The coordinator asks you: ada holds demo-k4cr. What now?\n" publishes)
@@ -109,6 +112,56 @@ it goes on to its end."
     (let ((agent-workspace--questions nil))
       (agent-workspace-question-open project "What now?" nil :issue "demo-1" :short "no outcome")
       (should (string-match-p "│ ! +asks you: demo-1, no outcome\\'" (agent-workspace--coordinator-lane project 80))))))
+
+(defun agent-workspace-test-lane--batch (job holds &rest ids)
+  "The steps JOB of issues IDS that one command runs for, each holding HOLDS."
+  (mapcar (lambda (id) (append (list :with (remove id ids) :holds holds) (agent-workspace-test-lane--step id job id))) ids))
+
+(ert-deftest agent-workspace-minimap-coordinator/its-words-that-fit ()
+  "One issue as ever; a batch, how many and where; several steps in turn; more
+than fits its columns, how many of each kind, a batch once.  Never cut for
+several steps that fit so."
+  (agent-workspace-test-lane "fits"
+    (let ((batch (agent-workspace-test-lane--batch "publish" nil "demo-8ma4" "demo-k5pu" "demo-kcmd"))
+          (merge (agent-workspace-test-lane--batch "merge" nil "demo-fyn5"))
+          (other (agent-workspace-test-lane--batch "publish" nil "demo-a1" "demo-a2"))
+          (load (agent-workspace-test-lane--batch "load" nil "demo-7thv")))
+      (pcase-dolist (`(,steps ,room ,words)
+                     `((,merge 40 "fyn5 at merge") (,merge 8 "fyn5 at merge")
+                       (,batch 40 "3 at publish") (,batch nil "3 at publish")
+                       (,(append batch merge) 40 "3 at publish, fyn5 at merge")
+                       (,(append batch merge) 27 "3 at publish, fyn5 at merge")
+                       (,(append batch merge) 26 "publish 1, merge 1")
+                       (,(append batch other merge load) 40 "publish 2, merge 1, load 1")
+                       (,(append batch other merge load) nil "3 at publish, 2 at publish, fyn5 at merge, 7thv at load")))
+        (setq agent-workspace-test-lane--does (list :steps steps))
+        (should (equal (nth 2 (agent-workspace--coordinator-now project room)) words)))
+      ;; As drawn, one lane whatever runs.
+      (setq agent-workspace-test-lane--does (list :steps (append batch other merge load)))
+      (should (string-match-p "│ ▶ +publish 2, merge 1, load 1\\'" (agent-workspace--coordinator-lane project 80)))
+      (should-not (string-search "\n" (agent-workspace--coordinator-lane project 80))))))
+
+(ert-deftest agent-workspace-minimap-coordinator/each-repository-on-hover ()
+  "A line for each repository: the issues that run there with their step, and
+those that wait; a step that holds none has its own.  What it asks you first."
+  (agent-workspace-test-lane "hover"
+    (cl-flet ((hover (&rest does)
+                (setq agent-workspace-test-lane--does does)
+                (split-string (nth 3 (agent-workspace--coordinator-now project 40)) "\n"))
+              (waits (id &rest holds) (list :issue (list :id id) :job "publish" :holds (if (equal holds '(t)) t holds))))
+      (let ((steps (append (agent-workspace-test-lane--batch "publish" '("/dev/agent-workspace/") "demo-8ma4" "demo-k5pu" "demo-kcmd")
+                           (agent-workspace-test-lane--batch "merge" nil "demo-x1")
+                           (agent-workspace-test-lane--batch "load" '("/dev/doom/" "/dev/ui/") "demo-7thv"))))
+        (should (equal (hover :steps steps
+                              :to-come (list (waits "demo-fyn5" "/dev/agent-workspace/") (waits "demo-b2" "/dev/ui/" "/dev/lib/")
+                                             (waits "demo-b3" "/dev/ui/") (waits "demo-b4")))
+                       '("agent-workspace: 8ma4, k5pu, kcmd at publish; fyn5 waits" "x1 at merge" "doom: 7thv at load"
+                         "ui: 7thv at load; b2, b3 wait" "lib: b2 waits" "b4 waits")))
+        (should (equal (hover :steps (agent-workspace-test-lane--batch "any" t "demo-1") :to-come (list (waits "demo-2" t)))
+                       '("every repository: 1 at any; 2 waits")))
+        (should (equal (hover :steps (last steps) :questions '((:issues ("demo-8ma4" "demo-k5pu") :text "What now?")))
+                       '("The coordinator asks you: What now?" "doom: 7thv at load" "ui: 7thv at load")))
+        (should (equal (nth 2 (agent-workspace--coordinator-now project 40)) "asks you: 2 issues, What now?"))))))
 
 ;; ====== ITS CELLS ======
 
@@ -230,7 +283,7 @@ agent's."
             (should (= (string-search "│" lane) (string-search "│" agent))))))
       (let ((lane (agent-workspace--coordinator-lane project 33)))
         (should (string-match-p "·> │ ▶ ?\\'" lane))
-        (should (string-search "publish of demo-k4cr" (get-text-property (string-search "│" lane) 'help-echo lane)))
+        (should (string-search "k4cr at publish" (get-text-property (string-search "│" lane) 'help-echo lane)))
         ;; Its colour, its own.
         (let ((grey (list :foreground (face-foreground 'agent-workspace-coordinator nil t))))
           (should (equal (get-text-property 1 'face lane) grey))

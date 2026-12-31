@@ -559,6 +559,17 @@ One from before it ignores it, with a warning."
     (when-let* ((flow (cdar (car (agent-workspace--flows-parsed dir :project nil)))))
       (equal (plist-get (agent-workspace--flow-job flow "merge") :runs-on) "heavy"))))
 
+(defun agent-workspace-test-flows-batch-p ()
+  "Non-nil if the Agent workflow there reads a command's batch:.
+One from before it ignores it, with a warning."
+  (let ((dir (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "batch-") t)))
+        (run "    run: scripts/publish.sh\n"))
+    (require 'agent-workflow)
+    (write-region (string-replace run (concat run "    batch: 4\n") agent-workspace-test-flows--shipped-file)
+                  nil (expand-file-name "shipped.yml" dir) nil 'silent)
+    (when-let* ((flow (cdar (car (agent-workspace--flows-parsed dir :project nil)))))
+      (eql (plist-get (agent-workspace--flow-job flow "publish") :batch) 4))))
+
 (defconst agent-workspace-test-flows--roles
   '(("builder" :labels ("build") :hands-to ("reviewer")) ("reviewer" :labels ("review"))
     ("tester" :labels ("test")) ("investigator" :labels ("investigation")))

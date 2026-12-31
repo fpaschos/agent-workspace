@@ -162,8 +162,8 @@ and the functions with KEY read or answer that one. Without KEY, it's the latest
 
 | Function | What it does |
 |---|---|
-| `(agent-workspace-steps-going PROJECT)` | The issues whose [merge](working-together.md#a-merge) or [command](working-together.md#a-command) the coordinator does now, the first begun first, nil if none: a plist each, its `:id`, its `:title`, the step's name, `:job`, `:since`, when it began, and `:does`, `merge` or `run`. |
-| `(agent-workspace-steps-waiting PROJECT)` | The issues that wait for the coordinator to do their step, the next first: a plist each, its `:issue`, the step's name, `:job`, `:after`, what it waits for, and `:alone`, non-nil if it runs alone. `:after` is a list of the ids of the issues that [hold its repositories](working-together.md#steps-that-run-at-the-same-time), or come before it for one; `limit`, as many steps run as may; or nil, it starts in a moment. As the app last fetched them; runs nothing. |
+| `(agent-workspace-steps-going PROJECT)` | The issues whose [merge](working-together.md#a-merge) or [command](working-together.md#a-command) the coordinator does now, the first begun first, nil if none: a plist each, its `:id`, its `:title`, the step's name, `:job`, `:since`, when it began, `:does`, `merge` or `run`, `:holds`, the folders of the repositories it holds, or t, every one, and `:with`, the ids of the other issues that [its command runs for](working-together.md#once-for-several-issues), nil if none. |
+| `(agent-workspace-steps-waiting PROJECT)` | The issues that wait for the coordinator to do their step, the next first: a plist each, its `:issue`, the step's name, `:job`, `:after`, what it waits for, `:holds`, the repositories it will hold, as above, and `:alone`, non-nil if it runs alone. `:after` is a list of the ids of the issues that [hold its repositories](working-together.md#steps-that-run-at-the-same-time), or come before it for one; `limit`, as many steps run as may; or nil, it starts in a moment. As the app last fetched them; runs nothing. |
 | `(agent-workspace-dispatch-retries PROJECT)` | The agents the coordinator tries again after a failure, the next first: a plist each, its `:agent`, the `:issue` it holds, or nil, `:at`, when, and `:why`, what failed. |
 | `(agent-workspace-unfinished-reminded PROJECT)` | The agents [reminded](working-together.md#no-outcome-reported) of the issue they still hold, the latest first: a plist each, its `:agent`, `:issue` and `:at`, when. |
 
@@ -179,7 +179,7 @@ run. It's a function of four arguments:
 | COMMAND | The step's command, or a merge's `suite`, as the flow's file has it |
 | LABEL | The label the machine must have |
 | PROJECT | The project's main checkout |
-| VARIABLES | The names of the environment's variables that mean something there too, `("BRANCH" "MAIN_BRANCH")` |
+| VARIABLES | The names of the environment's variables that mean something there too, `("BRANCH" "MAIN_BRANCH")`. A command that runs [for several issues](working-together.md#once-for-several-issues) has `AGENT_WORKSPACE_BATCH` there, not `AGENT_WORKSPACE_ISSUE` and `AGENT_WORKSPACE_BRANCH` |
 
 It returns a command for bash, which is run here in COMMAND's place, in the folder whose files the machine needs, with
 VARIABLES set. A `user-error` says why it can't, and asks you. The command it returns:
@@ -252,10 +252,10 @@ show it elsewhere. They aren't saved: after a restart, those that still hold are
 
 | Function | What it does |
 |---|---|
-| `(agent-workspace-questions PROJECT)` | Its crew's open questions, the oldest first, a plist each: `:id`, a string no other has; `:project`; `:issue`, an issue's id, and `:agent`, an agent's name, those it's about, or nil; `:text`; `:short`, why it asks in a few words (`no outcome`), or nil; `:answers`, a plist each, its `:label` and `:help`; `:asked`, when, a `float-time`. |
+| `(agent-workspace-questions PROJECT)` | Its crew's open questions, the oldest first, a plist each: `:id`, a string no other has; `:project`; `:issue`, an issue's id, and `:agent`, an agent's name, those it's about, or nil; `:issues`, the ids of all the issues it's about, `:issue` the first; `:text`; `:short`, why it asks in a few words (`no outcome`), or nil; `:answers`, a plist each, its `:label` and `:help`; `:asked`, when, a `float-time`. |
 | `(agent-workspace-question ID)` | The open question of that id; nil once it's closed. |
 | `(agent-workspace-question-answer ID LABEL &optional THEN)` | Answers it with its answer LABEL, as you. It's done in the background, then THEN is called with nil, or with why it wasn't done: the question stays open then. A user error if it's closed, or has no such answer. |
-| `(agent-workspace-question-open PROJECT TEXT ANSWERS &key issue agent stands short)` | Asks you TEXT; SHORT, why in a few words, is what [the coordinator's lane](the-app.md#the-coordinators-lane) says of it (nil: TEXT). ANSWERS: a plist each, `:label`, `:help` and `:do`, a function called with one to call once it's done, with nil or why it isn't. STANDS: called with ISSUE as each fetch has it, nil once the question no longer holds: it closes. Returns the question. |
+| `(agent-workspace-question-open PROJECT TEXT ANSWERS &key issue issues agent stands short)` | Asks you TEXT; SHORT, why in a few words, is what [the coordinator's lane](the-app.md#the-coordinators-lane) says of it (nil: TEXT). ANSWERS: a plist each, `:label`, `:help` and `:do`, a function called with one to call once it's done, with nil or why it isn't. STANDS: called with ISSUE as each fetch has it, nil once the question no longer holds: it closes. ISSUES, in ISSUE's place: several, for one question; one that moved, or that it no longer holds for, is dropped, and it closes with the last. Returns the question. |
 
 ```elisp
 ;; Give back every issue the crew asks you about.

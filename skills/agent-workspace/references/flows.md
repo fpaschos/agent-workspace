@@ -139,12 +139,23 @@ jobs:
   one on the issue's branch: a new script is merged before a flow names it. Never run it yourself for an issue at that
   step.
   - Its environment: `AGENT_WORKSPACE_ISSUE` (the id), `AGENT_WORKSPACE_BRANCH` (the issue's branch, empty if it has
-    none), `AGENT_WORKSPACE_PROJECT` (the main checkout) and `AGENT_WORKSPACE_STEP` (the job's name). A branch's name is
-    data: quote it.
+    none), `AGENT_WORKSPACE_BATCH` (below), `AGENT_WORKSPACE_PROJECT` (the main checkout) and `AGENT_WORKSPACE_STEP`
+    (the job's name). A branch's name is data: quote it.
   - Its exit status: 0 is `done`. 1 is `failed`, for what a builder can fix: the issue goes where `failed` leads, with
     the command, its output's end and its log's path in the notes. Any other means that the script broke (no network,
     say): the user is asked, and it's no failure.
   - Write it safe to run twice: after a restart it runs again from its start. It gets no input.
+- **`batch` lets one run of a `run` do several issues**: `batch: 4`, at most 4. For a slow command that issues queue
+  for. An error on a merge, and if it isn't a whole number above 0.
+  - As one starts, later issues that wait at the same step join it: those with a branch in a repository where the first
+    has one too, that need nothing a running step or an earlier waiting issue keeps. It never waits for more.
+  - The script reads `AGENT_WORKSPACE_BATCH`, a line for each issue, `id branch`:
+    `printf '%s\n' "$AGENT_WORKSPACE_BATCH" | while read -r id branch; do ...; done`. With several issues,
+    `AGENT_WORKSPACE_ISSUE` and `AGENT_WORKSPACE_BRANCH` are unset. With one, all three are set.
+  - 0 moves each issue on. 1 returns none of several: the command runs again on each half, halving on, and only an issue
+    that fails alone is returned. Any other status asks the user once, for all of them.
+  - So don't set it on a script that knows one issue alone. Write the script to work on all or none, to leave nothing
+    after status 1 that stops the next run, and to pass over what's done already.
 - **`holds` says which repositories the step works on**, so that steps on different ones run at the same time:
   `holds: [project, lib]`, or one name. `project` is the project's own; another is the folder's name of a repository in
   a role's `repositories`. Any other name is an error in `problems`, and so is one that roles give to different folders.

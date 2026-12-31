@@ -890,13 +890,37 @@ from before them: errors, its flow left out, never a step of nobody's."
      (should (string-prefix-p "flow:shipped: its file has errors"
                               (cdr (agent-workspace--flow-of project '("build" "flow:shipped"))))))))
 
+(ert-deftest agent-workspace-flows/a-command-for-several-issues ()
+  "With Agent workflow itself: a command's batch: read, an error where it's on
+a merge or isn't a whole number above 0.  One from before it warns of it, and
+its command is done for one issue at a time."
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml") (agent-workspace-test-flows-code-steps-p)))
+  (agent-workspace-test-flows--project
+   (cl-flet ((batch (after value)
+               (agent-workspace-test-flows--write
+                project "shipped" (string-replace after (format "%s    batch: %s\n" after value) agent-workspace-test-flows--shipped-file))
+               (agent-workspace-flow-problems project)))
+     (let ((run "    run: scripts/publish.sh\n"))
+       (if (not (agent-workspace-test-flows-batch-p))
+           (progn (should (equal (seq-uniq (mapcar #'car (batch run 4))) '(warning)))
+                  (should (= (agent-workspace--steps-most-issues
+                              (agent-workspace--flow-job (cdar (agent-workspace-flows project)) "publish"))
+                             1)))
+         (should-not (batch run 4))
+         (should (= (agent-workspace--steps-most-issues
+                     (agent-workspace--flow-job (cdar (agent-workspace-flows project)) "publish"))
+                    4))
+         (pcase-dolist (`(,after ,value) `((,run 0) (,run -1) (,run 1.5) (,run many) ("    uses: merge\n" 4)))
+           (should (assq 'error (batch after value)))
+           (should-not (agent-workspace-flows project))))))))
+
 (ert-deftest agent-workspace-flows/asked-for-with-steps-code-does ()
   "Agent workflow is told that such steps are known here; one from before
 them, which has no such key, reads the flows all the same."
   (cl-letf (((symbol-function 'agent-workflow-flows)
-             (cl-function (lambda (directory &key roles code-steps merge-repositories runs-on holds-changed)
-                            (list directory roles code-steps merge-repositories runs-on holds-changed)))))
-    (should (equal (agent-workspace--flows-parsed "/d/" :roles '("builder")) '("/d/" ("builder") t t t t))))
+             (cl-function (lambda (directory &key roles code-steps merge-repositories runs-on holds-changed batch)
+                            (list directory roles code-steps merge-repositories runs-on holds-changed batch)))))
+    (should (equal (agent-workspace--flows-parsed "/d/" :roles '("builder")) '("/d/" ("builder") t t t t t))))
   (cl-letf (((symbol-function 'agent-workflow-flows)
              (cl-function (lambda (directory &key roles) (list directory roles)))))
     (should (equal (agent-workspace--flows-parsed "/d/" :roles '("builder")) '("/d/" ("builder"))))))

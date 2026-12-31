@@ -28,8 +28,8 @@
 ;; the conflicts', and it doesn't scroll with them.  In the same columns as an
 ;; agent's (`agent-workspace--minimap-line'): its avatar, a robot in its own
 ;; grey; a console in the same grey, where an agent's role's icon is, and no
-;; ↻; a cell a minute; │; its state's glyph and what it does, in words.  All
-;; of what it does, issues' titles too, on hover.
+;; ↻; a cell a minute; │; its state's glyph and what it does, in words, those
+;; that fit.  All of what it does on hover, a line for each repository.
 ;;
 ;; ITS WORDS, FROM ITS OWN FUNCTIONS
 ;; Those the flow's pane has "Coordinator now" from
@@ -69,6 +69,7 @@
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace-questions "agent-workspace-coordinator-questions")
 (declare-function agent-workspace-steps-going "agent-workspace-coordinator-steps")
+(declare-function agent-workspace-steps-waiting "agent-workspace-coordinator-steps")
 (defvar agent-workspace-activity-minutes)
 
 ;; ====== ITS MINUTES ======
@@ -132,33 +133,86 @@ minute, the oldest first, nil for none; asked, then run, then gave."
   "QUESTION, one of `agent-workspace-questions', in words: \"k4cr, no outcome\".
 PREFIX, left out of its issue's id."
   (string-join
-   (delq nil (list (and (plist-get question :issue) (agent-workspace--flow-pane-id (plist-get question :issue) prefix))
+   (delq nil (list (pcase (plist-get question :issues)
+                     ('nil nil)
+                     (`(,id) (agent-workspace--flow-pane-id id prefix))
+                     (ids (format "%d issues" (length ids))))
                    (or (plist-get question :short)
                        ;; Its text may be several paragraphs.
                        (string-join (split-string (plist-get question :text)) " "))))
    ", "))
 
-(defun agent-workspace--coordinator-now (project)
+(defun agent-workspace--coordinator-runs (steps)
+  "STEPS, those the coordinator does, by what runs: a list of them each.
+Those that one command runs for are one."
+  (let ((seen nil))
+    (cl-loop for step in steps
+             for with = (plist-get step :with)
+             unless (member (plist-get step :id) seen)
+             collect (cons step (seq-filter (lambda (other) (member (plist-get other :id) with)) steps))
+             and do (setq seen (append with seen)))))
+
+(defun agent-workspace--coordinator-steps-told (steps prefix room)
+  "STEPS, those the coordinator does, in the words that fit ROOM columns.
+\"k4cr at publish\"; \"3 at publish, fyn5 at merge\", 3 issues in one run; or,
+several that don't fit, how many of each: \"publish 2, merge 1\".  PREFIX, left
+out of the ids; ROOM nil: any."
+  (let* ((runs (agent-workspace--coordinator-runs steps))
+         (words (mapconcat (lambda (run)
+                             (format "%s at %s" (if (cdr run) (length run) (agent-workspace--flow-pane-id (plist-get (car run) :id) prefix))
+                                     (plist-get (car run) :job)))
+                           runs ", ")))
+    (if (or (not room) (not (cdr runs)) (<= (string-width words) room)) words
+      (mapconcat (pcase-lambda (`(,job . ,its)) (format "%s %d" job (length its)))
+                 (agent-workspace--flow-coordinator-grouped (lambda (run) (plist-get (car run) :job)) runs) ", "))))
+
+(defun agent-workspace--coordinator-by-repository (steps waits prefix)
+  "What runs, and what waits, in each repository, a line each.
+\"lib: k4cr, 7thv at publish; fyn5 waits\": of STEPS, those the coordinator
+does, and WAITS, those to come, that hold it.  A step that holds none has a
+line of its own.  WAITS as `agent-workspace-steps-waiting' has them; PREFIX,
+left out of the ids."
+  (let ((places nil))
+    (cl-flet ((add (key what id)
+                (unless (assoc key places) (setq places (append places (list (list key)))))
+                (push (cons what (agent-workspace--flow-pane-id id prefix)) (cdr (assoc key places))))
+              (named (dir) (if (eq dir t) "every repository" (file-name-nondirectory (directory-file-name dir))))
+              (ids (those) (mapconcat #'cdr those ", ")))
+      (pcase-dolist ((map :id :job :holds) steps)
+        (dolist (dir (ensure-list (or holds (concat "at " id)))) (add dir job id)))
+      (pcase-dolist ((map :issue :holds) waits)
+        (dolist (dir (ensure-list (or holds "waits"))) (add dir nil (plist-get issue :id))))
+      (mapcar
+       (pcase-lambda (`(,key . ,its))
+         (let* ((its (reverse its))
+                (wait (seq-filter (lambda (one) (null (car one))) its))
+                (told (string-join
+                       (append (mapcar (pcase-lambda (`(,job . ,those)) (format "%s at %s" (ids those) job))
+                                       (agent-workspace--flow-coordinator-grouped #'car (seq-filter #'car its)))
+                               (and wait (list (concat (ids wait) (if (cdr wait) " wait" " waits")))))
+                       "; ")))
+           (if (or (eq key t) (file-name-absolute-p key)) (concat (named key) ": " told) told)))
+       places))))
+
+(defun agent-workspace--coordinator-now (project &optional room)
   "What PROJECT's coordinator does now: (GLYPH FACE WORDS HOVER).
 GLYPH, a key of `agent-workspace-glyphs'; FACE, its and the words'; WORDS,
-\"k4cr at publish\"; HOVER, all of it, a line each."
+\"k4cr at publish\", chosen to fit ROOM columns; HOVER, all of it: what it
+asks you, then a line for each repository."
   (let* ((prefix (plist-get (agent-workspace-issues-data project) :prefix))
          (questions (agent-workspace-questions project))
          (steps (agent-workspace-steps-going project))
          (hover (append
                  (mapcar (lambda (question) (concat "The coordinator asks you: " (plist-get question :text))) questions)
-                 (mapcar (pcase-lambda ((map :job :title))
-                           (format "The coordinator does the step %s of %s" job title))
-                         steps))))
+                 (and steps (agent-workspace--coordinator-by-repository
+                             steps (agent-workspace-steps-waiting project) prefix)))))
     (cl-flet ((now (glyph face words &optional more)
                 (list glyph face words (string-join (or hover (list (concat "The coordinator: " (or more words)))) "\n"))))
       (cond
        (questions
         (now 'hand 'warning (concat "asks you: " (agent-workspace--coordinator-question (car questions) prefix))))
        (steps
-        (now 'working nil (mapconcat (pcase-lambda ((map :id :job))
-                                       (format "%s at %s" (agent-workspace--flow-pane-id id prefix) job))
-                                     steps ", ")))
+        (now 'working nil (agent-workspace--coordinator-steps-told steps prefix room)))
        ((agent-workspace-paused-p project) (now 'pause 'shadow "paused"))
        ((when-let* ((waits (agent-workspace--flow-coordinator-grouped
                             (lambda (wait) (plist-get wait :why)) (agent-workspace-coordinator-waiting project))))
@@ -193,7 +247,7 @@ you, a dot on its avatar (`agent-workspace--coordinator-avatar')."
   "PROJECT's coordinator's line, WIDTH columns, its minutes up to NOW.
 As an agent's (`agent-workspace--minimap-lane'); all it does on hover."
   (pcase-let* ((`(,cells . ,room) (agent-workspace--minimap-cells width))
-               (`(,glyph ,face ,words ,hover) (agent-workspace--coordinator-now project))
+               (`(,glyph ,face ,words ,hover) (agent-workspace--coordinator-now project room))
                (fg (agent-workspace--coordinator-fg)))
     (propertize
      (agent-workspace--minimap-line

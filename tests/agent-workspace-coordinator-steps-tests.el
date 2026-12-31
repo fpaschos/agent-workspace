@@ -60,7 +60,8 @@ it only waits to be merged."
                      '(:id "demo-1" :title "demo-1 (Lexer)" :job "merge")))
       (let ((lane (car (last (agent-workspace-minimap-text project 60)))))
         (should (string-match-p "> │ ▶  demo-1 at merge\\'" lane))
-        (should (equal (get-text-property 0 'help-echo lane) "The coordinator does the step merge of demo-1 (Lexer)")))
+        (should (equal (get-text-property 0 'help-echo lane)
+                       (format "%s: demo-1 at merge" (file-name-nondirectory (directory-file-name project))))))
       (should (equal (seq-take (agent-workspace-test-steps--list project) 5)
                      '("▾ IN PROGRESS (1)" "  > automatic 1" "  ▌☻ t demo-1 Lexer" "" "▾ READY (0)"))))))
 
@@ -742,7 +743,7 @@ the minimap, in the issue list and in the room."
     (let ((lane (car (last (agent-workspace-minimap-text project 80))))
           (list (agent-workspace-test-steps--list project)))
       (should (string-match-p "> │ ▶  demo-1 at lib, demo-2 at other\\'" lane))
-      (should (string-match-p "\\`.* lib of demo-1.*\n.* other of demo-2" (get-text-property 0 'help-echo lane)))
+      (should (equal (get-text-property 0 'help-echo lane) "lib: demo-1 at lib\nother: demo-2 at other"))
       (should (member "  > automatic 2" list))
       (should (= (seq-count (lambda (line) (string-prefix-p "  ▌☻ " line)) list) 2)))
     (should (agent-workspace-test-steps--said "running scripts/publish.sh, for demo-1"))
@@ -1315,7 +1316,7 @@ the issue; its machine's failure asks, no failure counted; 0 is done."
       (should (equal (agent-workspace-test-steps--now "demo-1") '("in_progress" "coordinator" ("flow:ship" "step:publish")))))
     (should (equal (car agent-workspace-test-steps--there)
                    (list "scripts/publish.sh" "heavy" project
-                         '("AGENT_WORKSPACE_ISSUE" "AGENT_WORKSPACE_BRANCH" "AGENT_WORKSPACE_STEP"))))
+                         '("AGENT_WORKSPACE_ISSUE" "AGENT_WORKSPACE_BRANCH" "AGENT_WORKSPACE_BATCH" "AGENT_WORKSPACE_STEP"))))
     (should (agent-workspace-test-steps--said "running scripts/publish.sh on heavy, for demo-1"))
     (should-not (seq-some (lambda (entry) (equal (plist-get entry :state) "failed")) agent-workspace-test-steps--logged))
     (setq agent-workspace-runs-on-function (agent-workspace-test-steps--there "echo $AGENT_WORKSPACE_ISSUE $PWD; exit 1"))

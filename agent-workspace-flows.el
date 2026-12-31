@@ -146,11 +146,11 @@ entry file is loaded for that."
 (defun agent-workspace--flows-parsed (directory &rest options)
   "DIRECTORY's flows as `agent-workflow-flows' gives them, with OPTIONS.
 OPTIONS: its keys.  The steps that code does too, a merge's other
-repositories, the machine a step runs on and the repositories that an issue
-changed, this version knowing them.
+repositories, the machine a step runs on, the repositories that an issue
+changed and a command run for several, this version knowing them.
 An Agent workflow from before them doesn't know those keys: they're let
 through, and the steps are errors, as keys a flow doesn't take."
-  (apply #'agent-workflow-flows directory :code-steps t :merge-repositories t :runs-on t :holds-changed t
+  (apply #'agent-workflow-flows directory :code-steps t :merge-repositories t :runs-on t :holds-changed t :batch t
          :allow-other-keys t options))
 
 (defun agent-workspace--flow-job-line (file job &optional key)

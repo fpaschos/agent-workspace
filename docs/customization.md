@@ -84,8 +84,9 @@ command](working-together.md#a-command) by itself, once a flow of the project ha
   does a `run` step's command.
 - Neither is stopped by itself, however long it takes: you're asked, as the option below says. Agent workflow's
   `agent-workflow-script-timeout` doesn't apply to a `suite` here.
-- A command gets `AGENT_WORKSPACE_ISSUE`, `AGENT_WORKSPACE_BRANCH`, `AGENT_WORKSPACE_PROJECT` and `AGENT_WORKSPACE_STEP`
-  in its environment. Exit status 0 is `done`, 1 is `failed`, and any other asks you.
+- A command gets `AGENT_WORKSPACE_ISSUE`, `AGENT_WORKSPACE_BRANCH`, `AGENT_WORKSPACE_BATCH`, `AGENT_WORKSPACE_PROJECT`
+  and `AGENT_WORKSPACE_STEP` in its environment. Exit status 0 is `done`, 1 is `failed`, and any other asks you.
+- A command whose step has a `batch` may run [once for several issues](working-together.md#once-for-several-issues).
 - A step whose `runs-on` names a label has its commands run on [another
   machine](working-together.md#on-another-machine), which needs Agent workspace remote.
 - Two failures of the step return an issue to the step its `failed` leads to. At the third, you're asked.
@@ -95,7 +96,7 @@ To have you or an agent do it, give the step a role in place of `uses: merge` or
 
 | Option | Default | What it does |
 |---|---|---|
-| `agent-workspace-steps-at-once` | `2` | How many merges and commands run at once in a project, at most. Only those that [hold different repositories](working-together.md#steps-that-run-at-the-same-time) do. 1: one at a time. A project's `crew.json` may say its own, `steps_at_once`, which wins ([The coordinator's options](agents.md#the-coordinators-options)). The limit of the test suites that agents run is another, [`agent-workspace-scaling-max-test-suites`](#scaling). |
+| `agent-workspace-steps-at-once` | `2` | How many merges and commands run at once in a project, at most: a command that runs for several issues is one. Only those that [hold different repositories](working-together.md#steps-that-run-at-the-same-time) do. 1: one at a time. A project's `crew.json` may say its own, `steps_at_once`, which wins ([The coordinator's options](agents.md#the-coordinators-options)). The limit of the test suites that agents run is another, [`agent-workspace-scaling-max-test-suites`](#scaling). |
 | `agent-workspace-step-limit` | `60` | Minutes a merge or a command runs before you're asked whether to keep waiting or [stop it](working-together.md#a-step-that-takes-too-long). Keep waiting, and you're asked again after as many. Set it well above what your whole test suite takes. nil: you aren't asked. |
 
 ## Loops

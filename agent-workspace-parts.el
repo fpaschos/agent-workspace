@@ -86,6 +86,7 @@
   (require 'agent-workspace-request-finish)
   (require 'agent-workspace-request-take)
   (require 'agent-workspace-flow-move)
+  (require 'agent-workspace-coordinator-batches)
   (require 'agent-workspace-coordinator-steps)
   (require 'agent-workspace-stalls)
   (require 'agent-workspace-pulse)
