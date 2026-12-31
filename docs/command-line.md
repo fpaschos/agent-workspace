@@ -136,6 +136,9 @@ out, one is made for it from `agent-workspace-names`. TEXT, if given, is its fir
 
 Emacs makes the worktree in the background, and the command waits: it prints its reply once it's made, or why it wasn't.
 
+It leaves your view of the app as it is: the agent selected, the open pane and your cursor stay, and the new agent comes
+as a bar on the stage. One you make in the app, with `c`, is selected.
+
 It's refused for a role that isn't one of the project's, or that's at its `max` (if its file sets one), and for a
 name the crew has. If its worktree can't be made, nothing is made. If its session doesn't start, it's made, and stuck:
 `"state": "stuck"`. `branch` is null when none is checked out.
@@ -191,9 +194,9 @@ crew works by aren't offered: `M-x agent-workspace-add-flow` adds one.
  "failed": [{"role": "reviewer", "error": "..."}]}
 ```
 
-As for [`new`](#new), the reply comes once every worktree is made. `failed` is there only when an agent couldn't be made
-(its worktree). An unknown crew is refused, naming the crews there are: `No crew fast: small, full, extended`. A crew
-file left out for a mistake is refused, saying which.
+As for [`new`](#new), your view of the app stays as it is, and the reply comes once every worktree is made. `failed` is
+there only when an agent couldn't be made (its worktree). An unknown crew is refused, naming the crews there are: `No
+crew fast: small, full, extended`. A crew file left out for a mistake is refused, saying which.
 
 ## crew-save
 

@@ -1409,14 +1409,15 @@ it leaves taken as laid out, neither laid out again nor counted by
 (defun agent-workspace--changed-h (agent what)
   "AGENT's WHAT changed:
 its app drawn again, or laid out again (a new agent selected, but one
-another agent made for one job, or scaling: you didn't ask for it; one
-gone, its session new in its open pane); not for what it did (the
-minimap's).  While a session starts: once it's over
+another agent made for one job, or scaling, or the command: you didn't
+make it in the app; one gone, its session new in its open pane); not for
+what it did (the minimap's).  While a session starts: once it's over
 \(`agent-workspace--drawn-once').  In `agent-workspace-change-functions'."
   (when-let* (((not (eq what 'activity)))
               (app (agent-workspace--app (agent-workspace-agent-project agent))))
     (pcase what
-      ((and 'created (guard (not (or (agent-workspace-once-maker-name agent)
+      ((and 'created (guard (not (or agent-workspace--create-unseen
+                                    (agent-workspace-once-maker-name agent)
                                     (agent-workspace-scaled-p agent)))))
        (agent-workspace--set-selected app agent)
        (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions (agent-workspace--app-project app)))

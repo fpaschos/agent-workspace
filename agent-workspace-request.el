@@ -298,25 +298,26 @@ plist, once its session started, or it couldn't be made.  Return `later'."
            (user-error "new: Which role? --role ROLE, or --worker")))
     (when (and once (not (and (stringp prompt) (not (string-empty-p (string-trim prompt))))))
       (user-error "%s" "new: --once needs --prompt TEXT: the one job it's made for"))
-    (agent-workspace-create
-     :project project :role role :worker worker
-     :name (if (and (stringp name) (not (string-empty-p name)))
-               name
-             (agent-workspace-pool-name project (or role "worker")))
-     :prompt (and (stringp prompt) (not (string-empty-p prompt)) prompt)
-     :once once
-     :maker (and once maker)
-     :then (lambda (agent why)
-             (if why
-                 (funcall answer
-                          (list :ok :false
-                                :error (if (eq why 'left)
-                                           (format "%s left the crew before it was made"
-                                                   (agent-workspace-agent-name agent))
-                                         why)))
-               ;; Its session starts right after this: how it did said too.
-               (run-at-time 0 nil (lambda ()
-                                    (funcall answer (append (list :ok t) (agent-workspace--request-agent agent))))))))
+    (let ((agent-workspace--create-unseen t))
+      (agent-workspace-create
+       :project project :role role :worker worker
+       :name (if (and (stringp name) (not (string-empty-p name)))
+                 name
+               (agent-workspace-pool-name project (or role "worker")))
+       :prompt (and (stringp prompt) (not (string-empty-p prompt)) prompt)
+       :once once
+       :maker (and once maker)
+       :then (lambda (agent why)
+               (if why
+                   (funcall answer
+                            (list :ok :false
+                                  :error (if (eq why 'left)
+                                             (format "%s left the crew before it was made"
+                                                     (agent-workspace-agent-name agent))
+                                           why)))
+                 ;; Its session starts right after this: how it did said too.
+                 (run-at-time 0 nil (lambda ()
+                                      (funcall answer (append (list :ok t) (agent-workspace--request-agent agent)))))))))
     'later))
 
 (defun agent-workspace--request-done (payload)
@@ -361,19 +362,20 @@ reply, a plist, once the last is, or not.  Return `later'."
       (agent-workspace--once-refuse-maker asker))
     (unless (and (stringp name) (not (string-empty-p name)))
       (user-error "crew: Which one? crew NAME"))
-    (agent-workspace-crew-make
-     project name
-     (pcase-lambda (`(,made ,failed ,_))
-       ;; The last one's session starts right after this.
-       (run-at-time
-        0 nil
-        (lambda ()
-          (funcall answer
-                   (append (list :ok t :made (vconcat (mapcar #'agent-workspace--request-agent made)))
-                           (and failed
-                                (list :failed (vconcat (mapcar (lambda (failure)
-                                                                 (list :role (car failure) :error (cdr failure)))
-                                                               failed))))))))))
+    (let ((agent-workspace--create-unseen t))
+      (agent-workspace-crew-make
+       project name
+       (pcase-lambda (`(,made ,failed ,_))
+         ;; The last one's session starts right after this.
+         (run-at-time
+          0 nil
+          (lambda ()
+            (funcall answer
+                     (append (list :ok t :made (vconcat (mapcar #'agent-workspace--request-agent made)))
+                             (and failed
+                                  (list :failed (vconcat (mapcar (lambda (failure)
+                                                                   (list :role (car failure) :error (cdr failure)))
+                                                                 failed)))))))))))
     'later))
 
 (defun agent-workspace--request-crew-save (directory payload)

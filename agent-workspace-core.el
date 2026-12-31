@@ -1622,6 +1622,11 @@ it: bd isn't asked again, Emacs waiting, for its labels and its flow.")
 (defvar agent-workspace--start-now nil
   "Non-nil: a session starts now, bd waited for: a message goes to it next.")
 
+(defvar agent-workspace--create-unseen nil
+  "Non-nil while a request from outside the app makes agents.
+The command's new and crew: you may be writing in another's pane, so the
+app selects none of them (`agent-workspace--changed-h').")
+
 (defun agent-workspace--create-check-worker (role model mode kind issue once)
   "A user error if a worker can't be made with ROLE, MODEL, MODE, KIND or ISSUE.
 Nor for ONCE, one job.  Each comes with an issue's role, or needs one."
