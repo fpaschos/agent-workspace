@@ -603,12 +603,11 @@ on hover what each repository has, and what waits for it."
     (agent-workspace-test-batches--begun project 2)
     (should (equal (mapcar (lambda (step) (list (plist-get step :id) (plist-get step :with))) (agent-workspace-steps-going project))
                    '(("demo-1" ("demo-2" "demo-3")) ("demo-2" ("demo-1" "demo-3")) ("demo-3" ("demo-1" "demo-2")) ("demo-5" nil))))
-    (should (equal (mapcar (lambda (row) (list (plist-get row :what) (plist-get row :issues) (plist-get row :why)))
-                           (seq-take (agent-workspace--flow-coordinator-rows project (float-time) "demo-") 4))
-                   '(("running" ("demo-1") "at publish, for <1m, with 2, 3")
-                     ("running" ("demo-2") "at publish, for <1m, with 1, 3")
-                     ("running" ("demo-3") "at publish, for <1m, with 1, 2")
-                     ("running" ("demo-5") "at own, for <1m"))))
+    ;; What runs, a batch once.
+    (should (equal (mapcar (lambda (run) (mapcar (lambda (key) (plist-get run key)) '(:job :does :issues :now :failed :halves :again)))
+                           (agent-workspace-steps-runs project))
+                   '(("publish" run ("demo-1" "demo-2" "demo-3") ("demo-1" "demo-2" "demo-3") nil nil nil)
+                     ("own" run ("demo-5") ("demo-5") nil nil nil))))
     (let ((list (agent-workspace-test-steps--list project)))
       (should (member "  > automatic 4" list))
       (should (seq-some (lambda (line) (string-match-p "demo-1 Publish .*with demo-2 demo-3" line)) list))
@@ -621,6 +620,50 @@ on hover what each repository has, and what waits for it."
         (should (equal hover (format "lib: 1, 2, 3 at publish; 4 waits\n%s: 5 at own"
                                      (file-name-nondirectory (directory-file-name project)))))))
     (agent-workspace-test-batches--end project)))
+
+(ert-deftest agent-workspace-coordinator-batches/a-split-kept-until-its-last-half ()
+  "A batch that failed says of how many issues, and the halves still to run,
+until its last half is over, a half that fails in its turn too."
+  (agent-workspace-test-batches
+    (agent-workspace-test-steps--at-each "publish" "publish" "publish" "publish")
+    (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "lib") '("demo-3" "lib") '("demo-4" "lib"))
+    (write-region "" nil "bad-demo-1" nil 'silent)
+    (let ((seen nil) (changed 0)
+          (go (symbol-function 'agent-workspace--steps-run-go))
+          (tell (symbol-function 'agent-workspace--coordinator-changed)))
+      (cl-letf (((symbol-function 'agent-workspace--steps-run-go)
+                 (lambda (run &rest args)
+                   (let ((its (car (agent-workspace-steps-runs project))))
+                     (push (mapcar (lambda (key) (plist-get its key)) '(:now :failed :halves)) seen))
+                   (apply go run args)))
+                ((symbol-function 'agent-workspace--coordinator-changed)
+                 (lambda (project) (cl-incf changed) (funcall tell project))))
+        (agent-workspace-test-steps--look project))
+      (should (equal (reverse seen)
+                     '((("demo-1" "demo-2" "demo-3" "demo-4") nil nil)
+                       (("demo-1" "demo-2") 4 (("demo-3" "demo-4")))
+                       (("demo-1") 4 (("demo-2") ("demo-3" "demo-4")))
+                       (("demo-2") 4 (("demo-3" "demo-4")))
+                       (("demo-3" "demo-4") 4 nil))))
+      (should (> changed 4)))
+    (should-not (agent-workspace-steps-runs project))
+    (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2" "demo-3" "demo-4") "open closed closed closed"))))
+
+(ert-deftest agent-workspace-coordinator-batches/its-failure-over-before-it-is ()
+  "Its last half over, the failure isn't said any more, though an issue of it
+is being moved on, or another runs again after them."
+  (let* ((work (lambda (id) (list :project "/p/" :id id :job "merge" :since 1.0 :does 'merge)))
+         (works (mapcar work '("a" "b" "c")))
+         (batch (list :project "/p/" :works works :halves (list (list (nth 1 works)) (list (nth 2 works)))
+                      :failed (seq-take works 2) :holds '("/p/")))
+         (now (lambda () (mapcar (lambda (key) (plist-get (agent-workspace--batch-going batch) key))
+                                 '(:issues :now :failed :halves :again)))))
+    (cl-letf (((symbol-function 'agent-workspace--steps-get) (lambda (_ key) (and (eq key :works) works))))
+      (should (equal (funcall now) '(("a" "b" "c") ("b") 2 nil ("c"))))
+      (plist-put batch :halves (cdr (plist-get batch :halves)))
+      (should (equal (funcall now) '(("a" "b" "c") ("c") nil nil nil)))
+      (plist-put batch :halves nil)
+      (should (equal (funcall now) '(("a" "b" "c") ("a" "b" "c") nil nil nil))))))
 
 (ert-deftest agent-workspace-coordinator-batches/its-row-s-others ()
   "The others in an issue's row: two at most, then how many more."

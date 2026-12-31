@@ -43,7 +43,8 @@
 ;; returned by itself.  They share a plist, their :batch, which is what runs:
 ;; :project; :works, all of them, in the queue's order; :halves, the works
 ;; whose outcome isn't known yet, a list for each run still to come, the one
-;; that goes first; :gathering, non-nil until each is claimed or has left; and
+;; that goes first; :failed, the works of its run that failed, the first of
+;; those halved; :gathering, non-nil until each is claimed or has left; and
 ;; what a work alone has of its step: :holds and :reads, what all of them hold
 ;; and read, kept until the last is over, :job, :since, :does, :spec, :loads,
 ;; :stop, :timer, :question and :stopped.  So the functions of a step that runs
@@ -72,6 +73,7 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--bd-issue "agent-workspace-issues")
+(declare-function agent-workspace--coordinator-changed "agent-workspace-minimap-coordinator")
 (declare-function agent-workspace--issue "agent-workspace-issues")
 (declare-function agent-workspace--issues-redraw "agent-workspace-issues")
 (declare-function agent-workspace--steps-at "agent-workspace-coordinator-steps")
@@ -127,6 +129,23 @@ Those whose step hasn't begun yet left out."
   (when-let* ((batch (plist-get work :batch)))
     (agent-workspace--batch-ids (seq-filter (lambda (other) (plist-get other :since))
                                             (remq work (agent-workspace--batch-on batch))))))
+
+(defun agent-workspace--batch-going (run)
+  "RUN as `agent-workspace-steps-runs' gives it, or nil: it hasn't begun."
+  (when-let* ((on (seq-filter (lambda (work) (plist-get work :since)) (agent-workspace--batch-on run))))
+    (let* ((known (agent-workspace--batch-works run))
+           ;; None of the halves left, its last issues are being moved on.
+           (now (or (seq-intersection (agent-workspace--batch-now run) on #'eq) on))
+           (failed (plist-get run :failed))
+           (to-come (seq-keep (lambda (half) (seq-filter #'agent-workspace--steps-on-p half)) (cdr (plist-get run :halves))))
+           (halves (seq-filter (lambda (half) (memq (car half) failed)) to-come)))
+      (append (cl-loop for key in '(:job :since :does) append (list key (plist-get (car on) key)))
+              (list :holds (plist-get run :holds)
+                    :issues (agent-workspace--batch-ids on)
+                    :now (agent-workspace--batch-ids now)
+                    :failed (and (seq-intersection failed known #'eq) (length failed))
+                    :halves (mapcar #'agent-workspace--batch-ids halves)
+                    :again (agent-workspace--batch-ids (apply #'append (seq-difference to-come halves #'eq))))))))
 
 (defun agent-workspace--batch-told (ids)
   "IDS in words: \"demo-1\", \"demo-1, demo-2 and demo-3\"."
@@ -187,6 +206,10 @@ come."
                (first (take half works))
                (second (nthcdr half works)))
     (plist-put batch :halves (cl-list* first second (cdr halves)))
+    ;; A half that fails in its turn is of the same failure.
+    (unless (memq (car works) (plist-get batch :failed))
+      (plist-put batch :failed works))
+    (agent-workspace--coordinator-changed project)
     ;; In the room alone: in the log their step goes on, and hasn't failed.
     (agent-workspace-room-post
      project :kind 'issue :agent agent-workspace-coordinator-name :issue-id (plist-get (car works) :id)
@@ -200,7 +223,8 @@ come."
   "The outcome of those that RUN's command was for is known: the next half.
 Nothing for a work alone."
   (when (plist-member run :works)
-    (plist-put run :halves (cdr (plist-get run :halves)))))
+    (plist-put run :halves (cdr (plist-get run :halves)))
+    (agent-workspace--coordinator-changed (plist-get run :project))))
 
 (defun agent-workspace--batch-next (run what go)
   "RUN's step done again, for the next half of its batch, if there's one.

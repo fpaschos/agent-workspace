@@ -346,6 +346,19 @@ in the same run, nil for none.  nil if it does none."
            collect (append (cl-loop for key in '(:id :title :job :since :does :holds) append (list key (plist-get work key)))
                            (list :with (agent-workspace--batch-with work)))))
 
+(defun agent-workspace-steps-runs (project)
+  "What the coordinator runs now in PROJECT, the first begun first.
+A plist each, one for a batch whatever its issues: :job, the step's name,
+:since and :does, as `agent-workspace-steps-going' has them; :holds, the
+repositories it holds, true folders, or t, all there are; :issues, the ids
+of all its issues not moved on yet, and :now, of those that its command
+runs for now.  After a run for several failed, until what it was for is
+over: :failed, how many issues that was, and :halves, the ids of each half
+of them still to run after this one, a list each, the next first.  :again,
+the ids of those tried again after the others, as they may conflict with one
+of them.  nil if it runs nothing.  Runs nothing."
+  (seq-keep #'agent-workspace--batch-going (agent-workspace--batch-runs project)))
+
 (defun agent-workspace-steps-waiting (project)
   "PROJECT's issues that wait for the coordinator to do their step.
 A plist each: :issue, its step's name, :job, and :after, what it waits for:
