@@ -148,7 +148,8 @@ its THEN was called with, once it's no longer being made, nor removed."
   "Its worktree a second to make: Emacs waits for none of it, the agent in
 the crew, waking, its line saying what it waits for once it's long; then
 its session starts and it gets its first message.  Another of its name is
-refused meanwhile; so are an issue, a message, a new name and a new role."
+refused meanwhile; so are an issue, a new name and a new role.  A message is
+kept, and sent after its first one."
   (agent-workspace-test-session--with-crew "background"
     (agent-workspace-test-with-slow-git 1
       (pcase-let* ((agent-workspace--giving-slow 0.2)
@@ -159,7 +160,7 @@ refused meanwhile; so are an issue, a message, a new name and a new role."
           (should (equal (refused #'agent-workspace-create :role "builder" :name "ada" :then #'ignore)
                          (format-message "There's an agent named ada already")))
           (should (equal (refused #'agent-workspace-give-issue ada "demo-1" "it") "ada is waking up"))
-          (should (equal (refused #'agent-workspace-send ada "you" :submit t) "ada is waking up"))
+          (should (eq (agent-workspace-send ada "you" :submit t) 'sent))
           (dolist (change (list (list #'agent-workspace-rename ada "zoe") (list #'agent-workspace-set-role ada "tester")))
             (should (equal (apply #'refused change) (format-message "ada's worktree is being made: try again in a moment")))))
         (should (agent-workspace-test-session--wait
@@ -168,7 +169,7 @@ refused meanwhile; so are an issue, a message, a new name and a new role."
         (should (= (waited "worktree add") 0))
         (should (= (asked "worktree add") 1))
         (should (agent-workspace-test-session--wait
-                 (lambda () (equal (agent-workspace-test-session--prompts "ada") '("hi")))))
+                 (lambda () (equal (agent-workspace-test-session--prompts "ada") '("hi" "you")))))
         (should (equal (agent-workspace-agent-worktree ada)
                        (expand-file-name ".agent-shell/worktrees/ada/" project)))
         (should (equal (agent-workspace-test-session--worktrees project) '("ada")))

@@ -78,7 +78,8 @@ fixed agent waits for you, and a worker is given an issue if its [loop](working-
   Several, a crew's, are made one after another.
   - Made for an issue (`c` on one), the issue is claimed for it first: its line says `waking up: waiting for bd` when
     that's slow. If another agent has the issue, the agent goes again, saying so.
-  - Until then, giving it an issue, writing to it, renaming it and changing its role are refused, saying why.
+  - Until then, giving it an issue, renaming it and changing its role are refused, saying why. What you write to it is
+    kept, and sent once its session is there.
   - Put to sleep or killed, it stays so, its worktree there once it's made. Killed, it gives back the issue it was made
     for: woken again, it starts without it.
   - Forgotten, it leaves at once, giving the issue back, and its worktree goes once it's made. If that worktree then
@@ -246,7 +247,24 @@ Each agent has its own session, permission mode, worktree, colour and name.
 | asleep | you stopped it; it stays in the crew |
 | gone home | killed, or its process ended; with ": the connection to buildbox was lost", why it ended, if its [machine](roles.md#on-another-machine) says |
 
-A state follows its session's events: it's never polled, but for what a waiting agent waits on. It's always shown by
+### A start that hangs
+
+An agent doesn't stay waking up for good:
+
+- **Its start is cut short** (`C-g` as it starts, say), or nothing comes of it for 3 minutes (it waits on a question
+  nobody answers, or its program says nothing): it's started again by itself. The Activity panel says so: `its start was
+  cut short: starting it again (try 2 of 3)`.
+- **After 3 starts** it's stuck, saying why. Reset it (`r`) to try 3 more.
+- **A slow start is left alone:** each step it makes counts, and the 3 minutes start again.
+- **What you write to it meanwhile** is kept, and sent once its session is there. If that never comes (it's stuck, or you
+  put it to sleep), the Activity panel says what it didn't get.
+- **agent-shell's question** whether to restore the sessions it saved isn't asked as an agent starts, as nobody may be
+  there to answer. The sessions of your own shells from before Emacs restarted: restore them first, with
+  `M-x agent-shell-restore-all-sessions`. An agent's start replaces what was saved.
+
+### How a state changes
+
+A state follows its session's events: it's never polled, but for what a waiting agent waits on and a start that hangs. It's always shown by
 its glyph and words, never by colour alone.
 
 - A command or a monitor an agent left running in the background can wake it after its turn, with no prompt of yours.
