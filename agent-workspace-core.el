@@ -77,7 +77,6 @@
 (declare-function agent-workspace--branch-sync "agent-workspace-worktree")
 (declare-function agent-workspace--start "agent-workspace-session")
 (declare-function agent-workspace--start-asked-p "agent-workspace-session")
-(declare-function agent-workspace--start-asked-then "agent-workspace-session")
 (declare-function agent-workspace--once-started-run "agent-workspace-session")
 (declare-function agent-workspace--start-tries-forget "agent-workspace-start")
 (declare-function agent-workspace--stop "agent-workspace-session")
@@ -907,8 +906,9 @@ ON a string: what it waits for, \"waiting for bd\" by default."
 ;; without a worktree nor a session; one made for an issue has it claimed
 ;; first, and its branch opened after.
 ;; Meanwhile: sent something, it gets it once its session is there; given an
-;; issue, renamed, its role changed: refused, saying why.  Put to sleep or killed: so at once, its worktree
-;; there once made, no session started; woken again, its session starts then.
+;; issue, renamed, its role changed: refused, saying why.  Put to sleep or
+;; killed: so at once, its worktree there once made, no session started; woken
+;; again, its session starts then.
 ;; Forgotten: out of the crew at once, its worktree gone once it's made (git
 ;; stopped midway would leave half of one), unless it holds work nobody was
 ;; shown: one it had before, moved, isn't seen until then.
@@ -1911,7 +1911,21 @@ else :no.")
 (defvar agent-workspace--starting-then nil
   "While an agent's session starts: (AGENT . THEN), or nil.
 THEN, called with it once it started, though its start is cut short and
-tried again (`agent-workspace--start-wait').")
+tried again, or another start takes its place (`agent-workspace--start-wait',
+`agent-workspace--start-hold').")
+
+(defun agent-workspace--starting-then-of (agent)
+  "What's called with AGENT once the start going on has started it, or nil."
+  (and (eq (car agent-workspace--starting-then) agent)
+       (cdr agent-workspace--starting-then)))
+
+(defun agent-workspace--once-only (function)
+  "FUNCTION, called the first time only, though several starts are given it."
+  (let ((called nil))
+    (lambda (&rest args)
+      (unless called
+        (setq called t)
+        (apply function args)))))
 
 (defun agent-workspace--start-then (agent then &optional follows)
   "AGENT's session started, then THEN (a function of AGENT, or nil)
@@ -1921,14 +1935,13 @@ are made together
 \(`agent-workspace--together').  Its session's buffer, if it started now."
   (if (listp agent-workspace--starts-put-off)
       (push (list agent then follows) agent-workspace--starts-put-off)
-    (let ((started (let ((agent-workspace--issue-prompt-follows follows)
-                         (agent-workspace--starting-then (and then (cons agent then))))
-                     (agent-workspace--start agent))))
-      (when then
-        (if started
-            (funcall then agent)
-          ;; Put off, bd asked first: once it has.
-          (agent-workspace--start-asked-then agent then)))
+    (let* ((then (and then (agent-workspace--once-only then)))
+           (started (let ((agent-workspace--issue-prompt-follows follows)
+                          (agent-workspace--starting-then (and then (cons agent then))))
+                      (agent-workspace--start agent))))
+      ;; Not started yet, bd asked first, say: kept with its start till then.
+      (when (and then started)
+        (funcall then agent))
       started)))
 
 (defun agent-workspace--together (function)
@@ -1998,7 +2011,8 @@ started again, fresh: 10m idle).  Its session's buffer, or nil if it
 didn't start: AGENT stuck, saying why; or `waking', bd asked first, in the
 background, where the issue it holds is in its flow, or its place on another
 machine prepared (its role's runs-on).  THEN, a function, is
-called with AGENT once its session started, now or then."
+called with AGENT once its session started, now or then; started again
+with another before that, that one alone is, once.  Without one, THEN still."
   (unless (agent-workspace-live-p agent)
     (agent-workspace--check-room (agent-workspace-agent-project agent) (agent-workspace-agent-role agent)))
   ;; Asked for: as many tries as a first start.

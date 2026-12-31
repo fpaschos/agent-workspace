@@ -52,7 +52,7 @@ as it is.  `started': how many there were.  A start's looks are short."
 
 (defun agent-workspace-test-start--state (agent state)
   "Wait for AGENT to be in STATE."
-  (should (agent-workspace-test-dispatch--wait (lambda () (eq (agent-workspace-agent-state agent) state)))))
+  (should (agent-workspace-test-dispatch--wait (lambda () (eq (agent-workspace-agent-state agent) state)) 20)))
 
 (defun agent-workspace-test-start--got (text)
   "How many times ada was sent TEXT."
@@ -196,6 +196,64 @@ that waited, over at last, leaves it alone, and its own session goes."
       (should (equal (agent-shell-buffers) (list reset)))
       (should (eq (agent-workspace-agent-buffer ada) reset))
       (should (= (agent-workspace-test-start--got "hello") 1)))))
+
+;; An agent's first prompt, or its issue's, is what its start calls once it's
+;; there (`agent-workspace--create-start').
+(ert-deftest agent-workspace-start/started-again-its-first-prompt-kept ()
+  "Reset while its start waits: what that start was to call once it's there is
+called by the one that took its place, once, though it's reset again after."
+  (agent-workspace-test-start "start-then"
+      (list (lambda (go) (agent-workspace-test-start--pump 0.8) (funcall go)) nil)
+    (let ((agent-workspace--start-ticks 100)
+          (then 0)
+          (before nil))
+      (run-at-time 0.1 nil (lambda () (agent-workspace-restart ada)))
+      (run-at-time 0.5 nil (lambda ()
+                             (setq before then)
+                             (agent-workspace-restart ada)))
+      (should-not (agent-workspace-restart ada nil (lambda (agent)
+                                                     (cl-incf then)
+                                                     (agent-workspace-send agent "first" :submit t))))
+      (agent-workspace-test-start--pump 0.3)
+      (should (= started 3))
+      (should (equal before 1))
+      (should (= then 1))
+      (should (= (length (agent-shell-buffers)) 1)))))
+
+(ert-deftest agent-workspace-start/started-again-with-another-to-call ()
+  "Started again with something else to call, while its start waits, and cut:
+that's called, once, not the first's, though the first ends in between."
+  (agent-workspace-test-start "start-thens"
+      (list (lambda (go) (agent-workspace-test-start--pump 0.3) (funcall go)) (lambda (_go) (throw 'out nil)) nil)
+    (let ((agent-workspace--start-ticks 100)
+          (agent-workspace--start-again-after 0.6)
+          (called nil))
+      (run-at-time 0.1 nil (lambda ()
+                             (catch 'out (agent-workspace-restart ada nil (lambda (_) (push 'second called))))))
+      (should-not (agent-workspace-restart ada nil (lambda (_) (push 'first called))))
+      (should-not called)
+      (agent-workspace-test-start--state ada 'desk)
+      (should (= started 3))
+      (should (equal called '(second))))))
+
+(ert-deftest agent-workspace-start/given-an-issue-reset-while-it-waits ()
+  "Given an issue, its fresh session's start waits, and it's reset: the issue
+stays its, sent once to the session it has."
+  (agent-workspace-test-start "start-given"
+      (list (lambda (go) (agent-workspace-test-start--pump 0.5) (funcall go)) nil)
+    (let ((agent-workspace--start-ticks 100)
+          (id (agent-workspace-test-dispatch--issue project "the lexer" "build" 1)))
+      (agent-workspace-send ada "hello" :submit t)
+      (agent-workspace-test-start--state ada 'done)
+      (setf (agent-workspace-agent-issue ada) id)
+      (run-at-time 0.2 nil (lambda () (agent-workspace-restart ada)))
+      (agent-workspace--give-start ada id "the lexer" t)
+      (let ((prompt (format "Work on %s: the lexer" id)))
+        (should (agent-workspace-test-dispatch--wait (lambda () (> (agent-workspace-test-start--got prompt) 0)) 20))
+        (agent-workspace-test-start--pump 0.2)
+        (should (= (agent-workspace-test-start--got prompt) 1)))
+      (should (= started 2))
+      (should (equal (agent-workspace-agent-issue ada) id)))))
 
 (ert-deftest agent-workspace-start/no-session-offered ()
   "agent-shell never asks, as an agent starts, whether to restore the sessions

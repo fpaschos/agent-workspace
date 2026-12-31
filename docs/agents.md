@@ -264,8 +264,8 @@ An agent doesn't stay waking up for good:
 
 ### How a state changes
 
-A state follows its session's events: it's never polled, but for what a waiting agent waits on and a start that hangs. It's always shown by
-its glyph and words, never by colour alone.
+A state follows its session's events: it's never polled, but for what a waiting agent waits on and a start that hangs.
+It's always shown by its glyph and words, never by colour alone.
 
 - A command or a monitor an agent left running in the background can wake it after its turn, with no prompt of yours.
   It's working then too: [the next issue](working-together.md#loops) and [the inbox](working-together.md#the-inbox)'s

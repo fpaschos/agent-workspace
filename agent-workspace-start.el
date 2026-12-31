@@ -191,8 +191,10 @@ What START left is gone.  Asleep, gone, or started again since: only that."
 
 (defun agent-workspace--start-hold (agent start)
   "What AGENT is sent from now on waits for its session, START making it.
-What the start before it was sent and didn't get, too."
-  (puthash agent (list :then nil :stop #'ignore) agent-workspace--starts-asked)
+What the start before it was sent and didn't get, too.  What START is to call
+once AGENT started is kept with it: a start that takes its place calls it."
+  (puthash agent (list :then (agent-workspace--starting-then-of agent) :stop #'ignore)
+           agent-workspace--starts-asked)
   (agent-workspace--start-resend agent (plist-get start :again))
   (plist-put start :again nil))
 

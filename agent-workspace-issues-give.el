@@ -45,7 +45,6 @@
 (declare-function agent-workspace--resting-p "agent-workspace-free")
 (declare-function agent-workspace--once-up "agent-workspace-session")
 (declare-function agent-workspace--room-say "agent-workspace-room")
-(declare-function agent-workspace--start-asked-p "agent-workspace-session")
 (declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace-send "agent-workspace-session")
 
@@ -97,7 +96,8 @@ KEEP: in the session it has, once nothing's typed at its prompt."
 TITLE, its title.  The room says it: \"started again, fresh: given ID\".
 Its session not started (AGENT stuck, saying why): ID given back, a user
 error if NOW (given now), else said in the room.  On another machine, it's
-sent once its place there is prepared (`agent-workspace--give-once-up').
+sent once its place there is prepared (`agent-workspace--give-once-up'); so
+it is started again by another meanwhile (a reset while its start waited).
 KEEP: the session it has kept, only sent it."
   (cond
    ((or keep
@@ -108,7 +108,7 @@ KEEP: the session it has kept, only sent it."
       (error (if now
                  (signal (car err) (cdr err))
                (agent-workspace--give-unsent agent id err)))))
-   ((agent-workspace--start-asked-p agent)
+   ((agent-workspace--up-p agent)
     (agent-workspace--give-once-up agent id title))
    (t
     (agent-workspace--give-back agent)

@@ -215,13 +215,12 @@ its role files checked once."
          (agent-workspace--with-git-known (agent-workspace-agent-project agent)
            (agent-workspace--drawn-once (lambda () (agent-workspace--place-ask agent))))
          nil)
-        (t (let ((then (plist-get (gethash agent agent-workspace--starts-asked) :then)))
+        (t (let ((then (agent-workspace--start-then-now agent)))
              ;; Started now, though bd was being asked: once.
              (agent-workspace--start-asked-end agent)
              (when-let* ((buffer (let ((agent-workspace--roles-checked
                                         (agent-workspace--roles-checked-now (agent-workspace-agent-project agent)))
-                                       (agent-workspace--starting-then
-                                        (if then (cons agent then) agent-workspace--starting-then)))
+                                       (agent-workspace--starting-then (and then (cons agent then))))
                                    (agent-workspace--with-git-known (agent-workspace-agent-project agent)
                                      (agent-workspace--drawn-once
                                       (lambda () (agent-workspace--start-1 agent)))))))
@@ -271,9 +270,7 @@ ASK is called with the function to give the answer to, then GO with that
 answer, unless AGENT was put to sleep, killed or started again meanwhile.
 ASK may return a function that calls it off.  What says why AGENT starts is
 as it is now, then.  FOR: what it waits for, in words, said once it's long."
-  (let ((entry (list :then (or (plist-get (gethash agent agent-workspace--starts-asked) :then)
-                               (and (eq (car agent-workspace--starting-then) agent)
-                                    (cdr agent-workspace--starting-then)))
+  (let ((entry (list :then (agent-workspace--start-then-now agent)
                      :stop #'ignore))
         ;; One that runs still, if it ever ends, isn't its start any more.
         (sent (agent-workspace--start-unwatch agent))
@@ -294,6 +291,9 @@ as it is now, then.  FOR: what it waits for, in words, said once it's long."
                                  (let ((agent-workspace--issue-known known)
                                        (agent-workspace--issue-prompt-follows follows)
                                        (agent-workspace--restart-why why)
+                                       ;; Its own is in ENTRY: not that of a
+                                       ;; start this runs inside.
+                                       (agent-workspace--starting-then nil)
                                        (agent-workspace--dispatch-starting starting)
                                        (agent-workspace--pause-own own))
                                    (funcall go answer))
@@ -301,10 +301,11 @@ as it is now, then.  FOR: what it waits for, in words, said once it's long."
       (when (functionp stop)
         (plist-put entry :stop stop)))))
 
-(defun agent-workspace--start-asked-then (agent then)
-  "THEN called with AGENT once its session started, if it waits for bd to."
-  (when-let* ((entry (gethash agent agent-workspace--starts-asked)))
-    (plist-put entry :then then)))
+(defun agent-workspace--start-then-now (agent)
+  "What AGENT's start is to call once it started, or nil.
+Its own, else that of the start it takes the place of."
+  (or (agent-workspace--starting-then-of agent)
+      (plist-get (gethash agent agent-workspace--starts-asked) :then)))
 
 (defun agent-workspace--start-asked-end (agent)
   "AGENT's session no longer waits for bd to start."
