@@ -745,7 +745,7 @@ what's in it, and what a row of what it did says is in the last."
 in a narrow one they're under its name."
   (let ((blocks (list (list "lib" (list "▶ publish" "4m" "a1") (list "then" nil "b2 · c3 · d4 · e5 · f6 · g7 · h8 · i9 · j10"))
                       (list "agent-ui" (list "▶ merge" "batch of 2 · 1m" "k1  l2")))))
-    (should (equal (agent-workspace--flow-coordinator-laid blocks 63)
+    (should (equal (agent-workspace--flow-coordinator-laid blocks 65)
                    (list (concat "lib        ▶ publish   4m                a1\n"
                                  "           then        b2 · c3 · d4 · e5 · f6 · g7 · h8 · i9 ·\n"
                                  "                       j10")
