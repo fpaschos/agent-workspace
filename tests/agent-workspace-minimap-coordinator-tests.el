@@ -122,9 +122,9 @@ it goes on to its end."
 than fits its columns, how many of each kind, a batch once.  Never cut for
 several steps that fit so."
   (agent-workspace-test-lane "fits"
-    (let ((batch (agent-workspace-test-lane--batch "publish" nil "demo-8ma4" "demo-k5pu" "demo-kcmd"))
+    (let ((batch (agent-workspace-test-lane--batch "publish" '("/dev/ui/") "demo-8ma4" "demo-k5pu" "demo-kcmd"))
           (merge (agent-workspace-test-lane--batch "merge" nil "demo-fyn5"))
-          (other (agent-workspace-test-lane--batch "publish" nil "demo-a1" "demo-a2"))
+          (other (agent-workspace-test-lane--batch "publish" '("/dev/lib/") "demo-a1" "demo-a2"))
           (load (agent-workspace-test-lane--batch "load" nil "demo-7thv")))
       (pcase-dolist (`(,steps ,room ,words)
                      `((,merge 40 "fyn5 at merge") (,merge 8 "fyn5 at merge")
@@ -139,7 +139,13 @@ several steps that fit so."
       ;; As drawn, one lane whatever runs.
       (setq agent-workspace-test-lane--does (list :steps (append batch other merge load)))
       (should (string-match-p "│ ▶ +publish 2, merge 1, load 1\\'" (agent-workspace--coordinator-lane project 80)))
-      (should-not (string-search "\n" (agent-workspace--coordinator-lane project 80))))))
+      (should-not (string-search "\n" (agent-workspace--coordinator-lane project 80)))
+      ;; As wide as treemacs: its glyph alone, each step on hover.
+      (let ((lane (agent-workspace--coordinator-lane project 35)))
+        (should (<= (string-width lane) 35))
+        (should (string-suffix-p "▶" (string-trim-right lane)))
+        (should (equal (get-text-property 0 'help-echo lane)
+                       "ui: 8ma4, k5pu, kcmd at publish\nlib: a1, a2 at publish\nfyn5 at merge\n7thv at load"))))))
 
 (ert-deftest agent-workspace-minimap-coordinator/each-repository-on-hover ()
   "A line for each repository: the issues that run there with their step, and
