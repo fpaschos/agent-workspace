@@ -304,6 +304,8 @@ tests share:
   starter added doesn't change what the tests of how roles are listed expect;
 - crews on those stand-ins, for the tests of the issues the coordinator and you give, in a file those tests require
   (`tests/agent-workspace-coordinator-dispatch-helper.el`);
+- a project whose flow has steps the coordinator does, and what it did there, likewise
+  (`tests/agent-workspace-coordinator-steps-helper.el`);
 - a crew whose sessions are plain buffers, and its minimap's lines as drawn, likewise
   (`tests/agent-workspace-minimap-helper.el`);
 - no file watches: a test that changes what one watches calls its callback itself.
