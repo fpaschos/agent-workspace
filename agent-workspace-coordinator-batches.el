@@ -34,7 +34,9 @@
 ;; flow, with a branch in a repository where the first has one too
 ;; (`agent-workspace--steps-shares'), and needing nothing that a step going, or
 ;; an earlier one that waits, keeps from it.  Of a merge, each with something to
-;; merge.  It never waits for more.
+;; merge.  It never waits for more.  An issue labelled no-batch joins none, and
+;; none joins it: the label counts until its command starts, not between two of
+;; a batch's runs.
 ;;
 ;; A BATCH
 ;; Each of its issues is a work of its own, claimed, read again, moved on or

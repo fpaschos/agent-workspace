@@ -149,6 +149,9 @@ jobs:
   command that issues queue for. An error on a merge with `repositories`, and if it isn't a whole number above 0.
   - As one starts, later issues that wait at the same step join it: those with a branch in a repository where the first
     has one too, that need nothing a running step or an earlier waiting issue keeps. It never waits for more.
+  - An issue labelled `no-batch` joins no run, and none joins its own, at every step with a `batch`. It keeps its turn,
+    and those behind it can still go together. The label counts if it's there as the step starts, and stays on the
+    issue. It's for a risky or a large change.
   - A merge merges the issues' branches one after another, a merge commit each, then runs `suite` once on them all. A
     branch that conflicts, or that needs the user, leaves with its own issue, and the others are merged without it. A
     `suite` that fails is run again on each half. For several it has `BRANCHES`, one a line, and no `BRANCH`. An issue

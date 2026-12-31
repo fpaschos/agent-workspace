@@ -228,6 +228,9 @@ Its own limit would end it, failed, before you're asked.")
 (defconst agent-workspace--steps-returns 2
   "How many failures of one step return its issue: at the next, you're asked.")
 
+(defconst agent-workspace--steps-no-batch "no-batch"
+  "The label of an issue whose steps are done for it alone, whatever batch: says.")
+
 (defconst agent-workspace--steps-debounce 0.3
   "Seconds after which the coordinator looks: a burst of changes, once.")
 
@@ -542,15 +545,16 @@ reads.  Both may read one."
         (seq-intersection holds (append theirs read))
         (seq-intersection reads theirs))))
 
-(defun agent-workspace--steps-shares (project spec found)
-  "The repositories by which an issue at SPEC goes with others in one run.
+(defun agent-workspace--steps-shares (project spec issue found)
+  "The repositories by which ISSUE, at SPEC, goes with others in one run.
 True folders: where a merge has something to merge.  A command's: those of
 PROJECT's roles where it has a branch, by FOUND, and PROJECT's own likewise,
 unless SPEC's holds: leaves it out: a branch there says little then.  nil,
-it runs alone: SPEC is done for one issue at a time, it has no branch,
-nothing to merge, or FOUND doesn't know."
-  (when (and (consp found) (> (agent-workspace--steps-most-issues spec) 1))
-    (if (eq (plist-get spec :kind) 'merge) (agent-workspace--steps-changes project spec nil found)
+it runs alone: SPEC is done for one issue at a time, ISSUE is labelled
+no-batch, it has no branch, nothing to merge, or FOUND doesn't know."
+  (when (and (consp found) (> (agent-workspace--steps-most-issues spec) 1)
+             (not (member agent-workspace--steps-no-batch (plist-get issue :labels))))
+    (if (eq (plist-get spec :kind) 'merge) (agent-workspace--steps-changes project spec issue found)
       (seq-uniq (append (plist-get found :changed)
                         (and (plist-get found :own) (list (agent-workspace--flow-true-folder project))))))))
 
@@ -568,7 +572,7 @@ In their order, each once, a plist each: :id, :issue, :at, its (FLOW . JOB),
                                   (`(,holds . ,reads) (agent-workspace--steps-takes project spec issue found)))
                        (push id seen)
                        (list :id id :issue issue :at at :holds holds :reads reads
-                             :shares (agent-workspace--steps-shares project spec found))))))
+                             :shares (agent-workspace--steps-shares project spec issue found))))))
 
 (defun agent-workspace--steps-spec (step)
   "The flow's job that STEP, one of `agent-workspace--steps-queue', is."
@@ -934,15 +938,16 @@ goes by are looked for again too: one may have been made since."
   "ISSUE's step JOB, SPEC in its flow, done for WORK.
 FOUND: the branches it goes by, or WHY they aren't known.  At a step that
 holds or reads something else than WORK does, or, in a batch, changes
-others, it waits its turn as the coordinator's own: WORK is over.  In a
-batch it's ready then, for a run once the others are."
+others or is labelled no-batch since, it waits its turn as the
+coordinator's own: WORK is over.  In a batch it's ready then, for a run once
+the others are."
   (let ((project (plist-get work :project))
         (batch (plist-get work :batch))
         (found (if why 'unknown found)))
     (if (not (and (equal (agent-workspace--steps-takes project spec issue found)
                          (cons (plist-get work :holds) (plist-get work :reads)))
                   (or (not batch)
-                      (equal (agent-workspace--steps-shares project spec found) (plist-get work :shares)))))
+                      (equal (agent-workspace--steps-shares project spec issue found) (plist-get work :shares)))))
         (agent-workspace--steps-over work)
       (cl-loop for (key value) on (list :job job :since (float-time)
                                         :title (agent-workspace--unfinished-title issue)

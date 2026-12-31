@@ -245,6 +245,92 @@ one: each gets the command of the step it's at, and is moved on from there."
                                (list (concat "AGENT_WORKSPACE_ISSUE=" moved) "AGENT_WORKSPACE_STEP=check"))))))
       (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2") "closed closed")))))
 
+;; ====== LABELLED no-batch ======
+
+(defun agent-workspace-test-batches--alone (id)
+  "Issue ID labelled no-batch."
+  (agent-workspace-test-steps--bd "sam" "update" id "--add-label" "no-batch"))
+
+(ert-deftest agent-workspace-coordinator-batches/no-batch-first ()
+  "Labelled no-batch and first, an issue runs alone; those behind go together
+after it.  Without the label again, it goes with them."
+  (dolist (labelled '(t nil))
+    (agent-workspace-test-batches
+      (agent-workspace-test-steps--at-each "publish" "publish" "publish")
+      (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "lib") '("demo-3" "lib"))
+      (agent-workspace-test-batches--alone "demo-1")
+      (unless labelled (agent-workspace-test-steps--bd "sam" "update" "demo-1" "--remove-label" "no-batch"))
+      (agent-workspace-test-steps--look project)
+      (should (equal (agent-workspace-test-batches--ran) (if labelled '("demo-1" "demo-2 demo-3") '("demo-1 demo-2 demo-3"))))
+      (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2" "demo-3") "closed closed closed")))))
+
+(ert-deftest agent-workspace-coordinator-batches/no-batch-behind ()
+  "Labelled no-batch behind one that starts, an issue doesn't join: it runs
+alone at its turn, before those behind it."
+  (agent-workspace-test-batches
+    (agent-workspace-test-steps--at-each "publish" "publish" "publish" "publish")
+    (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "lib") '("demo-3" "lib") '("demo-4" "lib"))
+    (agent-workspace-test-batches--alone "demo-2")
+    (agent-workspace-test-steps--look project)
+    (should (equal (agent-workspace-test-batches--ran) '("demo-1" "demo-2" "demo-3 demo-4")))))
+
+(ert-deftest agent-workspace-coordinator-batches/no-batch-since-it-was-queued ()
+  "Labelled no-batch while it waits, or as its batch is claimed, an issue runs
+alone, and the others without it."
+  (agent-workspace-test-batches
+    (agent-workspace-test-steps--at-each "publish" "publish" "publish")
+    (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "lib") '("demo-3" "lib"))
+    (agent-workspace-test-batches--begun project 1)
+    (agent-workspace-test-steps--at-each "publish" "publish" "publish")
+    (agent-workspace-test-steps--changed repositories '("demo-4" "lib") '("demo-5" "lib") '("demo-6" "lib"))
+    ;; Looked for, and waiting: no other begins.
+    (agent-workspace-test-batches--begun project 1)
+    (agent-workspace-test-batches--alone "demo-4")
+    (agent-workspace-test-batches--end project)
+    (should (equal (agent-workspace-test-batches--ran) '("demo-1 demo-2 demo-3" "demo-4" "demo-5 demo-6"))))
+  (agent-workspace-test-batches
+    (agent-workspace-test-steps--at-each "publish" "publish" "publish")
+    (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "lib") '("demo-3" "lib"))
+    (let ((claim (symbol-function 'agent-workspace-coordinator-claim)))
+      (cl-letf (((symbol-function 'agent-workspace-coordinator-claim)
+                 (lambda (project id &rest args)
+                   (when (equal id "demo-2") (agent-workspace-test-batches--alone id))
+                   (apply claim project id args))))
+        (agent-workspace-test-steps--look project)))
+    (should (equal (agent-workspace-test-batches--ran) '("demo-1 demo-3" "demo-2")))))
+
+(ert-deftest agent-workspace-coordinator-batches/no-batch-while-it-runs ()
+  "Labelled no-batch while its batch runs, an issue stays in it, its runs on
+halves too."
+  (agent-workspace-test-batches
+    (agent-workspace-test-steps--at-each "publish" "publish" "publish")
+    (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "lib") '("demo-3" "lib"))
+    (write-region "" nil "bad-demo-3" nil 'silent)
+    (agent-workspace-test-batches--begun project 1)
+    (agent-workspace-test-batches--alone "demo-1")
+    (agent-workspace-test-batches--end project)
+    (should (equal (agent-workspace-test-batches--ran) '("demo-1 demo-2 demo-3" "demo-1 demo-2" "demo-3")))
+    (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2" "demo-3") "closed closed open"))))
+
+(ert-deftest agent-workspace-coordinator-batches/no-batch-stays ()
+  "The label stays on the issue from step to step, and counts at each; one
+that fails alone is returned with it."
+  (agent-workspace-test-batches
+    (setf (alist-get "done" (plist-get (cdr (assoc "publish" (plist-get (cdar flows) :jobs))) :outcomes) nil nil #'equal)
+          'continue)
+    (setf (plist-get (cdr (assoc "check" (plist-get (cdar flows) :jobs))) :needs) '("publish"))
+    (agent-workspace-test-steps--at-each "publish" "publish" "publish")
+    (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "lib") '("demo-3" "lib"))
+    (agent-workspace-test-batches--alone "demo-1")
+    (agent-workspace-test-batches--alone "demo-3")
+    (write-region "" nil "bad-demo-3" nil 'silent)
+    (agent-workspace-test-steps--look project)
+    (should-not (seq-some (lambda (ran) (string-search " " ran)) (agent-workspace-test-batches--ran)))
+    (should (= (seq-count (lambda (ran) (equal ran "demo-1")) (agent-workspace-test-batches--ran)) 2))
+    (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2") "closed closed"))
+    (should (member "no-batch" (agent-workspace-test-steps--get "demo-1" 'labels)))
+    (should (equal (agent-workspace-test-steps--now "demo-3") '("open" nil ("build" "flow:ship" "no-batch"))))))
+
 ;; ====== ONE THAT FAILS ======
 
 (ert-deftest agent-workspace-coordinator-batches/one-bad-of-four ()
@@ -649,6 +735,18 @@ merge isn't among them: it passes by itself."
     (should (agent-workspace-test-steps--said "merging task/demo-2-a, task/demo-3-b, task/demo-4-c, for demo-2, demo-3 and demo-4 together, once this passes: make test"))
     (should (agent-workspace-test-steps--wait (lambda () (not (agent-workspace-test-steps--branches)))))
     (should-not (agent-workspace-questions project))))
+
+(ert-deftest agent-workspace-coordinator-batches/merge-no-batch ()
+  "Labelled no-batch, an issue merges alone at its turn: first, then those
+behind it together; or behind one that starts, which it doesn't join."
+  (pcase-dolist (`(,id . ,asked) '(("demo-1" 1 (2 3)) ("demo-2" 1 2 3)))
+    (agent-workspace-test-merges
+      (dolist (name '("a" "b" "c")) (agent-workspace-test-steps--approved name (concat name ".el") "new\n"))
+      (agent-workspace-test-batches--alone id)
+      (agent-workspace-test-steps--look project)
+      (should (equal (agent-workspace-test-merges--asked) asked))
+      (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2" "demo-3") "closed closed closed"))
+      (should (member "no-batch" (agent-workspace-test-steps--get id 'labels))))))
 
 (ert-deftest agent-workspace-coordinator-batches/merge-halved ()
   "A suite that fails for several is halved: the one at fault alone returns."

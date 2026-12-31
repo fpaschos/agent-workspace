@@ -482,6 +482,13 @@ It never waits for more to come: one issue alone starts at once. One with a bran
 itself. A batch holds and [reads](#what-the-tests-read) all that its issues do, until the last of them is over, and
 takes one of the [places](#steps-that-run-at-the-same-time).
 
+**An issue that goes alone.** Label it `no-batch`, for a risky or a large change, say. It joins no other issue's run, and
+none joins its own, at every step with a `batch`, a command or a merge.
+
+- It keeps its turn: it goes neither first nor last. Those behind it can still go together, after it.
+- The label counts if it's there as the step starts. Added while a batch runs, it counts from the issue's next step.
+- It stays on the issue from step to step. Remove it, and the issue can go with others again.
+
 **What a command is told.** `AGENT_WORKSPACE_BATCH` has a line for each issue, in the queue's order. With several,
 `AGENT_WORKSPACE_ISSUE` and `AGENT_WORKSPACE_BRANCH` aren't set, so a script that doesn't know of batches doesn't take
 one issue for all. With one, they are, as ever, so read the batch in both cases:
