@@ -76,7 +76,8 @@ first; :agent, the name of the agent it's about, or
 nil; :text, what it asks; :short, that in two or three words, \"no
 outcome\", or nil; :answers, a plist each, its :label, which
 `agent-workspace-question-answer' takes, and :help, what it does, in more
-words, or nil; :asked, when, a `float-time'."
+words, or nil; :asked, when, a `float-time'; :answering, the label of the
+answer being carried out, or nil."
   (let ((root (agent-workspace--root project)))
     (seq-filter (lambda (question) (equal (plist-get question :project) root)) agent-workspace--questions)))
 
@@ -203,17 +204,20 @@ such answer, or is being answered.
     (when (plist-get question :answering)
       (user-error "The question is being answered: %s" (plist-get question :answering)))
     (plist-put question :answering label)
+    (agent-workspace--coordinator-changed (plist-get question :project))
     (condition-case err
         (funcall (plist-get answer :do)
                  (lambda (why)
                    (if (not why)
                        (agent-workspace--question-close question label)
                      (plist-put question :answering nil)
+                     (agent-workspace--coordinator-changed (plist-get question :project))
                      (agent-workspace-room-post (plist-get question :project) :kind 'note :agent (plist-get question :agent)
                                                 :issue-id (plist-get question :issue)
                                                 :text (format "\"%s\" not done: %s" label why)))
                    (when then (funcall then why))))
       (error (plist-put question :answering nil)
+             (agent-workspace--coordinator-changed (plist-get question :project))
              (signal (car err) (cdr err))))))
 
 ;; ====== IN THE ROOM ======

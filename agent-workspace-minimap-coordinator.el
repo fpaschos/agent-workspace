@@ -32,7 +32,7 @@
 ;; that fit.  All of what it does on hover, a line for each repository.
 ;;
 ;; ITS WORDS, FROM ITS OWN FUNCTIONS
-;; Those the flow's pane has "Coordinator now" from
+;; Those the flow's pane has "Coordinator" from
 ;; (flow-pane-coordinator.el), so the two can't disagree.  The first that
 ;; holds: a question open for you, the steps it does (a paused crew's go on
 ;; to their end), the crew paused, the ready issues it gives to nobody and
@@ -58,6 +58,8 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--flow-coordinator-grouped "agent-workspace-flow-pane-coordinator")
 (declare-function agent-workspace--flow-coordinator-named "agent-workspace-flow-pane-coordinator")
+(declare-function agent-workspace--flow-coordinator-place-name "agent-workspace-flow-pane-coordinator")
+(declare-function agent-workspace--flow-coordinator-places "agent-workspace-flow-pane-coordinator")
 (declare-function agent-workspace--flow-pane-coordinator-changed "agent-workspace-flow-pane")
 (declare-function agent-workspace--flow-pane-id "agent-workspace-flow-pane")
 (declare-function agent-workspace--log-recent "agent-workspace-log")
@@ -172,27 +174,19 @@ out of the ids; ROOM nil: any."
 does, and WAITS, those to come, that hold it.  A step that holds none has a
 line of its own.  WAITS as `agent-workspace-steps-waiting' has them; PREFIX,
 left out of the ids."
-  (let ((places nil))
-    (cl-flet ((add (key what id)
-                (unless (assoc key places) (setq places (append places (list (list key)))))
-                (push (cons what (agent-workspace--flow-pane-id id prefix)) (cdr (assoc key places))))
-              (named (dir) (if (eq dir t) "every repository" (file-name-nondirectory (directory-file-name dir))))
-              (ids (those) (mapconcat #'cdr those ", ")))
-      (pcase-dolist ((map :id :job :holds) steps)
-        (dolist (dir (ensure-list (or holds (concat "at " id)))) (add dir job id)))
-      (pcase-dolist ((map :issue :holds) waits)
-        (dolist (dir (ensure-list (or holds "waits"))) (add dir nil (plist-get issue :id))))
-      (mapcar
-       (pcase-lambda (`(,key . ,its))
-         (let* ((its (reverse its))
-                (wait (seq-filter (lambda (one) (null (car one))) its))
-                (told (string-join
-                       (append (mapcar (pcase-lambda (`(,job . ,those)) (format "%s at %s" (ids those) job))
-                                       (agent-workspace--flow-coordinator-grouped #'car (seq-filter #'car its)))
-                               (and wait (list (concat (ids wait) (if (cdr wait) " wait" " waits")))))
-                       "; ")))
-           (if (or (eq key t) (file-name-absolute-p key)) (concat (named key) ": " told) told)))
-       places))))
+  (cl-flet ((ids (those) (mapconcat (lambda (id) (agent-workspace--flow-pane-id id prefix)) those ", ")))
+    (mapcar
+     (pcase-lambda (`(,place ,its ,waits))
+       (let ((name (agent-workspace--flow-coordinator-place-name place))
+             (told (string-join
+                    (append (mapcar (pcase-lambda (`(,job . ,those))
+                                      (format "%s at %s" (ids (mapcar (lambda (step) (plist-get step :id)) those)) job))
+                                    (agent-workspace--flow-coordinator-grouped (lambda (step) (plist-get step :job)) its))
+                            (and waits (list (concat (ids (mapcar (lambda (wait) (plist-get (plist-get wait :issue) :id)) waits))
+                                                     (if (cdr waits) " wait" " waits")))))
+                    "; ")))
+         (if name (concat name ": " told) told)))
+     (agent-workspace--flow-coordinator-places steps waits))))
 
 (defun agent-workspace--coordinator-now (project &optional room)
   "What PROJECT's coordinator does now: (GLYPH FACE WORDS HOVER).

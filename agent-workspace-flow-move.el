@@ -86,7 +86,7 @@ The one read, the one at point in the flow's pane or in the issue list."
    ((derived-mode-p 'agent-workspace-reader-mode) (agent-workspace--reader-here))
    ((derived-mode-p 'agent-workspace-flow-mode)
     (pcase (get-text-property (point) 'agent-workspace-flow-spot)
-      (`(,(or 'issue 'chain) ,id) (cons agent-workspace--flow-pane-of id))
+      (`(,(or 'issue 'chain) ,id . ,_) (cons agent-workspace--flow-pane-of id))
       (_ (user-error "No issue here"))))
    ((derived-mode-p 'agent-workspace-issues-mode)
     (cons agent-workspace--issues-project

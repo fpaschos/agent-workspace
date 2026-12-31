@@ -503,7 +503,7 @@ did](#scaling-in-the-flows-pane).
 - After them, how many errors and warnings the flows' files have, if any (`· 1 error · 2 warnings`). Its pane lists
   them.
 - Then how many questions of the coordinator's wait for you, if any (`· 2 questions`), in the warning colour. [Its
-  pane](#the-coordinator-in-the-flows-pane) lists them, and `RET` on one goes to where you answer it.
+  pane](#the-coordinator-in-the-flows-pane) shows them first, and you answer them there.
 - Then, with scaling on, how many agents the crew has of `max_agents` (`⇅ 5/8`), in the warning colour while a limit
   holds scaling back. Hover it for that limit.
 - It's always in view, after the pulse, before [the monitors](#the-monitors). A project with no flows, and scaling off,
@@ -521,9 +521,10 @@ did](#scaling-in-the-flows-pane).
 
 | Part | What it shows |
 |---|---|
+| The coordinator asks you | [Its questions to you](#the-coordinator-in-the-flows-pane), first in the pane, a button for each answer. It asks nothing: no box |
 | Waiting for you | The issues at a step of yours that no other open issue blocks, across all the flows, the longest first: each its flow, its step, the issue it came from, for how long, its title. It's there whether their flows are folded or not, and an issue leaves it once you act (`x` [moves it on](#moving-an-issue-on-from-a-step-of-yours)). Nothing waiting: no list |
 | The flows | One graph: each flow with its steps, whose each is, the arrows between them named by their outcomes, and each issue under the step it's at. Folded, a flow is a box with its count of issues. The arrows from flow to flow are dashed (`╌▷` as text): the issue closes, and new ones linked to it start there. A line under the graph says so, when it has such an arrow. A step of yours is marked `◆`, in the warning colour. A step that's an Agent workflow workflow shows that workflow's jobs, from its file (not its runs) |
-| Coordinator now | [What the coordinator does and waits for](#the-coordinator-in-the-flows-pane), and why |
+| Coordinator | [What the coordinator does and waits for](#the-coordinator-in-the-flows-pane), a block for each repository, and why |
 | Scaling now | With scaling on, [what it waits for](#scaling-in-the-flows-pane) |
 | Checks | What [the checks of the flows](working-together.md#the-flows-checked) find, the worst first: errors, warnings, then information, quieter. Each its flow, its step, what's wrong, its file and line. They find nothing: no list |
 | Issues in a flow | Each open issue in a flow, a row: its flow, its step and its round there (`review r2`; `?`: a guess), the issue it came from, who has it, how long it's been there, its state (`moving`, with [the part of its step](working-together.md#whats-inside-a-step) it's in, `moving · suite`; `waits for you`, `sent back`, `queued`, `blocked by a1b`, or `blocked` when no open issue blocks it; stalled, for how long; off its path, why), its title |
@@ -547,7 +548,8 @@ another.
 | `RET` or a click on an issue | Read it in the [issue reader](#an-issue-below-the-list-or-in-the-stages-place), at its Flow section |
 | `RET` or a click on a line of the checks | Open its file, at its line |
 | `RET` or a click on a flow, on the line of the issues in none, on What the coordinator did, on Scaling's settings, or on What scaling did | Fold it, or unfold it: kept so while Emacs runs, the app closed and opened again too |
-| `RET` or a click on a question of the coordinator's | Go to it in [the Activity panel](#the-activity-panel), where you answer it. If its filter hides the question, it's off |
+| `RET` or a click on an answer to a question of the coordinator's | Answer it, as in [the Activity panel](#the-activity-panel). If it can't be done, a message says why, and the question stays |
+| `RET` or a click on the question | Go to it in the Activity panel. If its filter hides the question, it's off |
 | `RET` or a click on a row of scaling's, or on an agent's name in one of the coordinator's | Open its agent's pane. If the agent left the crew, a message says so |
 | `x` on an issue at a step of yours | [Move it on](#moving-an-issue-on-from-a-step-of-yours) |
 | `S` on the issue whose merge or command runs | [Stop it](working-together.md#a-step-that-takes-too-long), asking first |
@@ -556,9 +558,9 @@ another.
 
 Every part shows unfolded at first, a flow you add later too.
 
-In a graphical frame the graph is a chart to look around in, first in the pane, as wide as it and about half as high
-(48%): all of the flows are in view at first, however small. What waits for you and the other parts are under it. It only
-shows: nothing on it moves an issue.
+In a graphical frame the graph is a chart to look around in, first in the pane (after what the coordinator asks you), as
+wide as it and about half as high (48%): all of the flows are in view at first, however small. What waits for you and the
+other parts are under it. It only shows: nothing on it moves an issue.
 
 | Mouse or key, on the chart | Action |
 |---|---|
@@ -584,23 +586,61 @@ In a terminal the graph is text, after what waits for you, and its own lines fol
 
 The crew's coordinator [gives out the ready issues](working-together.md#loops), [merges and runs
 commands](working-together.md#a-step-that-code-does), and [asks you](working-together.md#no-outcome-reported) when it
-can't tell. The flow's pane shows it in two parts. They only show: nothing in them changes how an issue moves.
+can't tell. The flow's pane shows it in three parts. But for your answers, they only show: nothing in them changes how
+an issue moves.
 
 | Part | What it shows |
 |---|---|
-| Coordinator now | Under the graph: a row for each thing it does or waits for: what, the issue, the agent, and why. With nothing to say, or with [the crew paused](working-together.md#pausing-the-crew), it's one line that says so |
+| The coordinator asks you | First in the pane, in the warning colour, while it has a question for you: what it asks, about which issues and agent, how long ago, and its answers, a button each. Once you press one, the box says which until it's done, then goes |
+| Coordinator | Under the graph: a block for each repository where something runs or waits, then what isn't about a repository. With nothing to say, or with [the crew paused](working-together.md#pausing-the-crew), it's one line that says so |
 | What the coordinator did | After the issues, one line once you fold it: the last 20 things, the newest first: when, what, the issue, the step it went from and to, the agent, and why. They come from [the crew's log](#the-crews-log), so they're there after Emacs restarts. With `agent-workspace-log-days` 0, this part isn't there |
 
-Coordinator now has a row for:
+```
+╭─ Coordinator · 3 of 4 steps running ──────────────────────────────────────╮
+│ agent-workspace   ▶ publish   batch of 3 · 4m   8ma4  k5pu  kcmd          │
+│                   then        fyn5 · x2p1 alone (no-batch)                │
+│ ───────────────────────────────────────────────────────────────────────── │
+│ agent-workflow    ▶ publish   batch of 2 · 1m   q7d2  w9f4                │
+│                   ✗ batch of 4 failed, so it was split.                   │
+│                   The other half goes next: r3c8  t5e1                    │
+│ ───────────────────────────────────────────────────────────────────────── │
+│ agent-ui          ▶ merge     <1m               a1b6                      │
+│ ───────────────────────────────────────────────────────────────────────── │
+│ Idle: doom, agent-panel                                                   │
+╰───────────────────────────────────────────────────────────────────────────╯
 
-| What | When |
+Waits for a worker: d2k7, h8s3 · no worker is free
+Tries again: ken · at 10:52, after: its session didn't start
+```
+
+- **Its title** says how many steps run, of [how many at most](agents.md#the-coordinators-options). A
+  [batch](working-together.md#once-for-several-issues) is one.
+- **`▶`** is what runs there: the merge or the command, `batch of 3` when it's for several issues, for how long, and the
+  issues.
+- **`✗`** says that a batch failed and was split, of how many issues it was, and which are still to run. It goes once the
+  last half is over.
+- **`then`** (`next`, with nothing running there) is the repository's queue, in its order, with the step when it isn't the
+  one that runs. It doesn't say which will go together: that's settled as their step starts. After an issue:
+  - `alone (no-batch)`: [its label](working-together.md#once-for-several-issues) keeps it out of batches;
+  - `after a1b`: it waits for an issue outside this block, that [holds a repository it
+    needs](working-together.md#steps-that-run-at-the-same-time), or [reads one](working-together.md#what-the-tests-read);
+  - `waits for the limit`: as many steps run as may. A line at the end says how many that is, and what sets it
+    (`steps_at_once in .agent-workspace/crew.json: 4`);
+  - nothing: it waits for those before it in the block.
+- **An issue that holds several repositories** is in each one's block, and names the others (`also in agent-ui`). A step
+  that holds none has a block of its own (`no repository`), and so has one that holds all (`every repository`).
+- **Idle** names the repositories, the project's and those its roles list, where nothing runs or waits.
+- In a pane too narrow for the columns, a repository's name is on a line of its own, its lines under it.
+
+Under the blocks, a line for each of these:
+
+| Line | When |
 |---|---|
-| `merging`, `running` | A merge or a command it does now, a row for each issue: at which step, for how long, and which others [its command runs for](working-together.md#once-for-several-issues) (`with 2, 3`) |
-| `asks you` | A question it has open for you, about one issue or several, in the warning colour. `RET` goes to it, to answer it |
-| `next` | Issues whose merge or command waits its turn, and what for: the issue that [holds its repository](working-together.md#steps-that-run-at-the-same-time), or [reads it](working-together.md#what-the-tests-read), or comes before it for one (`after a1b, for its repository`), those it can't run beside (`after a1b, as it runs alone`), or the project's [limit](agents.md#the-coordinators-options), with its number and what sets it (`steps_at_once in .agent-workspace/crew.json: 4`) |
-| `waits` | Ready issues that it gives to no agent, and why |
-| `reminded` | An agent that [ended its turn with no outcome](working-together.md#no-outcome-reported), and when it was reminded. It goes once the agent's issue moves on |
-| `tries again` | An agent it tries again after a failure, when, and what failed |
+| `Waits for a worker`, `Waits for ken` | Ready issues that it gives to no agent, and why |
+| `Reminded` | An agent that [ended its turn with no outcome](working-together.md#no-outcome-reported), and when it was reminded. It goes once the agent's issue moves on |
+| `Tries again` | An agent it tries again after a failure, when, and what failed |
+
+`RET` or a click on an issue reads it, and on an agent's name opens its pane.
 
 A ready issue waits because:
 
@@ -619,7 +659,7 @@ A ready issue waits because:
 - **its branch is in use:** another agent still works on it, or has changes there it hasn't committed.
 
 These are the coordinator's own reasons, not a guess of the pane's. Several issues that wait for the same reason are one
-row, with their count and their ids; `RET` on it reads the first.
+line.
 
 What the coordinator did says:
 
