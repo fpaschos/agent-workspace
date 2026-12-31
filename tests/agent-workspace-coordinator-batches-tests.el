@@ -368,6 +368,25 @@ you're asked once, and each is still at its step."
       (should (equal (agent-workspace-test-steps--now id) '("in_progress" "coordinator" ("flow:ship" "step:publish")))))
     (should-not (agent-workspace-test-batches--failed))))
 
+(ert-deftest agent-workspace-coordinator-batches/stopped-between-two-runs ()
+  "Stopped after it failed, before it runs again: it doesn't, and you're asked
+once about all of them."
+  (agent-workspace-test-batches
+    (agent-workspace-test-steps--at-each "publish" "publish")
+    (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "lib"))
+    (write-region "" nil "bad-demo-1" nil 'silent)
+    (let ((look (symbol-function 'agent-workspace--batch-look)))
+      (cl-letf (((symbol-function 'agent-workspace--batch-look)
+                 (lambda (run works then)
+                   (unless (plist-get run :stopped) (should-not (agent-workspace--steps-stop run)))
+                   (funcall look run works then))))
+        (agent-workspace-test-steps--look project)))
+    (should (equal (agent-workspace-test-batches--ran) '("demo-1 demo-2")))
+    (let ((question (agent-workspace-test-steps--question project)))
+      (should (string-search "scripts/publish.sh was stopped after <1m, before it ran again" (plist-get question :text)))
+      (should (equal (plist-get question :issues) '("demo-1" "demo-2"))))
+    (should-not (agent-workspace-test-batches--failed))))
+
 (ert-deftest agent-workspace-coordinator-batches/too-long-asks-once ()
   "One that takes long asks once for all; Stop it stops it, though it fails
 just as it's told to: it isn't run again in halves."
