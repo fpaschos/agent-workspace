@@ -40,10 +40,11 @@
 ;;   failure, a monitor's restart, a borrowed worktree's return, a pause
 ;;   (`agent-workspace--hold-keeps-p').  What you do to it by hand does.
 ;;
-;; Its line shows the role it had.  That's only shown: its own is gone with
-;; its issue, so it counts in no role's limits, and #builder isn't it.  Its
-;; loop and its pin stay as they are.  Kept in crew.json (saved.el), as
-;; "hold" and "hold_role".
+;; Its line shows the role it had, dimmed, as any worker's at rest does while
+;; its session is the one that worked (`agent-workspace--last-role').  That's
+;; only shown: its own is gone with its issue, so it counts in no role's
+;; limits, and #builder isn't it.  Its loop and its pin stay as they are.
+;; Kept in crew.json (saved.el), as "hold" and "hold_role".
 ;;
 ;; Not `agent-workspace--held' (worktree.el): that's an agent at rest whose
 ;; worktree can't follow the main branch.
@@ -271,13 +272,20 @@ In `agent-workspace-change-functions'."
     (cond ((agent-workspace-on-hold-p agent) 'held)
           ((agent-workspace--look-until agent) 'look))))
 
+(defun agent-workspace--last-role (agent)
+  "The role AGENT, with none now, last had, or nil.
+On hold, the one kept with its hold.  Else its session's, while that session
+had a turn on an issue, as its [Hold] button goes by.  Only for what's shown
+\(dimmed): it has no role, so it takes any issue and no limit counts it."
+  (cond ((agent-workspace-agent-role agent) nil)
+        ((agent-workspace-on-hold-p agent) (agent-workspace--hold-role agent))
+        ((agent-workspace--hold-worked-p agent) (agent-workspace-session-role agent))))
+
 (defun agent-workspace--shown-role-text (agent)
-  "AGENT's role as its line says it, in words.
-The one it had while it's on hold or in its minute to look, else its own."
-  (cond ((agent-workspace-agent-role agent))
-        ((agent-workspace-on-hold-p agent) (or (agent-workspace--hold-role agent) "worker"))
-        ((agent-workspace--look-until agent) (agent-workspace--session-role-text agent))
-        (t (agent-workspace-role-text agent))))
+  "AGENT's role as its line says it, in words: \"reviewer\".
+Its own, else the one it last had (`agent-workspace--last-role'), else
+\"worker\"."
+  (or (agent-workspace--last-role agent) (agent-workspace-role-text agent)))
 
 (defun agent-workspace--hold-since (agent)
   "Since when AGENT rests, a `float-time', if its line says it, or nil."

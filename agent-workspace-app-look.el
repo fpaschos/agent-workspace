@@ -79,6 +79,7 @@
 (declare-function agent-workspace--hold-button "agent-workspace-holds")
 (declare-function agent-workspace--hold-shown "agent-workspace-holds")
 (declare-function agent-workspace--hold-since "agent-workspace-holds")
+(declare-function agent-workspace--last-role "agent-workspace-holds")
 (declare-function agent-workspace--shown-role-text "agent-workspace-holds")
 (declare-function agent-workspace-on-hold-p "agent-workspace-holds")
 (declare-function agent-workspace--pin-mark "agent-workspace-pins")
@@ -324,9 +325,12 @@ none, a dim ·.  DIM (a done issue's): shadow, not its colour."
         (propertize glyph 'help-echo type)
       glyph)))
 
-(defun agent-workspace-role-glyph (agent &optional face)
-  "AGENT's role's glyph (its icon), in FACE."
-  (let* ((role (agent-workspace-role agent))
+(defun agent-workspace-role-glyph (agent &optional face name)
+  "AGENT's role's glyph (its icon), in FACE.
+NAME: that role's instead, \"reviewer\"."
+  (let* ((role (if name
+                   (funcall agent-workspace-role-function (agent-workspace-agent-project agent) name)
+                 (agent-workspace-role agent)))
          (icon (plist-get role :icon)))
     (agent-workspace-glyph (cons (and icon (concat "nf-" (string-remove-prefix "nf-" icon)))
                                  (or (plist-get role :glyph) "▶"))
@@ -622,18 +626,36 @@ are."
   "TEXT cut to WIDTH columns, … where cut."
   (if (<= (string-width text) width) text (truncate-string-to-width text width nil nil "…")))
 
-(defun agent-workspace--tint (text face share)
-  "TEXT with FACE's colour (SHARE of it) behind it.
-Not with 256 colours or fewer (a terminal's): a blend from the theme's
+(defun agent-workspace--tint-colour (face share)
+  "The background with SHARE of FACE's colour in it, or nil: no tint.
+None with 256 colours or fewer (a terminal's): a blend from the theme's
 background there maps to odd colours (amber as dark red, magenta as
 navy), dim text on it unreadable.  (No display, 0 colours: batch Emacs,
 tinted.)"
-  (if (< 0 (display-color-cells) 257)
-      text
-    (let ((tint (agent-ui-blend (agent-ui-background) (agent-ui-color face) share))
-          (text (copy-sequence text)))
-      (add-face-text-property 0 (length text) (list :background tint) t text)
-      text)))
+  (unless (< 0 (display-color-cells) 257)
+    (agent-ui-blend (agent-ui-background) (agent-ui-color face) share)))
+
+(defun agent-workspace--tint (text face share)
+  "TEXT with FACE's colour (SHARE of it) behind it.
+As it is where there's no tint (`agent-workspace--tint-colour')."
+  (if-let* ((tint (agent-workspace--tint-colour face share))
+            (text (copy-sequence text)))
+      (progn
+        (add-face-text-property 0 (length text) (list :background tint) t text)
+        text)
+    text))
+
+(defun agent-workspace--shown-role (agent face share)
+  "AGENT's role as its line says it, on SHARE of FACE's colour behind it.
+The one it last had is dimmed: the text's colour, 0.7 of it over what's
+behind it, so that it reads on any agent's tint (shadow doesn't).  Shadow
+with fewer than 256 colours, which have no such grey."
+  (propertize (agent-workspace--shown-role-text agent)
+              'face (cond ((not (agent-workspace--last-role agent)) 'agent-workspace-label)
+                          ((< 0 (display-color-cells) 256) 'shadow)
+                          (t (list :foreground
+                                   (agent-ui-blend (or (agent-workspace--tint-colour face share) (agent-ui-background))
+                                                   (agent-ui-color 'default) 0.7))))))
 
 (defun agent-workspace--percent-escaped (text)
   "TEXT for a header or mode line, where a % starts a construct:
@@ -709,14 +731,17 @@ blank as wide if another is (`agent-workspace--favourite-mark'); after
 it, a ⚲ if it's pinned (`agent-workspace--pin-mark'), a ➀ if it was
 made for one job (`agent-workspace-once-mark'), a ⚠ while it's held at
 rest (`agent-workspace-held-mark').  A worker you hold, or whose step has
-just ended while you look, says so, with its time at rest and the role it
-had; the button that holds or releases it is at its right
+just ended while you look, says so, with its time at rest.  A worker at
+rest has the role it last had, dimmed (`agent-workspace--shown-role'); the
+button that holds or releases it is at its right
 \(`agent-workspace--hold-button').  TABS (its canvas and panels', one
 shown full size in its pane) at its right, for its mode, model and
 branch."
   (let* ((hand (eq (agent-workspace-agent-state agent) 'hand))
          (sep (propertize " · " 'face 'agent-workspace-label))
          (narrow (< width 90))
+         (behind (if hand 'warning (agent-workspace-agent-face agent)))
+         (share (if open 0.3 0.14))
          (time (if-let* ((since (agent-workspace--hold-since agent)))
                    (agent-workspace--time-since since)
                  (agent-workspace-time agent)))
@@ -732,7 +757,7 @@ branch."
                        ;; Made for one job, it never loops.
                        (if-let* ((once (agent-workspace-once-mark agent))) (concat " " (string-trim-right once)) "")
                        (if-let* ((held (agent-workspace-held-mark agent))) (concat " " held) "")
-                       (if narrow "" (concat sep (propertize (agent-workspace--shown-role-text agent) 'face 'agent-workspace-label)))
+                       (if narrow "" (concat sep (agent-workspace--shown-role agent behind share)))
                        sep
                        (let ((words (agent-workspace-state-words agent)))
                          (if (string-empty-p words)
@@ -773,7 +798,7 @@ branch."
                               " ")))))
          (line (agent-workspace--at-right left right width t)))
     (agent-ui-even-glyphs
-     (agent-workspace--tint line (if hand 'warning (agent-workspace-agent-face agent)) (if open 0.3 0.14)))))
+     (agent-workspace--tint line behind share))))
 
 ;; ====== THE TALLY ======
 

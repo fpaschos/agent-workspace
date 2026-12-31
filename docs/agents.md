@@ -120,8 +120,12 @@ agent-workspace new --worker --name bob
   session.
 - **Its issue gone** (handed on, closed or given back), it has no role. Its session stays open, to read and to talk to,
   until its next issue. It keeps the rules it started with, to the end of the turn that handed the issue on and after.
-- **What it's called.** The app, `status` and the messages say `worker` where a role goes, and the role while it holds
-  an issue. With no role, it comes last in the crew's order.
+- **The role it last had** stays on its line, dimmed, while that session is there: `ken ↻ · reviewer · ○ at the desk`
+  says what its chat is about. In the [minimap](the-app.md#the-minimap), that role's icon is dimmed. It's only shown:
+  the worker takes an issue of any role, and counts in no role's `max`.
+- **What it's called.** `status` and the messages say `worker` where a role goes, and the role while it holds an issue.
+  So does the app for a worker whose session has worked on no issue yet. With no role, it comes last in the crew's
+  order.
 - **What's for a role** (`send --to '#reviewer'`, a [monitor](monitors.md)'s `#reviewer`) reaches it while it has that
   role.
 - **Handing on.** A crew with a worker has an agent for every role a worker can take: an issue handed to the reviewers
@@ -874,9 +878,12 @@ button on the right of its line, and [`agent-workspace hold ada on`](command-lin
 | Works | `grace ↻ · builder · ⚒ demo-1 · 13m`, no button: `h` holds it |
 | Works, held | `grace · builder · ⚒ demo-1 · 13m`, `[Release]` |
 | Has just finished, its chat on screen | `grace ↻ · builder · ✓ done, have a look · 18s`, `[Hold · 0:42]` |
-| Is at rest, its session done with an issue | `grace ↻ · worker · ○ at the desk`, `[Hold]` |
+| Is at rest, its session done with an issue | `grace ↻ · builder · ○ at the desk`, `[Hold]` |
+| Is at rest, its session with no turn on an issue | `grace ↻ · worker · ○ at the desk`, no button: `h` holds it |
 | Is held, at rest | `grace · builder · ⏸ held · 4m`, `[Release]` |
 | Asks for a permission | Its permission's buttons only |
+
+Its step over, `builder` is dimmed: it's the role it had.
 
 - **Held while it works,** it isn't interrupted. It finishes its step and hands its issue on as usual, reminders and
   tries after a failure included. An issue you gave it before comes first too. The flow goes on: the next step goes to
@@ -889,7 +896,7 @@ button on the right of its line, and [`agent-workspace hold ada on`](command-lin
 - **An issue you give it** (`t`, `give`, `take`) is refused: `demo-2 not given: ada is held: release it first (h)`.
 - **It counts in `max_agents`,** and for the roles' `min`. With the crew full, the reason an issue waits says how many
   are held: `the crew has 8 agents, and max_agents is 8, 2 of them held`. It counts in no role's `max`.
-- **The role it had** is only shown: a message to `#builder` doesn't go to it. One to its name does.
+- **The role it had,** dimmed, is only shown: a message to `#builder` doesn't go to it. One to its name does.
 - **Released,** it's a free worker again, idle from then on. Its pin and its loop are as they were: held, a looping one
   only doesn't show its `↻`.
 

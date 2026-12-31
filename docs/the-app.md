@@ -1094,7 +1094,8 @@ order, then what the crew's coordinator did.
 | `m` (anywhere in the app) | Show or hide the minimap; the crew keeps your choice |
 
 - Each lane starts with the agent's avatar and its role's icon (`▶` for a role without one). The icon is dimmed with the
-  avatar: waking, asleep, gone home. Hover either for the agent's name and role, `ada · builder`.
+  avatar: waking, asleep, gone home. It's dimmed alone for a [worker](agents.md#workers) with no issue whose session
+  worked on one: the icon of the role it last had. Hover either for the agent's name and role, `ada · builder`.
 - A `⚠` in the icon's place: the agent rests behind your branch, which it can't follow, as on its bar. Hover it for
   why.
 - A `↻` after the icon: the worker [loops](working-together.md#loops), as on its bar. Once free, it's given the next

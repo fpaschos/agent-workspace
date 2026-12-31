@@ -75,6 +75,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--hold-mark "agent-workspace-holds")
 (declare-function agent-workspace--hold-shown "agent-workspace-holds")
+(declare-function agent-workspace--last-role "agent-workspace-holds")
 (declare-function agent-workspace--shown-role-text "agent-workspace-holds")
 (declare-function agent-workspace-agent-folder "agent-workspace-worktree-borrow")
 (declare-function agent-workspace-activity "agent-workspace-minimap-activity")
@@ -593,14 +594,18 @@ columns each, two blank ones for an agent that doesn't loop: the icon and
 ↻ in its colour, dimmed while it is, as its avatar (not shadow: hard to
 read on the minimap's background); its name and role on hover, \"ada ·
 scribe\", what a loop does on the ↻ (`agent-workspace--loop-echo').
+A worker with no role now: the icon of the one it last had, dimmed
+\(`agent-workspace--last-role').
 Made for one job, a ➀ in the ↻'s place (`agent-workspace-once-mark'); held
 by you and not at rest, a ⏸ (`agent-workspace--hold-mark').
 Held behind the main branch at rest, a ⚠ in the icon's place
 \(`agent-workspace-held-mark'), why on hover."
-  (let* ((face (if (and (agent-workspace-dim-p agent) (fboundp 'agent-ui-blend))
-                   (list :foreground (agent-ui-blend (agent-ui-background)
-                                                     (agent-ui-color (agent-workspace-agent-face agent)) 0.4))
-                 (agent-workspace--fg agent)))
+  (let* ((dimmed (if (fboundp 'agent-ui-blend)
+                     (list :foreground (agent-ui-blend (agent-ui-background)
+                                                       (agent-ui-color (agent-workspace-agent-face agent)) 0.4))
+                   (agent-workspace--fg agent)))
+         (face (if (agent-workspace-dim-p agent) dimmed (agent-workspace--fg agent)))
+         (last (agent-workspace--last-role agent))
          (who (format "%s · %s" (agent-workspace-agent-name agent) (agent-workspace--shown-role-text agent)))
          (held (agent-workspace-held-mark agent who)))
     (concat (propertize (concat (agent-workspace-agent-avatar agent) " ") 'help-echo who)
@@ -608,7 +613,7 @@ Held behind the main branch at rest, a ⚠ in the icon's place
             ;; lane's cells in the same ones.
             (if held
                 (concat held (propertize " " 'help-echo (get-text-property 0 'help-echo held)))
-              (propertize (agent-workspace-role-glyph agent face) 'help-echo who))
+              (propertize (agent-workspace-role-glyph agent (if last dimmed face) last) 'help-echo who))
             (cond ((agent-workspace--hold-mark agent))
                   ((agent-workspace-agent-loop agent)
                    (propertize (agent-workspace-glyph 'loop face) 'help-echo agent-workspace--loop-echo))

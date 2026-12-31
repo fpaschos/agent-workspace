@@ -69,10 +69,10 @@ asked for."
            (agent-workspace-close-all)
            (set-frame-parameter nil 'agent-workspace nil)))))))
 
-(defun agent-workspace-test-holds--works (agent id)
-  "AGENT works on issue ID, as a builder, in its session."
-  (puthash agent (cons "builder" id) agent-workspace--session-roles)
-  (puthash agent (cons id "builder") agent-workspace--worker-taking)
+(defun agent-workspace-test-holds--works (agent id &optional role)
+  "AGENT works on issue ID, as a ROLE (a builder), in its session."
+  (puthash agent (cons (or role "builder") id) agent-workspace--session-roles)
+  (puthash agent (cons id (or role "builder")) agent-workspace--worker-taking)
   (agent-workspace--note-issue agent id "the lexer")
   (setf (agent-workspace-agent-since agent) (float-time))
   (agent-workspace--set-state agent 'working)
@@ -83,9 +83,9 @@ asked for."
   (agent-workspace--set-state agent 'desk)
   (agent-workspace--note-issue agent nil))
 
-(defun agent-workspace-test-holds--step (agent id)
-  "AGENT does its step of issue ID, from its start to its end."
-  (agent-workspace-test-holds--works agent id)
+(defun agent-workspace-test-holds--step (agent id &optional role)
+  "AGENT does its step of issue ID as a ROLE, from its start to its end."
+  (agent-workspace-test-holds--works agent id role)
   (agent-workspace-test-holds--ends agent))
 
 (defun agent-workspace-test-holds--rested (agent seconds)
@@ -223,19 +223,20 @@ its folded bar, each fitting in 120 columns and in 60."
     (agent-workspace-test-holds--says ada "ada · builder · ⏸ held · 4m" "[Release]")
     ;; Released, its session has worked on one.
     (agent-workspace-hold ada nil)
-    (agent-workspace-test-holds--says ada "ada ↻ · worker · " "[Hold]")
+    (agent-workspace-test-holds--says ada "ada ↻ · builder · " "[Hold]")
     ;; Just finished, on screen.
     (agent-workspace-test-holds--step ada "demo-2")
     (agent-workspace-test-holds--rested ada 17.5)
     (agent-workspace-test-holds--says ada "ada ↻ · builder · ✓ done, have a look · 17s" "[Hold · 0:43]")
     ;; The minute over: as any worker at rest.
     (agent-workspace--look-over ada)
-    (agent-workspace-test-holds--says ada "ada ↻ · worker · " "[Hold]")
+    (agent-workspace-test-holds--says ada "ada ↻ · builder · " "[Hold]")
     (should-not (string-search "have a look" (agent-workspace-test-holds--line ada)))))
 
 (ert-deftest agent-workspace-holds/its-lane-in-the-minimap ()
   "Held at work, a ⏸ for its ↻; at rest, one alone, its state's, beside
-\"held\", the role it had on hover; released, as before."
+\"held\", the role it had on hover; released, as before,
+that role still."
   (agent-workspace-test-holds "lane"
     (cl-flet ((lane () (seq-find (lambda (lane) (eq (get-text-property 0 'agent-workspace-minimap-agent lane) ada))
                                  (car (agent-workspace--minimap-parts project 100)))))
@@ -250,7 +251,87 @@ its folded bar, each fitting in 120 columns and in 60."
       (should (equal (get-text-property 1 'help-echo (lane)) "ada · builder"))
       (agent-workspace-hold ada nil)
       (should (string-search "↻" (lane)))
-      (should-not (string-search "held" (lane))))))
+      (should-not (string-search "held" (lane)))
+      (should (equal (get-text-property 1 'help-echo (lane)) "ada · builder")))))
+
+(defun agent-workspace-test-holds--shows (agent role dimmed)
+  "Check that AGENT's lines and its lane say ROLE, DIMMED or not.
+Its pane's line and its folded bar's; the lane on hover, and by ROLE's icon."
+  (dolist (folded '(nil t))
+    (let* ((line (agent-workspace-test-holds--line agent 120 folded))
+           (at (string-search (format " · %s · " role) line)))
+      (should at)
+      (should (eq (null (memq 'agent-workspace-label (ensure-list (get-text-property (+ at 3) 'face line))))
+                  dimmed))))
+  (let* ((lane (seq-find (lambda (lane) (eq (get-text-property 0 'agent-workspace-minimap-agent lane) agent))
+                         (car (agent-workspace--minimap-parts (agent-workspace-agent-project agent) 100))))
+         ;; After a blank, its avatar (two columns) and a space.
+         (icon (substring-no-properties
+                (agent-workspace-role-glyph agent nil (and (not (equal role "worker")) role)))))
+    (should (equal (get-text-property 1 'help-echo lane)
+                   (format "%s · %s" (agent-workspace-agent-name agent) role)))
+    (should (equal (substring-no-properties lane 4 (+ 4 (length icon))) icon))
+    (should (eq (not (member (plist-get (agent-workspace--fg agent) :foreground)
+                             (mapcar (lambda (face) (and (consp face) (plist-get face :foreground)))
+                                     (let ((face (get-text-property 4 'face lane)))
+                                       (if (keywordp (car-safe face)) (list face) (ensure-list face))))))
+                dimmed))))
+
+(ert-deftest agent-workspace-holds/the-role-it-last-had ()
+  "A worker at rest, its chat not on screen: its line and its lane say the role
+it last had, dimmed, napping too, after its minute to look, and held then
+released.  Its next issue's, not dimmed, once it has one; \"worker\" in a session
+with no turn on an issue.  A role of its own is never dimmed."
+  (agent-workspace-test-holds "last"
+    ;; Their icons differ: the lane's says which.
+    (should-not (equal (agent-workspace-role-glyph ken) (agent-workspace-role-glyph ken nil "reviewer")))
+    (agent-workspace-test-holds--shows ken "worker" nil)
+    (agent-workspace-test-holds--shows lea "lead" nil)
+    (agent-workspace-test-holds--works ken "demo-1" "reviewer")
+    (agent-workspace-test-holds--shows ken "reviewer" nil)
+    (agent-workspace-test-holds--ends ken)
+    (should-not (agent-workspace--look-until ken))
+    (agent-workspace-test-holds--shows ken "reviewer" t)
+    (agent-workspace--set-state ken 'nap)
+    (agent-workspace-test-holds--shows ken "reviewer" t)
+    (agent-workspace-hold ken t)
+    (agent-workspace-test-holds--shows ken "reviewer" t)
+    (agent-workspace-hold ken nil)
+    (agent-workspace-test-holds--shows ken "reviewer" t)
+    (agent-workspace-test-holds--works ken "demo-2")
+    (agent-workspace-test-holds--shows ken "builder" nil)
+    ;; On screen: its minute to look, then over.
+    (agent-workspace-test-holds--step ada "demo-3" "reviewer")
+    (should (agent-workspace--look-until ada))
+    (agent-workspace-test-holds--shows ada "reviewer" t)
+    (agent-workspace--look-over ada)
+    (agent-workspace-test-holds--shows ada "reviewer" t)
+    ;; Started again, with no issue.
+    (agent-workspace--stop ada 'waking)
+    (puthash ada (list nil) agent-workspace--session-roles)
+    (agent-workspace--start ada)
+    (agent-workspace-test-holds--shows ada "worker" nil)
+    ;; You talk to it: a turn, on no issue.
+    (agent-workspace--note-turn ada)
+    (agent-workspace-test-holds--shows ada "worker" nil)))
+
+(ert-deftest agent-workspace-holds/its-last-role-is-only-shown ()
+  "A reviewer before, at rest: it has no role, in `status' too, so no role's
+max counts it, #reviewer isn't it, and it's free for a build."
+  (agent-workspace-test-holds "shown"
+    (agent-workspace-test-holds--step ken "demo-1" "reviewer")
+    (should (equal (agent-workspace--shown-role-text ken) "reviewer"))
+    (should-not (agent-workspace-agent-role ken))
+    (should (equal (agent-workspace-role-text ken) "worker"))
+    (let ((status (seq-find (lambda (agent) (equal (plist-get agent :name) "ken"))
+                            (plist-get (agent-workspace--request-status project) :agents))))
+      (should status)
+      (should (eq (plist-get status :role) :null)))
+    (should-not (assoc "reviewer" (plist-get (agent-workspace--pool project) :counts)))
+    (should (string-search "Nobody in this crew is a reviewer"
+                           (cadr (should-error (agent-workspace--inbox-targets project "#reviewer")
+                                               :type 'user-error))))
+    (should (memq ken (agent-workspace--coordinator-free project)))))
 
 (ert-deftest agent-workspace-holds/a-permission-s-buttons-alone ()
   "Its hand raised, held or not: the permission's buttons, no other."
@@ -268,7 +349,7 @@ its folded bar, each fitting in 120 columns and in 60."
 (ert-deftest agent-workspace-holds/its-role-is-only-shown ()
   "Held at rest, it has the role it had in its line alone: its own is gone, no
 limit counts it, and a message to #builder isn't for it; one to it is.  A new
-session keeps what's shown; released, it's gone."
+session keeps what's shown; released, that one has worked on nothing."
   (agent-workspace-test-holds "role"
     (agent-workspace-hold ada t)
     (agent-workspace-test-holds--step ada "demo-1")
@@ -278,6 +359,7 @@ session keeps what's shown; released, it's gone."
     (should (string-search "Nobody in this crew is a builder"
                            (cadr (should-error (agent-workspace--inbox-targets project "#builder") :type 'user-error))))
     (should (equal (agent-workspace--inbox-targets project "ada") '("ada")))
+    (agent-workspace--stop ada 'waking)
     (remhash ada agent-workspace--session-roles)
     (agent-workspace--start ada)
     (should (equal (agent-workspace--shown-role-text ada) "builder"))
@@ -489,6 +571,30 @@ session."
         (should (equal (agent-workspace-test-dispatch--closed project another) "closed"))
         (should (equal (car (last (agent-workspace-test-dispatch--sessions "ada")))
                        (list (format "Work on %s: close: another" another))))))))
+
+(ert-deftest agent-workspace-holds/a-build-after-a-review ()
+  "ken, shown as the reviewer he was, is given the build that's ready next, and
+is a builder."
+  (agent-workspace-test-dispatch--with-crew "holds-another-role"
+    (let* ((review (agent-workspace-test-dispatch--issue project "close: review" "review" 0))
+           (ken (agent-workspace-test-dispatch--create "ken"))
+           (shown nil)
+           (note (lambda (agent what)
+                   (when (and (eq agent ken) (eq what 'issue) (agent-workspace-agent-issue ken))
+                     (push (agent-workspace--shown-role-text ken) shown)))))
+      (add-hook 'agent-workspace-change-functions note)
+      (unwind-protect
+          (progn
+            (agent-workspace-loop-set ken t)
+            (should (equal (agent-workspace-test-dispatch--closed project review) "closed"))
+            (agent-workspace-test-holds--until
+             (lambda () (and (not (agent-workspace-agent-issue ken)) (memq (agent-workspace-agent-state ken) '(desk done nap)))))
+            (should (equal (agent-workspace--last-role ken) "reviewer"))
+            (let ((build (agent-workspace-test-dispatch--issue project "close: build" "build" 0)))
+              (agent-workspace--dispatch-look-all project)
+              (should (equal (agent-workspace-test-dispatch--closed project build) "closed"))))
+        (remove-hook 'agent-workspace-change-functions note))
+      (should (equal (seq-uniq (reverse shown)) '("reviewer" "builder"))))))
 
 (ert-deftest agent-workspace-holds/a-claim-on-its-way-goes-back ()
   "The h key while an issue is being claimed for ada, at rest: it's open
