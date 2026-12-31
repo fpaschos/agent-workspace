@@ -247,7 +247,8 @@ again after; :found, the branches that the last look found for each issue at
 a step that goes by them, ((ID . JOB) . FOUND)
 \(`agent-workspace--steps-found-steps'), FOUND `unknown' if they can't be
 looked for; :works, the steps it does, the first begun first, a plist each:
-:project, :id, its issue's, :holds and :reads, what it holds and reads
+:project, :id, its issue's, :at, the step it was planned for, (FLOW . JOB),
+:holds and :reads, what it holds and reads
 \(`agent-workspace--steps-takes'), :shares, the repositories that let
 others join it, :batch, what it runs as with others (coordinator-batches.el),
 then, once it has begun, :job, :title, :since and :does (merge or run), its
@@ -567,13 +568,18 @@ In their order, each once, a plist each: :id, :issue, :at, its (FLOW . JOB),
   "The flow's job that STEP, one of `agent-workspace--steps-queue', is."
   (agent-workspace--flow-job (car (plist-get step :at)) (cdr (plist-get step :at))))
 
+(defun agent-workspace--steps-same-p (at other)
+  "Non-nil if AT and OTHER, (FLOW . JOB) each, are one step of one flow.
+Either may be what else `agent-workspace--steps-at' gives: no step."
+  (and (consp at) (consp other)
+       (equal (cdr at) (cdr other))
+       (equal (plist-get (car at) :name) (plist-get (car other) :name))))
+
 (defun agent-workspace--steps-joins-p (step first)
   "Non-nil if STEP may be done in one run with FIRST, one before it.
 The same step of the same flow, for issues that share a repository."
-  (pcase-let ((`(,flow . ,job) (plist-get step :at))
-              (`(,its . ,name) (plist-get first :at)))
-    (and (equal job name) (equal (plist-get flow :name) (plist-get its :name))
-         (seq-intersection (plist-get step :shares) (plist-get first :shares)))))
+  (and (agent-workspace--steps-same-p (plist-get step :at) (plist-get first :at))
+       (seq-intersection (plist-get step :shares) (plist-get first :shares))))
 
 (defun agent-workspace--steps-plan (project queue)
   "What each step of QUEUE waits for in PROJECT: ((STEP . AFTER)...).
@@ -862,7 +868,7 @@ asked for its issue.  Those that run together share a batch."
                                         project (agent-workspace--steps-queue
                                                  project issues (agent-workspace--steps-out project))))
         (unless after
-          (push (cons (list :project project :id (plist-get step :id)
+          (push (cons (list :project project :id (plist-get step :id) :at (plist-get step :at)
                             :holds (plist-get step :holds) :reads (plist-get step :reads)
                             :shares (plist-get step :shares) :batch nil)
                       (plist-get step :issue))
@@ -894,8 +900,9 @@ asked for its issue.  Those that run together share a batch."
 (defun agent-workspace--steps-begin (work issue)
   "ISSUE, the coordinator's, read again, then its step done, for WORK.
 Its labels may have changed since it was listed: bd's guards don't cover
-them.  The branches that what it holds goes by are looked for again too: one
-may have been made since."
+them.  At another step than its batch was made for, it leaves that one, and
+waits its turn as the coordinator's own.  The branches that what it holds
+goes by are looked for again too: one may have been made since."
   (agent-workspace--steps-bd
    work (list "show" (plist-get issue :id) "--json")
    (lambda (result)
@@ -907,6 +914,9 @@ may have been made since."
        (cond
         ((not issue) (agent-workspace--steps-over work agent-workspace--steps-retry))
         ((not spec) (agent-workspace--steps-over work))
+        ;; What it holds may be the same there: that doesn't tell.
+        ((and (plist-get work :batch) (not (agent-workspace--steps-same-p at (plist-get work :at))))
+         (agent-workspace--steps-over work))
         ((agent-workspace--steps-looks-p spec)
          (agent-workspace--git-go
           (agent-workspace--steps-found-steps project issue spec) project

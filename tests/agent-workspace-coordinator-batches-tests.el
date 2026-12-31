@@ -213,6 +213,36 @@ waits its turn.  All but one gone, that one runs alone."
     (should (equal (agent-workspace-test-steps--lines "ran") '("demo-6|demo-6|")))
     (should (equal (cadr (agent-workspace-test-steps--now "demo-5")) "ada"))))
 
+;; What each step's command is told, by the step: publish and check hold the
+;; same, so only their names tell them apart.
+(ert-deftest agent-workspace-coordinator-batches/one-moved-to-another-batch-step ()
+  "An issue moved by hand, before the command starts, to another step with a
+batch: that holds the same, leaves too, the batch's first issue or a later
+one: each gets the command of the step it's at, and is moved on from there."
+  (dolist (moved '("demo-1" "demo-2"))
+    (agent-workspace-test-batches
+      (agent-workspace-test-steps--at-each "publish" "publish")
+      (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "lib"))
+      (let ((claim (symbol-function 'agent-workspace-coordinator-claim))
+            (process (symbol-function 'agent-workspace--steps-process))
+            (told nil))
+        (cl-letf (((symbol-function 'agent-workspace-coordinator-claim)
+                   (lambda (project id &rest args)
+                     (when (equal id moved)
+                       (agent-workspace-test-steps--bd "sam" "update" id "--remove-label" "step:publish" "--add-label" "step:check"))
+                     (apply claim project id args)))
+                  ((symbol-function 'agent-workspace--steps-process)
+                   (lambda (project command environment then)
+                     (push (seq-filter (lambda (line) (string-match-p "\\`AGENT_WORKSPACE_\\(ISSUE\\|STEP\\)=" line)) environment) told)
+                     (funcall process project command environment then))))
+          (agent-workspace-test-steps--look project))
+        (let ((other (if (equal moved "demo-1") "demo-2" "demo-1")))
+          (should (equal (agent-workspace-test-batches--ran) (list other moved)))
+          (should (equal (mapcar (lambda (lines) (sort (copy-sequence lines) #'string<)) (reverse told))
+                         (list (list (concat "AGENT_WORKSPACE_ISSUE=" other) "AGENT_WORKSPACE_STEP=publish")
+                               (list (concat "AGENT_WORKSPACE_ISSUE=" moved) "AGENT_WORKSPACE_STEP=check"))))))
+      (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2") "closed closed")))))
+
 ;; ====== ONE THAT FAILS ======
 
 (ert-deftest agent-workspace-coordinator-batches/one-bad-of-four ()
@@ -278,6 +308,33 @@ again for it."
         (agent-workspace-test-steps--look project)))
     (should (equal (agent-workspace-test-batches--ran) '("demo-1 demo-2" "demo-1")))
     (should (equal (agent-workspace-test-steps--now "demo-2") '("open" nil ("build" "flow:ship"))))))
+
+(ert-deftest agent-workspace-coordinator-batches/moved-between-two-runs-to-another-flow ()
+  "An issue moved by hand while the other half ran, to another flow's step of
+the same name: it's that flow's command that runs for it."
+  (agent-workspace-test-batches
+    (let* ((flow (cdar flows))
+           (jobs (mapcar (lambda (job)
+                           (if (equal (car job) "publish")
+                               (cons "publish" (plist-put (copy-sequence (cdr job)) :command "scripts/publish.sh other"))
+                             job))
+                         (plist-get flow :jobs)))
+           (process (symbol-function 'agent-workspace--steps-process))
+           (commands nil))
+      (setq flows (append flows (list (cons "other" (plist-put (plist-put (copy-sequence flow) :name "other") :jobs jobs)))))
+      (agent-workspace-test-steps--at-each "publish" "publish")
+      (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "lib"))
+      (write-region "" nil "bad-demo-1" nil 'silent)
+      (cl-letf (((symbol-function 'agent-workspace--steps-process)
+                 (lambda (project command environment then)
+                   (push command commands)
+                   (when (member "AGENT_WORKSPACE_ISSUE=demo-1" environment)
+                     (agent-workspace-test-steps--bd "sam" "update" "demo-2" "--remove-label" "flow:ship" "--add-label" "flow:other"))
+                   (funcall process project command environment then))))
+        (agent-workspace-test-steps--look project))
+      (should (equal (agent-workspace-test-batches--ran) '("demo-1 demo-2" "demo-1" "demo-2")))
+      (should (equal (reverse commands) '("scripts/publish.sh" "scripts/publish.sh" "scripts/publish.sh other")))
+      (should (equal (agent-workspace-test-batches--states "demo-2") "closed")))))
 
 ;; ====== YOU'RE ASKED ======
 
