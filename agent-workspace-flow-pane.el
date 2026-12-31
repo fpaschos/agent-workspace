@@ -832,13 +832,26 @@ One to another flow is dashed: the issue closes, new ones start there
 In a window of 50 lines, 24."
   (max 5 (floor (* 0.48 (window-body-height window t)) (window-font-height window))))
 
-(defun agent-workspace--flow-pane-chart-context (project)
+(defun agent-workspace--flow-pane-chart-context (project figures)
   "What PROJECT's chart does besides moving and zooming, for Agent UI.
-A click on a flow's title, or its box, folds or unfolds it."
-  (list :id "flows"
-        :fold (lambda (id)
-                (when (string-prefix-p "flow:" id)
-                  (lambda () (agent-workspace--flow-pane-fold project (string-remove-prefix "flow:" id)))))))
+A click on a flow's title, or its box, folds or unfolds it; one on an
+issue reads it, as in the tables, its title (FIGURES' rows have it) said
+over it.  A step, or how many more it has, is no button."
+  (cl-flet ((issue (id)
+              (and (string-prefix-p "issue:" id) (string-remove-prefix "issue:" id))))
+    (list :id "flows"
+          :fold (lambda (id)
+                  (when (string-prefix-p "flow:" id)
+                    (lambda ()
+                      (agent-workspace--flow-pane-act project (list 'fold (string-remove-prefix "flow:" id))))))
+          :click (lambda (id)
+                   (when-let* ((issue (issue id)))
+                     (lambda () (agent-workspace--flow-pane-act project (list 'issue issue)))))
+          :help (lambda (id)
+                  (format "%s: a click reads it"
+                          (plist-get (seq-find (lambda (row) (equal (plist-get row :id) (issue id)))
+                                               (plist-get figures :rows))
+                                     :title))))))
 
 (defun agent-workspace--flow-pane-graph (figures folded prefix &optional lines)
   "FIGURES' flows as one graph, Agent UI's: a component.
@@ -1266,9 +1279,10 @@ stays there: what comes to wait for you shows."
                (ctx (agent-workspace--pulse-context window))
                (look (list (plist-get ctx :width) (plist-get ctx :graphic)))
                (folded (gethash project agent-workspace--flow-pane-folded))
-               (ctx (append (list :viewport (agent-workspace--flow-pane-chart-context project)) ctx))
+               (figures (agent-workspace--flow-pane-figures-of project))
+               (ctx (append (list :viewport (agent-workspace--flow-pane-chart-context project figures)) ctx))
                (parts (agent-workspace--flow-pane-parts
-                       (agent-workspace--flow-pane-figures-of project) folded
+                       figures folded
                        (agent-workspace-agents project) (agent-workspace--reader-prefix project)
                        (and (plist-get ctx :graphic) (agent-workspace--flow-pane-chart-lines window))
                        (agent-workspace--flow-pane-scaling project folded (plist-get ctx :width))
@@ -1541,6 +1555,19 @@ scaling did."
   (goto-char (point-min))
   (forward-line (1- line)))
 
+(defun agent-workspace--flow-pane-act (project spot)
+  "Do what RET or a click on SPOT does in PROJECT's flow's pane.
+SPOT as `agent-workspace--flow-pane-spot' has it; nil: a user error."
+  (pcase spot
+    (`(issue ,id . ,_) (agent-workspace--reader-show-section project id 'flow))
+    (`(chain ,id) (agent-workspace--reader-show-section project id 'chain))
+    (`(fold ,what) (agent-workspace--flow-pane-fold project what))
+    (`(file ,file ,line) (agent-workspace--flow-pane-file file line))
+    (`(agent ,name ,_) (agent-workspace--flow-pane-agent project name))
+    (`(question ,id) (agent-workspace--flow-pane-question project id))
+    (`(answer ,id ,label) (agent-workspace--flow-pane-answer id label))
+    (_ (user-error "No issue or flow here"))))
+
 (defun agent-workspace-flow-visit ()
   "The issue at point read, at its Flow section; on a box, it's folded.
 A flow's box or its button, the line of the issues in no flow, that of
@@ -1551,16 +1578,8 @@ scaling's, or an agent's name in one of the coordinator's: its agent's
 pane.  A question of the coordinator's: its line in the Activity panel; one
 of its answers: answered so (RET, a click, in the flow's pane)."
   (interactive)
-  (let ((project (or agent-workspace--flow-pane-of (user-error "Not in the flow's pane"))))
-    (pcase (get-text-property (point) 'agent-workspace-flow-spot)
-      (`(issue ,id . ,_) (agent-workspace--reader-show-section project id 'flow))
-      (`(chain ,id) (agent-workspace--reader-show-section project id 'chain))
-      (`(fold ,what) (agent-workspace--flow-pane-fold project what))
-      (`(file ,file ,line) (agent-workspace--flow-pane-file file line))
-      (`(agent ,name ,_) (agent-workspace--flow-pane-agent project name))
-      (`(question ,id) (agent-workspace--flow-pane-question project id))
-      (`(answer ,id ,label) (agent-workspace--flow-pane-answer id label))
-      (_ (user-error "No issue or flow here")))))
+  (agent-workspace--flow-pane-act (or agent-workspace--flow-pane-of (user-error "Not in the flow's pane"))
+                                  (get-text-property (point) 'agent-workspace-flow-spot)))
 
 (defun agent-workspace-flow-chain ()
   "The issue at point read at its Chain section (o, in the flow's pane):

@@ -568,13 +568,17 @@ other parts are under it. It only shows: nothing on it moves an issue.
 | Pinch, or `Ctrl`+wheel (`Cmd`+wheel on macOS) | Zoom at the pointer |
 | `+` / `-` / `0` | Zoom in / zoom out / show all of it |
 | `h` / `j` / `k` / `l` | Move left / down / up / right, while there's more to see that way. At its edge, `j` goes on to the next line |
+| Click on an issue | Read it in the [issue reader](#an-issue-below-the-list-or-in-the-stages-place), at its Flow section, as in the tables. Hovering it says its title |
 | Click on a flow's title, or its folded box | Fold it, or unfold it |
 
+- A drag that starts on an issue moves the chart, and opens nothing. Nor does a click on a step, on how many more it has,
+  or on an empty place.
 - The keys work with the cursor on the chart, where it is as the pane first opens. The wheel alone scrolls the pane.
 - The zoom and the place stay as the issues change.
 - A row of buttons under it, one a flow, folds and unfolds its boxes too.
 
-In a terminal the graph is text, after what waits for you, and its own lines fold and unfold.
+In a terminal the graph is text, after what waits for you. Its own lines fold and unfold, and `RET` or a click on an
+issue there reads it.
 
 - An issue's step comes from its labels, at once; since when it's there, and whether it was sent back, from `bd`'s
   history of it. That's read in the background, three at a time, and again only once the issue changed. While it's read

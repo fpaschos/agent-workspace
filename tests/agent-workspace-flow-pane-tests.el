@@ -1345,11 +1345,153 @@ Its corner has the zoom's buttons alone."
              (chart (lambda () (agent-workspace-test-flow-pane--chart pane)))
              (folded (lambda () (gethash project agent-workspace--flow-pane-folded))))
         (with-current-buffer pane
-          (should (= (length (agent-ui-viewport-spots (funcall chart))) (length flows)))
-          (funcall (nth 4 (car (agent-ui-viewport-spots (funcall chart)))))
-          (should (assoc (car (funcall folded)) flows))
-          (should (= (length (agent-ui-viewport-spots (funcall chart))) (length flows)))
+          ;; A spot with no help of its own: a flow's.
+          (cl-flet ((titles () (seq-remove (lambda (spot) (nth 5 spot)) (agent-ui-viewport-spots (funcall chart)))))
+            (should (= (length (titles)) (length flows)))
+            (funcall (nth 4 (car (titles))))
+            (should (assoc (car (funcall folded)) flows))
+            (should (= (length (titles)) (length flows))))
           (should-not (agent-ui-viewport-buttons (funcall chart))))))))
+
+;; An issue on the chart, clicked: the mouse's events, at where it's drawn.
+
+(defun agent-workspace-test-flow-pane--chart-at (pane text)
+  "Where TEXT, a box's label or its start, is on PANE's chart: (X . Y).
+In the chart's pixels, as it's zoomed and moved now."
+  (let* ((chart (agent-workspace-test-flow-pane--chart pane))
+         (drawing (agent-ui-viewport-drawing chart)))
+    (should (string-match (format "<text\\([^>]*\\)>[ \n]*%s"
+                                  ;; As svg.el writes them: "●" is &#9679;.
+                                  (mapconcat (lambda (char) (if (< char 128) (regexp-quote (string char)) (format "&#%d;" char)))
+                                             text ""))
+                          drawing))
+    (let ((attributes (match-string 1 drawing))
+          (data (plist-get (cdr (with-current-buffer pane
+                                  (get-text-property (text-property-not-all (point-min) (point-max) 'agent-ui-viewport nil)
+                                                     'display)))
+                           :data)))
+      (cl-flet ((attribute (name)
+                  (should (string-match (format "\\_<%s=\"\\([0-9.]+\\)\"" name) attributes))
+                  (string-to-number (match-string 1 attributes))))
+        (should (string-match "viewBox=\"\\([^\"]+\\)\"" data))
+        (pcase-let* ((`(,left ,top ,width ,_) (mapcar #'string-to-number (split-string (match-string 1 data))))
+                     (scale (/ (agent-ui-viewport-width chart) width)))
+          (cons (round (* scale (- (attribute "x") left)))
+                (round (* scale (- (attribute "y") 3 top)))))))))
+
+(defun agent-workspace-test-flow-pane--press (pane from &optional to)
+  "The mouse pressed at FROM on PANE's chart, moved to TO, let go.
+Each (X . Y), in the chart's pixels; TO nil: a click."
+  (let* ((window (get-buffer-window pane))
+         (pos (with-current-buffer pane
+                (text-property-not-all (point-min) (point-max) 'agent-ui-viewport nil)))
+         (posn (lambda (at) (list window pos at 0 nil pos '(0 . 0) nil at '(800 . 480))))
+         (at from) (moves (and to (list to))))
+    (cl-letf (((symbol-function 'mouse-absolute-pixel-position) (lambda () at))
+              ((symbol-function 'window-absolute-body-pixel-edges) (lambda (&rest _) '(0 0 800 480)))
+              ((symbol-function 'read-event)
+               (lambda (&rest _)
+                 (if-let* ((next (pop moves)))
+                     (list 'mouse-movement (funcall posn (setq at next)))
+                   (list 'mouse-1 (funcall posn at))))))
+      (with-current-buffer pane
+        (funcall (lookup-key (get-text-property pos 'keymap) [down-mouse-1])
+                 (list 'down-mouse-1 (funcall posn from)))))))
+
+(ert-deftest agent-workspace-flow-pane/a-click-on-the-chart-reads-an-issue ()
+  "A click on an issue in the chart: the reader below the list, that issue
+sought at its Flow section, the flow's pane still there; so too zoomed in,
+moved, and once its agent, its state and its time changed.  Over it, its
+title.  A drag from it, a click on a step, or on an empty place, opens
+nothing.  The reader moved to the stage's place, it's read there, and q
+gives the flow's pane back."
+  (agent-workspace-test-flow-pane "chart-reads"
+    (agent-workspace-test-flow-pane--crew)
+    (agent-workspace-test-flow-pane--graphic
+      (let* ((pane (agent-workspace-test-flow-pane--open project))
+             (app (agent-workspace--app project))
+             (reader (agent-workspace--reader-buffer project))
+             (at (lambda (text) (agent-workspace-test-flow-pane--chart-at pane text)))
+             (press (lambda (from &optional to) (agent-workspace-test-flow-pane--press pane from to)))
+             (side (lambda () (window-parameter (get-buffer-window reader) 'window-side)))
+             (reads (lambda (text id)
+                      (funcall press (funcall at text))
+                      (should (get-buffer-window reader))
+                      (should (equal (buffer-local-value 'agent-workspace--reader-id reader) id))
+                      (should (equal (buffer-local-value 'agent-workspace--reader-seek reader) (cons id 'flow)))
+                      (should (eq (window-buffer (selected-window)) reader))))
+             (quit (lambda () (with-current-buffer reader (agent-workspace-reader-quit)))))
+        (should-not (get-buffer-window reader))
+        ;; Nothing there, and a drag.
+        (funcall press (funcall at "▾ build"))
+        (funcall press '(3 . 3))
+        (pcase-let ((`(,x . ,y) (funcall at "● 1")))
+          (funcall press (cons x y) (cons (+ x 40) (+ y 10))))
+        (should-not (get-buffer-window reader))
+        ;; Its title, over it.
+        (should (member "Title of p-1: a click reads it"
+                        (mapcar (lambda (spot) (nth 5 spot))
+                                (agent-ui-viewport-spots (agent-workspace-test-flow-pane--chart pane)))))
+        (funcall reads "● 1" "p-1")
+        (should (eq (funcall side) 'left))
+        (should (get-buffer-window pane))
+        (funcall quit)
+        ;; Zoomed in, and moved.
+        (dotimes (_ 3) (agent-workspace-test-flow-pane--on pane "+"))
+        (agent-workspace-test-flow-pane--on pane "l")
+        (funcall reads "◆ 3" "p-3")
+        (should (get-buffer-window pane))
+        (funcall quit)
+        ;; Given back, its agent on the next one: other labels, other places.
+        (setf (alist-get "p-1" histories nil nil #'equal)
+              (agent-workspace-test-flow-pane--history
+               '(180 "sam" created "+flow:ticket" "+build") '(40 "ken" claimed) '(5 "ken" given)))
+        (agent-workspace-test-flow-pane--fetched
+         project (append (list (agent-workspace-test-flow-pane--issue "p-1" "open" "flow:ticket build")
+                               (agent-workspace-test-flow-pane--issue "p-2" "in_progress" "flow:ticket build"
+                                                                      'assignee "ken"))
+                         (cddr (agent-workspace-test-flow-pane--issues))))
+        (funcall reads "↩ 2 · ken" "p-2")
+        (funcall quit)
+        (funcall reads "○ 1 · " "p-1")
+        (funcall quit)
+        ;; In the stage's place.
+        (funcall reads "◆ 3" "p-3")
+        (with-current-buffer reader (agent-workspace-reader-move))
+        (should (eq (agent-workspace--app-view app) 'reader))
+        (funcall quit)
+        (should (get-buffer-window pane))
+        (funcall reads "↩ 2" "p-2")
+        (should (eq (agent-workspace--app-view app) 'reader))
+        (should-not (funcall side))
+        (funcall quit)
+        (should-not (get-buffer-window reader))
+        (should (get-buffer-window pane))))))
+
+(ert-deftest agent-workspace-flow-pane/how-many-more-is-no-button ()
+  "On the chart, a step's `2 more' is nothing to click; its issues are."
+  (let* ((click (plist-get (agent-workspace--flow-pane-chart-context "/p/" nil) :click))
+         (rows (cl-loop for i below (+ 2 agent-workspace--flow-pane-step-issues)
+                        collect (list :id (format "p-%d" i) :title "T" :kind 'queued)))
+         (nodes (agent-workspace--flow-pane-nodes rows "ticket/build" 0 "p-")))
+    (should (equal (plist-get (car (last nodes)) :label) "2 more"))
+    (should-not (funcall click (plist-get (car (last nodes)) :id)))
+    (should (functionp (funcall click (plist-get (car nodes) :id))))))
+
+(ert-deftest agent-workspace-flow-pane/an-issue-in-the-graph-s-text ()
+  "In a terminal, RET and a click on an issue in the graph read it."
+  (agent-workspace-test-flow-pane "text-reads"
+    (agent-workspace-test-flow-pane--crew)
+    (let ((pane (agent-workspace-test-flow-pane--open project)) (shown nil))
+      (cl-letf (((symbol-function 'agent-workspace--reader-show-section)
+                 (lambda (_project id section) (push (list id section) shown))))
+        (agent-workspace-test-flow-pane--goto pane 'graph '(issue "p-1"))
+        (agent-workspace-test-flow-pane--on pane "RET")
+        (search-forward "● 1")
+        (backward-char)
+        (should (eq (key-binding [mouse-1]) #'agent-workspace-flow-click))
+        (agent-workspace-flow-click (list 'mouse-1 (list (selected-window) (point) '(0 . 0) 0))))
+      (should (equal shown '(("p-1" flow) ("p-1" flow)))))))
 
 (ert-deftest agent-workspace-flow-pane/ret-reads-an-issue-at-its-flow ()
   "RET on an issue: the reader, its cursor on the Flow section, unfolded,
