@@ -3653,6 +3653,23 @@ Its title's other rows start under the first; in the GUI too."
                 (dolist (row (cdr rows))
                   (should (string-match-p (format "\\` \\{%d\\}[^ ]" (length start)) row)))))))))))
 
+(ert-deftest agent-workspace-app/a-blank-before-what-s-on-the-right ()
+  "A title that ends right before what's on its row's right has a blank
+between them, in a terminal too: its next word goes on the next row."
+  (agent-workspace-test-app "gap"
+    (cl-letf (((symbol-function 'agent-workspace--graphic-p) #'ignore))
+      (cl-loop
+       for width from 30 to 50
+       do (ert-info ((number-to-string width))
+            (let* ((row (car (agent-workspace--issue-lines
+                              project '(:id "p-1" :title "Fix it now, all of it here, then the rest" :type "task"
+                                        :status ready :priority 1)
+                              width)))
+                   (stretch (text-property-not-all 0 (length row) 'display nil row))
+                   ;; Its window is a column wider than WIDTH.
+                   (from (- (1+ width) (nth 2 (plist-get (cdr (get-text-property stretch 'display row)) :align-to)))))
+              (should (< (string-width (substring row 0 stretch)) from))))))))
+
 (ert-deftest agent-workspace-app/two-indentations-in-every-section ()
   "Every heading and row of every section is at column 2, or at 4, an epic's
 issue; \"… and 1 more\" at 2."

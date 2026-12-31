@@ -844,7 +844,12 @@ out of its id and its blockers' (`agent-workspace--short-id')."
          (least (if bare 1 8))
          (titles (agent-workspace--wrap-title (substring (plist-get issue :title) (length (plist-get issue :lead)))
                                               (max least (if bare (- edge indent)
-                                                           (- width indent (string-width tail) 1)))
+                                                           ;; A blank before what's there: a terminal's starts
+                                                           ;; a column sooner.
+                                                           (- width indent (string-width tail)
+                                                              (if (or (agent-workspace--graphic-p)
+                                                                      (string-empty-p (concat no-flow right)))
+                                                                  1 2))))
                                               (max least (- edge indent))))
          (first (concat lead avatar type " " id " " (propertize (car titles) 'face title-face)
                         (unless bare
