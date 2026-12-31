@@ -50,7 +50,7 @@ bd create --title "Lexer: read string escapes" --type feature --priority 2 \
   that fits this issue in its place: with `["investigation", "incident"]`, an outage gets `incident,flow:alert`.
 - Leave the assignee empty: the coordinator gives it to a free worker.
 - Labels of the project's own (an area, a component) go beside these. Never the label of a second role: two roles would
-  take the issue.
+  take the issue. The issue list shows the project's own after the title.
 
 Filing it hands it on: the coordinator may give it to a free agent within seconds. So file it complete, and only once
 the user agreed, unless your role's instructions say otherwise. Something urgent too: ask, and say it's urgent.

@@ -48,7 +48,8 @@
 ;; `agent-workspace-issues-folded'), kept so while the app is open; j and k
 ;; stop on a folded one's heading.  A title on rows of its own when long,
 ;; `agent-workspace-issues-title-rows' (5) at most, cut with … past them,
-;; without the lead it shares with its epic's ("Agent workspace: ").
+;; without the lead it shares with its epic's ("Agent workspace: ").  Waiting
+;; for you, in progress and ready, its labels after it (issues-labels.el).
 ;; Moving the cursor, by a key or a click, never selects an agent: the
 ;; highlight follows it, the stage stays.  RET on an issue (a click on its
 ;; id too: an id is the only link of its rows) reads it below the list, or
@@ -98,6 +99,8 @@
 (declare-function agent-workspace--beads-changed "agent-workspace-issues-watch")
 (declare-function agent-workspace--needs-fresh-p "agent-workspace-free")
 (declare-function agent-workspace--issue-know "agent-workspace-flow-prompt")
+(declare-function agent-workspace--labels-after "agent-workspace-issues-labels")
+(declare-function agent-workspace--labels-shown "agent-workspace-issues-labels")
 (declare-function agent-workspace--beads-p "agent-workspace-issues-watch")
 (declare-function agent-workspace--dispatch-soon "agent-workspace-coordinator-dispatch")
 (declare-function agent-workspace--give-fresh "agent-workspace-issues-give")
@@ -202,6 +205,12 @@ the app is open, through each fetch.  nil: every section open."
               (const :tag "Done today" done))
   :group 'agent-workspace)
 
+(defun agent-workspace--issues-set-look (symbol value)
+  "Set SYMBOL, an option of the issue list's look, to VALUE.
+Every open app's list drawn again with it."
+  (set-default symbol value)
+  (agent-workspace--issues-redraw-all))
+
 (defcustom agent-workspace-issues-title-rows 5
   "The rows an issue's title takes in the issue list at most.
 
@@ -212,10 +221,7 @@ while the app runs, its list is drawn again at once (with `setq', as it's
 next drawn: gr)."
   :type 'natnum
   :initialize #'custom-initialize-default
-  :set (lambda (symbol value)
-         (set-default symbol value)
-         (when (fboundp 'agent-workspace--issues-redraw-all)
-           (agent-workspace--issues-redraw-all)))
+  :set #'agent-workspace--issues-set-look
   :group 'agent-workspace)
 
 (defvar-local agent-workspace--issues-folded nil
@@ -772,7 +778,7 @@ on 1 row, (\"Fix the p…\")."
     (nreverse (cons (agent-workspace--fit text width) lines))))
 
 (defun agent-workspace--issue-lines (project issue width &optional deeper prefix)
-  "ISSUE's rows (one, more when its title is long), WIDTH wide:
+  "ISSUE's rows (one, more when its title is long or it has labels), WIDTH wide:
 the avatar of PROJECT's agent on it (`agent-workspace--issue-row-agent'),
 the coordinator's if it does its step now, else nothing, no blank kept; its
 type (`agent-workspace-type-glyph'), its id (a link: a click reads it), its
@@ -787,7 +793,9 @@ when.  Before that, the flow's glyph, in the warning face, if it's in none
 of its project's flows (:no-flow, why: said under the mouse).  Its title on
 `agent-workspace-issues-title-rows' rows at most, each after the first under
 its start; in progress, ready or blocked, to a blank before the list's edge,
-the first too with nothing on its right.
+the first too with nothing on its right.  Then its labels
+\(`agent-workspace--labels-shown'), from the title's last word on, on more
+rows when they need them.
 DEEPER: that many columns further in (under its epic's heading), its
 other rows too.  PREFIX: the project's issue prefix (\"doom-\"), left
 out of its id and its blockers' (`agent-workspace--short-id')."
@@ -842,22 +850,23 @@ out of its id and its blockers' (`agent-workspace--short-id')."
          (edge (if (and alike (agent-workspace--graphic-p)) width (1- width)))
          (bare (and alike (string-empty-p (concat no-flow right))))
          (least (if bare 1 8))
-         (titles (agent-workspace--wrap-title (substring (plist-get issue :title) (length (plist-get issue :lead)))
-                                              (max least (if bare (- edge indent)
-                                                           ;; A blank before what's there: a terminal's starts
-                                                           ;; a column sooner.
-                                                           (- width indent (string-width tail)
-                                                              (if (or (agent-workspace--graphic-p)
-                                                                      (string-empty-p (concat no-flow right)))
-                                                                  1 2))))
-                                              (max least (- edge indent))))
-         (first (concat lead avatar type " " id " " (propertize (car titles) 'face title-face)
+         ;; A blank before what's on the right: a terminal's starts a column
+         ;; sooner.
+         (first-room (max least (if bare (- edge indent)
+                                  (- width indent (string-width tail)
+                                     (if (or (agent-workspace--graphic-p) (string-empty-p (concat no-flow right))) 1 2)))))
+         (room (max least (- edge indent)))
+         (rows (agent-workspace--labels-after
+                (mapcar (lambda (row) (propertize row 'face title-face))
+                        (agent-workspace--wrap-title
+                         (substring (plist-get issue :title) (length (plist-get issue :lead))) first-room room))
+                (agent-workspace--labels-shown project issue) first-room room))
+         (first (concat lead avatar type " " id " " (car rows)
                         (unless bare
                           (concat (propertize " " 'display `(space :align-to (- right ,end)))
                                   tail)))))
     (cons first
-          (mapcar (lambda (title) (concat (make-string indent ?\s) (propertize title 'face title-face)))
-                  (cdr titles)))))
+          (mapcar (lambda (row) (concat (make-string indent ?\s) row)) (cdr rows)))))
 
 (defun agent-workspace--issue-with (ids prefix)
   "IDS, the issues that one's command runs with, for its row: \"with 3 4 +2\".

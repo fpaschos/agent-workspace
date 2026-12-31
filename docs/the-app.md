@@ -115,6 +115,12 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
   its agent asks you first. Epics aren't marked.
 - A long title wraps at its words onto the rows under it, 5 at most (`agent-workspace-issues-title-rows`), then is
   cut with `…`.
+- Under Waiting for you, In progress and Ready, an issue's labels come after its title, on more rows under it when they
+  need them: `Fix the lexer  parser  ci`. Those that say where the issue is aren't shown: `flow:` and `step:` labels,
+  `human`, and the labels of the project's roles. Each label has a muted colour of its own, worked out from its name, so
+  it's the same everywhere; two labels may share one. `agent-workspace-issues-label-colours` gives a label the colour
+  you want, and `agent-workspace-issues-labels` nil shows no labels. In a terminal with 256 colours they aren't muted,
+  and with fewer they're all grey.
 - A title that starts with its epic's lead (the epic's title up to its first `: `, 30 characters at most) is shown
   without it, in every section: under the epic `Agent workspace: enhancements`, `Agent workspace: its issue list`
   reads `its issue list`. With no epic of it open, its parent's title gives the lead (open, or closed today). A title

@@ -59,6 +59,7 @@
   (require 'agent-workspace-pins)
   (require 'agent-workspace-holds)
   (require 'agent-workspace-issues)
+  (require 'agent-workspace-issues-labels)
   (require 'agent-workspace-room)
   (require 'agent-workspace-hands)
   (require 'agent-workspace-coordinator-questions)
