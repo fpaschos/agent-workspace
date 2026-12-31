@@ -424,6 +424,12 @@ its step runs again as the crew starts, nothing merged twice."
 
 ;; ====== THE PACKAGE LOADED AGAIN ======
 
+(ert-deftest agent-workspace-coordinator-steps/each-load-counts ()
+  "Each load of the file counts one more, which is how a step knows of it."
+  (let ((loads agent-workspace--steps-loads))
+    (load "agent-workspace-coordinator-steps" nil t)
+    (should (= agent-workspace--steps-loads (1+ loads)))))
+
 (ert-deftest agent-workspace-coordinator-steps/loaded-again-as-a-command-runs ()
   "A new version, its functions' arguments others, loaded as a command runs:
 it ends as it would have, done or failed, run once, and nobody is asked."

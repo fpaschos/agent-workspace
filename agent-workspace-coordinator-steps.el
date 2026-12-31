@@ -279,11 +279,9 @@ merged branches an agent still has, (DIR . BRANCH) each; :rerun, the steps
 run again by themselves since the package was loaded, (ID . JOB) each, till
 you're asked or their issue is claimed anew.")
 
-(defvar agent-workspace--steps-loads 0
+;; A defconst, set by each load, the package loaded again too: no defvar is.
+(defconst agent-workspace--steps-loads (1+ (or (bound-and-true-p agent-workspace--steps-loads) 0))
   "How many times this file was loaded: which code a step began with.")
-
-;; Each load counts, the package loaded again too: no defvar's value does.
-(setq agent-workspace--steps-loads (1+ agent-workspace--steps-loads))
 
 (defun agent-workspace--steps-get (project key)
   "KEY of what the coordinator does in PROJECT."
