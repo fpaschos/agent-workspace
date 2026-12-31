@@ -37,15 +37,16 @@
 ;; agents of max_agents.
 ;;
 ;; Its pane: what the coordinator asks you, if it does, answered there; what
-;; waits for you, across the flows, the longest first; the flows as one graph (Agent UI's), each with its steps, the issues at each
-;; under it, and the arrows its outcomes make, those to another flow dashed,
-;; a legend saying what they mean under the graph; folded, a flow is a box
-;; with its issues' count; what the coordinator does and waits for
-;; (flow-pane-coordinator.el); what scaling waits for; what the checks of the
-;; flows find, if anything (errors, warnings, information); every issue in a
-;; flow, a row each; the open issues in no flow, listed under a line; what
-;; the coordinator did, scaling's settings, then what it did, likewise.  All
-;; of it shows until you fold it.
+;; waits for you, across the flows, the longest first; the flows as one
+;; graph (Agent UI's), each with its steps, the issues at each under it, and
+;; the arrows its outcomes make, those to another flow dashed, a legend saying
+;; what they mean under the graph; folded, a flow is a box with its issues'
+;; count; what the coordinator does and waits for (flow-pane-coordinator.el);
+;; what scaling waits for; what the checks of the flows find, if anything
+;; (errors, warnings, information); every issue in a flow, a row each; the
+;; open issues in no flow, listed under a line; what the coordinator did,
+;; scaling's settings, then what it did, likewise.  All of it shows until you
+;; fold it.
 ;;
 ;; RET reads an issue at its Flow section, opens a finding's file at its line
 ;; or the agent of a row of scaling's or the coordinator's, answers a question
@@ -56,8 +57,8 @@
 ;; bd, all of them at once, while the pane is open.
 ;; In a graphical frame the graph is a chart to move and zoom (Agent UI's
 ;; viewport), first in the pane but for those questions, as wide as it and
-;; about half as high, fitted.  It only shows: nothing on it moves an issue.  As text, what waits
-;; for you is before it.
+;; about half as high, fitted.  It only shows: nothing on it moves an issue.
+;; As text, what waits for you is before it.
 ;; The graph is drawn still: Agent UI's own buttons fold a graph on a canvas
 ;; only, so the pane has its own, a row of them under the picture; as text,
 ;; the graph's lines are.

@@ -3,11 +3,12 @@
 ;;; Commentary:
 
 ;; agent-workspace-flow-pane-coordinator.el, and what flow-pane.el does with it:
-;; what the coordinator does now and waits for, a row each, under the graph,
-;; or a line; the last 20 things it did, from the log's file, listed until
-;; folded; its questions on the flow's bar.  RET and a click on an issue, an
-;; agent, a question.  Drawn in narrow panes and wide ones, as text and in a
-;; graphical frame; no process run, and only what changed drawn.
+;; what the coordinator asks you, first, answered there; what it does now and
+;; waits for, a block per repository, under the graph, or a line; the last 20
+;; things it did, from the log's file, listed until folded; its questions on
+;; the flow's bar.  RET and a click on an issue, an agent, a question, an
+;; answer.  Drawn in narrow panes and wide ones, as text and in a graphical
+;; frame; no process run, and only what changed drawn.
 ;;
 ;; Why a ready issue goes to nobody is coordinator-tests.el's, too.
 
