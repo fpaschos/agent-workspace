@@ -422,6 +422,107 @@ its step runs again as the crew starts, nothing merged twice."
       (should-not (agent-workspace-questions project))
       (agent-workspace--beads-unwatch project))))
 
+;; ====== THE PACKAGE LOADED AGAIN ======
+
+(ert-deftest agent-workspace-coordinator-steps/loaded-again-as-a-command-runs ()
+  "A new version, its functions' arguments others, loaded as a command runs:
+it ends as it would have, done or failed, run once, and nobody is asked."
+  (pcase-dolist (`(,status . ,now) '((0 . ("closed" "coordinator" ("flow:ship" "step:publish")))
+                                     (1 . ("open" nil ("build" "flow:ship")))))
+    (agent-workspace-test-steps
+      (setq flows (agent-workspace-test-steps--runs
+                   project file (format "echo x >> ran; until [ -e go ]; do sleep 0.05; done; exit %d" status)))
+      (agent-workspace-test-steps--publish "Lexer")
+      (agent-workspace--steps-soon project)
+      (should (agent-workspace-test-steps--wait (lambda () (agent-workspace-test-steps--lines "ran"))))
+      (agent-workspace-test-steps-new-version
+        (write-region "" nil "go" nil 'silent)
+        (agent-workspace-test-steps--rest project))
+      (should (equal (car (agent-workspace-test-steps--now "demo-1")) (car now)))
+      (when (= status 1) (should (equal (agent-workspace-test-steps--now "demo-1") now)))
+      (should (equal (agent-workspace-test-steps--lines "ran") '("x")))
+      (should-not (agent-workspace-questions project)))))
+
+(ert-deftest agent-workspace-coordinator-steps/loaded-again-as-a-merge-runs ()
+  "The same of a merge: merged, or its suite failed."
+  (pcase-dolist (`(,result . ,status) '(((:result merged :commit "0123456789ab") . "closed")
+                                        ((:result suite-failed :status 1 :output "bad") . "open")))
+    (agent-workspace-test-steps
+      (setq agent-workspace-test-steps--results '(hold))
+      (let ((id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two
+")))
+        (agent-workspace--steps-soon project)
+        (should (agent-workspace-test-steps--wait (lambda () agent-workspace-test-steps--held)))
+        (agent-workspace-test-steps-new-version
+          (funcall (car agent-workspace-test-steps--held) (append '(:branch "task/demo-1-lexer" :into "main") result))
+          (agent-workspace-test-steps--rest project))
+        (should (equal (car (agent-workspace-test-steps--now id)) status))
+        (should (= (length agent-workspace-test-steps--merges) 1))
+        (should-not (agent-workspace-questions project))))))
+
+(ert-deftest agent-workspace-coordinator-steps/loaded-again-its-end-unreadable ()
+  "What the new version can't read runs again by itself, once, and its second
+end counts: a failure is one.  Nobody is asked."
+  (pcase-dolist (`(,status . ,now) '((0 . "closed") (1 . "open")))
+    (agent-workspace-test-steps
+      (setq flows (agent-workspace-test-steps--runs project file (format "echo x >> ran; exit %d" status)))
+      (agent-workspace-test-steps--publish "Lexer")
+      (agent-workspace-test-steps-unreadable 1
+        (agent-workspace-test-steps--look project))
+      (should (equal (car (agent-workspace-test-steps--now "demo-1")) now))
+      (should (equal (agent-workspace-test-steps--lines "ran") '("x" "x")))
+      (should (agent-workspace-test-steps--said "demo-1, at publish: agent-workspace was loaded again while it ran"))
+      ;; Returned, built and back there, it may again.
+      (when (= status 1)
+        (agent-workspace-test-steps--bd "ada" "update" "demo-1" "--claim")
+        (agent-workspace-test-steps--bd "ada" "update" "demo-1" "--status" "open" "--assignee" "" "--remove-label" "build"
+                                        "--add-label" "step:publish")
+        (agent-workspace-test-steps-unreadable 1
+          (agent-workspace-test-steps--look project))
+        (should (equal (car (agent-workspace-test-steps--now "demo-1")) now))
+        (should (= (length (agent-workspace-test-steps--lines "ran")) 4)))
+      (should-not (agent-workspace-questions project)))))
+
+(ert-deftest agent-workspace-coordinator-steps/loaded-again-each-time ()
+  "A command that loads the package each time, its end never readable: it runs
+again once, then you're asked, told of the load.  So it is after your answer."
+  (agent-workspace-test-steps
+    (setq flows (agent-workspace-test-steps--runs project file "echo x >> ran"))
+    (agent-workspace-test-steps--publish "Lexer")
+    (agent-workspace-test-steps-unreadable 4
+      (agent-workspace-test-steps--look project)
+      (should (= (length (agent-workspace-test-steps--lines "ran")) 2))
+      (should (equal (plist-get (agent-workspace-test-steps--question project) :text)
+                     "demo-1 (Lexer), at publish: agent-workspace was loaded again while it ran, and how it ended can't be told, though it ran again since: Wrong type argument: listp, \"scripts/publish.sh\". What now?"))
+      (should (equal (agent-workspace-test-steps--labels project) '("Try again" "Leave it to me")))
+      (should-not (agent-workspace-test-steps--answer project "Try again"))
+      (should (string-search "was loaded again while it ran" (agent-workspace-test-steps--asked project)))
+      (should (= (length (agent-workspace-test-steps--lines "ran")) 4)))))
+
+(ert-deftest agent-workspace-coordinator-steps/loaded-again-and-stopped ()
+  "One that you stopped never runs again by itself: you're asked."
+  (agent-workspace-test-steps
+    (setq flows (agent-workspace-test-steps--runs project file "echo x >> ran; exec sleep 600"))
+    (agent-workspace-test-steps--publish "Lexer")
+    (agent-workspace--steps-soon project)
+    (should (agent-workspace-test-steps--wait (lambda () (agent-workspace-test-steps--lines "ran"))))
+    (agent-workspace-test-steps-unreadable 1
+      (should-not (agent-workspace--steps-stop (agent-workspace--steps-work project "demo-1")))
+      (should (string-search "was loaded again while it ran, and how it ended can't be told: "
+                             (agent-workspace-test-steps--asked project))))
+    (should (equal (agent-workspace-test-steps--lines "ran") '("x")))))
+
+(ert-deftest agent-workspace-coordinator-steps/an-error-with-no-load ()
+  "An error of the step's own, nothing loaded: you're asked at once."
+  (agent-workspace-test-steps
+    (setq flows (agent-workspace-test-steps--runs project file "echo x >> ran"))
+    (agent-workspace-test-steps--publish "Lexer")
+    (cl-letf (((symbol-function 'agent-workspace--steps-ended) (lambda (&rest _) (error "No such thing"))))
+      (agent-workspace-test-steps--look project))
+    (should (equal (plist-get (agent-workspace-test-steps--question project) :text)
+                   "demo-1 (Lexer), at publish: No such thing. What now?"))
+    (should (equal (agent-workspace-test-steps--lines "ran") '("x")))))
+
 ;; ====== A COMMAND ======
 
 (ert-deftest agent-workspace-coordinator-steps/a-command-done ()

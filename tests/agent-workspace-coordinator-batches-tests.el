@@ -629,6 +629,39 @@ on hover what each repository has, and what waits for it."
     (should (equal (substring-no-properties with) "with 2 3 +2"))
     (should (string-search "demo-4, demo-5" (get-text-property 0 'help-echo with)))))
 
+;; ====== THE PACKAGE LOADED AGAIN ======
+
+(ert-deftest agent-workspace-coordinator-batches/loaded-again-as-it-runs ()
+  "A new version loaded as a batch's command runs: those at fault return, the
+others are done, halved as ever, and nobody is asked."
+  (agent-workspace-test-batches
+    (agent-workspace-test-steps--at-each "publish" "publish" "publish")
+    (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "lib") '("demo-3" "lib"))
+    (write-region "" nil "bad-demo-2" nil 'silent)
+    (agent-workspace-test-batches--begun project 1)
+    (agent-workspace-test-steps-new-version
+      (agent-workspace-test-batches--end project))
+    (should (equal (agent-workspace-test-batches--ran) '("demo-1 demo-2 demo-3" "demo-1 demo-2" "demo-1" "demo-2" "demo-3")))
+    (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2" "demo-3") "closed open closed"))
+    (should-not (agent-workspace-questions project))))
+
+(ert-deftest agent-workspace-coordinator-batches/loaded-again-its-end-unreadable ()
+  "What the new version can't read of a batch: all of it runs again, once,
+then you're asked once about all."
+  (agent-workspace-test-batches
+    (agent-workspace-test-steps--at-each "publish" "publish")
+    (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "lib"))
+    (agent-workspace-test-steps-unreadable 2
+      (agent-workspace-test-steps--look project)
+      (let ((question (agent-workspace-test-steps--question project)))
+        (should (string-search ", at publish: agent-workspace was loaded again while it ran" (plist-get question :text)))
+        (should (equal (sort (copy-sequence (plist-get question :issues)) #'string<) '("demo-1" "demo-2"))))
+      ;; The coordinator's own come as bd lists them: the newest first.
+      (should (equal (agent-workspace-test-batches--ran) '("demo-1 demo-2" "demo-2 demo-1")))
+      (should-not (agent-workspace-test-steps--answer project "Try again"))
+      (agent-workspace-test-steps--rest project))
+    (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2") "closed closed"))))
+
 ;; ====== A MERGE ======
 
 (defvar agent-workspace-test-merges--suites nil "The branches each suite ran for, the last run first.")
@@ -764,6 +797,22 @@ behind it together; or behind one that starts, which it doesn't join."
     (should (agent-workspace-test-steps--said
              "demo-1, demo-2 and demo-3 failed together at merge: make test: exit status 1. It runs again for demo-1 and demo-2, then for demo-3"))
     (should (agent-workspace-test-steps--said "merging task/demo-3-c again, for demo-3, once this passes: make test"))))
+
+(ert-deftest agent-workspace-coordinator-batches/loaded-again-as-they-merge ()
+  "A new version loaded as several are merged: merged, or halved, as ever."
+  (agent-workspace-test-merges
+    (dolist (name '("a" "b")) (agent-workspace-test-steps--approved name (concat name ".el") "new\n"))
+    (setq agent-workspace-test-merges--bad '("task/demo-2-b")
+          agent-workspace-test-steps--results '(hold))
+    (agent-workspace--steps-soon project)
+    (should (agent-workspace-test-steps--wait (lambda () agent-workspace-test-steps--held)))
+    (agent-workspace-test-steps-new-version
+      (funcall (car agent-workspace-test-steps--held)
+               (agent-workspace-test-merges--try project '("task/demo-1-a" "task/demo-2-b")))
+      (agent-workspace-test-steps--rest project))
+    (should (equal (agent-workspace-test-merges--asked) '((1 2) 1 2)))
+    (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2") "closed open"))
+    (should-not (agent-workspace-questions project))))
 
 (ert-deftest agent-workspace-coordinator-batches/merge-conflicts-with-main ()
   "A branch that conflicts with main returns its issue; the others merge."

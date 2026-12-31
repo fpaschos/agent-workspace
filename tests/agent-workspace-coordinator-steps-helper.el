@@ -401,6 +401,41 @@ A repository of the folder REPOSITORIES, made one if it isn't yet."
     (mapcar (lambda (wait) (list (plist-get (plist-get wait :issue) :id) (plist-get wait :after)))
             (agent-workspace-steps-waiting project))))
 
+;; ====== THE PACKAGE LOADED AGAIN ======
+
+(defmacro agent-workspace-test-steps-new-version (&rest body)
+  "The coordinator's steps loaded again, as a new version, for BODY.
+Its functions that a merge's or a command's end calls take other arguments."
+  (declare (indent 0))
+  `(progn
+     (load "agent-workspace-coordinator-steps" nil t)
+     (let ((run-over (symbol-function 'agent-workspace--steps-run-over))
+           (merge-over (symbol-function 'agent-workspace--steps-merge-over)))
+       (cl-letf (((symbol-function 'agent-workspace--steps-run-over)
+                  (lambda (ended run) (apply run-over run (mapcar (lambda (key) (plist-get ended key)) '(:works :command :status :output)))))
+                 ((symbol-function 'agent-workspace--steps-merge-over)
+                  (lambda (over works run) (funcall merge-over run works over)))
+                 ((symbol-function 'agent-workspace--steps-ended)
+                  (lambda (run ended)
+                    (pcase-let (((map :does :works :result :place) ended))
+                      ;; By their functions: the compiler knows them as they are.
+                      (if (eq does 'run) (funcall (symbol-function 'agent-workspace--steps-run-over) ended run)
+                        (funcall (symbol-function 'agent-workspace--steps-merge-over)
+                                 (if place (agent-workspace--steps-as-several place result) result) works run))))))
+         ,@body))))
+
+(defmacro agent-workspace-test-steps-unreadable (times &rest body)
+  "BODY, the next TIMES that a step ends unreadable to a version just loaded."
+  (declare (indent 1))
+  `(let ((left ,times)
+         (ended (symbol-function 'agent-workspace--steps-ended)))
+     (cl-letf (((symbol-function 'agent-workspace--steps-ended)
+                (lambda (&rest args)
+                  (if (< (cl-decf left) 0) (apply ended args)
+                    (cl-incf agent-workspace--steps-loads)
+                    (signal 'wrong-type-argument '(listp "scripts/publish.sh"))))))
+       ,@body)))
+
 (provide 'agent-workspace-coordinator-steps-helper)
 
 ;;; agent-workspace-coordinator-steps-helper.el ends here

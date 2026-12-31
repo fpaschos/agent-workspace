@@ -99,6 +99,12 @@
 ;; flow's pane (S: `agent-workspace-flow-stop').  Stopped, it's no failure:
 ;; you're asked what now, and what it held is free.
 ;;
+;; The package may be loaded again while a step runs, by the step itself even:
+;; what waits for its end was made by the code before.  So it passes how it
+;; ended by name (`agent-workspace--steps-ended').  Should the new code fail on
+;; it all the same, the step runs again, once, as after a restart; then you're
+;; asked, told of the load (`agent-workspace--steps-erred').
+;;
 ;; "Leave it to me" makes the issue blocked and nobody's: the coordinator
 ;; doesn't look at it until you set it open again.
 ;;
@@ -264,11 +270,20 @@ goes by, or :unknown, why they aren't known, :ready, in a batch, once it may
 run, a command's :branch and :branches, those it's told of and those to
 remove, and :stop, while its merge or its command runs, a function that stops
 it, nil if it's too late, :timer, which asks you once it's long, :question,
-that question, open, and :stopped, non-nil once you stopped it;
+that question, open, :stopped, non-nil once you stopped it, and :loads,
+`agent-workspace--steps-loads' as it began;
 :go, the branches you agreed to merge though they change .agent-workflow/:
 \((ID . DIR) . COMMIT) each, DIR the repository's folder; :trust, the
 questions about a flow's file not trusted: (QUESTION FILE HASH) each; :left,
-merged branches an agent still has, (DIR . BRANCH) each.")
+merged branches an agent still has, (DIR . BRANCH) each; :rerun, the steps
+run again by themselves since the package was loaded, (ID . JOB) each, till
+you're asked or their issue is claimed anew.")
+
+(defvar agent-workspace--steps-loads 0
+  "How many times this file was loaded: which code a step began with.")
+
+;; Each load counts, the package loaded again too: no defvar's value does.
+(setq agent-workspace--steps-loads (1+ agent-workspace--steps-loads))
 
 (defun agent-workspace--steps-get (project key)
   "KEY of what the coordinator does in PROJECT."
@@ -705,14 +720,53 @@ the issues that need what it holds waiting.  So it ends it."
     (condition-case err
         (apply function args)
       (error
-       (let ((why (error-message-string err))
-             (ids (delq nil (agent-workspace--batch-ids (agent-workspace--batch-works work)))))
-         (message "The coordinator, on %s: %s" (if ids (agent-workspace--batch-told ids) "its next step") why)
+       (let ((ids (delq nil (agent-workspace--batch-ids (agent-workspace--batch-works work)))))
+         (message "The coordinator, on %s: %s" (if ids (agent-workspace--batch-told ids) "its next step")
+                  (error-message-string err))
          (condition-case nil
              (if (plist-get work :since)
-                 (agent-workspace--steps-broken work why)
+                 (agent-workspace--steps-erred work err)
                (agent-workspace--steps-over work agent-workspace--steps-retry))
            (error (agent-workspace--steps-over work agent-workspace--steps-retry))))))))
+
+(defun agent-workspace--steps-erred (run err)
+  "ERR, an error, ended RUN's step, begun: you're asked what now.
+But when the package was loaded again since it began, the new code may not
+read what the old one left it: the step runs again from its start, as after a
+restart, so what it did is never guessed.  Once: a step may load the package
+each time it runs.  Not one that you stopped, nor for a user error, which
+says why by itself."
+  (pcase-let* (((map :project :job :loads :stopped) run)
+               (why (error-message-string err))
+               (ids (agent-workspace--batch-ids (agent-workspace--batch-works run)))
+               (keys (mapcar (lambda (id) (cons id job)) ids))
+               (reruns (agent-workspace--steps-get project :rerun))
+               (rerun (seq-some (lambda (key) (member key reruns)) keys)))
+    (cond
+     ;; No :loads: begun by a version from before it was kept.
+     ((or (eq (car err) 'user-error)
+          (not (or rerun (not (eql loads agent-workspace--steps-loads)))))
+      (agent-workspace--steps-broken run why))
+     ((or rerun stopped)
+      (agent-workspace--steps-broken
+       run (format "agent-workspace was loaded again while it ran, and how it ended can't be told%s: %s"
+                   (if rerun ", though it ran again since" "") why)))
+     (t
+      (agent-workspace--steps-put project :rerun (append keys reruns))
+      ;; In the room alone: in the log its step hasn't failed.
+      (agent-workspace-room-post
+       project :kind 'issue :agent agent-workspace-coordinator-name :issue-id (car ids)
+       :text (format "%s, at %s: agent-workspace was loaded again while it ran, and how it ended can't be told. It runs again"
+                     (agent-workspace--batch-told ids) job))
+      (agent-workspace--steps-over run)))))
+
+(defun agent-workspace--steps-rerun-forget (project ids job)
+  "The steps JOB of issues IDS of PROJECT may run again by themselves, once.
+You're asked about them, or they're claimed anew: one that runs again stays
+the coordinator's."
+  (agent-workspace--steps-put
+   project :rerun (seq-difference (agent-workspace--steps-get project :rerun)
+                                  (mapcar (lambda (id) (cons id job)) ids))))
 
 (defun agent-workspace--steps-bd (work args then)
   "Bd run with ARGS for WORK, as the coordinator, in the background.
@@ -896,6 +950,7 @@ asked for its issue.  Those that run together share a batch."
 
 (defun agent-workspace--steps-claim (work issue)
   "ISSUE, a ready one, claimed for the coordinator, then its step, for WORK."
+  (agent-workspace--steps-rerun-forget (plist-get work :project) (list (plist-get work :id)) (cdr (plist-get work :at)))
   (agent-workspace-coordinator-claim
    (plist-get work :project) (plist-get issue :id)
    (lambda (claimed)
@@ -952,7 +1007,8 @@ the others are."
       (cl-loop for (key value) on (list :job job :since (float-time)
                                         :title (agent-workspace--unfinished-title issue)
                                         :does (plist-get spec :kind) :spec spec :issue issue
-                                        :found (and (not why) found) :unknown why :ready t)
+                                        :found (and (not why) found) :unknown why :ready t
+                                        :loads agent-workspace--steps-loads)
                by #'cddr do (plist-put work key value))
       (agent-workspace--steps-drawn project)
       (if batch (agent-workspace--batch-gathered batch)
@@ -1142,6 +1198,7 @@ of its issues whose outcome isn't known.  Return the question."
   (pcase-let (((map :project :job) run)
               (ids (agent-workspace--batch-ids (agent-workspace--batch-works run))))
     (agent-workspace--steps-say project ids job "asked" text)
+    (agent-workspace--steps-rerun-forget project ids job)
     (prog1 (agent-workspace-question-open
             project text answers :issues ids :agent agent-workspace-coordinator-name :short (concat "at " job)
             :stands (lambda (issue) (agent-workspace--steps-stands-p project issue job)))
@@ -1211,6 +1268,25 @@ WHY: which, and the end of its output, in lines."
      (list (agent-workspace--steps-again-answer project)
            (agent-workspace--steps-leave-answer
             project (agent-workspace--batch-ids (agent-workspace--batch-works run)) job why)))))
+
+;; ====== IT ENDED ======
+
+;; What waits for the end of a merge or a command holds these functions by
+;; name, and may be older than they are.  So `agent-workspace--steps-call' and
+;; this one keep their arguments, and ENDED's keys keep what they mean: a new
+;; one may be missing.  Those they call are free to change.
+
+(defun agent-workspace--steps-ended (run ended)
+  "RUN's merge or command ended as ENDED says, a plist.
+:does, which: merge or run; :works, those it was for.  Of a command,
+:command, :status and :output, as `agent-workspace--steps-process' gives
+them.  Of a merge, :result, Agent workflow's, and :place, where it was if
+it was one branch's alone: its result isn't as several have it."
+  (pcase-let (((map :does :works :command :status :output :result :place) ended))
+    (pcase-exhaustive does
+      ('run (agent-workspace--steps-run-over run works command status output))
+      ('merge (agent-workspace--steps-merge-over
+               run works (if place (agent-workspace--steps-as-several place result) result))))))
 
 ;; ====== TOO LONG, OR STOPPED ======
 
@@ -1599,8 +1675,11 @@ it's no start of their step."
                                      (concat (agent-workspace--steps-line suite) (agent-workspace--steps-on run)
                                              (and several (format " (%s)" (plist-get place :name))))))
                                  (if together (take 1 places) places)))
+               (alone (not (or together several)))
                (over (lambda (result)
-                       (agent-workspace--steps-call run #'agent-workspace--steps-merge-over run works result))))
+                       (agent-workspace--steps-call
+                        run #'agent-workspace--steps-ended
+                        run (list :does 'merge :works works :result result :place (and alone (car places)))))))
     (agent-workspace--steps-started
      run ids (format "merging %s%s, for %s%s%s" (mapconcat #'agent-workspace--steps-branch-told places ", ") (if again " again" "")
                      (agent-workspace--batch-told ids) (if together " together" "")
@@ -1613,8 +1692,7 @@ it's no start of their step."
             (together (apply #'agent-workflow-merge-batch project (mapcar #'cdr merges) over :name (car ids) keys))
             (several (agent-workflow-merge-branches
                       (cl-mapcar (lambda (place its) (cl-list* :project (plist-get place :dir) its)) places keys) over))
-            (t (apply #'agent-workflow-merge-branch project (plist-get (car places) :branch)
-                      (lambda (result) (funcall over (agent-workspace--steps-as-several (car places) result)))
+            (t (apply #'agent-workflow-merge-branch project (plist-get (car places) :branch) over
                       ;; Its :branch is no key of this one's.
                       (cddr (car keys)))))))
       (agent-workspace--steps-running run (lambda () (agent-workflow-merge-stop merging))))))
@@ -1986,8 +2064,9 @@ data, never a part of a command."
                             (list (concat "AGENT_WORKSPACE_PROJECT=" (directory-file-name (expand-file-name project)))
                                   (concat "AGENT_WORKSPACE_STEP=" job)))
                     (lambda (status output)
-                      (agent-workspace--steps-call run #'agent-workspace--steps-run-over
-                                                   run works command status output)))))
+                      (agent-workspace--steps-call
+                       run #'agent-workspace--steps-ended
+                       run (list :does 'run :works works :command command :status status :output output))))))
       (agent-workspace--steps-running
        run (lambda ()
              (when (process-live-p process)

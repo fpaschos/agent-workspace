@@ -361,7 +361,7 @@ its output and its log's path.
 | Files you changed in your checkout are in the merge's way | `Try again`, `Leave it to me` |
 | The branch changes `.agent-workflow/`, what your project's workflows run | `Merge it`, `Send it back`, `Leave it to me` |
 | The flow's file isn't trusted, so its `suite` doesn't run. The question shows the command, or each repository's | `Run it`, `Leave it to me` |
-| The merge couldn't be tried at all, [the machine its `suite` runs on](#on-another-machine) failed, or you [stopped it](#a-step-that-takes-too-long) | `Try again`, `Leave it to me` |
+| The merge couldn't be tried at all, [the machine its `suite` runs on](#on-another-machine) failed, you [stopped it](#a-step-that-takes-too-long), or Agent workspace was loaded again meanwhile and can't tell how it ended | `Try again`, `Leave it to me` |
 | It has run for an hour. It goes on meanwhile | `Keep waiting`, `Stop it` |
 
 - The issue stays the coordinator's until you answer, and its step holds back no other, unless it still runs. Only a
@@ -374,6 +374,11 @@ its output and its log's path.
 
 While [the crew is paused](#pausing-the-crew), no step starts, and those going end. Emacs stopped in the middle of some:
 each is done again from its start as the crew starts, and what was merged already isn't merged twice.
+
+**Agent workspace loaded again while a step runs** (you updated it, or the step's own command loads it): the step goes on,
+and its issue moves on by how it ended, as without the load. When the new version can't read how it ended, the step runs
+again from its start by itself, and the Activity panel says so. It does that once. If it still can't be read, or you had
+stopped the step, you're asked, and the question says that Agent workspace was loaded again.
 
 ### A merge in several repositories
 

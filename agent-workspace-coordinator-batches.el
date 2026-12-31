@@ -45,10 +45,10 @@
 ;; whose outcome isn't known yet, a list for each run still to come, the one
 ;; that goes first; :gathering, non-nil until each is claimed or has left; and
 ;; what a work alone has of its step: :holds and :reads, what all of them hold
-;; and read, kept until the last is over, :job, :since, :does, :spec, :stop,
-;; :timer, :question and :stopped.  So the functions of a step that runs (its
-;; time, its stop, what you're asked) take either, a RUN: a batch, or a work
-;; with none.  One issue left of it as it starts is a work alone.
+;; and read, kept until the last is over, :job, :since, :does, :spec, :loads,
+;; :stop, :timer, :question and :stopped.  So the functions of a step that runs
+;; (its time, its stop, what you're asked) take either, a RUN: a batch, or a
+;; work with none.  One issue left of it as it starts is a work alone.
 ;;
 ;; ONE THAT FAILS
 ;; With several issues, a failure (exit status 1) returns none: which one is
@@ -171,7 +171,7 @@ WORK's :ready says so.  One left: it's done alone, as if it had been so."
           (agent-workspace--steps-call work (agent-workspace--steps-doer (plist-get work :spec)) work))
       (agent-workspace--batch-taken batch works)
       (plist-put batch :halves (list works))
-      (dolist (key '(:job :since :does :spec))
+      (dolist (key '(:job :since :does :spec :loads))
         (plist-put batch key (plist-get (car works) key)))
       (agent-workspace--issues-redraw (plist-get batch :project))
       (agent-workspace--steps-call batch (agent-workspace--steps-doer (plist-get batch :spec)) batch))))
