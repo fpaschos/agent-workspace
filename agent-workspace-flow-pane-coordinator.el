@@ -237,9 +237,10 @@ from another cell about the same agent."
 (defun agent-workspace--flow-coordinator-row (row agents key prefix)
   "The cells of ROW's: what's between its first words and its reason.
 A list: its issue, or how many, its step, its agent, one of AGENTS.  Each
-acts on it: the issue (the first), or the agent.  KEY, PREFIX: as `agent-workspace--flow-coordinator-agent' and
-`agent-workspace--flow-pane-id' take them.  Return (ACT . CELLS), ACT the
-function that makes a cell of the row's act so."
+acts on it: the issue (the first), or the agent.  KEY, PREFIX: as
+`agent-workspace--flow-coordinator-agent' and `agent-workspace--flow-pane-id'
+take them.  Return (ACT . CELLS), ACT the function that makes a cell of the
+row's act so."
   (pcase-let* (((map :issues :agent :step) row)
                (act (cond (issues
                            (lambda (cell)
