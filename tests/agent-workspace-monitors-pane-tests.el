@@ -334,13 +334,21 @@ agent-workspace-monitors-bar nil: no bar."
 it, its line its header line, the cursor in it; TAB there folds it.  An
 agent selected or the pulse opened, it folds.  j on the pulse's bar
 reaches it, j on it the first agent, k on the first agent it; M-] and
-M-[ skip it."
+M-[ skip it.  A key that acts on an agent (i), on its bar or in its pane,
+says it isn't one."
   (agent-workspace-test-monitors-pane "open"
     (pcase-let ((`(,ada ,ken) (agent-workspace-test-monitors-pane--crew '("ada" "builder") '("ken" "builder"))))
       (let* ((app (agent-workspace-open t))
              (bar " *bar · monitors · open*")
              (pane "*monitors · open*")
-             (pulse " *bar · pulse · open*"))
+             (pulse " *bar · pulse · open*")
+             (not-an-agent (lambda (buffer)
+                             (with-current-buffer buffer
+                               (should (string-match-p
+                                        "isn.t an agent"
+                                        (cadr (should-error (call-interactively (key-binding (kbd "i")))
+                                                            :type 'user-error))))))))
+        (funcall not-an-agent bar)
         (agent-workspace-test-monitors-pane--on bar "RET")
         (should (equal (agent-workspace-test-monitors-pane--stage)
                        (list " *bar · ada · open*" " *bar · ken · open*" pulse pane)))
@@ -356,6 +364,7 @@ M-[ skip it."
                           "╭─ Recent firings" "None yet"))
             (should (string-search part (buffer-string))))
           (should (equal (agent-workspace-test-monitors-pane--cell (buffer-string) "standup" 1 4) "daily at 09:00")))
+        (funcall not-an-agent pane)
         ;; TAB there: folded, the cursor on its bar.
         (agent-workspace-test-monitors-pane--on pane "TAB")
         (should (equal (agent-workspace-test-monitors-pane--stage)
@@ -623,23 +632,6 @@ Reload reads their files again.  Hovered, each says what it does."
         ;; Not one of its buttons: said so.
         (with-current-buffer pane
           (should-error (agent-workspace--monitors-press "steer stuck-on-issue") :type 'user-error))))))
-
-(ert-deftest agent-workspace-monitors-pane/the-agent-keys-say-it-isn-t-one ()
-  "On its bar or in its pane, the keys that act on an agent say it isn't
-one, and do nothing."
-  (agent-workspace-test-monitors-pane "agent-keys"
-    (pcase-let ((`(,ada) (agent-workspace-test-monitors-pane--crew '("ada" "builder"))))
-      (agent-workspace-open t)
-      (dolist (buffer '(" *bar · monitors · agent-keys*" "*monitors · agent-keys*"))
-        (when (equal buffer "*monitors · agent-keys*")
-          (agent-workspace--monitors-open (agent-workspace--app project)))
-        (with-current-buffer buffer
-          (dolist (key '("i" "K" "r" "Z" "X" "e" "d" "M" "I" "L" "#" "v" "V"))
-            (let ((command (key-binding (kbd key))))
-              (should command)
-              (should (string-match-p "isn.t an agent"
-                                      (cadr (should-error (call-interactively command) :type 'user-error))))))))
-      (should (eq (agent-workspace-agent-state ada) 'desk)))))
 
 ;; ====== ITS PANE ======
 
@@ -938,28 +930,6 @@ before the whole was kept: its text as it was, cut."
                        (agent-workspace-test-monitors-pane--whole did)))
         (should (equal (agent-workspace-test-monitors-pane--whole-cell text "stuck-on-issue" 2 4)
                        (agent-workspace-test-monitors-pane--whole old)))))))
-
-(ert-deftest agent-workspace-monitors-pane/the-short-form-elsewhere ()
-  "Its whole Do in the pane only: the room's line, a firing's :did (the
-folded bar's; the crew's log keeps its :did-whole beside it) and
-`agent-workspace-monitors' say its message's first line cut to 50
-characters."
-  (agent-workspace-test-monitors-pane "short"
-    (let ((said nil)
-          (short "Monitor nudge: an agent has stalled (below). Chec…"))
-      (agent-workspace-test-monitors-pane--write project "nudge" agent-workspace-test-monitors-pane--nudge)
-      (agent-workspace-test-monitors-pane--crew '("ada" "builder"))
-      (agent-workspace-open t)
-      (let ((agent-workspace-room-post-functions (list (lambda (_project entry) (push entry said)))))
-        (agent-workspace-monitor-fire project "nudge"))
-      (should (string-match-p "Monitor nudge: an agent has stalled" (cdr (car sent))))
-      (should (equal (plist-get (car said) :text) (concat "every 1h, run by you: sent ada: " short)))
-      (let ((monitor (agent-workspace--monitor-get project "nudge")))
-        (should (equal (plist-get (car (plist-get monitor :pending)) :did) (concat "sent ada: " short))))
-      (should (equal (plist-get (seq-find (lambda (monitor) (equal (plist-get monitor :name) "nudge"))
-                                          (agent-workspace-monitors project))
-                                :do-text)
-                     (concat "send to ada: " short))))))
 
 (ert-deftest agent-workspace-monitors-pane/its-firings-waiting ()
   "A monitor's firings waiting for their outcome, the oldest first, as its

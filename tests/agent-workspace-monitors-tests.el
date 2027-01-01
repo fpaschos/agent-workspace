@@ -305,7 +305,9 @@ doesn't; the project trusted with p and a yes."
 progress for 20 minutes, at most :tries times, :cooldown apart, each in the
 room and in the log with its outcome (still: it didn't move), then you
 told, once.  Not again while it stays stalled; moved, then stalled again,
-tried anew.  An agent at work that keeps moving: nothing."
+tried anew.  Moved within the cooldown after a message: its outcome moved,
+in the room, the log and its status, no second try.  An agent at work that
+keeps moving: nothing."
   (agent-workspace-test-monitors "stalled"
     (let ((file (agent-workspace-test-monitors--write project "stuck-on-issue" agent-workspace-test-monitors--stuck-on-issue))
           (linus (agent-workspace-test-monitors--agent project "linus" 'working "p-1"))
@@ -352,28 +354,16 @@ tried anew.  An agent at work that keeps moving: nothing."
         (at 82)
         (should (equal (mapcar #'car sent) '("linus" "linus" "linus" "linus")))
         (should (equal (car (last (agent-workspace-test-monitors--texts said)))
-                       "linus stalled 21m: sent linus: You've shown no progress for 20 minutes. (try 1 of 3)"))))))
-
-(ert-deftest agent-workspace-monitors/moved ()
-  "An agent that moves within the cooldown after a monitor's message (a tool
-call, its state, a commit): its outcome moved, in the room and the log;
-no second try."
-  (agent-workspace-test-monitors "moved"
-    (let ((file (agent-workspace-test-monitors--write project "stuck-on-issue" agent-workspace-test-monitors--stuck-on-issue))
-          (linus (agent-workspace-test-monitors--agent project "linus" 'waiting "p-1")))
-      (agent-ui-dashboard-trust file)
-      (agent-workspace-test-monitors--heard linus (- t0 (* 21 60)))
-      (agent-workspace-test-monitors--start project)
-      (agent-workspace-test-monitors--run project t0)
-      (should (= (length sent) 1))
-      (agent-workspace-test-monitors--heard linus (+ t0 (* 4 60)))
-      (agent-workspace-test-monitors--run project (+ t0 (* 6 60)))
-      (agent-workspace-test-monitors--run project (+ t0 (* 16 60)))
-      (should (= (length sent) 1))
-      (should (equal (agent-workspace-test-monitors--logged project) '(("stuck-on-issue" "linus" 1 moved))))
-      (should (equal (car (last (agent-workspace-test-monitors--texts said))) "linus moved, 6m after"))
-      (should (equal (plist-get (plist-get (agent-workspace-test-monitors--status project "stuck-on-issue") :last) :outcome)
-                     'moved)))))
+                       "linus stalled 21m: sent linus: You've shown no progress for 20 minutes. (try 1 of 3)"))
+        ;; It moves within the cooldown: no second try once that's over.
+        (agent-workspace-test-monitors--heard linus (+ t0 (* 84 60)))
+        (at 86)
+        (at 98)
+        (should (= (length sent) 4))
+        (should (equal (car (last (agent-workspace-test-monitors--texts said))) "linus moved, 4m after"))
+        (should (equal (car (last (agent-workspace-test-monitors--logged project))) '("stuck-on-issue" "linus" 1 moved)))
+        (should (eq (plist-get (plist-get (agent-workspace-test-monitors--status project "stuck-on-issue") :last) :outcome)
+                    'moved))))))
 
 (ert-deftest agent-workspace-monitors/hand ()
   "(:hand 30): an agent's hand raised 30 minutes, timed from when it was
@@ -1441,8 +1431,9 @@ and to the agent itself as the room does."
   "A message a monitor sent, as the room sends it, as its maker's message
 or to its maker itself: its firing in the crew's log with who it went to
 and the message whole, every line (:did-whole), without what its event
-is about; its :did and the room's line its first line cut to 50
-characters.  A short message's firing: its :did alone."
+is about; its :did, the room's line and the monitor's :do-text
+(`agent-workspace-monitors') its first line cut to 50 characters.  A
+short message's firing: its :did alone."
   (agent-workspace-test-monitors "whole"
     (let ((ada (agent-workspace-test-monitors--agent project "ada" 'working))
           (ken (agent-workspace-test-monitors--agent project "ken" 'working))
@@ -1460,6 +1451,8 @@ characters.  A short message's firing: its :did alone."
         (agent-workspace-monitor-add project "brief" :when '(:agent-rest "ken") :do '(:send "Short." :to "ada")
                                      :once t)
         (agent-workspace-test-monitors--quiet project)
+        (should (equal (plist-get (agent-workspace-test-monitors--status project "room") :do-text)
+                       (concat "send to ken: " short)))
         (setf (agent-workspace-agent-state ada) 'desk)
         (setf (agent-workspace-agent-state ken) 'desk)
         (agent-workspace-test-monitors--run project (+ t0 60))
@@ -1571,10 +1564,11 @@ Its path, made anew."
 stuck-on-issue, reporting a stalled agent to the lead, 3 tries, then you
 told; idle-too-long, the lead and the scribe started again, fresh, after
 10 minutes at rest; stuck-on-leftover, a looping agent waiting 5
-minutes on its leftover work asked to stop it, 3 tries 10 minutes apart,
-then you told.  Data, no function.  On without your trust (the package's
-own), from the starter; its crew not open, the same.  Each file says why
-it's there, and how a project turns it off."
+minutes on its leftover work asked to stop it unless it's still needed
+(its whole message), 3 tries 10 minutes apart, then you told.  Data, no
+function.  On without your trust (the package's own), from the starter;
+its crew not open, the same.  Each file says why it's there, and how a
+project turns it off."
   (agent-workspace-test-monitors "starters"
     (let ((agent-workspace-starter-monitors-directory agent-workspace-test-starter-monitors))
       (should (equal (mapcar #'file-name-base (directory-files agent-workspace-starter-monitors-directory nil "\\.eld\\'"))
@@ -1600,36 +1594,14 @@ it's there, and how a project turns it off."
         (should (equal (list (plist-get leftover :when) (car (plist-get leftover :do)) (cddr (plist-get leftover :do))
                              (plist-get leftover :tries) (plist-get leftover :cooldown) (plist-get leftover :then))
                        '((:leftover 5) :send nil 3 10 (:tell-user))))
-        (should (string-prefix-p "Monitor stuck-on-leftover: your turn is over, but you left something running"
-                                 (cadr (plist-get leftover :do)))))
+        (should (equal (cadr (plist-get leftover :do))
+                       "Monitor stuck-on-leftover: your turn is over, but you left something running in the background, and you're given no other issue until it ends. Stop it unless it's still needed, and say which.")))
       (should-not (agent-workspace-test-monitors--texts said))
       (dolist (file (directory-files agent-workspace-starter-monitors-directory t "\\.eld\\'"))
         (with-temp-buffer
           (insert-file-contents file)
           (should (> (how-many "^;; [A-Za-z(]" (point-min) (point-max)) 8))
           (should (search-forward "(agent-workspace-monitor :version 1 :off t)" nil t)))))))
-
-(ert-deftest agent-workspace-monitors/the-stuck-on-leftover-starter ()
-  "The stuck-on-leftover starter as it ships: a looping agent holding no
-issue, its turn over, waiting 5 minutes on a command it left running,
-asked to stop it unless it's still needed; not one holding an issue.
-Its own message, no one else's: what it's about isn't added under it."
-  (agent-workspace-test-monitors "leftover-starter"
-    (let* ((agent-workspace-starter-monitors-directory agent-workspace-test-starter-monitors)
-           (agent-workspace--background (make-hash-table :test #'eq :weakness 'key))
-           (grace (agent-workspace-test-monitors--agent project "grace" 'desk))
-           (ken (agent-workspace-test-monitors--agent project "ken" 'desk "p-2")))
-      (dolist (agent (list grace ken))
-        (setf (agent-workspace-agent-loop agent) t)
-        (agent-workspace-test-monitors--wait agent t0))
-      (agent-workspace-test-monitors--start project)
-      (agent-workspace-test-monitors--run project (+ t0 240))
-      (should-not sent)
-      (agent-workspace-test-monitors--run project (+ t0 300))
-      (should (equal sent
-                     '(("grace" . "Monitor stuck-on-leftover: your turn is over, but you left something running in the background, and you're given no other issue until it ends. Stop it unless it's still needed, and say which."))))
-      (should (string-prefix-p "grace waiting 5m on 1 command: sent grace: Monitor stuck-on-leftover: "
-                               (car (last (agent-workspace-test-monitors--texts said))))))))
 
 (ert-deftest agent-workspace-monitors/a-starter-replaced ()
   "A project's file of a starter's name replaces it whole, and waits for

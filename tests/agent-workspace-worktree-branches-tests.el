@@ -164,21 +164,6 @@ now (no idle time in batch Emacs): non-nil if there was one."
 
 ;; ====== WHICH ======
 
-(ert-deftest agent-workspace-worktree-branches/which ()
-  "Each crew agent's branches with commits main hasn't, in the stage's
-order, the one it's on first; then those kept from a forgotten agent (noted
-as hers in git's config). Not a branch with nothing to merge (agent/NAME at
-rest, hers she's on), nor one of yours."
-  (agent-workspace-test-branches "which"
-    (agent-workspace-test-branches--crew)
-    (let ((default-directory project))
-      (agent-workspace-test-branches--git "branch" "yours" "feat/demo-1-strings-escapes"))
-    (should (equal (agent-workspace-test-branches--rows project)
-                   '(("ken" "feat/demo-6-tokens-numbers" 3 0 cleanly nil)
-                     ("ken" "fix/demo-2-parser-recover" 1 0 cleanly nil)
-                     ("ada" "feat/demo-1-strings-escapes" 2 0 cleanly nil)
-                     ("mia" "feat/demo-9-comments" 1 0 cleanly t))))))
-
 (ert-deftest agent-workspace-worktree-branches/none-to-merge ()
   "Nothing to merge (agents at rest): no row; the view says so, its count 0."
   (agent-workspace-test-branches "none"
@@ -193,12 +178,18 @@ rest, hers she's on), nor one of yours."
 ;; ====== THE COLUMNS ======
 
 (ert-deftest agent-workspace-worktree-branches/behind-and-conflicts ()
-  "Main moved on (a commit of yours): every branch behind it by one; one
+  "Each crew agent's branches with commits main hasn't, in the stage's
+order, the one it's on first; then those kept from a forgotten agent (noted
+as hers in git's config).  Not a branch with nothing to merge (agent/NAME
+at rest, hers she's on), nor one of yours.
+Main moved on (a commit of yours): every branch behind it by one; one
 changing the same file as yours merges with conflicts (git merge-tree,
 nothing in your checkout touched), the others cleanly. A git without
 merge-tree --write-tree: nothing said in that column."
   (agent-workspace-test-branches "columns"
     (agent-workspace-test-branches--crew)
+    (let ((default-directory project))
+      (agent-workspace-test-branches--git "branch" "yours" "feat/demo-1-strings-escapes"))
     (agent-workspace-test-branches--commit project "parser" "mine\n" "my parser")
     (should (equal (agent-workspace-test-branches--rows project)
                    '(("ken" "feat/demo-6-tokens-numbers" 3 1 cleanly nil)

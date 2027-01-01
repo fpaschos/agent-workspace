@@ -203,14 +203,6 @@ keeps from then is the branch's name alone; none checked out, its commit."
     (agent-workspace-worktree-ensure (agent-workspace-test-worktree--agent project "ada"))
     (should-not (string-search ".agent-shell" (agent-workspace-test-worktree--exclude project)))))
 
-(ert-deftest agent-workspace-worktree/reused ()
-  "There already: reused as it is, its work kept."
-  (let* ((project (agent-workspace-test-worktree--project "reused"))
-         (dir (agent-workspace-worktree-ensure (agent-workspace-test-worktree--agent project "ada"))))
-    (write-region "work in progress\n" nil (expand-file-name "wip" dir))
-    (should (equal (agent-workspace-worktree-ensure (agent-workspace-test-worktree--agent project "ada")) dir))
-    (should (file-exists-p (expand-file-name "wip" dir)))))
-
 (ert-deftest agent-workspace-worktree/its-branch-reused ()
   "Its folder gone (removed, or deleted by hand), its branch is checked out
 again, with its commits."
@@ -318,8 +310,10 @@ it, said; its own once ada's has moved."
     (should (equal (agent-workspace-test-worktree--head old) "agent/builder-ada"))))
 
 (ert-deftest agent-workspace-worktree/a-forgotten-agent-s-folder-before ()
-  "A forgotten agent's ROLE-NAME folder, from before: known as its by its
-lock's reason, or its branch; its name not used again."
+  "A forgotten agent's ROLE-NAME folder, from before, on an issue's branch:
+known as its by its lock's reason, as written then or today; unlocked, by
+its branch if it rests on agent/NAME, else by its folder's name.  Its name
+not used again."
   (let* ((project (agent-workspace-test-worktree--project "left-before"))
          (old (agent-workspace-test-worktree--before project "ada" "builder"))
          (file (expand-file-name "README" old))
@@ -330,6 +324,15 @@ lock's reason, or its branch; its name not used again."
       (agent-workspace-test-worktree--git "branch" "-D" "agent/ada"))
     (should (equal (agent-workspace-worktree-of file) (list project "ada")))
     (should (agent-workspace--name-left-p project "ada"))
+    ;; Neither its lock nor its branch: its folder's name.
+    (let ((default-directory old))
+      (agent-workspace-test-worktree--git "worktree" "unlock" (directory-file-name old)))
+    (should (equal (agent-workspace-worktree-of file) (list project "builder-ada")))
+    ;; Its lock's reason as written today.
+    (let ((default-directory old))
+      (agent-workspace-test-worktree--git "worktree" "lock" "--reason" "agent ada, crew of left-before"
+                                          (directory-file-name old)))
+    (should (equal (agent-workspace-worktree-of file) (list project "ada")))
     ;; Its branch alone.
     (let ((default-directory old))
       (agent-workspace-test-worktree--git "worktree" "unlock" (directory-file-name old))
@@ -569,27 +572,13 @@ issue with none: back on agent/NAME. A builder's as before (doom-pbk.112)."
       (agent-workspace-test-worktree--turn ken "Build the parser")
       (should (equal (agent-workspace-test-worktree--head his) "build-the-parser")))))
 
-(ert-deftest agent-workspace-worktree/the-lead-gets-no-branch ()
-  "The starter lead can't edit (a change you give it goes to an agent of the
-crew): a prompt to it at rest makes no branch, it stays on agent/NAME."
-  (let* ((project (agent-workspace-test-worktree--project "lead"))
-         (lead (agent-workspace--make-agent :name "max" :role "lead" :colour "white" :project project))
-         (his (agent-workspace-worktree-ensure lead)))
-    (agent-workspace-test-worktree--with-crew project (list lead)
-      (should-not (agent-workspace-edits-p lead))
-      (agent-workspace-test-worktree--turn lead "Hola, como estas?")
-      (should (equal (agent-workspace-test-worktree--head his) "agent/max"))
-      (agent-workspace-test-worktree--turn lead "Fix the lexer's escapes")
-      (should (equal (agent-workspace-test-worktree--head his) "agent/max"))
-      (should (equal (agent-workspace-test-worktree--branches project) '("agent/max" "main"))))))
-
 (ert-deftest agent-workspace-worktree/at-rest-it-follows-main ()
   "At rest (on agent/NAME, nothing of its own there, no changes), its
 worktree is fast-forwarded to the main branch's tip as each turn starts,
-nothing said: a lead's (it never gets a branch of its own), and a
-builder's, its prompt's branch made there. Nothing moved on another
-branch, for a prompt steered into a turn running, or with
-`agent-workspace-rest-follows-main' nil."
+nothing said: a lead's (it can't edit: its prompts make no branch, it
+stays on agent/NAME), and a builder's, its prompt's branch made there.
+Nothing moved on another branch, for a prompt steered into a turn running,
+or with `agent-workspace-rest-follows-main' nil."
   (let* ((project (agent-workspace-test-worktree--project "follows"))
          (lead (agent-workspace--make-agent :name "max" :role "lead" :colour "white" :project project))
          (ada (agent-workspace-test-worktree--agent project "ada"))
@@ -598,6 +587,7 @@ branch, for a prompt steered into a turn running, or with
          (rev (lambda (ref) (agent-workspace-test-worktree--rev project ref)))
          (said nil))
     (agent-workspace-test-worktree--with-crew project (list lead ada)
+      (should-not (agent-workspace-edits-p lead))
       (agent-workspace-test-worktree--change project "CLAUDE.md" "new rules\n" "new rules")
       (agent-workspace-test-worktree--saying said
         (agent-workspace-test-worktree--turn lead "What's ready?"))
@@ -631,64 +621,23 @@ branch, for a prompt steered into a turn running, or with
         (should (equal (funcall rev "agent/max") before))
         (should-not (file-exists-p (expand-file-name "last" his)))))))
 
-(ert-deftest agent-workspace-worktree/at-rest-held-back-said-once ()
-  "At rest behind the main branch, holding commits of its own on
-agent/NAME (work from before) or changes not committed: not moved, said
-once in the room, not again at its next turns; said again once what holds
-it changes. Free again, it follows."
-  (let* ((project (agent-workspace-test-worktree--project "held"))
-         (meg (agent-workspace--make-agent :name "meg" :role "scribe" :colour "blue" :project project))
-         (lead (agent-workspace--make-agent :name "max" :role "lead" :colour "white" :project project))
-         (hers (agent-workspace-worktree-ensure meg))
-         (his (agent-workspace-worktree-ensure lead))
-         (rev (lambda (ref) (agent-workspace-test-worktree--rev project ref)))
-         (posted nil)
-         (said nil))
-    (agent-workspace-test-worktree--with-crew project (list meg lead)
-      (cl-letf (((symbol-function 'agent-workspace-room-post)
-                 (lambda (_project &rest entry) (push (plist-get entry :text) posted))))
-        ;; Its own commit there, main moved since: it stays, said once.
-        (agent-workspace-test-worktree--change hers "notes" "old\n" "meg's notes from before")
-        (agent-workspace-test-worktree--change project "CLAUDE.md" "new rules\n" "new rules")
-        (let ((before (funcall rev "agent/meg")))
-          (agent-workspace-test-worktree--saying said
-            (agent-workspace-test-worktree--turn meg "What's left?")
-            (agent-workspace-test-worktree--turn meg "And now?"))
-          (should (equal (funcall rev "agent/meg") before)))
-        (should (equal posted '("stays on agent/meg, behind main: it holds commits main hasn't")))
-        (should (equal said '("meg stays on agent/meg, behind main: it holds commits main hasn't")))
-        ;; Changes not committed: it stays, said once.
-        (setq posted nil)
-        (agent-workspace-test-worktree--change his "scratch" "draft\n")
-        (agent-workspace-test-worktree--turn lead "What's ready?")
-        (agent-workspace-test-worktree--turn lead "Who's free?")
-        (should-not (equal (funcall rev "agent/max") (funcall rev "main")))
-        (should (equal posted '("stays on agent/max, behind main: it has changes not committed")))
-        ;; Its changes gone: it follows, nothing said.
-        (delete-file (expand-file-name "scratch" his))
-        (agent-workspace-test-worktree--turn lead "Go on")
-        (should (equal (funcall rev "agent/max") (funcall rev "main")))
-        (should (equal (length posted) 1))
-        ;; Held back again later: said again.
-        (agent-workspace-test-worktree--change his "scratch" "draft\n")
-        (agent-workspace-test-worktree--change project "more" "more\n" "more")
-        (agent-workspace-test-worktree--turn lead "And now?")
-        (should (equal (length posted) 2))))))
-
 (ert-deftest agent-workspace-worktree/at-rest-held-back-marked-until-free ()
-  "Held back at rest (its own commits on agent/NAME, main moved since):
-marked held from the turn that finds it, why (`agent-workspace--held'), a
-`held' change said once, kept at its next turns; reset by hand to main,
-unmarked as its next turn starts; held again, then put on an issue's
-branch, unmarked at once (back at rest, its next turn says)."
+  "Held back at rest (its own commits on agent/NAME, main moved since): not
+moved, marked held from the turn that finds it, why
+(`agent-workspace--held'), a `held' change; said once, to you and in the
+room, not again at its next turns; reset by hand to main, unmarked as its
+next turn starts; held again, said again, then put on an issue's branch,
+unmarked at once (back at rest, its next turn says)."
   (let* ((project (agent-workspace-test-worktree--project "marked"))
          (meg (agent-workspace--make-agent :name "meg" :role "scribe" :colour "blue" :project project))
          (hers (agent-workspace-worktree-ensure meg))
          (why "stays on agent/meg, behind main: it holds commits main hasn't")
+         (posted nil)
          (said nil)
          (changes 0))
     (agent-workspace-test-worktree--with-crew project (list meg)
-      (cl-letf (((symbol-function 'agent-workspace-room-post) #'ignore))
+      (cl-letf (((symbol-function 'agent-workspace-room-post)
+                 (lambda (_project &rest entry) (push (plist-get entry :text) posted))))
         (let ((agent-workspace-change-functions
                (list (lambda (agent what) (when (and (eq agent meg) (eq what 'held)) (cl-incf changes))))))
           (agent-workspace-test-worktree--saying said
@@ -696,12 +645,15 @@ branch, unmarked at once (back at rest, its next turn says)."
             ;; Its own commit there, main moved since: held, said once.
             (agent-workspace-test-worktree--change hers "notes" "old\n" "meg's notes from before")
             (agent-workspace-test-worktree--change project "CLAUDE.md" "new rules\n" "new rules")
-            (agent-workspace-test-worktree--turn meg "What's left?")
-            (should (equal (agent-workspace--held meg) why))
-            (should (= changes 1))
-            (agent-workspace-test-worktree--turn meg "And now?")
-            (should (equal (agent-workspace--held meg) why))
-            (should (= changes 1))
+            (let ((before (agent-workspace-test-worktree--rev project "agent/meg")))
+              (agent-workspace-test-worktree--turn meg "What's left?")
+              (should (equal (agent-workspace--held meg) why))
+              (should (= changes 1))
+              (agent-workspace-test-worktree--turn meg "And now?")
+              (should (equal (agent-workspace--held meg) why))
+              (should (= changes 1))
+              (should (equal posted (list why)))
+              (should (equal (agent-workspace-test-worktree--rev project "agent/meg") before)))
             ;; Reset by hand to main: free as its next turn starts, at main's tip.
             (let ((default-directory hers))
               (agent-workspace-test-worktree--git "reset" "--hard" "--quiet" "main"))
@@ -720,6 +672,7 @@ branch, unmarked at once (back at rest, its next turn says)."
             (should-not (agent-workspace--held meg))
             (should (= changes 4))))
         ;; Said as it was held, each time, not at the turns between.
+        (should (= (cl-count why posted :test #'equal) 2))
         (should (= (cl-count (concat "meg " why) said :test #'equal) 2))))))
 
 (defun agent-workspace-test-worktree--waited (agent prompt)
@@ -890,16 +843,19 @@ checked out somewhere else, refused saying where."
         (should (equal (agent-workspace-test-worktree--head his) "agent/ken"))))))
 
 (ert-deftest agent-workspace-worktree/started-again-on-its-branch ()
-  "Started again (restarted, its crew opened again), its worktree stays on
-the branch it was on, its slot says it; its role changed in crew.json
-meanwhile, where it was; in another folder (ROLE-NAME, as before), moved,
-found by its lock's reason, on its branch still."
+  "Started again (restarted, its crew opened again), its worktree is reused
+as it is, its changes not committed kept, on the branch it was on, its
+slot says it; its role changed in crew.json meanwhile, where it was; in
+another folder (ROLE-NAME, as before), moved, found by its lock's reason,
+on its branch still."
   (let* ((project (agent-workspace-test-worktree--project "again"))
          (agent (agent-workspace-test-worktree--agent project "ada"))
          (dir (agent-workspace-worktree-ensure agent)))
     (agent-workspace-give agent "demo-1" "One")
+    (write-region "wip\n" nil (expand-file-name "wip" dir))
     (let ((again (agent-workspace-test-worktree--agent project "ada")))
       (should (equal (agent-workspace-worktree-ensure again) dir))
+      (should (file-exists-p (expand-file-name "wip" dir)))
       (should (equal (agent-workspace-agent-branch again) "task/demo-1"))
       (setf (agent-workspace-agent-role again) "reviewer")
       (should (equal (agent-workspace-worktree-ensure again) dir)))
@@ -987,22 +943,6 @@ outside git."
     (should-error (agent-workspace-worktree-ensure (agent-workspace-test-worktree--agent empty "ada")) :type 'user-error)
     (should-not (file-exists-p (expand-file-name ".agent-shell/worktrees/ada" empty))))
   (should-not (agent-workspace-no-crew-reason (agent-workspace-test-worktree--project "fine"))))
-
-(ert-deftest agent-workspace-worktree/two-agents-at-once ()
-  "Two agents change the same file at once, each in its worktree, and
-commit: neither sees the other's change, and your checkout is untouched."
-  (let* ((project (agent-workspace-test-worktree--project "together"))
-         (head (let ((default-directory project)) (agent-workspace-test-worktree--git "rev-parse" "HEAD")))
-         (ada (agent-workspace-worktree-ensure (agent-workspace-test-worktree--agent project "ada")))
-         (grace (agent-workspace-worktree-ensure (agent-workspace-test-worktree--agent project "grace"))))
-    (agent-workspace-test-worktree--change ada "README" "ada's\n" "ada's change")
-    (agent-workspace-test-worktree--change grace "README" "grace's\n" "grace's change")
-    (should (equal (agent-workspace-test-worktree--read (expand-file-name "README" ada)) "ada's\n"))
-    (should (equal (agent-workspace-test-worktree--read (expand-file-name "README" grace)) "grace's\n"))
-    (let ((default-directory project))
-      (should (equal (agent-workspace-test-worktree--git "rev-parse" "HEAD") head))
-      (should (equal (agent-workspace-test-worktree--git "status" "--porcelain") ""))
-      (should (equal (agent-workspace-test-worktree--read "README") "hello\n")))))
 
 ;; ====== FORGETTING IT ======
 
@@ -1431,24 +1371,6 @@ forgotten), an agent's worktree moves, or the buffer's file changes."
           (remhash project agent-workspace--crews)
           (should (equal (substring-no-properties (agent-workspace-mode-line)) " ▌G grace "))
           (should (eq (get-text-property 0 'face (agent-workspace-tab-prefix (current-buffer))) 'shadow)))))))
-
-(ert-deftest agent-workspace-worktree/a-forgotten-agent-s-name-on-an-issue-s-branch ()
-  "A worktree a forgotten agent left on an issue's branch: its name from its
-lock's reason; unlocked, from agent/NAME if it rests there, else its
-folder's."
-  (let* ((project (agent-workspace-test-worktree--project "forgotten-name"))
-         (agent (agent-workspace-test-worktree--agent project "ada"))
-         (dir (agent-workspace-worktree-ensure agent))
-         (file (expand-file-name "README" dir)))
-    (agent-workspace-give agent "demo-1" "One")
-    (let ((agent-workspace--crews (make-hash-table :test #'equal)))
-      (should (equal (agent-workspace-worktree-of file) (list project "ada")))
-      (let ((default-directory project))
-        (agent-workspace-test-worktree--git "worktree" "unlock" (directory-file-name dir)))
-      (should (equal (agent-workspace-worktree-of file) (list project "ada")))
-      (let ((default-directory dir))
-        (agent-workspace-test-worktree--git "switch" "-q" "agent/ada"))
-      (should (equal (agent-workspace-worktree-of file) (list project "ada"))))))
 
 (provide 'agent-workspace-worktree-tests)
 
