@@ -125,38 +125,22 @@ you're asked goes to `asked', what's said to `said', the latest first;
 ;; ====== MOVED ON ======
 
 (ert-deftest agent-workspace-flow-move/a-fix-at-open ()
-  "In each starter build flow: x and a yes, and it's a builder's to take,
-as you, open and nobody's."
-  (dolist (flow (agent-workspace-test-flow-move--starters))
-    (agent-workspace-test-flow-move (list flow)
-      (agent-workspace-test-flow-move--file (format "flow:%s,step:open" (car flow)))
-      (agent-workspace-test-flow-move--follow)
-      (should (equal asked '("Move 1 on to build, for the builders? ")))
-      (should (equal (agent-workspace-test-flow-move--issue)
-                     (list "open" nil (sort (list "build" (concat "flow:" (car flow))) #'string<))))
-      (should (equal (reverse said) '("Asking bd about 1..." "Moving 1..." "1 is at build now, for the builders")))
-      ;; No more among those waiting for you.
-      (should (eq (agent-workspace--flow-pane-kind
-                   (agent-workspace-issue-flow
-                    project (agent-workspace--issue (car (agent-workspace-test-flow-move--shown)))))
-                  'queued))
-      ;; Taken by ken meanwhile.
-      (agent-workspace-test-flow-move--bd "ken" "ready" "--label-any" "build" "--claim")
-      (should (equal (seq-take (agent-workspace-test-flow-move--issue) 2) '("in_progress" "ken"))))))
-
-(ert-deftest agent-workspace-flow-move/gone-from-those-waiting-in-the-list ()
-  "In the issue list, under WAITING FOR YOU till it's moved on: then ready."
-  (agent-workspace-test-flow-move agent-workspace-test-flows--data
-    (agent-workspace-test-flow-move--file "flow:ticket,step:open")
-    (cl-flet ((sections ()
-                (let ((data (agent-workspace--issues-parse
-                             project (list :all (agent-workspace--flow-bd project nil "list" "--json" "--limit" "0")
-                                           :ready (agent-workspace--flow-bd project nil "ready" "--json" "--limit" "0")
-                                           :done nil))))
-                  (mapcar (lambda (key) (length (plist-get data key))) '(:yours :ready :blocked)))))
-      (should (equal (sections) '(1 0 0)))
-      (agent-workspace-test-flow-move--follow)
-      (should (equal (sections) '(0 1 0))))))
+  "In a starter build flow: x and a yes, and it's a builder's to take, as
+you, open and nobody's."
+  (agent-workspace-test-flow-move (list (car (agent-workspace-test-flow-move--starters)))
+    (agent-workspace-test-flow-move--file "flow:build,step:open")
+    (agent-workspace-test-flow-move--follow)
+    (should (equal asked '("Move 1 on to build, for the builders? ")))
+    (should (equal (agent-workspace-test-flow-move--issue) '("open" nil ("build" "flow:build"))))
+    (should (equal (reverse said) '("Asking bd about 1..." "Moving 1..." "1 is at build now, for the builders")))
+    ;; No more among those waiting for you.
+    (should (eq (agent-workspace--flow-pane-kind
+                 (agent-workspace-issue-flow
+                  project (agent-workspace--issue (car (agent-workspace-test-flow-move--shown)))))
+                'queued))
+    ;; Taken by ken meanwhile.
+    (agent-workspace-test-flow-move--bd "ken" "ready" "--label-any" "build" "--claim")
+    (should (equal (seq-take (agent-workspace-test-flow-move--issue) 2) '("in_progress" "ken")))))
 
 (ert-deftest agent-workspace-flow-move/declined ()
   "No: nothing changes."

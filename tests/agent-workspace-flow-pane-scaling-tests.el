@@ -80,36 +80,6 @@ last.  Off, none is there, the rest as it was; on again, back: no restart, the p
                                                   scaling-settings scaling-settings-list scaling-did scaling-did-list)))
       (should (string-search "⇅" (agent-workspace-test-flow-scaling--header pane))))))
 
-(ert-deftest agent-workspace-flow-pane-scaling/its-bar-without-flows-is-a-bar ()
-  "TAB opens and folds it, killed, it's folded; j on the pulse's bar reaches
-it, j on it the first agent, k back."
-  (agent-workspace-test-flow-scaling "open"
-    (let ((bar " *bar · flow · open*")
-          (pane "*flow · open*")
-          (pulse " *bar · pulse · open*")
-          (first (agent-workspace-agent-buffer (car (agent-workspace--stage-ordered project))))
-          (here (lambda () (buffer-name (window-buffer)))))
-      (agent-workspace-test-flow-scaling--on bar "TAB")
-      (should (equal (funcall here) pane))
-      (should (eq (agent-workspace--stage-open app) :flow))
-      (agent-workspace-test-flow-scaling--on pane "TAB")
-      (should (equal (funcall here) bar))
-      (agent-workspace-test-flow-scaling--on bar "RET")
-      (kill-buffer pane)
-      (agent-workspace-test-due-timers)
-      (should-not (agent-workspace--flow-pane-open-p app))
-      (should (equal (funcall here) bar))
-      (agent-workspace-test-flow-scaling--on pulse "j")
-      (should (equal (funcall here) pane))
-      (agent-workspace-test-flow-scaling--on pane "TAB")
-      (agent-workspace-test-flow-scaling--on bar "j")
-      (should (eq (window-buffer) first))
-      (agent-workspace--fold-panels app)
-      (setf (agent-workspace--app-open app) nil)
-      (agent-workspace--retile app)
-      (agent-workspace-test-flow-scaling--on bar "k")
-      (should (equal (funcall here) "*pulse · open*")))))
-
 ;; ====== ITS COUNT ON THE LINE ======
 
 (ert-deftest agent-workspace-flow-pane-scaling/its-count-while-a-limit-holds ()

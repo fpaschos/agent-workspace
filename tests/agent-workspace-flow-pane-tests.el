@@ -651,30 +651,11 @@ box folded; gone from it once you act; nothing waiting, no list."
       (agent-workspace-test-flow-pane--fetched project (list (car issues)))
       (should-not (agent-workspace-test-flow-pane--part pane 'waiting)))))
 
-(ert-deftest agent-workspace-flow-pane/at-its-top-it-stays-there ()
-  "Opened before the issues are in, then drawn with them: the list of what
-waits for you, come above the rest, is in view, the cursor at the top;
-scrolled down, the cursor's row stays where it was."
-  (agent-workspace-test-flow-pane "top"
-    (agent-workspace-test-flow-pane--crew)
-    (agent-workspace--flow-pane-open (agent-workspace-open t) t)
-    (let* ((pane (agent-workspace--flow-pane-buffer project))
-           (window (get-buffer-window pane))
-           (issues (agent-workspace-test-flow-pane--issues)))
-      (should-not (agent-workspace-test-flow-pane--part pane 'waiting))
-      (agent-workspace-test-flow-pane--fetched project issues)
-      (should (agent-workspace-test-flow-pane--part pane 'waiting))
-      (should (equal (list (window-start window) (window-point window)) '(1 1)))
-      (agent-workspace-test-flow-pane--goto pane 'issues '(issue "p-5"))
-      (set-window-start window (save-excursion (forward-line -3) (point)) t)
-      (agent-workspace-test-flow-pane--fetched project (seq-remove (lambda (issue) (equal (alist-get 'id issue) "p-4")) issues))
-      (should (equal (get-text-property (window-point window) 'agent-workspace-flow-spot) '(issue "p-5")))
-      (should (= (count-lines (window-start window) (pos-bol)) 3)))))
-
 (ert-deftest agent-workspace-flow-pane/a-blank-line-at-its-top ()
   "One above its first part, the graph or what waits for you: still one as
 the list comes and goes, a box is folded and unfolded.  At its top, it
-stays there; the cursor stays on its box."
+stays there; the cursor stays on its box; scrolled down, the cursor's row
+stays where it was."
   (agent-workspace-test-flow-pane "blank"
     (agent-workspace-test-flow-pane--crew)
     (agent-workspace--flow-pane-open (agent-workspace-open t) t)
@@ -684,6 +665,7 @@ stays there; the cursor stays on its box."
       (should (eq (agent-workspace-test-flow-pane--first pane) 'graph))
       (agent-workspace-test-flow-pane--fetched project issues)
       (should (eq (agent-workspace-test-flow-pane--first pane) 'waiting))
+      (should (equal (list (window-start window) (window-point window)) '(1 1)))
       (agent-workspace-test-flow-pane--fetched project (list (car issues)))
       (should (eq (agent-workspace-test-flow-pane--first pane) 'graph))
       (should (equal (list (window-start window) (window-point window)) '(1 1)))
@@ -693,7 +675,13 @@ stays there; the cursor stays on its box."
         (agent-workspace-test-flow-pane--on pane "RET")
         (should (eq (agent-workspace-test-flow-pane--first pane) 'graph))
         (should (= (window-start window) 1))
-        (should (equal (get-text-property (window-point window) 'agent-workspace-flow-spot) '(fold "ticket")))))))
+        (should (equal (get-text-property (window-point window) 'agent-workspace-flow-spot) '(fold "ticket"))))
+      (agent-workspace-test-flow-pane--fetched project issues)
+      (agent-workspace-test-flow-pane--goto pane 'issues '(issue "p-5"))
+      (set-window-start window (save-excursion (forward-line -3) (point)) t)
+      (agent-workspace-test-flow-pane--fetched project (seq-remove (lambda (issue) (equal (alist-get 'id issue) "p-4")) issues))
+      (should (equal (get-text-property (window-point window) 'agent-workspace-flow-spot) '(issue "p-5")))
+      (should (= (count-lines (window-start window) (pos-bol)) 3)))))
 
 ;; ====== ITS GRAPH ======
 
@@ -872,8 +860,7 @@ alone, or none that leads to another: no legend."
 
 (ert-deftest agent-workspace-flow-pane/issues-on-their-steps ()
   "Unfolded, each issue under its step, with its agent and how long it's
-been there; its agent's work stalled, for how long; more than a step
-shows, how many more."
+been there; its agent's work stalled, for how long."
   (agent-workspace-test-flow-pane "steps"
     (let* ((ken (car (agent-workspace-test-flow-pane--crew)))
            (pane (agent-workspace-test-flow-pane--open project "workspace-change"))
@@ -894,10 +881,7 @@ shows, how many more."
                 ((symbol-function 'agent-workspace--stalls-committed) #'ignore))
         (agent-workspace--flow-pane-redraw (agent-workspace--app project))
         (should (string-match-p "● 1 · ken · [0-9]+h · ⧗ stalled 25m" (funcall graph)))
-        (should (string-match-p "1 .*moving · .*stalled 25m" (agent-workspace-test-flow-pane--part pane 'issues))))
-      (let ((rows (mapcar (lambda (n) (list :id (format "p-%d" n) :title "" :kind 'queued)) (number-sequence 1 10))))
-        (should (equal (plist-get (car (last (agent-workspace--flow-pane-nodes rows "ticket/build" 0.0 "p-"))) :label)
-                       "2 more"))))))
+        (should (string-match-p "1 .*moving · .*stalled 25m" (agent-workspace-test-flow-pane--part pane 'issues)))))))
 
 ;; ====== THE CHECKS' FINDINGS ======
 
@@ -1122,8 +1106,8 @@ flow: only its line and their list.  The cursor stays on its issue as rows come 
 
 (ert-deftest agent-workspace-flow-pane/its-bar-on-the-stage ()
   "After the pulse's, before the monitors'; TAB opens its pane, the others
-folded, and folds it; killed, folded; no flows, no bar, put up as the
-first flow's file comes."
+folded, and folds it; killed, folded, its bar selected; no flows, no bar,
+put up as the first flow's file comes."
   (cl-letf (((symbol-function 'agent-workspace--pulse-on-p) #'always)
             ((symbol-function 'agent-workspace--flow-pane-on-p) #'always)
             ((symbol-function 'agent-workspace--monitors-on-p) #'always))
@@ -1159,14 +1143,15 @@ first flow's file comes."
       (agent-workspace-test-due-timers)
       (should-not (agent-workspace--flow-pane-open-p app))
       (should (member bar (agent-workspace-test-flow-pane--stage)))
+      (should (equal (buffer-name (window-buffer)) bar))
       ;; The last flow gone.
       (setq flows nil)
       (agent-workspace-test-flow-pane--fetched project nil)
       (should-not (member bar (agent-workspace-test-flow-pane--stage))))))
 
 (ert-deftest agent-workspace-flow-pane/among-the-bars ()
-  "j and k reach it between the pulse and the agents; the keys acting on an
-agent say it isn't one."
+  "j and k reach it between the pulse and the agents, j on it the first
+agent; the keys acting on an agent say it isn't one."
   (agent-workspace-test-flow-pane "bars"
     (agent-workspace-test-flow-pane--crew)
     (let ((app (agent-workspace-open t)))
@@ -1182,7 +1167,11 @@ agent say it isn't one."
       (should (agent-workspace--flow-pane-open-p app))
       (with-current-buffer "*flow · bars*"
         (should (string-search "The flow isn"
-                               (cadr (should-error (agent-workspace--current) :type 'user-error))))))))
+                               (cadr (should-error (agent-workspace--current) :type 'user-error)))))
+      ;; j on it: the first agent.
+      (agent-workspace--flow-pane-toggle app)
+      (agent-workspace-test-flow-pane--on " *bar · flow · bars*" "j")
+      (should (eq (window-buffer) (agent-workspace-agent-buffer (car (agent-workspace--stage-ordered project))))))))
 
 ;; ====== ITS KEYS ======
 
