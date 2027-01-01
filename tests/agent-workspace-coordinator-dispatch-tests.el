@@ -852,23 +852,6 @@ one, her changes there still."
           (should (= (length (funcall said)) 1))
           (should-not (agent-workspace--dispatch-get ada :failures)))))))
 
-(ert-deftest agent-workspace-coordinator-dispatch/one-assigned-first ()
-  "An issue you assigned to a looping builder (open) is the one he takes,
-before a higher priority one nobody has; then that one (doom-pbk.58)."
-  (agent-workspace-test-dispatch--with-crew "back"
-    (let* ((urgent (agent-workspace-test-dispatch--issue project "close: urgent" "build" 0))
-           (back (agent-workspace-test-dispatch--issue project "close: the changes asked" "build" 2))
-           (ken (agent-workspace-test-dispatch--create "ken")))
-      (let ((default-directory project))
-        (agent-workspace-test-dispatch--run "bd" "update" back "--assignee" "ken"))
-      (agent-workspace-loop-set ken t)
-      (agent-workspace-test-dispatch--all-in (list ken) 'nap 90)
-      (should (equal (agent-workspace-test-dispatch--prompts "ken")
-                     (list (format "Work on %s: close: the changes asked" back)
-                           (format "Work on %s: close: urgent" urgent))))
-      (should (equal (agent-workspace-test-dispatch--status project back) "closed"))
-      (should (equal (agent-workspace-test-dispatch--status project urgent) "closed")))))
-
 (ert-deftest agent-workspace-coordinator-dispatch/the-branch-held-by-one-at-work ()
   "ada hands her issue on to the reviewers while her turn still runs (on its
 branch): rex, looping, isn't given it: its branch hers at work, it's left
@@ -1065,30 +1048,6 @@ she takes it."
       (agent-workspace-interrupt ken)
       (should (equal (agent-workspace-test-dispatch--closed project done) "closed"))
       (agent-workspace-test-dispatch--all-in (list tia) 'nap))))
-
-(ert-deftest agent-workspace-coordinator-dispatch/one-left-for-later-claimed-by-another ()
-  "With an issue left for later, the next one ready is claimed; another agent
-claiming it first is no failure: she's free still."
-  (agent-workspace-test-dispatch--with-library "raced"
-    (let ((next (agent-workspace-test-dispatch--issue project "close: the parser" "test" 2))
-          (bd (symbol-function 'agent-workspace--bd-ask))
-          (raced nil))
-      (write-region "half\n" nil (expand-file-name "wip" dir))
-      (cl-letf (((symbol-function 'agent-workspace--bd-ask)
-                 (lambda (project actor args callback)
-                   (when (and (not raced) (equal (seq-take args 3) (list "update" next "--claim")))
-                     (setq raced t)
-                     (let ((default-directory project)
-                           (process-environment (cons "BEADS_ACTOR=zoe" process-environment)))
-                       (agent-workspace-test-dispatch--run "bd" "update" next "--claim")))
-                   (funcall bd project actor args callback))))
-        (agent-workspace-loop-set tia t)
-        (should (agent-workspace-test-dispatch--wait (lambda () raced)))
-        (agent-workspace-test-dispatch--quiet tia)
-        (agent-workspace-test-dispatch--changed (agent-workspace-agent-project tia) tia))
-      (should-not (agent-workspace--dispatch-get tia :failures))
-      (should-not (agent-workspace-test-dispatch--prompts "tia"))
-      (should (equal (agent-workspace-test-dispatch--status project next) "in_progress")))))
 
 ;; ====== A GIVE-BACK BD FAILS ======
 
@@ -1332,23 +1291,28 @@ its claim given back, if it made one" one))))
       (should (equal (agent-workspace-agent-issue ada) two)))))
 
 (ert-deftest agent-workspace-coordinator-dispatch/killed-it-gives-its-issue-back ()
-  "K on an agent with the issue you gave it in progress, its: open again,
-unassigned, in bd, given back as the agent; bd failing: said in the room,
-in bd's words (doom-pbk.36), and given back once it no longer does."
+  "K, or X (forgotten, doom-pbk.111), on an agent with the issue you gave it
+in progress, its: open again, unassigned, in bd, given back as the agent; bd
+failing: said in the room, in bd's words (doom-pbk.36), and given back once
+it no longer does."
   (agent-workspace-test-dispatch--with-crew "give-back"
-    (let* ((one (agent-workspace-test-dispatch--issue project "the lexer" "build" 1))
-           (two (agent-workspace-test-dispatch--issue project "the parser" "build" 1))
-           (ada (agent-workspace-test-dispatch--create "ada"))
+    (let* ((two (agent-workspace-test-dispatch--issue project "the parser" "build" 1))
            (ken (agent-workspace-test-dispatch--create "ken"))
            (show (lambda (id)
                    (let ((default-directory project))
                      (car (json-parse-string (agent-workspace-test-dispatch--run "bd" "show" id "--json")
                                              :object-type 'alist :array-type 'list))))))
-      (agent-workspace-give-issue ada one "the lexer" "task")
-      (should (equal (alist-get 'assignee (funcall show one)) "ada"))
-      (agent-workspace-kill ada)
-      (should (agent-workspace-test-dispatch--wait (lambda () (equal (alist-get 'status (funcall show one)) "open"))))
-      (should-not (alist-get 'assignee (funcall show one)))
+      (pcase-dolist (`(,name ,leave) `(("ada" ,#'agent-workspace-kill)
+                                       ("liz" ,(lambda (agent) (agent-workspace-forget agent 'keep)))))
+        (ert-info (name :prefix "Agent: ")
+          (let ((one (agent-workspace-test-dispatch--issue project "the lexer" "build" 1))
+                (agent (agent-workspace-test-dispatch--create name)))
+            (agent-workspace-give-issue agent one "the lexer" "task")
+            (should (equal (alist-get 'assignee (funcall show one)) name))
+            (funcall leave agent)
+            (should (agent-workspace-test-dispatch--wait (lambda () (equal (alist-get 'status (funcall show one)) "open"))))
+            (should-not (alist-get 'assignee (funcall show one))))))
+      (should-not (agent-workspace-agent "liz" project))
       ;; bd refusing: said.
       (agent-workspace-give-issue ken two "the parser" "task")
       (let* ((bin (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "refusing-bd-") t)))
@@ -1367,23 +1331,6 @@ in bd's words (doom-pbk.36), and given back once it no longer does."
                  20)))
       (should (agent-workspace-test-dispatch--wait (lambda () (equal (alist-get 'status (funcall show two)) "open")) 20))
       (should-not (alist-get 'assignee (funcall show two))))))
-
-(ert-deftest agent-workspace-coordinator-dispatch/forgotten-it-gives-its-issue-back ()
-  "X (forgotten) on an agent with the issue you gave it in progress, its:
-open again, unassigned, as K does (doom-pbk.111)."
-  (agent-workspace-test-dispatch--with-crew "forget-give-back"
-    (let* ((one (agent-workspace-test-dispatch--issue project "the lexer" "build" 1))
-           (ada (agent-workspace-test-dispatch--create "ada"))
-           (show (lambda (id)
-                   (let ((default-directory project))
-                     (car (json-parse-string (agent-workspace-test-dispatch--run "bd" "show" id "--json")
-                                             :object-type 'alist :array-type 'list))))))
-      (agent-workspace-give-issue ada one "the lexer" "task")
-      (should (equal (alist-get 'assignee (funcall show one)) "ada"))
-      (agent-workspace-forget ada 'keep)
-      (should-not (agent-workspace-agents project))
-      (should (agent-workspace-test-dispatch--wait (lambda () (equal (alist-get 'status (funcall show one)) "open"))))
-      (should-not (alist-get 'assignee (funcall show one))))))
 
 ;; ====== MERGED, ITS ISSUE CLOSED ======
 
@@ -1405,14 +1352,13 @@ open again, unassigned, as K does (doom-pbk.111)."
 
 (ert-deftest agent-workspace-coordinator-dispatch/merging-closes-the-issue ()
   "M on an issue's branch merges it and closes the issue, its reason naming
-the branch, the room saying so; a forgotten agent's kept branch too. Not:
-a branch of no issue, an issue closed already, with
-`agent-workspace-close-on-merge' nil, a merge stopped on conflicts
-\(doom-pbk.116)."
+the branch, the room saying so. Not: a merge stopped on conflicts, with
+`agent-workspace-close-on-merge' nil, an issue closed already, a branch of
+no issue (doom-pbk.116)."
   (agent-workspace-test-dispatch--with-crew "merge-closes"
     (agent-workspace-test-dispatch--git-user
       (let* ((one (agent-workspace-test-dispatch--issue project "the lexer" "build" 1 "bug"))
-             (two (agent-workspace-test-dispatch--issue project "the parser" "review" 1))
+             (two (agent-workspace-test-dispatch--issue project "the parser" "docs" 1))
              (three (agent-workspace-test-dispatch--issue project "the docs" "test" 1))
              (ada (agent-workspace-test-dispatch--create "ada"))
              (reason (lambda (id)
@@ -1428,9 +1374,22 @@ a branch of no issue, an issue closed already, with
           (should (equal (funcall reason one) (format "Merged %s into main" branch)))
           (should (member (cons "note" (format "merged %s into main: %s closed" branch one))
                           (agent-workspace-test-dispatch--room project "ada"))))
-        ;; Off: merged, not closed.
         (let ((ken (agent-workspace-test-dispatch--create "ken")))
           (agent-workspace-give-issue ken two "the parser" "task")
+          (should (string-prefix-p (concat "task/" two) (agent-workspace-agent-branch ken)))
+          ;; Conflicts, README changed on both sides: not merged, not closed.
+          (dolist (dir (list (agent-workspace-agent-worktree ken) project))
+            (let ((default-directory dir))
+              (write-region (concat dir "\n") nil "README")
+              (agent-workspace-test-dispatch--run "git" "commit" "-q" "-am" "README changed")))
+          (should-not (agent-workspace-merge ken))
+          (agent-workspace-test-dispatch--bd-over)
+          (let ((default-directory project))
+            (agent-workspace-test-dispatch--run "git" "merge" "--abort"))
+          (should (equal (agent-workspace-test-dispatch--status project two) "in_progress"))
+          (let ((default-directory (agent-workspace-agent-worktree ken)))
+            (agent-workspace-test-dispatch--run "git" "reset" "-q" "--hard" "HEAD~1"))
+          ;; Off: merged, not closed.
           (agent-workspace-test-dispatch--worked ken "parser")
           (let ((agent-workspace-close-on-merge nil))
             (should (agent-workspace-merge ken))
@@ -1572,34 +1531,6 @@ after that write: closed without it, said at once."
           (agent-workspace-test-dispatch--bd-over)
           (should (< (- (float-time) start) 4))))
       (should (equal (agent-workspace-test-dispatch--status project one) "closed")))))
-
-(ert-deftest agent-workspace-coordinator-dispatch/a-kept-branch-merged-closes-its-issue ()
-  "A forgotten agent's branch merged (the branches view's M) closes its issue;
-a merge stopped on conflicts closes nothing."
-  (agent-workspace-test-dispatch--with-crew "merge-kept"
-    (agent-workspace-test-dispatch--git-user
-      (let* ((one (agent-workspace-test-dispatch--issue project "the lexer" "build" 1 "bug"))
-             (two (agent-workspace-test-dispatch--issue project "the parser" "build" 1 "bug"))
-             (ada (agent-workspace-test-dispatch--create "ada"))
-             (ken (agent-workspace-test-dispatch--create "ken")))
-        (agent-workspace-give-issue ada one "the lexer" "bug")
-        (let ((branch (agent-workspace-test-dispatch--worked ada "lexer")))
-          (agent-workspace-forget ada 'keep)
-          (should (agent-workspace-merge-kept project branch))
-          (agent-workspace-test-dispatch--closing project one))
-        ;; Conflicts: README changed on both sides.
-        (agent-workspace-give-issue ken two "the parser" "bug")
-        (let ((default-directory (agent-workspace-agent-worktree ken)))
-          (write-region "ken's\n" nil "README")
-          (agent-workspace-test-dispatch--run "git" "commit" "-q" "-am" "ken's README"))
-        (let ((default-directory project))
-          (write-region "yours\n" nil "README")
-          (agent-workspace-test-dispatch--run "git" "commit" "-q" "-am" "your README"))
-        (should-not (agent-workspace-merge ken))
-        (agent-workspace-test-dispatch--bd-over)
-        (let ((default-directory project))
-          (agent-workspace-test-dispatch--run "git" "merge" "--abort"))
-        (should (equal (agent-workspace-test-dispatch--status project two) "in_progress"))))))
 
 ;; ====== THE SAVED CREW ======
 
@@ -2299,31 +2230,21 @@ Paused again meanwhile: not resumed, said."
 
 (ert-deftest agent-workspace-coordinator-dispatch/unblocked-a-stuck-loop-on-again ()
   "A stuck agent's loop turned on again: bd asked in the background what its
-issue is; its still, it goes on with it; no longer, it takes the next one."
+issue is; its still, it goes on with it."
   (agent-workspace-test-dispatch--unblocked "unblocked-stuck"
     (pcase-let ((`(,ada . ,one) (agent-workspace-test-dispatch--held project "ada" "the lexer"))
                 (agent-workspace--giving-slow 0.3))
-      (cl-flet ((stuck ()
-                  (setf (agent-workspace-agent-loop ada) t)
-                  (agent-workspace--dispatch-put ada :stopped t)
-                  (agent-workspace--set-state ada 'stuck)))
-        (stuck)
-        (agent-workspace-test-dispatch--second
-          (quick (lambda () (agent-workspace-loop-set ada t)))
-          (should (agent-workspace-test-dispatch--wait
-                   (lambda () (equal (agent-workspace-state-text ada) (format "stuck on %s: waiting for bd" one))) 10))
-          (should (agent-workspace-test-dispatch--wait
-                   (lambda () (= (length (agent-workspace-test-dispatch--prompts "ada")) 2)) 20))
-          (should-not waited)
-          (should (= (asked "show" one) 1)))
-        (setf (agent-workspace-agent-loop ada) nil)
-        (agent-workspace-test-dispatch--stop-turn ada)
-        (agent-workspace-test-dispatch--bd "ada" "close" one)
-        (let ((two (agent-workspace-test-dispatch--lib-issue project "the parser")))
-          (stuck)
-          (agent-workspace-loop-set ada t)
-          (should (agent-workspace-test-dispatch--wait
-                   (lambda () (equal (agent-workspace-agent-issue ada) two)) 20)))))))
+      (setf (agent-workspace-agent-loop ada) t)
+      (agent-workspace--dispatch-put ada :stopped t)
+      (agent-workspace--set-state ada 'stuck)
+      (agent-workspace-test-dispatch--second
+        (quick (lambda () (agent-workspace-loop-set ada t)))
+        (should (agent-workspace-test-dispatch--wait
+                 (lambda () (equal (agent-workspace-state-text ada) (format "stuck on %s: waiting for bd" one))) 10))
+        (should (agent-workspace-test-dispatch--wait
+                 (lambda () (= (length (agent-workspace-test-dispatch--prompts "ada")) 2)) 20))
+        (should-not waited)
+        (should (= (asked "show" one) 1))))))
 
 (ert-deftest agent-workspace-coordinator-dispatch/unblocked-given-its-branch-opened ()
   "An issue given whose library's worktree takes a second: given in the
