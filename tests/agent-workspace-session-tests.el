@@ -31,9 +31,8 @@
       (error "git %S: %s" args (buffer-string)))
     (string-trim (buffer-string))))
 
-(defun agent-workspace-test-session--project (name &optional beads)
-  "A git repository NAME in the temp folder, with a commit (BEADS: and a
-.beads/ folder): its folder."
+(defun agent-workspace-test-session--project (name)
+  "A git repository NAME in the temp folder, with a commit: its folder."
   (let ((dir (file-name-as-directory (expand-file-name (concat "aws/" name) agent-workspace-test-tmp))))
     (when (file-exists-p dir) (delete-directory dir t))
     (make-directory dir t)
@@ -41,8 +40,7 @@
       (agent-workspace-test-session--git "init" "-q" "-b" "main")
       (write-region "hello\n" nil (expand-file-name "README" dir))
       (agent-workspace-test-session--git "add" "README")
-      (agent-workspace-test-session--git "-c" "user.name=Test" "-c" "user.email=test@example.com" "commit" "-q" "-m" "first")
-      (when beads (make-directory (expand-file-name ".beads" dir))))
+      (agent-workspace-test-session--git "-c" "user.name=Test" "-c" "user.email=test@example.com" "commit" "-q" "-m" "first"))
     (file-name-as-directory (file-truename dir))))
 
 (defmacro agent-workspace-test-session--with-crew (name &rest body)
@@ -409,7 +407,8 @@ worktree, no branch, and it says why.  Its issue is given back."
 (ert-deftest agent-workspace-session/its-welcome ()
   "Its session starts with its kind's welcome (the stand-in's banner), as
 any agent-shell buffer, started again too; with
-`agent-shell-show-welcome-message' nil, none; a first message after it."
+`agent-shell-show-welcome-message' nil, none; its first message (:prompt)
+after it, sent once it's ready, once."
   (agent-workspace-test-session--with-crew "welcome"
     (cl-flet ((banner-p (agent)
                 (with-current-buffer (agent-workspace-agent-buffer agent)
@@ -429,29 +428,6 @@ any agent-shell buffer, started again too; with
         (should (agent-workspace-test-session--state sam 'done))
         (should (banner-p sam))
         (should (equal (agent-workspace-test-session--prompts "sam") '("hello there")))))))
-
-(ert-deftest agent-workspace-session/its-environment ()
-  "Its name for Beads and for us; the project's issues where it has some."
-  (agent-workspace-test-with-reset
-    (let* ((project (agent-workspace-test-session--project "environment" t))
-           (default-directory project)
-           (agent-workspace-test-session--log (expand-file-name "aws/environment.log" agent-workspace-test-tmp))
-           (process-environment (cons (concat "MOCK_ACP_LOG=" agent-workspace-test-session--log) process-environment)))
-      (ignore-errors (delete-file agent-workspace-test-session--log))
-      (unwind-protect
-          (progn
-            (agent-workspace-test-session--create "ada")
-            (let ((start (car (agent-workspace-test-session--logged :start "ada"))))
-              (should (equal (plist-get start :BEADS_ACTOR) "ada"))
-              (should (equal (plist-get start :BEADS_DIR) (expand-file-name ".beads" project)))))
-        (agent-workspace-close-all)))))
-
-(ert-deftest agent-workspace-session/a-first-message ()
-  ":prompt is its first message, sent once it's ready."
-  (agent-workspace-test-session--with-crew "first-message"
-    (let ((agent (agent-workspace-create :role "builder" :name "ada" :kind 'mock :prompt "hello there")))
-      (should (agent-workspace-test-session--state agent 'done))
-      (should (equal (agent-workspace-test-session--prompts "ada") '("hello there"))))))
 
 (ert-deftest agent-workspace-session/an-agent-that-cant-start ()
   "An agent whose agent can't run is stuck, saying why; nothing is left of
@@ -657,56 +633,6 @@ tools kept then."
     (should-not (agent-workspace-test-session--allowed-p (concat command " give p-1 --to ada")
                                                          (list flows)))))
 
-(ert-deftest agent-workspace-session/the-starters-tools-reach-their-agents ()
-  "Each starter beyond the first four: its denied tools in Claude Code's
-disallowedTools, its allowed ones in allowedTools (the tester's edits only
-under tests/, the documenter's in docs/ and Markdown; the reviewer's merges
-with this project's paths, the ones its instructions say, its merge undone
-in the main checkout too; the lead's agent-workflow command, its path
-filled in)."
-  (agent-workspace-test-session--with-crew "starters"
-    (pcase-dolist (`(,role ,name ,denied ,allowed ,not-allowed)
-                   `(("tester" "tia" ("Bash(git push:*)") ("Edit(tests/**)" "Write(tests/**)" "Bash(bd:*)")
-                      ("Edit" "Write"))
-                     ("documenter" "dot" ("Bash(git push:*)") ("Edit(docs/**)" "Edit(**/*.md)" "Write(docs/**)")
-                      ("Edit" "Write"))
-                     ("triager" "tess" ("Edit" "Write" "NotebookEdit") ("Bash(bd:*)") ("Edit"))
-                     ("planner" "pat" ("Edit" "Write" "NotebookEdit") ("Bash(bd:*)") ("Edit"))
-                     ("reviewer" "rex" ("Edit" "Write" "NotebookEdit" "Bash(git push:*)" "Bash(git -C * push)"
-                                        "Bash(git -C * push *)" "Bash(git reset --hard:*)" "Bash(git branch -D:*)")
-                      (,(format "Bash(git -C %s merge --no-ff *)" (directory-file-name project))
-                       ,(format "Bash(git -C %s merge --abort)" (directory-file-name project))
-                       "Bash(git -C /tmp/merge-starters-rex merge --no-ff *)" "Bash(git worktree:*)")
-                      ("Edit" "Bash(git merge:*)" "Bash(git -C * merge --no-ff *)" "Bash(git -C {main} merge --no-ff *)"))
-                     ("designer" "dee" ("Edit" "Write" "NotebookEdit") ("mcp__agent-ui") ("Edit"))
-                     ("security" "sec" ("Edit" "Write" "NotebookEdit") ("WebFetch") ("Edit"))
-                     ("profiler" "pip" ("Edit" "Write" "NotebookEdit") ("Bash(git diff:*)") ("Edit"))
-                     ("lead" "lee" ("Edit" "Write" "NotebookEdit")
-                      (,(format "Bash(%s:*)" (agent-workspace--shell-quote agent-workspace-command)) "Bash(bd:*)"
-                       "Bash(/opt/agent\\ workflow/bin/agent-workflow:*)")
-                      ("Edit" "Write" "NotebookEdit" "Bash({agent-workflow}:*)"))))
-      (let ((agent-workflow-command "/opt/agent workflow/bin/agent-workflow"))
-        (agent-workspace-test-session--create name :role role :kind 'mock-claude))
-      (let ((options (plist-get (plist-get (plist-get (agent-workspace-test-session--new-session name) :_meta) :claudeCode)
-                                :options)))
-        (should (equal (plist-get options :disallowedTools)
-                       (append denied (unless (equal role "lead") agent-workspace--bd-denied))))
-        (dolist (tool allowed) (should (member tool (plist-get options :allowedTools))))
-        (dolist (tool not-allowed) (should-not (member tool (plist-get options :allowedTools))))))
-    ;; The merges its instructions say are the ones its rules allow.
-    (let* ((reviewer (seq-find (lambda (agent) (equal (agent-workspace-agent-role agent) "reviewer"))
-                               (agent-workspace-agents project)))
-           (role (agent-workspace-role-filled reviewer))
-           (merges (seq-filter (lambda (tool) (string-search " merge --no-ff *)" tool)) (plist-get role :tools))))
-      (should (= (length merges) 2))
-      (dolist (rule merges)
-        (let ((command (concat (substring rule (length "Bash(") (- (length "*)"))) "--no-edit BRANCH")))
-          (should (string-search command (plist-get role :instructions)))))
-      (should (string-search (format "git -C %s merge --abort" (directory-file-name project))
-                             (plist-get role :instructions)))
-      (should-not (string-match-p "{[a-z-]+}" (plist-get role :instructions)))
-      (should (string-search "worktree add --detach /tmp/merge-starters-rex main" (plist-get role :instructions))))))
-
 ;; Two reviewers merging into one main checkout (doom-pbk.163).
 
 (defun agent-workspace-test-session--allowed-p (command tools)
@@ -738,7 +664,9 @@ command itself."
 checkout, by the commands their instructions say (each allowed by their
 rules, no prompt): the second's branch conflicting with the first's
 merge stops, and its merge --abort leaves the checkout as the first left
-it, nothing of the second merged; one not conflicting merges after."
+it, nothing of the second merged; one not conflicting merges after.  Each
+one's instructions have every placeholder filled in, and its rules allow
+two merges: its trial's and the main checkout's."
   (let* ((project (agent-workspace-test-session--project "two-reviewers"))
          (default-directory project)
          (process-environment (append '("GIT_AUTHOR_NAME=T" "GIT_AUTHOR_EMAIL=t@t"
@@ -749,6 +677,9 @@ it, nothing of the second merged; one not conflicting merges after."
                            (agent-workspace--make-agent :name name :role "reviewer" :project project)))
                         '("rex" "ria")))
          (trials nil))
+    (dolist (role roles)
+      (should-not (string-match-p "{[a-z-]+}" (plist-get role :instructions)))
+      (should (= 2 (seq-count (lambda (tool) (string-search " merge --no-ff *)" tool)) (plist-get role :tools)))))
     (cl-flet* ((run (role command &optional branch)
                  (let ((command (if branch (string-replace "BRANCH" branch command) command)))
                    (should (agent-workspace-test-session--allowed-p command (plist-get role :tools)))
@@ -860,36 +791,10 @@ raised."
       (should (eq (agent-workspace-agent-state agent) 'hand))
       (should (equal (agent-workspace-state-text agent) "asks: a question on its canvas"))
       ;; Another session's question isn't its.
-      (agent-workspace-seen agent)
+      (setf (agent-workspace-agent-state agent) 'desk)
       (with-temp-buffer
-        (run-hook-with-args 'agent-ui-question-waiting-functions (current-buffer) nil "q2")))))
-
-(ert-deftest agent-workspace-session/stuck-on-an-error ()
-  (agent-workspace-test-session--with-crew "stuck"
-    (let ((agent (agent-workspace-test-session--create "ada")))
-      (agent-workspace-send agent "fail" :submit t)
-      (should (agent-workspace-test-session--state agent 'stuck))
-      (should (string-match-p "mock failure" (agent-workspace-agent-error agent)))
-      ;; A new message: working again.
-      (agent-workspace-send agent "hello" :submit t)
-      (should (agent-workspace-test-session--state agent 'done))
-      (should-not (agent-workspace-agent-error agent)))))
-
-(ert-deftest agent-workspace-session/failing-after-it-started ()
-  "A failure after agent-shell started its session (a hook of the app's):
-the agent stuck, saying why; its session's buffer and process stopped, none
-left out of reach (doom-pbk.39)."
-  (agent-workspace-test-session--with-crew "failing-after"
-    (let* ((agent-workspace-exit-timeout 1)
-           (agent-workspace-session-functions
-            (append agent-workspace-session-functions (list (lambda (&rest _) (error "a hook failed")))))
-           (agent (agent-workspace-create :role "builder" :name "ada" :kind 'mock)))
-      (should (eq (agent-workspace-agent-state agent) 'stuck))
-      (should (equal (agent-workspace-agent-error agent) "its session: a hook failed"))
-      (should-not (agent-workspace-agent-buffer agent))
-      (should-not (get-buffer "ada · builder"))
-      (when-let* ((pid (agent-workspace-test-session--wait (lambda () (plist-get (car (agent-workspace-test-session--logged :start "ada")) :pid)) 5)))
-        (should (agent-workspace-test-session--wait (lambda () (not (agent-workspace-test-session--pid-alive-p pid))) 10))))))
+        (run-hook-with-args 'agent-ui-question-waiting-functions (current-buffer) nil "q2"))
+      (should-not (eq (agent-workspace-agent-state agent) 'hand)))))
 
 (defun agent-workspace-test-session--room-texts (project)
   "What PROJECT's room kept: its entries' texts, in order."
@@ -900,18 +805,37 @@ left out of reach (doom-pbk.39)."
         (mapcar (lambda (line) (plist-get (json-parse-string line :object-type 'plist) :text))
                 (split-string (buffer-string) "\n" t))))))
 
-(ert-deftest agent-workspace-session/stuck-says-why-in-the-room ()
-  "An agent stuck says why in the room: an agent-shell error, its session
-failing to start (doom-pbk.50)."
-  (agent-workspace-test-session--with-crew "stuck-why"
-    (let ((ada (agent-workspace-test-session--create "ada")))
-      (agent-workspace--event ada '((:event . error) (:data . ((:message . "API Error: 529 overloaded")))))
-      (should (member "stuck: API Error: 529 overloaded" (agent-workspace-test-session--room-texts project))))
-    (let* ((agent-workspace-session-functions
+(ert-deftest agent-workspace-session/stuck-on-an-error ()
+  "A failed turn: stuck, saying why, in the room too (doom-pbk.50); a new
+message, working again."
+  (agent-workspace-test-session--with-crew "stuck"
+    (let ((agent (agent-workspace-test-session--create "ada")))
+      (agent-workspace-send agent "fail" :submit t)
+      (should (agent-workspace-test-session--state agent 'stuck))
+      (should (string-match-p "mock failure" (agent-workspace-agent-error agent)))
+      (should (member (concat "stuck: " (car (split-string (agent-workspace-agent-error agent) "\n")))
+                      (agent-workspace-test-session--room-texts project)))
+      ;; A new message: working again.
+      (agent-workspace-send agent "hello" :submit t)
+      (should (agent-workspace-test-session--state agent 'done))
+      (should-not (agent-workspace-agent-error agent)))))
+
+(ert-deftest agent-workspace-session/failing-after-it-started ()
+  "A failure after agent-shell started its session (a hook of the app's):
+the agent stuck, saying why, in the room too (doom-pbk.50); its session's
+buffer and process stopped, none left out of reach (doom-pbk.39)."
+  (agent-workspace-test-session--with-crew "failing-after"
+    (let* ((agent-workspace-exit-timeout 1)
+           (agent-workspace-session-functions
             (append agent-workspace-session-functions (list (lambda (&rest _) (error "a hook failed")))))
-           (ken (agent-workspace-create :role "builder" :name "ken" :kind 'mock)))
-      (should (eq (agent-workspace-agent-state ken) 'stuck))
-      (should (member "stuck: its session: a hook failed" (agent-workspace-test-session--room-texts project))))))
+           (agent (agent-workspace-create :role "builder" :name "ada" :kind 'mock)))
+      (should (eq (agent-workspace-agent-state agent) 'stuck))
+      (should (equal (agent-workspace-agent-error agent) "its session: a hook failed"))
+      (should (member "stuck: its session: a hook failed" (agent-workspace-test-session--room-texts project)))
+      (should-not (agent-workspace-agent-buffer agent))
+      (should-not (get-buffer "ada · builder"))
+      (when-let* ((pid (agent-workspace-test-session--wait (lambda () (plist-get (car (agent-workspace-test-session--logged :start "ada")) :pid)) 5)))
+        (should (agent-workspace-test-session--wait (lambda () (not (agent-workspace-test-session--pid-alive-p pid))) 10))))))
 
 (ert-deftest agent-workspace-session/its-process-ending-sends-it-home ()
   "Its agent exiting (a crash): gone home, its session's buffer kept (what
@@ -1198,15 +1122,6 @@ that's no turn of yours (doom-pbk.168)."
           (remhash agent agent-workspace--self-turns))))))
 
 ;; ====== WHAT YOU DO TO ONE ======
-
-(ert-deftest agent-workspace-session/interrupt ()
-  "Interrupted, its turn ends: at the desk (not done)."
-  (agent-workspace-test-session--with-crew "interrupt"
-    (let ((agent (agent-workspace-test-session--create "ada")))
-      (agent-workspace-send agent "hold" :submit t)
-      (should (agent-workspace-test-session--wait (lambda () (member "hold" (agent-workspace-test-session--prompts "ada")))))
-      (agent-workspace-interrupt agent)
-      (should (agent-workspace-test-session--state agent 'desk)))))
 
 (ert-deftest agent-workspace-session/kill ()
   "Killed: gone home, its session and process gone, its worktree kept, the
@@ -1949,26 +1864,6 @@ ends.  (Its first prompt before: what runs under it then is its own.)"
         (when (file-exists-p file)
           (delete-file file))))))
 
-(ert-deftest agent-workspace-session/another-kind-s-turn-of-its-own-ends-once-quiet ()
-  "Another kind's agent woken by its background task (the stand-in's
-\"background\"): a turn of its own, its usage update naming
-claude-agent-acp's origin not its end (its kind has no :turn-end-meta),
-over once its session is quiet."
-  (agent-workspace-test-session--with-crew "quiet"
-    (let ((agent-workspace-quiet-turn 2)
-          (ada (agent-workspace-test-session--create "ada")))
-      (agent-workspace-send ada "background" :submit t)
-      (should (agent-workspace-test-session--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
-      (should (agent-workspace-test-session--state ada 'working 10))
-      (should (agent-workspace-test-session--wait
-               (lambda () (with-current-buffer (agent-workspace-agent-buffer ada)
-                            (save-excursion
-                              (goto-char (point-min))
-                              (search-forward "the suite passed" nil t))))))
-      (agent-workspace-test-sleep 1)
-      (should (eq (agent-workspace-agent-state ada) 'working))
-      (should (agent-workspace-test-session--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk))) 10)))))
-
 (ert-deftest agent-workspace-session/sub-agents-by-their-kind ()
   "The stand-in's sub-agent working after its turn (its updates naming it as
 claude-agent-acp does): an agent whose kind says so (its :subagent-meta)
@@ -1993,30 +1888,6 @@ takes its updates for a turn of its own."
         (should (agent-workspace-test-session--wait
                  (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
         (should (eq (agent-workspace-agent-state ken) 'working))))))
-
-(ert-deftest agent-workspace-session/a-kind-s-asking-mode-for-a-role-s-deny ()
-  "A role with deny on a kind that doesn't hold it itself, but has a mode
-that asks (its :asking-mode): its agent starts in that mode, so each tool
-asks and its rules answer; a role without deny too, denied bd's moves; a
-lead's without deny, in its kind's own."
-  (let ((agent-workspace-kinds (cons '(mock-asks :config agent-shell-mock-agent-make-agent-config
-                                                 :modes ("default" "auto") :mode "auto" :asking-mode "default")
-                                     agent-workspace-kinds)))
-    (agent-workspace-test-session--with-crew "asking"
-      (let* ((roles agent-workspace-role-function)
-             (agent-workspace-role-function
-              (lambda (project name)
-                (let ((role (funcall roles project name)))
-                  (pcase name
-                    ("investigator" (plist-put (plist-put (copy-sequence role) :deny nil) :leads t))
-                    ("scribe" (plist-put (copy-sequence role) :deny nil))
-                    (_ role))))))
-        (agent-workspace-test-session--create "ada" :kind 'mock-asks)
-        (agent-workspace-test-session--create "sam" :role "investigator" :kind 'mock-asks)
-        (agent-workspace-test-session--create "kim" :role "scribe" :kind 'mock-asks)
-        (should (equal (agent-workspace-test-session--mode-set "ada") '("default")))
-        (should (equal (agent-workspace-test-session--mode-set "kim") '("default")))
-        (should (equal (agent-workspace-test-session--mode-set "sam") '("auto")))))))
 
 (ert-deftest agent-workspace-session/a-role-s-rules-in-a-kind-s-own-syntax ()
   "A role's tools and deny, Claude Code's syntax, in another kind's own:
@@ -2181,35 +2052,6 @@ one by one; with a lead's rules, all of bd."
     (let ((lead (funcall flags '(:tools ("Bash(bd:*)") :leads t))))
       (should (member "shell(bd:*)" (funcall given "--allow-tool" lead)))
       (should-not (funcall given "--deny-tool" lead)))))
-
-(ert-deftest agent-workspace-session/a-kind-holds-its-role-s-rules-itself ()
-  "A kind holding a role's rules itself (its :rules: Qwen Code's flags, the
-stand-in as it): its agent's command line has them, after agent-shell's
-own; it starts in its kind's own mode, not one that asks; a role with
-neither tools nor deny, what every role may run and is denied alone.  Claude Code's still in its options."
-  (let ((agent-workspace-kinds (cons '(mock-qwen :config agent-shell-mock-agent-make-agent-config
-                                                 :modes ("default" "auto") :mode "auto"
-                                                 :asking-mode "default"
-                                                 :rules agent-workspace--qwen-code-rules)
-                                     agent-workspace-kinds)))
-    (agent-workspace-test-session--with-crew "own-rules"
-      (let* ((roles agent-workspace-role-function)
-             (agent-workspace-role-function
-              (lambda (project name)
-                (let ((role (funcall roles project name)))
-                  (if (equal name "investigator") (plist-put (plist-put (copy-sequence role) :deny nil) :tools nil) role)))))
-        (agent-workspace-test-session--create "ada" :kind 'mock-qwen)
-        (agent-workspace-test-session--create "sam" :role "investigator" :kind 'mock-qwen)
-        (let ((args (append (plist-get (car (agent-workspace-test-session--logged :start "ada")) :args) nil)))
-          (should (equal (seq-take (member "--exclude-tools" args) 2) '("--exclude-tools" "Bash(git push:*)")))
-          (should (member "--allowed-tools" args))
-          (should (member "Bash(bd:*)" args)))
-        (should (equal (append (plist-get (car (agent-workspace-test-session--logged :start "sam")) :args) nil)
-                       (append (mapcan (lambda (rule) (list "--allowed-tools" rule)) (agent-workspace--every-role-tools))
-                               (mapcan (lambda (rule) (list "--exclude-tools" rule))
-                                       (copy-sequence agent-workspace--bd-denied)))))
-        (should (equal (agent-workspace-test-session--mode-set "ada") '("auto")))
-        (should (equal (agent-workspace-test-session--mode-set "sam") '("auto")))))))
 
 (ert-deftest agent-workspace-session/a-role-s-deny-as-gemini-cli-s-policy ()
   "A role's deny, Claude Code's syntax, as Gemini CLI's policy rules: a

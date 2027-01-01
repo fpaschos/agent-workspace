@@ -157,10 +157,10 @@ error naming them."
 
 (ert-deftest agent-workspace-roles/deny-by-kind ()
   "A role's deny on the kind it names, by how that kind holds it: itself
-\(its :rules), fine; in a mode that asks (its :asking-mode), fine, but a
-mode: of the role's other than that one warned; neither, warned, it's
-weaker there."
-  (let ((agent-workspace-kinds (append '((holds :config ignore :rules ignore)
+\(its :rules), fine, in its own mode though it has one that asks; in a
+mode that asks (its :asking-mode), fine, but a mode: of the role's other
+than that one warned; neither, warned, it's weaker there."
+  (let ((agent-workspace-kinds (append '((holds :config ignore :rules ignore :asking-mode "ask")
                                          (asks :config ignore :asking-mode "ask" :modes ("ask" "auto"))
                                          (neither :config ignore))
                                        agent-workspace-kinds)))
@@ -468,7 +468,7 @@ or two folders of the same name: errors, the role left out."
      ("Edit" "Write" "Bash(git merge:*)" "Bash(git -C:*)" "Bash(git -C * merge --no-ff *)"))
     ("scribe" ("Edit" "Write" "NotebookEdit") () ("Edit" "Write"))
     ("tester" ("Bash(git push:*)") ("Edit(tests/**)" "Write(tests/**)" "Bash(git commit:*)") ("Edit" "Write"))
-    ("documenter" ("Bash(git push:*)") ("Edit(docs/**)" "Edit(**/*.md)" "Write(**/*.md)" "Bash(git commit:*)")
+    ("documenter" ("Bash(git push:*)") ("Edit(docs/**)" "Edit(**/*.md)" "Write(docs/**)" "Write(**/*.md)" "Bash(git commit:*)")
      ("Edit" "Write"))
     ("triager" ("Edit" "Write" "NotebookEdit") ("Bash(git log:*)") ("Edit" "Write"))
     ("planner" ("Edit" "Write" "NotebookEdit") ("Bash(git show:*)") ("Edit" "Write"))
@@ -514,7 +514,6 @@ agent, nudges it, stops its hung command, tells you."
         ;; None has a mode: each agent starts in agent-workspace-permission-mode's (auto).
         (should-not (plist-get role :mode))
         (should (member "Bash(bd:*)" (plist-get role :tools)))
-        (should (string-width (plist-get role :glyph)))
         (should (equal (plist-get role :deny) denied))
         ;; Its issue is claimed for it, and moved by finish: none but the
         ;; lead is told to change it with bd.

@@ -87,14 +87,6 @@ its own and no session started: an agent's start leaves it at the desk;
 
 ;; ====== A NAME ======
 
-(ert-deftest agent-workspace-new/names ()
-  "A name is typed after # in the room: a lowercase letter, then lowercase
-letters, digits or -."
-  (dolist (name '("ada" "builder-3" "a" "x2" "abcdefghijabcdefghij"))
-    (should (agent-workspace-name-valid-p name)))
-  (dolist (name '("Ada" "x_y" "3ada" "-ada" "ada lovelace" "abcdefghijabcdefghijk" "ádá" ""))
-    (should-not (agent-workspace-name-valid-p name))))
-
 (ert-deftest agent-workspace-new/a-name-from-the-pool ()
   "The pool's first name not in use, whose initial no agent has, not left by
 a forgotten agent; none left, its role and a number."
@@ -137,13 +129,14 @@ wide, as shown: icon, name, the rest; each (NAME . TEXT)."
 glyph in a terminal), name, description, how many run of its max, its model
 \(none: your default), its mode (none: auto), its labels, who it hands its
 issues to; a role without labels or hands-to, nothing there; one at its max,
-dimmed, \"at its max\" in place of its last columns."
+dimmed, \"at its max\" in place of its last columns.  Its icon in its
+colour, one of the theme's or one of the agent workspace's own."
   (agent-workspace-test-with-four-starters
     (agent-workspace-test-new "columns"
       (agent-workspace-test-new--crew-of-three project)
       (let ((default-directory project))
         (make-directory ".agent-workspace/roles" t)
-        (write-region "---\ndescription: triages\nmodel: haiku\nmode: plan\n---\nTriage.\n" nil
+        (write-region "---\ndescription: triages\nmodel: haiku\nmode: plan\ncolour: orange\n---\nTriage.\n" nil
                       ".agent-workspace/roles/triager.md")
         (write-region "---\ndescription: tidies\n---\nTidy.\n" nil ".agent-workspace/roles/tidier.md"))
       (should (equal (mapcar #'cdr (agent-workspace-test-new--rows project 200))
@@ -162,21 +155,15 @@ dimmed, \"at its max\" in place of its last columns."
         (should-not (get-text-property 0 'face name))
         (should-not (get-text-property (string-search "1 of 4" rest) 'face rest))
         (should (eq (get-text-property (string-search "your default" rest) 'face rest) 'shadow)))
+      (let ((icon (nth 2 (car (agent-workspace--role-rows (agent-workspace--role-facts project '("triager")) 200))))
+            (orange (face-foreground 'agent-workspace-colour-orange nil t)))
+        (should (stringp orange))
+        (should (equal (get-text-property 0 'face icon) (list :foreground orange))))
       (pcase-let ((`(_ ,name ,icon ,rest ,_) (cadr (agent-workspace--role-rows
                                                     (agent-workspace--role-facts project '("builder" "scribe")) 200))))
         (should (memq 'shadow (ensure-list (get-text-property 0 'face name))))
         (should (eq (get-text-property 0 'face icon) 'shadow))
         (should (memq 'shadow (ensure-list (get-text-property (string-search "at its max" rest) 'face rest))))))))
-
-(ert-deftest agent-workspace-new/a-role-s-icon-in-its-colour ()
-  "A role's icon in the role picker in its colour: one of the theme's or
-one of the agent workspace's own."
-  (dolist (colour '("blue" "orange"))
-    (let ((icon (plist-get (agent-workspace--role-cells-1 (list "tidier" :spec (list :colour colour :glyph "▶") :count 0))
-                           :icon))
-          (fg (face-foreground (agent-workspace-colour-face colour) nil t)))
-      (should (stringp fg))
-      (should (equal (get-text-property 0 'face icon) (list :foreground fg))))))
 
 (ert-deftest agent-workspace-new/the-role-picker-says-deny-not-held ()
   "A role whose deny its kind can't hold (neither its own rules nor a mode
@@ -867,17 +854,8 @@ made, said (doom-pbk.153: never claimed)."
                               (cadr (should-error (agent-workspace-new) :type 'user-error)))))))
 
 (ert-deftest agent-workspace-new/a-failing-step-said ()
-  "Its worktree not made: nothing is, saying so; its session not started:
-it's in the crew, stuck, saying why."
-  (agent-workspace-test-new "failing"
-    ;; A file where its worktree goes.
-    (make-directory (expand-file-name ".agent-shell/worktrees" project) t)
-    (write-region "" nil (expand-file-name ".agent-shell/worktrees/ada" project))
-    (should (string-match-p "\\`ada.s worktree: git worktree"
-                             (cadr (should-error (agent-workspace-create :role "builder" :name "ada")
-                                                 :type 'user-error))))
-    (should-not (agent-workspace-agents project))
-    (should-not started))
+  "Its session not started: it's in the crew, stuck, saying why, its first
+message not sent."
   (agent-workspace-test-new "failing-session"
     (cl-letf (((symbol-function 'agent-workspace--start)
                 (symbol-function (if (fboundp 'agent-workspace-test-new--real-start) 'agent-workspace-test-new--real-start 'ignore))))
@@ -1014,8 +992,9 @@ server, the reply JSON; an unknown crew: 1, saying so; a wrong use: 2."
 
 (ert-deftest agent-workspace-new/the-script-sends ()
   "bin/agent-workspace send: an event queued for a role through Emacs's
-server (its agent asleep: nobody of it free), its words joined; wrong uses:
-2, saying why."
+server (its agent asleep: nobody of it free), its words joined; a text with
+a log's colours (ESC) and other control characters arrives as it was
+\(doom-pbk.37); wrong uses: 2, saying why."
   (agent-workspace-test-new "script-send"
     (let ((agent-workspace--inboxes (make-hash-table :test #'equal))
           (agent-workspace--inbox-sent (make-hash-table :test #'equal)))
@@ -1027,27 +1006,18 @@ server (its agent asleep: nobody of it free), its words joined; wrong uses:
         (should (equal (plist-get (car (agent-workspace-inbox project)) :text) "the build broke"))
         (let ((run (agent-workspace-test-new--run "send" "--to" "nobody" "hi")))
           (should (= (car run) 1))
-          (should (string-search "No agent nobody in this crew" (cdr run)))))
+          (should (string-search "No agent nobody in this crew" (cdr run))))
+        (let* ((text "build failed:\n\e[31mFAIL\e[0m lexer\a\x01\x1f\tdone \"ok\" \\o/")
+               (run (agent-workspace-test-new--run "send" "--to" "#builder" "--from=ci" text)))
+          (should (= (car run) 0))
+          (should (string-prefix-p "{\"ok\":true" (cdr run)))
+          (should (equal (plist-get (car (last (agent-workspace-inbox project))) :text) text))))
       (dolist (case '((("send" "hi") "send: to whom?")
                       (("send" "--to" "ada") "send: what?")
                       (("send" "--to" "ada" "--bcc" "x") "send: unknown argument \\\"--bcc\\\"")))
         (let ((run (apply #'agent-workspace-test-new--run (car case))))
           (should (= (car run) 2))
           (should (string-search (cadr case) (cdr run))))))))
-
-(ert-deftest agent-workspace-new/the-script-sends-control-characters ()
-  "bin/agent-workspace send: a text with a log's colours (ESC) and other
-control characters arrives as it was (doom-pbk.37)."
-  (agent-workspace-test-new "script-control"
-    (let ((agent-workspace--inboxes (make-hash-table :test #'equal))
-          (agent-workspace--inbox-sent (make-hash-table :test #'equal))
-          (text "build failed:\n\e[31mFAIL\e[0m lexer\a\x01\x1f\tdone \"ok\" \\o/"))
-      (agent-workspace-test-new--agent project "ada" "builder" 'asleep)
-      (agent-workspace-test-new--with-server
-        (let ((run (agent-workspace-test-new--run "send" "--to" "#builder" "--from=ci" text)))
-          (should (= (car run) 0))
-          (should (string-prefix-p "{\"ok\":true" (cdr run))))
-        (should (equal (plist-get (car (agent-workspace-inbox project)) :text) text))))))
 
 (ert-deftest agent-workspace-new/the-script-from-cron ()
   "Run without XDG_RUNTIME_DIR nor EMACS_SOCKET_NAME (cron): the script

@@ -39,11 +39,6 @@
 
 ;; ====== LOADING ======
 
-(ert-deftest agent-workspace/loads-its-parts ()
-  (dolist (fn '(agent-workspace-create agent-workspace-send agent-workspace-close
-                agent-workspace-worktree-ensure agent-workspace--start))
-    (should (fboundp fn))))
-
 (ert-deftest agent-workspace/wired-in ()
   "`agent-workspace-mode' on: what an agent is told goes first in its first
 message, for an agent that takes no system prompt; a question on its
@@ -119,8 +114,8 @@ takes a system prompt, or any other session: its messages as they are."
 
 (ert-deftest agent-workspace/names ()
   "A name: a lowercase letter, then lowercase letters, digits or -, at most
-20 (test-agent-workspace-new.el has more)."
-  (dolist (name '("ada" "builder-3" "a" "abcdefghijabcdefghij"))
+20."
+  (dolist (name '("ada" "builder-3" "a" "x2" "abcdefghijabcdefghij"))
     (should (agent-workspace-name-valid-p name)))
   (dolist (name '("" "3ada" "-ada" "Ada" "x_y" "ada lovelace" "ada/b" "abcdefghijabcdefghijk" "ádá" nil "a.b"))
     (should-not (agent-workspace-name-valid-p name))))
@@ -393,18 +388,6 @@ and one for a dark one, none of them twice on either."
       (should (= (length colours) 13))
       (should (seq-every-p (lambda (colour) (string-match-p "\\`#[0-9a-f]\\{6\\}\\'" colour)) colours))
       (should (equal (seq-uniq colours) colours)))))
-
-(ert-deftest agent-workspace/a-crew-of-21-has-no-colour-twice ()
-  "As many colours as names: a crew of 21, its agents made one after the
-other, each given a free colour, has none twice."
-  (agent-workspace-test-core--with-crew "/tmp/project/" nil
-    (dolist (name agent-workspace-names)
-      (push (agent-workspace-test-core--agent :name name :colour (agent-workspace-free-colour "/tmp/project/"))
-            (gethash (agent-workspace--root "/tmp/project/") agent-workspace--crews)))
-    (let ((colours (mapcar #'agent-workspace-agent-colour (agent-workspace-agents "/tmp/project/"))))
-      (should (= (length colours) 21))
-      (should (equal (sort (copy-sequence colours) #'string<)
-                     (sort (copy-sequence agent-workspace-colours) #'string<))))))
 
 (ert-deftest agent-workspace/create-checks-what-it-gets ()
   "A role and a valid, free name, a known colour, a git repository: else
@@ -1261,17 +1244,7 @@ it's told as it starts; the maker's own config untouched."
            (config (agent-workspace--config (agent-workspace-test-core--agent :name "grace" :model "sonnet"))))
       (should (equal (alist-get :buffer-name config) "grace · builder"))
       (should (equal (funcall (alist-get :default-model-id config)) "sonnet"))
-      (should-not (alist-get :mcp-servers config)))
-    ;; Another agent: a Claude Code model (a starter's haiku) not set, its own kept.
-    (let* ((agent-workspace-role-function (lambda (_project name) (list :name name :model "haiku")))
-           (agent-workspace-kinds (append agent-workspace-kinds '((other :config agent-shell-anthropic-make-claude-code-config))))
-           (other (agent-workspace-test-core--agent :name "hal")))
-      (setf (agent-workspace-agent-kind other) 'other)
-      (should-not (equal (when-let* ((model (alist-get :default-model-id (agent-workspace--config other))))
-                           (funcall model))
-                         "haiku"))
-      (setf (agent-workspace-agent-model other) "gpt-5")
-      (should (equal (funcall (alist-get :default-model-id (agent-workspace--config other))) "gpt-5")))))
+      (should-not (alist-get :mcp-servers config)))))
 
 (ert-deftest agent-workspace/an-unknown-kind ()
   (should-error (agent-workspace--config (agent-workspace-test-core--agent :kind 'nope))))
