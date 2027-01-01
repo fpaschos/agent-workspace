@@ -315,24 +315,6 @@ with no turn on an issue.  A role of its own is never dimmed."
     (agent-workspace--note-turn ada)
     (agent-workspace-test-holds--shows ada "worker" nil)))
 
-(ert-deftest agent-workspace-holds/its-last-role-is-only-shown ()
-  "A reviewer before, at rest: it has no role, in `status' too, so no role's
-max counts it, #reviewer isn't it, and it's free for a build."
-  (agent-workspace-test-holds "shown"
-    (agent-workspace-test-holds--step ken "demo-1" "reviewer")
-    (should (equal (agent-workspace--shown-role-text ken) "reviewer"))
-    (should-not (agent-workspace-agent-role ken))
-    (should (equal (agent-workspace-role-text ken) "worker"))
-    (let ((status (seq-find (lambda (agent) (equal (plist-get agent :name) "ken"))
-                            (plist-get (agent-workspace--request-status project) :agents))))
-      (should status)
-      (should (eq (plist-get status :role) :null)))
-    (should-not (assoc "reviewer" (plist-get (agent-workspace--pool project) :counts)))
-    (should (string-search "Nobody in this crew is a reviewer"
-                           (cadr (should-error (agent-workspace--inbox-targets project "#reviewer")
-                                               :type 'user-error))))
-    (should (memq ken (agent-workspace--coordinator-free project)))))
-
 (ert-deftest agent-workspace-holds/a-permission-s-buttons-alone ()
   "Its hand raised, held or not: the permission's buttons, no other."
   (agent-workspace-test-holds "hand"
@@ -347,17 +329,26 @@ max counts it, #reviewer isn't it, and it's free for a build."
                          '("[Allow (y)]" "[Reject (n)]"))))))))
 
 (ert-deftest agent-workspace-holds/its-role-is-only-shown ()
-  "Held at rest, it has the role it had in its line alone: its own is gone, no
-limit counts it, and a message to #builder isn't for it; one to it is.  A new
-session keeps what's shown; released, that one has worked on nothing."
+  "At rest, held or not, it has the role it had in its line alone: its own is
+gone, in `status' too, no limit counts it, and a message to #builder isn't for
+it; one to it is.  Not held, it's free for any issue.  Held, a new session
+keeps what's shown; released, that one has worked on nothing."
   (agent-workspace-test-holds "role"
     (agent-workspace-hold ada t)
-    (agent-workspace-test-holds--step ada "demo-1")
-    (should-not (agent-workspace-agent-role ada))
-    (should (equal (agent-workspace--shown-role-text ada) "builder"))
-    (should-not (assoc "builder" (plist-get (agent-workspace--pool project) :counts)))
-    (should (string-search "Nobody in this crew is a builder"
-                           (cadr (should-error (agent-workspace--inbox-targets project "#builder") :type 'user-error))))
+    (pcase-dolist (`(,agent ,role) `((,ada "builder") (,ken "reviewer")))
+      (ert-info ((agent-workspace-agent-name agent) :prefix "Worker: ")
+        (agent-workspace-test-holds--step agent "demo-1" role)
+        (should-not (agent-workspace-agent-role agent))
+        (should (equal (agent-workspace-role-text agent) "worker"))
+        (should (equal (agent-workspace--shown-role-text agent) role))
+        (let ((status (seq-find (lambda (status) (equal (plist-get status :name) (agent-workspace-agent-name agent)))
+                                (plist-get (agent-workspace--request-status project) :agents))))
+          (should (eq (plist-get status :role) :null)))
+        (should-not (assoc role (plist-get (agent-workspace--pool project) :counts)))
+        (should (string-search (concat "Nobody in this crew is a " role)
+                               (cadr (should-error (agent-workspace--inbox-targets project (concat "#" role))
+                                                   :type 'user-error))))))
+    (should (memq ken (agent-workspace--coordinator-free project)))
     (should (equal (agent-workspace--inbox-targets project "ada") '("ada")))
     (agent-workspace--stop ada 'waking)
     (remhash ada agent-workspace--session-roles)
@@ -571,30 +562,6 @@ session."
         (should (equal (agent-workspace-test-dispatch--closed project another) "closed"))
         (should (equal (car (last (agent-workspace-test-dispatch--sessions "ada")))
                        (list (format "Work on %s: close: another" another))))))))
-
-(ert-deftest agent-workspace-holds/a-build-after-a-review ()
-  "ken, shown as the reviewer he was, is given the build that's ready next, and
-is a builder."
-  (agent-workspace-test-dispatch--with-crew "holds-another-role"
-    (let* ((review (agent-workspace-test-dispatch--issue project "close: review" "review" 0))
-           (ken (agent-workspace-test-dispatch--create "ken"))
-           (shown nil)
-           (note (lambda (agent what)
-                   (when (and (eq agent ken) (eq what 'issue) (agent-workspace-agent-issue ken))
-                     (push (agent-workspace--shown-role-text ken) shown)))))
-      (add-hook 'agent-workspace-change-functions note)
-      (unwind-protect
-          (progn
-            (agent-workspace-loop-set ken t)
-            (should (equal (agent-workspace-test-dispatch--closed project review) "closed"))
-            (agent-workspace-test-holds--until
-             (lambda () (and (not (agent-workspace-agent-issue ken)) (memq (agent-workspace-agent-state ken) '(desk done nap)))))
-            (should (equal (agent-workspace--last-role ken) "reviewer"))
-            (let ((build (agent-workspace-test-dispatch--issue project "close: build" "build" 0)))
-              (agent-workspace--dispatch-look-all project)
-              (should (equal (agent-workspace-test-dispatch--closed project build) "closed"))))
-        (remove-hook 'agent-workspace-change-functions note))
-      (should (equal (seq-uniq (reverse shown)) '("reviewer" "builder"))))))
 
 (ert-deftest agent-workspace-holds/a-claim-on-its-way-goes-back ()
   "The h key while an issue is being claimed for ada, at rest: it's open

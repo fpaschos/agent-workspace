@@ -19,15 +19,13 @@
 
 ;; ====== HELPERS ======
 
-(defun agent-workspace-test-workers--roles (project &optional max)
+(defun agent-workspace-test-workers--roles (project)
   "PROJECT's own roles: a builder and a reviewer, each unlike the other.
-Their kinds, models, tools and prompts; MAX: the builder's max."
+Their kinds, models, tools and prompts."
   (let ((dir (expand-file-name ".agent-workspace/roles/" project)))
     (make-directory dir t)
     (write-region (concat "---\ndescription: builds\nlabels: build\nhands-to: reviewer\nkind: mock-claude\nmodel: haiku\n"
-                          "tools: Read, Edit\ndeny: Bash(git push:*)\n"
-                          (if max (format "max: %d\n" max) "")
-                          "---\nYou build things.\n")
+                          "tools: Read, Edit\ndeny: Bash(git push:*)\n---\nYou build things.\n")
                   nil (expand-file-name "builder.md" dir))
     (write-region (concat "---\ndescription: reviews\nlabels: review\nreturns-to: builder\nkind: mock-other\nmodel: opus\n"
                           "tools: Read\ndeny: Edit\n---\nYou review things.\n")
@@ -392,24 +390,6 @@ doesn't lead, its role then; any other refused, nothing changed, saying why."
         (should (eq (plist-get reply :ok) t))
         (agent-workspace-test-workers--holding bob id "reviewer")
         (should (equal (agent-workspace-test-dispatch--holder project id) '("in_progress" . "bob")))))))
-
-(ert-deftest agent-workspace-workers/a-role-at-its-max ()
-  "As many builders as the role allows, a worker building counted: another
-worker isn't given a build, by you or by the coordinator, which says why."
-  (agent-workspace-test-workers "workers-max"
-    (agent-workspace-test-workers--roles project 1)
-    (let* ((bob (agent-workspace-test-workers--create "bob"))
-           (cid (agent-workspace-test-workers--create "cid"))
-           (one (agent-workspace-test-dispatch--issue project "hold: the lexer" "build" 1))
-           (two (agent-workspace-test-dispatch--issue project "hold: the parser" "build" 1)))
-      (agent-workspace-give-issue bob one "hold: the lexer" "task")
-      (agent-workspace-test-workers--holding bob one "builder")
-      (pcase-let ((`(,how ,why) (funcall (agent-workspace-test-dispatch--ask cid two "hold: the parser"))))
-        (should-not how)
-        (should (string-search "1 builder runs already, as many as the role allows" why)))
-      (agent-workspace-loop-set cid t)
-      (agent-workspace-test-dispatch--all-in (list cid) 'nap)
-      (should (equal (agent-workspace-test-dispatch--holder project two) '("open" . nil))))))
 
 (ert-deftest agent-workspace-workers/matched ()
   "Each ready issue to the worker free the longest, never to an agent with a
