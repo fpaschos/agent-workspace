@@ -607,7 +607,7 @@ theme's white (1.1), not for one that's only pale.  A FACE that isn't one,
 or whose colour Emacs doesn't know, isn't judged."
   (let ((colour (and (facep face) (agent-ui-color face))))
     (or (null colour)
-        (not (color-defined-p colour))
+        (not (color-name-to-rgb colour))
         (>= (agent-workspace--contrast colour (agent-workspace--theme-background)) 2))))
 
 (defun agent-workspace--readable-face (face)

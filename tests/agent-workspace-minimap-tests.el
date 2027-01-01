@@ -621,6 +621,8 @@ standing in, an icon its name."
   (declare (indent 1))
   `(let ((agent-workspace--minimap-measured (make-hash-table :test #'eq :weakness 'key)))
      (cl-letf (((symbol-function 'display-graphic-p) #'always)
+               ;; A graphical frame's are asked of its display: none here.
+               ((symbol-function 'color-name-to-rgb) #'ignore)
                ((symbol-function 'frame-char-width) (lambda (&rest _) 8))
                ((symbol-function 'agent-workspace--nerd) (lambda (name) (and name (concat "icon:" name))))
                ((symbol-function 'string-pixel-width)
