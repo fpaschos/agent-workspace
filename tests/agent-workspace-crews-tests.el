@@ -205,7 +205,8 @@ extended, the smallest first, no problem."
   "A project's crew file replaces a starter of its name, your local one the
 project's (each saying what it replaced); one with an error is left out,
 the one it would have replaced kept; read again when a file changes, or a
-role does (a role gone: its crews left out); their warnings shown once."
+role does (a role gone: its crews left out); their warnings shown once,
+each at its level, as Emacs names it."
   (agent-workspace-test-crews "layered"
     (let ((own (expand-file-name ".agent-workspace/crews/" project))
           (local (expand-file-name ".agent-shell/agent-workspace/crews/" project)))
@@ -225,6 +226,7 @@ role does (a role gone: its crews left out); their warnings shown once."
                        '(("review" local "line 3: agents wizard: no such role (builder, investigator, reviewer, scribe)"))))
         ;; Shown once, the warning too.
         (should (= (length warnings) 2))
+        (should (seq-set-equal-p (mapcar #'car warnings) '(:warning :error)))
         (agent-workspace-crew-specs project)
         (should (= (length warnings) 2))
         ;; A role of the project's in place of a starter, allowing fewer: the
@@ -236,20 +238,6 @@ role does (a role gone: its crews left out); their warnings shown once."
                                (agent-workspace-crew-specs-left-out project))
                        '(("review" starter "line 3: agents builder 2: more than the role allows (max: 1)")
                          ("review" local "line 3: agents wizard: no such role (builder, investigator, reviewer, scribe)"))))))))
-
-(ert-deftest agent-workspace-crews/a-problem-is-one-warning ()
-  "A crew file's warning and its error: a line each in *Warnings*, none of
-Emacs's about their levels, which stay as they are in the problems."
-  (agent-workspace-test-crews "one-warning"
-    (let ((own (expand-file-name ".agent-workspace/crews/" project)))
-      (agent-workspace-test-crews--file own "broken.md" "---\ndescription: broken\nagents: wizard\n---\n")
-      (agent-workspace-test-crews--file own "solo.md" "---\ndescription: solo\nagents: builder\nshape: round\n---\n")
-      (pcase (agent-workspace-test-warned (lambda () (agent-workspace-crew-specs project)))
-        (`(,broken ,solo)
-         (should (string-match-p "\\`Error (agent-workspace): .*broken\\.md:3: agents wizard" broken))
-         (should (string-match-p "\\`Warning (agent-workspace): .*solo\\.md:4: unknown key shape" solo)))
-        (lines (ert-fail lines)))
-      (should (equal (mapcar #'car (agent-workspace-crew-spec-problems project)) '(error warning))))))
 
 ;; ====== WHAT A CREW LACKS ======
 

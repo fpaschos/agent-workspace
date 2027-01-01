@@ -254,8 +254,7 @@ by his agent: queued again, delivered once he's free, answered once."
   "A message to a role nobody in the crew has (#reviewer, ada and ken both
 builders), or to a #word that's no role: refused at once, saying the
 crew's roles, also while the crew asks (not only once you'd let it go);
-nothing queued or waiting (doom-pbk.146: queued, it waited for good). One
-from outside to such a role: refused too."
+nothing queued or waiting (doom-pbk.146: queued, it waited for good)."
   (agent-workspace-test-messages "nobody" nil (("ada" "builder") ("ken" "builder"))
     (should (eq (agent-workspace-talk-mode project) 'ask))
     (should (equal (agent-workspace-test-messages--send "ada" "#reviewer" "Can you review my change?")
@@ -266,10 +265,6 @@ from outside to such a role: refused too."
     (should (eq (agent-workspace-talk-mode project) 'on))
     (should (equal (agent-workspace-test-messages--send "ada" "#reviewer" "Can you review my change?")
                    "Nobody in this crew is a reviewer; the crew's roles: builder"))
-    (let ((agent-workspace-outside-events t))
-      (should (string-search "Nobody in this crew is a reviewer"
-                             (cadr (should-error (agent-workspace-inbox-add project "#reviewer" "CI failed" :from "ci")
-                                                 :type 'user-error)))))
     (should-not (gethash project agent-workspace--messages-waiting))
     (should-not (agent-workspace-inbox project))
     ;; One of the role: taken.

@@ -204,7 +204,6 @@ it has the draft, the questions, the ticket, the labels and the way back."
                 (expand-file-name "references/moving-to-flows.md" agent-workspace-test-skill--dir))))
     (should (string-search "agent-workspace skill's moving-to-flows.md" lead))
     (should (string-search "Never offer or start it by yourself" lead))
-    (should (file-exists-p (expand-file-name "references/moving-to-flows.md" agent-workspace-test-skill--dir)))
     (dolist (said '("agent-workspace flows draft" "bd history " "as a graph" "`hands-to` and `returns-to` stay in the role files"
                     "Never leave out an approval you found" "One commit" "## Going back"))
       (ert-info (said) (should (string-search said steps))))))

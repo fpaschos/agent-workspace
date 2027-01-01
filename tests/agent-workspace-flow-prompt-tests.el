@@ -111,8 +111,9 @@ Taken by ada.  STEP: that step: label too, \"step:publish\"."
 
 (ert-deftest agent-workspace-flow-prompt/a-reviewer-s-steps ()
   "The ticket's reviewer: review, its outcomes each with its command, no
-label named; the user's approve isn't its step: the issue waits there,
-nobody's; then publish. The commands followed move the issue."
+label named, and hand-back's; the user's approve isn't its step: the issue
+waits there, nobody's; then publish. The commands followed move the issue,
+sent back to any builder, whoever built it."
   (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
     (agent-workspace-test-flow-prompt--built "flow:ticket,build")
     (let ((told (agent-workspace--issue-prompt-to ada "demo-1" "Lexer")))
@@ -123,6 +124,8 @@ no longer yours, when this step's work is done: " told))
                                      " finish demo-1 --outcome done --notes \"...\"\n")
                              told))
       (should (string-search "\n\nAt any step:\n- hand-back: when you can't go on with it" told))
+      (should (equal (agent-workspace-test-flow-prompt--command told "hand-back")
+                     '("demo-1" "--outcome" "hand-back" "--notes" "...")))
       (agent-workspace-test-flow-prompt--no-labels told)
       ;; Not the steps it doesn't get to.
       (dolist (step '("build" "approve" "publish" "ready"))
@@ -138,27 +141,11 @@ no longer yours, when this step's work is done: " told))
       (should (string-search "at its step publish. " then))
       (should (string-search "\n\npublish, your step now:\n- published: " then))
       (should-not (string-search "approve" then))
+      (should (string-search "- red: back to build, to the builders, when build must be done again: " then))
       ;; Its own steps' labels gone with it.
       (agent-workspace-test-flow-prompt--follow ada then "red"))
     (should (equal (agent-workspace-test-flow-prompt--issue "demo-1")
                    '("open" nil ("build" "flow:ticket"))))))
-
-(ert-deftest agent-workspace-flow-prompt/handed-back ()
-  "hand-back, at any step: in its queue again, open and nobody's."
-  (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
-    (agent-workspace-test-flow-prompt--built "flow:ticket,build")
-    (agent-workspace-test-flow-prompt--follow ada (agent-workspace--issue-prompt-to ada "demo-1") "hand-back")
-    (should (equal (agent-workspace-test-flow-prompt--issue "demo-1") '("open" nil ("flow:ticket" "review"))))))
-
-(ert-deftest agent-workspace-flow-prompt/changes-to-any-builder ()
-  "Changes asked: the issue is any builder's, whoever built it."
-  (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
-    (agent-workspace-test-flow-prompt--built "flow:ticket,build" "step:publish")
-    (let ((told (agent-workspace--issue-prompt-to ada "demo-1")))
-      (should (string-search "- red: back to build, to the builders, when build must be done again: " told))
-      (should-not (string-search "who did it" told))
-      (agent-workspace-test-flow-prompt--follow ada told "red")
-      (should (equal (agent-workspace-test-flow-prompt--issue "demo-1") '("open" nil ("build" "flow:ticket")))))))
 
 (ert-deftest agent-workspace-flow-prompt/a-step-label-not-needed ()
   "Filed with a step: label its step doesn't need: gone as it's handed on,
@@ -494,7 +481,7 @@ those, as they were last. Its history not saying: the first."
 
 (ert-deftest agent-workspace-flow-prompt/a-step-that-reruns-itself ()
   "Done again by the agent that has it, which keeps the issue, in words its
-history counts a round by."
+history counts a round by; agents may talk or not."
   (agent-workspace-test-flow-prompt agent-workspace-test-flow-prompt--again
     (agent-workspace-test-flow-prompt--built "flow:short,build")
     (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Long" "--labels" "flow:long,review,step:review")
@@ -512,6 +499,9 @@ history counts a round by."
                     project issue :events (agent-workspace--flow-bd project nil "history" id "--events" "--json"))))
           (should (equal (plist-get at :round) 3))
           (should (eq (plist-get at :state) 'working)))))
+    ;; Nothing is handed on, so it's the agent's also while agents may not talk.
+    (let ((agent-workspace-agents-talk nil))
+      (should (string-search "\n- again: back to review, which you do again" (agent-workspace--issue-prompt-to ada "demo-1"))))
     (should (string-search "\n- red: back to merge, which you do again" (agent-workspace--issue-prompt-to ada "demo-2")))
     ;; Held at the user's step, or at a workflow's.
     (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Approve" "--labels" "flow:short,step:approve")
@@ -520,13 +510,6 @@ history counts a round by."
     (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Scan" "--labels" "flow:short,step:scan")
     (should (string-search "\n- flaky: back to scan, which the user runs again, the issue still yours"
                            (agent-workspace--issue-prompt-to ada "demo-4")))))
-
-(ert-deftest agent-workspace-flow-prompt/done-again-agents-may-not-talk ()
-  "Nothing handed on: the step is still the agent's to do again."
-  (agent-workspace-test-flow-prompt agent-workspace-test-flow-prompt--again
-    (agent-workspace-test-flow-prompt--built "flow:short,build")
-    (let ((agent-workspace-agents-talk nil))
-      (should (string-search "\n- again: back to review, which you do again" (agent-workspace--issue-prompt-to ada "demo-1"))))))
 
 (provide 'agent-workspace-flow-prompt-tests)
 

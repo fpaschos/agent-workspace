@@ -433,7 +433,7 @@ for one begun before the log."
 
 (defmacro agent-workspace-test-flows--project (&rest body)
   "BODY in a new project, `project', with the four first starters.
-`warnings', those shown."
+`warnings', those shown: a (LEVEL MESSAGE) each, the last first."
   `(agent-workspace-test-with-four-starters
      (let* ((project (file-name-as-directory
                       (file-truename (make-temp-file (agent-workspace-test-tmp-file "flows-") t))))
@@ -442,7 +442,7 @@ for one begun before the log."
             (warnings nil))
        (agent-workspace-test--call "git" "init" "-q")
        (cl-letf (((symbol-function 'display-warning)
-                  (lambda (_type message &rest _) (push message warnings))))
+                  (lambda (_type message &optional level &rest _) (push (list level message) warnings))))
          ,@body))))
 
 (defun agent-workspace-test-flows--write (project name text)
@@ -453,7 +453,9 @@ for one begun before the log."
 
 (ert-deftest agent-workspace-flows/the-files-read ()
   "With Agent workflow itself: the files read, kept, read again once changed;
-their problems listed with the roles'."
+their problems listed with the roles', an error shown at its level, as
+Emacs names it.  An issue in a flow with one: why it can't be followed,
+until its file is put right."
   (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
   (agent-workspace-test-flows--project
    (should-not (agent-workspace-flows project))
@@ -479,11 +481,20 @@ their problems listed with the roles'."
    (should-not (assoc "broken" (agent-workspace-flows project)))
    (agent-workspace-flows project)
    (should (= (length warnings) 1))
+   (should (eq (caar warnings) :error))
    (let ((problems (agent-workspace-check-roles project)))
      (should (equal (mapcar #'car problems) '(error)))
      (should (string-search "broken.yml:4: role painter: no such role" (cadr (car problems)))))
    (with-current-buffer "*agent-workspace roles*"
-     (should (string-search ".agent-workspace/flows/broken.yml:4: error: role painter" (buffer-string))))))
+     (should (string-search ".agent-workspace/flows/broken.yml:4: error: role painter" (buffer-string))))
+   ;; An issue in it: why, then followed once the role is put right.
+   (let ((labels '("review" "flow:broken")))
+     (should (string-prefix-p (concat "flow:broken: its file has errors "
+                                      "(.agent-workspace/flows/broken.yml:4: role painter: no such role")
+                              (cdr (agent-workspace--flow-of project labels))))
+     (agent-workspace-test-flows--write project "broken" "description: Broken.\njobs:\n  paint:\n    role: reviewer\n")
+     (should (equal (plist-get (car (agent-workspace--flow-of project labels)) :name) "broken"))
+     (should-not (cdr (agent-workspace--flow-of project labels))))))
 
 (defconst agent-workspace-test-flows--holding
   "description: Holds.\njobs:\n  build:\n    role: builder\n  publish:\n    needs: build\n    run: make\n    holds: [project, %s]\n"
@@ -567,24 +578,6 @@ folders is an error, on the line of its with:."
      (should (string-match-p "ship\\.yml:8: job merge: repositories: lib: the roles give several repositories of that name"
                              (cadr (car (agent-workspace-check-roles project)))))
      (should-not (agent-workspace-flows project)))))
-
-(ert-deftest agent-workspace-flows/a-problem-is-one-warning ()
-  "With Agent workflow itself: a flow file's warning and its error, a line
-each in *Warnings*, none of Emacs's about their levels, which stay as they
-are in the problems."
-  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
-  (agent-workspace-test-with-four-starters
-    (let ((project (file-name-as-directory
-                    (file-truename (make-temp-file (agent-workspace-test-tmp-file "flows-") t))))
-          (agent-workspace--flows-cache (make-hash-table :test #'equal)))
-      (agent-workspace-test-flows--write project "broken" "description: Broken.\njobs:\n  paint:\n    role: painter\n")
-      (agent-workspace-test-flows--write project "words" "description: Words.\njobs:\n  write:\n    role: scribe\n")
-      (pcase (agent-workspace-test-warned (lambda () (agent-workspace-flows project)))
-        (`(,broken ,words)
-         (should (string-match-p "\\`Error (agent-workspace): .*broken\\.yml:4: role painter" broken))
-         (should (string-match-p "\\`Warning (agent-workspace): .*words\\.yml:[0-9]+: step write: its role" words)))
-        (lines (ert-fail lines)))
-      (should (equal (mapcar #'car (agent-workspace-flow-problems project)) '(error warning))))))
 
 (ert-deftest agent-workspace-flows/a-role-without-labels ()
   "With Agent workflow itself: a step whose role has no labels, a warning
@@ -690,8 +683,9 @@ a loop with a way out, a starting step, a flow alone."
 (ert-deftest agent-workspace-flows/its-findings ()
   "With Agent workflow itself: every problem of the flows' files, the errors
 first, with its flow, step, file and line, then information, which is no
-problem: not shown as a warning, nor listed with them.  A flow with
-warnings is followed as ever; its files gone, nothing is found."
+problem: not shown as a warning, nor listed with them.  A warning is
+shown at its level, as Emacs names it.  A flow with warnings is followed
+as ever; its files gone, nothing is found."
   (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
   (agent-workspace-test-flows--project
    (cl-flet ((found () (mapcar (lambda (finding) (mapcar (lambda (key) (plist-get finding key)) '(:level :flow :step :line)))
@@ -707,6 +701,7 @@ warnings is followed as ever; its files gone, nothing is found."
                     "no other step's outcome leads to it, so no issue gets there"))
      ;; Information: no problem of the flows.
      (should (= (length warnings) 3))
+     (should (equal (mapcar #'car warnings) '(:warning :warning :warning)))
      (should (equal (mapcar #'car (agent-workspace-flow-problems project)) '(warning warning warning)))
      (should (equal (mapcar #'car (agent-workspace-check-roles project)) '(warning warning warning)))
      (with-current-buffer "*agent-workspace roles*"
@@ -853,24 +848,6 @@ flow with no file: said too; another flow's issue: as ever."
           (should (equal (why "review" "flow:alert" "flow:ticket") broken))
           (should-not (why "investigation" "flow:alert"))
           (should (string-prefix-p "flow:nope: no such flow (" (why "review" "flow:nope"))))))))
-
-(ert-deftest agent-workspace-flows/a-role-renamed ()
-  "With Agent workflow itself: the starter flow with an approval, a role in it
-misspelt, then put right."
-  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml") (agent-workspace-test-flows-code-steps-p)))
-  (agent-workspace-test-flows--project
-   (let ((text (with-temp-buffer
-                 (insert-file-contents (expand-file-name "build-with-approval.yml" agent-workspace-starter-flows-directory))
-                 (buffer-string)))
-         (labels '("review" "flow:build-with-approval" "step:review")))
-     (agent-workspace-test-flows--write project "build-with-approval" (string-replace "role: builder" "role: bulder" text))
-     (should-not (agent-workspace-flows project))
-     (should (string-match-p (concat "\\`flow:build-with-approval: its file has errors "
-                                     "(\\.agent-workspace/flows/build-with-approval\\.yml:[0-9]+: role bulder: no such role")
-                             (cdr (agent-workspace--flow-of project labels))))
-     (agent-workspace-test-flows--write project "build-with-approval" text)
-     (should (equal (plist-get (car (agent-workspace--flow-of project labels)) :name) "build-with-approval"))
-     (should-not (cdr (agent-workspace--flow-of project labels))))))
 
 (ert-deftest agent-workspace-flows/a-file-with-steps-code-does ()
   "With Agent workflow itself: such steps read, with no problem.  With one

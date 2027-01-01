@@ -172,11 +172,13 @@ on what it waits on."
 
 (ert-deftest agent-workspace-stalls/a-command-run-longer-than-usual ()
   "A command running: stalled once it has run 3 times its median over the
-last 7 days (the crew's log's, one before left out), never under 5
-minutes; one with no history, after the set time; the one run longest.
-Its blanks one space: the same command."
+last 7 days (the crew's log's, one before left out, and those under 10
+seconds), never under 5 minutes; one with no history, after the set time;
+the one run longest.  Its blanks one space: the same command."
   (agent-workspace-test-stalls
+    ;; Two short runs: a part of a flow's step is logged whatever its time.
     (setq entries (agent-workspace-test-stalls--history
+                   '("tests/run.sh all" 3 1) '("tests/run.sh all" 4 2)
                    '("tests/run.sh all" 280 1) '("tests/run.sh all" 300 2) '("tests/run.sh all" 320 3)
                    '("tests/run.sh all" 9000 8) '("make compile" 20 1)))
     (should (= (agent-workspace--stall-usual "/nowhere/" "tests/run.sh all" agent-workspace-test-stalls--now) 300))
@@ -286,13 +288,6 @@ answered keeps it.  agent-shell's events reach it through minimap-activity.el."
         (agent-workspace--activity-event
          ada '((:event . permission-response) (:data . ((:tool-call-id . "c5")))))
         (should (equal (mapcar #'cadr (plist-get (agent-workspace--stalls-get ada) :commands)) '("make deps")))))))
-
-(ert-deftest agent-workspace-stalls/a-parts-short-runs-left-out ()
-  "A part of a flow's step is logged whatever its time: its runs under 10
-seconds don't make what it usually takes."
-  (agent-workspace-test-stalls
-    (setq entries (agent-workspace-test-stalls--history '("make test" 2 1) '("make test" 600 1) '("make test" 3 2)))
-    (should (= (agent-workspace--stall-usual "/nowhere/" "make test" agent-workspace-test-stalls--now) 600))))
 
 (ert-deftest agent-workspace-stalls/when-they-next-change ()
   "Seconds until the stalls change: one becoming stalled (the set time
