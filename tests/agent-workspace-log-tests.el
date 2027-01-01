@@ -453,11 +453,11 @@ were, by agent."
     (should (equal (assoc "p-2" (plist-get figures :issues)) '("p-2" 2000 2.0 ("ken"))))))
 
 (ert-deftest agent-workspace-log/its-hours-by-role ()
-  "Two builders at work all hour, 2, the longest at work first; an agent's
-time in the role it had then; the coordinator's steps, two at once added
-up, one asked about as it goes on at work still, one the crew closed on
-ended there; an hour closed for the most of it closed, whatever was done
-in the rest."
+  "Two builders at work all hour, 2, the longest at work first, one of them
+waiting on its background work, at work as in its turn; an agent's time in the
+role it had then; the coordinator's steps, two at once added up, one asked
+about as it goes on at work still, one the crew closed on ended there; an hour
+closed for the most of it closed, whatever was done in the rest."
   (let* ((entries (agent-workspace-test-log--lines-of
                    '(("10:00" open)
                      ("10:00" state "ada" "builder" working "p-1") ("10:00" state "ken" "builder" waiting "p-2")
@@ -524,24 +524,6 @@ as it was.  Another state after, or before (asleep, done): since then."
     (should (equal (funcall since '(("10:00" state asleep) ("13:00" state waking) ("13:01" state desk)
                                     ("13:05" state asleep)))
                    "13:05"))))
-
-(ert-deftest agent-workspace-log/waiting-on-background-work-is-working ()
-  "An agent waiting on its background work after its turn works in its
-role's hours, as at work as in its turn."
-  (let* ((at #'agent-workspace-test-log--time)
-         (now (funcall at "2026-12-18 13:30"))
-         (entries (mapcar (pcase-lambda (`(,time ,state))
-                            (list :time (funcall at time) :kind 'state :agent "ada" :role "builder" :state state))
-                          '(("2026-12-18 13:00" desk) ("2026-12-18 11:10" waiting)
-                            ("2026-12-18 11:00" working) ("2026-12-18 10:00" desk))))
-         (hours (plist-get (agent-workspace--log-figures
-                            (append entries (list (list :time (funcall at "2026-12-18 10:00") :kind 'open)))
-                            now '("ada"))
-                           :hours)))
-    ;; 10:00 at the desk; 11:00 working, then waiting; 12:00 waiting; 13:00
-    ;; at the desk.
-    (should (equal (mapcar (lambda (cell) (and cell (round (* 60 (car cell))))) (cdar (plist-get hours :rows)))
-                   '(nil 60 60 nil)))))
 
 (provide 'agent-workspace-log-tests)
 
