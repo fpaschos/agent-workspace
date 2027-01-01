@@ -21,11 +21,13 @@
   "BODY in a new project NAME, ada at the desk, then its next starts as STARTS.
 STARTS: a list of functions, each called in place of `agent-shell--start' with
 a function that does what it does; the last one's for those after it too, nil:
-as it is.  `started': how many there were.  A start's looks are short."
+as it is.  `started': how many there were.  A start isn't taken for hung while
+the test runs, its stand-in slow to come up on a busy machine: a test of one
+that is makes its looks few (`agent-workspace--start-ticks')."
   (declare (indent 2))
   `(agent-workspace-test-dispatch--with-crew ,name
      (let* ((agent-workspace--start-tick 0.2)
-            (agent-workspace--start-ticks 4)
+            (agent-workspace--start-ticks 100)
             (agent-workspace--start-again-after 0.05)
             (ada (agent-workspace-test-dispatch--create "ada"))
             (start (symbol-function 'agent-shell--start))
@@ -120,7 +122,8 @@ many again."
   "Its start waits for ever: cut and tried again, then stuck, saying why;
 its caller goes on.  What it was sent meanwhile isn't: said once."
   (agent-workspace-test-start "start-hung" (list #'agent-workspace-test-start--forever)
-    (let ((late nil))
+    (let ((agent-workspace--start-ticks 4)
+          (late nil))
       (run-at-time 0.1 nil (lambda ()
                              (should (eq (agent-workspace-send ada "hello" :submit t
                                                                :late (lambda (why) (push why late)))
@@ -140,8 +143,11 @@ its caller goes on.  What it was sent meanwhile isn't: said once."
   "Its session there, its agent saying nothing: stopped and started again; what
 that session was sent goes to the next, once."
   (agent-workspace-test-start "start-silent"
-      (list (lambda (go) (let ((agent-shell-mock-agent-acp-command '("sleep" "60"))) (funcall go))) nil)
-    (let ((first (agent-workspace-restart ada)))
+      (list (lambda (go) (let ((agent-shell-mock-agent-acp-command '("sleep" "60"))) (funcall go)))
+            ;; This one may take its time.
+            (lambda (go) (setq agent-workspace--start-ticks 100) (funcall go)))
+    (let* ((agent-workspace--start-ticks 4)
+           (first (agent-workspace-restart ada)))
       (should (buffer-live-p first))
       (agent-workspace-send ada "hello" :submit t)
       (agent-workspace-test-start--state ada 'done)
@@ -156,7 +162,8 @@ twice."
       (list (lambda (go)
               (agent-workspace-test-start--pump 0.5)
               (let ((agent-shell-mock-agent-acp-command '("sleep" "60"))) (funcall go))))
-    (let ((buffer (agent-workspace-restart ada)))
+    (let* ((agent-workspace--start-ticks 4)
+           (buffer (agent-workspace-restart ada)))
       (dotimes (_ 6)
         (agent-workspace-test-start--pump 0.3)
         (with-current-buffer buffer (agent-shell--emit-event :event 'init-client)))
@@ -185,8 +192,7 @@ twice."
 that waited, over at last, leaves it alone, and its own session goes."
   (agent-workspace-test-start "start-reset"
       (list (lambda (go) (agent-workspace-test-start--pump 0.5) (funcall go)) nil)
-    (let ((agent-workspace--start-ticks 100)
-          (reset nil))
+    (let ((reset nil))
       (run-at-time 0.1 nil (lambda () (agent-workspace-send ada "hello" :submit t)))
       (run-at-time 0.2 nil (lambda () (setq reset (agent-workspace-restart ada))))
       (should-not (agent-workspace-restart ada))
@@ -204,8 +210,7 @@ that waited, over at last, leaves it alone, and its own session goes."
 called by the one that took its place, once, though it's reset again after."
   (agent-workspace-test-start "start-then"
       (list (lambda (go) (agent-workspace-test-start--pump 0.8) (funcall go)) nil)
-    (let ((agent-workspace--start-ticks 100)
-          (then 0)
+    (let ((then 0)
           (before nil))
       (run-at-time 0.1 nil (lambda () (agent-workspace-restart ada)))
       (run-at-time 0.5 nil (lambda ()
@@ -225,8 +230,7 @@ called by the one that took its place, once, though it's reset again after."
 that's called, once, not the first's, though the first ends in between."
   (agent-workspace-test-start "start-thens"
       (list (lambda (go) (agent-workspace-test-start--pump 0.3) (funcall go)) (lambda (_go) (throw 'out nil)) nil)
-    (let ((agent-workspace--start-ticks 100)
-          (agent-workspace--start-again-after 0.6)
+    (let ((agent-workspace--start-again-after 0.6)
           (called nil))
       (run-at-time 0.1 nil (lambda ()
                              (catch 'out (agent-workspace-restart ada nil (lambda (_) (push 'second called))))))
@@ -241,8 +245,7 @@ that's called, once, not the first's, though the first ends in between."
 stays its, sent once to the session it has."
   (agent-workspace-test-start "start-given"
       (list (lambda (go) (agent-workspace-test-start--pump 0.5) (funcall go)) nil)
-    (let ((agent-workspace--start-ticks 100)
-          (id (agent-workspace-test-dispatch--issue project "the lexer" "build" 1)))
+    (let ((id (agent-workspace-test-dispatch--issue project "the lexer" "build" 1)))
       (agent-workspace-send ada "hello" :submit t)
       (agent-workspace-test-start--state ada 'done)
       (setf (agent-workspace-agent-issue ada) id)
