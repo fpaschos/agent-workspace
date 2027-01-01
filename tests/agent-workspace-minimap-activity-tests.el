@@ -488,10 +488,16 @@ is in main, his next one made from it."
 
 (ert-deftest agent-workspace-minimap-activity/the-contained-one-s-uncommitted-change ()
   "linus merged grace's branch, then she changes one of its files again: ⚠
-on that file alone, as she writes it and once git says it's uncommitted."
+on that file alone, as she writes it (no process started to say so) and
+once git says it's uncommitted."
   (agent-workspace-test-activity--with-merged
     (agent-workspace-test-activity--write grace "src/a.el" "(again)\n")
-    (should (equal (agent-workspace-conflicts project) (list (list "src/a.el" grace linus))))
+    ;; Worked out as the minimap draws: no process started.
+    (cl-letf* ((fail (lambda (&rest args) (error "Ran %S" args)))
+               ((symbol-function 'process-file) fail)
+               ((symbol-function 'call-process) fail)
+               ((symbol-function 'make-process) fail))
+      (should (equal (agent-workspace-conflicts project) (list (list "src/a.el" grace linus)))))
     (agent-workspace-test-activity--turns-over grace)
     (should (equal (agent-workspace-conflicts project) (list (list "src/a.el" grace linus))))
     ;; Undone: none again.
@@ -530,16 +536,6 @@ and ken.  None once linus merges ken's."
       (agent-workspace-test-activity--git linus "merge" "-q" "-m" "ken's" "fix/y")
       (agent-workspace-test-activity--turns-over linus)
       (should-not (agent-workspace-conflicts project)))))
-
-(ert-deftest agent-workspace-minimap-activity/conflicts-run-no-git ()
-  "The conflicts, worked out as the minimap draws, start no process."
-  (agent-workspace-test-activity--with-merged
-    (agent-workspace-test-activity--write grace "src/a.el" "(again)\n")
-    (cl-letf* ((fail (lambda (&rest args) (error "Ran %S" args)))
-               ((symbol-function 'process-file) fail)
-               ((symbol-function 'call-process) fail)
-               ((symbol-function 'make-process) fail))
-      (should (equal (agent-workspace-conflicts project) (list (list "src/a.el" grace linus)))))))
 
 (ert-deftest agent-workspace-minimap-activity/a-stand-in-agent-s-own ()
   "A stand-in agent reads a file, then edits one (agent-shell writing it):

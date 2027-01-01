@@ -316,8 +316,9 @@ again as it's held and as it's free, its icon back then."
 while it is, as its icon), what a loop does on hover, as on its bar; an
 agent that doesn't loop, 2 blank columns there; every lane's │ in a
 column, wide and narrow. L on a lane turns its loop on or off, its ↻
-drawn or gone at once. A minimap too narrow for the words: the ↻ kept, 2
-fewer minutes, the header's count its lanes'."
+drawn or gone at once. The header: its lanes' minutes, and where now over
+their words; a minimap too narrow for the words: the ↻ kept, 2 fewer
+minutes, the header's count its lanes', no where now (doom-pbk.232)."
   (agent-workspace-test-minimap "looping"
     (let ((ada (agent-workspace-create :worker t :name "ada"))
           (ken (agent-workspace-create :worker t :name "ken"))
@@ -354,6 +355,9 @@ fewer minutes, the header's count its lanes'."
             (should (equal face (get-text-property (string-search "◎" dim) 'face dim)))
             (should-not (equal face (agent-workspace--fg rex))))))
       (agent-workspace-open t)
+      (with-selected-window (agent-workspace--minimap-window project)
+        (should (string-match-p "\\` CREW  15 minutes +where now \\'"
+                                (substring-no-properties (agent-workspace--minimap-header)))))
       (should (string-match-p "^  ?▌A ⚙ ↻ " (agent-workspace-test-minimap--text project)))
       ;; L on ken's lane: its ↻ drawn; on ada's: gone.
       (cl-letf (((symbol-function 'agent-workspace--beads-p) #'always)
@@ -443,27 +447,6 @@ the longest strip, 27 minutes (doom-pbk.232)."
           (let ((agent-workspace-minimap-words-width 6))
             (should (equal (agent-workspace--minimap-cells 37) '(15 . 8)))
             (should (string-suffix-p "│ ⚙  README:1" (text ada 37)))))))))
-
-(ert-deftest agent-workspace-minimap/a-narrow-minimap-s-header ()
-  "The minimap's header line: its lanes' minutes, and where now over their
-words; too narrow for them (a 30-column issue list), the minutes its lanes
-show instead, no where now (doom-pbk.232)."
-  (agent-workspace-test-minimap "narrow-header"
-    (agent-workspace-create :role "builder" :name "ada")
-    (agent-workspace-open t)
-    (with-selected-window (agent-workspace--minimap-window project)
-      (should (string-match-p "\\` CREW  15 minutes +where now \\'"
-                              (substring-no-properties (agent-workspace--minimap-header)))))
-    (let ((agent-workspace-issues-width 30))
-      (agent-workspace-layout (agent-workspace--app project))
-      (let* ((window (agent-workspace--minimap-window project))
-             (cells (agent-workspace--minimap-cells (agent-workspace--lanes-width window))))
-        (should-not (cdr cells))
-        (with-selected-window window
-          (should (string-match-p (format "\\` CREW  %d minutes *\\'" (car cells))
-                                  (substring-no-properties (agent-workspace--minimap-header)))))
-        (with-current-buffer (window-buffer window)
-          (should (string-match-p (format " ▌A ⚙   %s │ ○ ?\n" (make-string (car cells) ?·)) (buffer-string))))))))
 
 (ert-deftest agent-workspace-minimap/where-it-is-this-turn ()
   "After the bar, the file and line only while the agent works, and only
@@ -768,7 +751,9 @@ dots; not while the app is left; no redraw waiting once it's closed."
 (ert-deftest agent-workspace-minimap/role-files-checked-once-a-second ()
   "A draw checks the role files once, however many glyphs and words its
 lanes take from roles; another within the second, not at all (doom-t52e:
-each of them listed the role folders and read every file's time)."
+each of them listed the role folders and read every file's time).  Its
+lanes drawn again as they scroll (the wheel, n and p past the edge) the
+same, and its agents' bars, drawn alone (doom-ijuj.6)."
   (agent-workspace-test-minimap "roles-once"
     (let ((ada (agent-workspace-create :role "builder" :name "ada"))
           (kim (agent-workspace-create :role "reviewer" :name "kim"))
@@ -776,46 +761,34 @@ each of them listed the role folders and read every file's time)."
       (agent-workspace-open t)
       (setf (agent-workspace-agent-state ada) 'working
             (agent-workspace-agent-state kim) 'nap)
-      ;; Read a while ago.
-      (maphash (lambda (_ entry) (setf (nth 3 entry) (- (float-time) 5))) agent-workspace--roles-cache)
       (cl-letf* ((role-files (symbol-function 'agent-workspace--role-files))
                  ((symbol-function 'agent-workspace--role-files)
                   (lambda (&rest args) (cl-incf checked) (apply role-files args))))
-        (agent-workspace--minimap-draw project)
-        (should (= checked 1))
-        (agent-workspace--minimap-draw project)
-        (should (= checked 1)))
-      (should (string-search "☾  napping: nothing" (agent-workspace-test-minimap--text project))))))
-
-(ert-deftest agent-workspace-minimap/scrolled-role-files-checked-once-a-second ()
-  "Its lanes drawn again as they scroll (the wheel, n and p past the
-edge) check the role files once a second at most, as every draw does
-\(`agent-workspace--in-drawing-frame'); its agents' bars too, drawn
-alone (doom-ijuj.6)."
-  (agent-workspace-test-minimap "roles-scrolled"
-    (let ((ada (agent-workspace-create :role "builder" :name "ada"))
-          (kim (agent-workspace-create :role "reviewer" :name "kim"))
-          (checked 0))
-      (agent-workspace-open t)
-      (setf (agent-workspace-agent-state ada) 'working
-            (agent-workspace-agent-state kim) 'working)
-      (maphash (lambda (_ entry) (setf (nth 3 entry) (- (float-time) 5))) agent-workspace--roles-cache)
-      (cl-letf* ((role-files (symbol-function 'agent-workspace--role-files))
-                 ((symbol-function 'agent-workspace--role-files)
-                  (lambda (&rest args) (cl-incf checked) (apply role-files args))))
-        (let ((window (agent-workspace--minimap-window project)))
-          (agent-workspace--lanes-redraw window 1)
-          (should (= checked 1))
-          (agent-workspace--lanes-redraw window 0)
-          (should (= checked 1)))
-        ;; A second on, a bar drawn twice: checked once.
-        (maphash (lambda (_ entry) (setf (nth 3 entry) (- (float-time) 5))) agent-workspace--roles-cache)
-        (let ((bar (seq-find (lambda (window) (buffer-local-value 'agent-workspace--bar-of (window-buffer window)))
-                             (window-list nil 'nomini))))
-          (should bar)
-          (agent-workspace--bar-draw bar)
-          (agent-workspace--bar-draw bar))
-        (should (= checked 2))))))
+        (cl-flet ((age ()
+                    ;; Read a while ago.
+                    (maphash (lambda (_ entry) (setf (nth 3 entry) (- (float-time) 5))) agent-workspace--roles-cache)))
+          (ert-info ("The minimap drawn")
+            (age)
+            (agent-workspace--minimap-draw project)
+            (should (= checked 1))
+            (agent-workspace--minimap-draw project)
+            (should (= checked 1))
+            (should (string-search "☾  napping: nothing" (agent-workspace-test-minimap--text project))))
+          (ert-info ("Its lanes scrolled")
+            (age)
+            (let ((window (agent-workspace--minimap-window project)))
+              (agent-workspace--lanes-redraw window 1)
+              (should (= checked 2))
+              (agent-workspace--lanes-redraw window 0)
+              (should (= checked 2))))
+          (ert-info ("An agent's bar drawn")
+            (age)
+            (let ((bar (seq-find (lambda (window) (buffer-local-value 'agent-workspace--bar-of (window-buffer window)))
+                                 (window-list nil 'nomini))))
+              (should bar)
+              (agent-workspace--bar-draw bar)
+              (agent-workspace--bar-draw bar))
+            (should (= checked 3))))))))
 
 (ert-deftest agent-workspace-minimap/a-quiet-agent-s-line ()
   "Every agent on a line of its own, the quiet ones too: n/p reach each,
