@@ -817,10 +817,10 @@ one awake woken, one not in the crew, none named."
 
 (ert-deftest agent-workspace-request/loop ()
   "loop NAME on|off, as L does: on, it naps with nothing ready; off, it's
-at the desk. Said in the room as the shell's only when it changed. Refused:
-one with a role of its own, on or off not said."
-  (agent-workspace-test-request "loop" t (("ada") ("max" "scribe"))
-    (let ((reply (agent-workspace-test-request--request "loop" "{\"name\":\"ada\",\"on\":true}")))
+at the desk. Said in the room only when it changed, as the lead's that asked
+or the shell's. Refused: one with a role of its own, on or off not said."
+  (agent-workspace-test-request "loop" t (("ada") ("max" "lead"))
+    (let ((reply (agent-workspace-test-request--request "loop" "{\"name\":\"ada\",\"on\":true,\"agent\":\"max\"}")))
       (should (equal (plist-get reply :ok) t))
       (should (equal (plist-get reply :loop) t)))
     (should (agent-workspace-agent-loop ada))
@@ -831,10 +831,10 @@ one with a role of its own, on or off not said."
     (should (eq (agent-workspace-agent-state ada) 'desk))
     (should (equal (plist-get (agent-workspace-test-request--request "loop" "{\"name\":\"ada\",\"on\":false}") :loop) :false))
     (should (equal (agent-workspace-test-request--said project)
-                   '(("shell" "note" "ada" "turned ada's loop on")
+                   '(("max" "note" "ada" "turned ada's loop on")
                      ("shell" "note" "ada" "turned ada's loop off"))))
     (dolist (case `(("{\"name\":\"max\",\"on\":true}"
-                     ,(concat "max has a role of its own, scribe, so it gets only what you give it: for one that takes"
+                     ,(concat "max has a role of its own, lead, so it gets only what you give it: for one that takes"
                               " the ready issues, make a worker (c, then worker; agent-workspace new --worker)"))
                     ("{\"name\":\"ada\"}" "loop: On or off? loop NAME on|off")
                     ("{\"on\":true}" "loop: whose? loop NAME on|off")))
@@ -1010,29 +1010,6 @@ to sleep."
     (should (equal (agent-workspace-test-request--said project)
                    '(("max" "note" "ada" "put ada to sleep")
                      ("max" "note" "ada" "woke ada"))))))
-
-(ert-deftest agent-workspace-request/a-lead-finds-why-and-acts ()
-  "The starter lead, asked why linus, a worker, takes no review: status shows him
-asleep, his loop off. On the user's word it turns his loop on and wakes
-him, the room saying so as the lead's; woken, he loops (nothing to
-review: he naps). Its own loop refused: it isn't a worker."
-  (agent-workspace-test-request "lead-acts" t (("max" "lead") ("linus"))
-    (agent-workspace-sleep linus)
-    (let ((seen (seq-find (lambda (agent) (equal (plist-get agent :name) "linus"))
-                          (plist-get (agent-workspace-test-request--request "status" "{\"agent\":\"max\"}") :agents))))
-      (should (equal (plist-get seen :state) "asleep"))
-      (should (eq (plist-get seen :loop) :false)))
-    (should (eq (plist-get (agent-workspace-test-request--request "loop" "{\"name\":\"linus\",\"on\":true,\"agent\":\"max\"}") :ok) t))
-    (should (eq (plist-get (agent-workspace-test-request--request "wake" "{\"name\":\"linus\",\"agent\":\"max\"}") :ok) t))
-    (should (agent-workspace-agent-loop linus))
-    (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state linus) 'nap)) 20))
-    (should (equal (agent-workspace-test-request--said project)
-                   '(("max" "note" "linus" "turned linus's loop on")
-                     ("max" "note" "linus" "woke linus"))))
-    (should (equal (agent-workspace-test-request--error "loop" "{\"name\":\"max\",\"on\":true,\"agent\":\"max\"}")
-                   (concat "max has a role of its own, lead, so it gets only what you give it: for one that takes"
-                           " the ready issues, make a worker (c, then worker; agent-workspace new --worker)")))
-    (should-not (agent-workspace-agent-loop max))))
 
 ;; ====== THE SCRIPT ======
 

@@ -132,8 +132,12 @@ if its pane is open); the room says what you answered."
 
 (ert-deftest agent-workspace-hands/answered-with-A-and-from-a-bar ()
   "a: the next raised hand, its agent selected; A: its options picked
-from; a hand's buttons on its agent's bar."
+from; a hand's buttons on its agent's bar.  No hand raised: no options, A
+refused."
   (agent-workspace-test-hands "keys"
+    (should-not (agent-workspace-hand-options ada))
+    (with-current-buffer (agent-workspace--issues-buffer project)
+      (should-error (agent-workspace-answer) :type 'user-error))
     (agent-workspace-send ada "permission please" :submit t)
     (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state ada) 'hand))))
     (agent-workspace-select sam)
@@ -411,12 +415,6 @@ too: each wraps under the room's text column, never at column 0
         (dolist (line lines)
           (should (equal (get-text-property 0 'wrap-prefix line)
                          (make-string agent-workspace--room-indent ?\s))))))))
-
-(ert-deftest agent-workspace-hands/no-hand-no-options ()
-  (agent-workspace-test-hands "none"
-    (should-not (agent-workspace-hand-options ada))
-    (with-current-buffer (agent-workspace--issues-buffer project)
-      (should-error (agent-workspace-answer) :type 'user-error))))
 
 ;; ====== A QUESTION IN ITS SESSION ======
 ;; agent-shell's form (an elicitation), as Claude Code's AskUserQuestion asks
