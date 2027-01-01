@@ -85,8 +85,8 @@ PAIRS: (ID AGENT) each; WAITING: (ID REASON WHY) each."
 ;; ====== EACH LIMIT ======
 
 (ert-deftest agent-workspace-coordinator-pool/each-limit ()
-  "Reached, each is said with its number, giving an issue and adding one; one
-below it, none.  Another role isn't held by a role's."
+  "Reached or passed, each is said with its number, giving an issue and adding
+one; one below it, none.  Another role isn't held by a role's."
   (pcase-dolist
       (`(,limit ,options ,maxes-now ,why)
        '((max (:max-agents 9) (("builder" . 2)) "2 builders run already, as many as the role allows")
@@ -104,7 +104,11 @@ below it, none.  Another role isn't held by a role's."
                                          '(("f1" nil :worker t) ("f2" nil :worker t)))
           options
         (setq maxes maxes-now)
-        (should-not (agent-workspace-test-pool--full "builder" how))))))
+        (should-not (agent-workspace-test-pool--full "builder" how)))))
+  ;; Yours, above it: no more.
+  (agent-workspace-test-pool (agent-workspace-test-pool--busy "builder" "builder" "builder") '(:max-agents 9 :max-per-role 2)
+    (should (equal (agent-workspace-test-pool--full "builder" 'add)
+                   '(max-per-role . "3 builders run already, and max_per_role is 2")))))
 
 (ert-deftest agent-workspace-coordinator-pool/the-lowest-holds ()
   "A role file's max and scaling's: the lower, whichever it is; a role's own in
@@ -131,6 +135,8 @@ for one started again, those that run; giving a free one an issue, nobody."
       (should-not (agent-workspace-test-pool--full "reviewer" 'wake))
       (should-not (agent-workspace-test-pool--full "reviewer")))
     (agent-workspace-test-pool crew '(:max-agents 4)
+      (should (equal (agent-workspace-test-pool--full "reviewer" 'add)
+                     '(max-agents . "the crew has 5 agents, and max_agents is 4")))
       (should (equal (agent-workspace-test-pool--full "reviewer" 'wake)
                      '(max-agents . "the crew has 4 agents running, and max_agents is 4"))))
     (agent-workspace-test-pool crew '(:max-agents 6)

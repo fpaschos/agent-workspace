@@ -60,19 +60,13 @@ JSON text each, nil: no such file.  Both read again, as gR does."
 
 ;; ====== THE TESTS ======
 
-(ert-deftest agent-workspace-scaling/off-by-default ()
-  "No file, no switch: off, the defaults, nothing said."
-  (agent-workspace-test-scaling
-    (should (equal (agent-workspace-scaling-options project) agent-workspace-test-scaling--defaults))
-    (agent-workspace-test-scaling--files project "{}" "{}")
-    (should (equal (agent-workspace-scaling-options project) agent-workspace-test-scaling--defaults))
-    (should-not said)))
-
 (ert-deftest agent-workspace-scaling/the-switch ()
-  "crew.json's switch: yours over the committed one, false too; a wrong
-one said with its file, the next one's instead."
+  "No file, no switch: off, the defaults, nothing said.  crew.json's switch:
+yours over the committed one, false too; a wrong one said with its file, the
+next one's instead."
   (pcase-dolist (`(,mine ,ours ,on ,problems)
                  '((nil nil nil nil)
+                   ("{}" "{}" nil nil)
                    ("{\"enabled\": true}" nil t nil)
                    (nil "{\"enabled\": true}" t nil)
                    ("{\"enabled\": false}" "{\"enabled\": true}" nil nil)

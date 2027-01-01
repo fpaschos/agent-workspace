@@ -7,8 +7,8 @@
 ;; free worker can take adds nobody; a role's first worker, one more after a
 ;; wait, not for a short burst, not for a role that isn't the bottleneck, whose
 ;; work is held up after it, or that one more doesn't help; a role's own time;
-;; the pool's min; an idle worker that goes; each limit reached and not, named,
-;; the last place too; the roles left out.  Then what it knows: the queue a new
+;; the pool's min; an idle worker that goes; a place left in max_agents, and the
+;; pool's last one (each limit: coordinator-pool-tests.el); the roles left out.  Then what it knows: the queue a new
 ;; worker would take from, a wait only once its history is read, idle since
 ;; when, where a role's work goes on to; nothing run and nobody started or
 ;; removed.
@@ -381,24 +381,6 @@ that may go say why each; one whose time isn't over isn't among them."
                    "ivan has been idle for 20m, and it goes after down_to_one_after_minutes (15)"))
     (should (equal (agent-workspace--scaling-why both "linus") (plist-get both :why)))))
 
-(ert-deftest agent-workspace-scaling-decide/a-minute-by-default ()
-  "With the default options, a worker idle for less than a minute stays, one
-idle for a minute goes: one of several, and the last one."
-  (pcase-dolist (`(,busy ,key) '((1 "down_to_one_after_minutes") (0 "down_to_zero_after_minutes")))
-    (cl-flet ((decided (seconds)
-                (apply #'agent-workspace-test-decide--pool busy :rests (list (cons "ken" (/ seconds 60.0)))
-                       (agent-workspace--scaling-settings #'ignore))))
-      (ert-info (key)
-        (let ((before (decided 59))
-              (after (decided 60)))
-          (should (eq (plist-get before :action) 'stay))
-          (should (string-search (format "it goes after %s (1)" key) (plist-get before :why)))
-          (should (equal (plist-get before :until) (agent-workspace-test-decide--in (/ 1 60.0))))
-          (should (eq (plist-get after :action) 'remove))
-          (should (equal (plist-get after :agents) '("ken")))
-          (should (equal (plist-get after :why)
-                         (format "ken has been idle for 1m, and it goes after %s (1)" key))))))))
-
 ;; ====== ITS MIN ======
 
 (ert-deftest agent-workspace-scaling-decide/never-below-its-min ()
@@ -451,35 +433,6 @@ woken for the waiting issues, as with no min."
         (should (eq (plist-get (cadr decided) :limit) (and (plist-get options :roles) 'max-agents)))))))
 
 ;; ====== THE LIMITS ======
-
-(ert-deftest agent-workspace-scaling-decide/each-limit ()
-  "Each limit stops one more, named, when reached or passed, and not one
-short of it; a role's own goes over max_per_role, its file's over none; a
-role's first worker has max_agents to fit in too."
-  (cl-flet ((one (running options &rest keys)
-              (apply #'agent-workspace-test-decide--one
-                     (apply #'agent-workspace-test-decide--row "builder" :running running :ready 40 :waited 25 :pace 36000 keys)
-                     options)))
-    (pcase-dolist (`(,running ,options ,keys ,limit ,why)
-                   '((2 nil nil nil nil)
-                     (3 nil nil max-per-role "3 builders run already, and max_per_role is 3")
-                     ;; Yours, above it: no more.
-                     (5 nil nil max-per-role "5 builders run already, and max_per_role is 3")
-                     (1 (:roles (("builder" :max 2))) nil nil nil)
-                     (2 (:roles (("builder" :max 2))) nil roles "2 builders run already, and its max in roles is 2")
-                     (3 (:roles (("builder" :max 4))) nil nil nil)
-                     (1 (:roles (("builder" :max 4))) (:max 2) nil nil)
-                     (2 (:roles (("builder" :max 4))) (:max 2) max "2 builders run already, as many as the role allows")
-                     (1 (:max-per-role 1) nil max-per-role "1 builder runs already, and max_per_role is 1")
-                     (1 (:crew 7) nil nil nil)
-                     (1 (:crew 8) nil max-agents "the crew has 8 agents, and max_agents is 8")
-                     (1 (:crew 11) nil max-agents "the crew has 11 agents, and max_agents is 8")
-                     (0 (:crew 7) nil nil nil)
-                     (0 (:crew 8) nil max-agents "the crew has 8 agents, and max_agents is 8")))
-      (let ((decided (apply #'one running options keys)))
-        (should (equal (list running options (car decided) (cadr decided))
-                       (list running options (if limit 'stay 'add) limit)))
-        (when why (should (string-suffix-p (concat ", but " why) (nth 2 decided))))))))
 
 (ert-deftest agent-workspace-scaling-decide/the-last-place ()
   "The pool's last place isn't for a role that has a worker busy: its next

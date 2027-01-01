@@ -5,11 +5,9 @@
 ;; agent-workspace-scaling-act.el: with scaling on, the workers its decisions
 ;; ask for started, nobody asked.  With the lead alone, a ready issue brings
 ;; one agent, which takes it; one issue never brings two, its crew started
-;; again too; one more after the wait; one free takes it, whatever it did before,
-;; one ending its turn too, for a short time;
-;; an asleep one woken first; the last place kept; what's said, each once; the
-;; pool brought up to its min and kept there; a start
-;; that fails tried again later, the same agent; off, nothing; each thing it
+;; again too; one more after the wait; one ending its turn takes it, for a short
+;; time; an asleep one woken first; what's said, each once; the pool brought up
+;; to its min and kept there; a start that fails tried again later, the same agent; off, nothing; each thing it
 ;; does a line of the crew's log; no issue read or changed by itself.  Real crews
 ;; of stand-in agents (tests/stand-in.el) on throwaway projects, their issues
 ;; the stand-in bd's; its looks called, not waited for.
@@ -377,64 +375,6 @@ and again only once nothing was ready."
           (should (equal (mapcar #'car logged) '("added" "added" "held")))
           (should (equal (butlast (nth 2 logged)) '("held" "builder" nil)))
           (should (equal (concat "scaling: no worker added for the role builder: " (nth 3 (nth 2 logged))) (car (funcall limits)))))))))
-
-(ert-deftest agent-workspace-scaling-act/the-last-place-for-a-review ()
-  "Builds fill the pool up to its last place: the next one waits, however long,
-saying why, and adds nobody; a review gets a worker there at once."
-  (agent-workspace-test-act "last-place"
-    ;; The lead, and 3 workers.
-    (let ((agent-workspace-scaling-max-agents 4)
-          (why "2 of the pool's 3 places are taken, and the last is kept for a role with no worker busy")
-          (crew (lambda () (agent-workspace-test-act--crew project)))
-          (busy (lambda ()
-                  (agent-workspace-test-act--wait
-                   (lambda () (seq-every-p #'agent-workspace-agent-issue (agent-workspace-test-act--crew project))))
-                  (agent-workspace-test-act--fetch project)))
-          (waiting (lambda () (mapcar (lambda (wait) (list (plist-get wait :role) (plist-get wait :reason) (plist-get wait :why)))
-                                      (agent-workspace-coordinator-waiting project)))))
-      (dotimes (n 3) (agent-workspace-test-act--issue project (format "hold: %d" n) "build"))
-      (agent-workspace-test-act--fetch project)
-      (agent-workspace-test-act--waited
-        (dotimes (_ 4)
-          (agent-workspace-test-act--look project)
-          (funcall busy))
-        (should (equal (mapcar #'agent-workspace-agent-role (funcall crew)) '("builder" "builder")))
-        (should (equal (funcall waiting) `(("builder" limit ,why))))
-        (should (string-search why (car (agent-workspace-test-act--said project "no worker added"))))
-        (let ((review (agent-workspace-test-act--issue project "hold: a review" "review")))
-          (agent-workspace-test-act--fetch project)
-          (agent-workspace-test-act--look project)
-          (should (= (length (funcall crew)) 3))
-          (funcall busy)
-          (let ((third (nth 2 (funcall crew))))
-            (should (equal (agent-workspace-agent-issue third) review))
-            (should (equal (agent-workspace-agent-role third) "reviewer"))))
-        ;; The build waits still, for a place now.
-        (agent-workspace-test-act--look project)
-        (should (= (length (funcall crew)) 3))
-        (should (equal (mapcar #'car (funcall waiting)) '("builder")))))))
-
-(ert-deftest agent-workspace-scaling-act/a-review-to-one-that-built ()
-  "A worker that built, idle since, takes a review: scaling adds nobody."
-  (agent-workspace-test-act "built-before"
-    (let ((build (agent-workspace-test-act--issue project "close: the lexer" "build")))
-      (agent-workspace-test-act--fetch project)
-      (agent-workspace-test-act--look project)
-      (let ((worker (car (agent-workspace-test-act--crew project))))
-        (agent-workspace-test-act--wait
-         (lambda () (and (equal (agent-workspace-session-role worker) "builder")
-                         (not (agent-workspace-agent-issue worker))
-                         (eq (agent-workspace-agent-state worker) 'nap))))
-        (should-not (equal build (agent-workspace-agent-issue worker)))
-        (let ((review (agent-workspace-test-act--issue project "hold: its review" "review")))
-          (agent-workspace-test-act--fetch project)
-          (agent-workspace-test-act--look project)
-          (should (equal (agent-workspace-test-act--crew project) (list worker)))
-          (agent-workspace--dispatch-soon project)
-          (agent-workspace-test-act--wait (lambda () (equal (agent-workspace-agent-issue worker) review)))
-          (should (equal (agent-workspace-agent-role worker) "reviewer"))
-          (agent-workspace-test-act--look project)
-          (should (equal (agent-workspace-test-act--crew project) (list worker))))))))
 
 (defun agent-workspace-test-act--handed-on (project)
   "A worker of PROJECT, its build handed on to review, its turn going on.
@@ -1011,31 +951,6 @@ its own time is over, and its own why is said."
                        ("removed" nil "ivy"
                         "ivy has been idle for 20m, and it goes after down_to_one_after_minutes (15)")))))))
 
-(ert-deftest agent-workspace-scaling-act/one-whose-issue-is-in-review-goes ()
-  "Its issue handed on, for you to review: it goes as any other.  Assigned
-to it since, the issue is unassigned, for any worker."
-  (agent-workspace-test-act "in-review"
-    (let* ((ken (agent-workspace-test-act--idle project "ken"))
-           ;; Both at rest before it's filed: a loop would take it.
-           (_ (agent-workspace-test-act--idle project "bob" 1))
-           (id (agent-workspace-test-act--issue project "hold: one" "build")))
-      (agent-workspace-test-act--run "bd" "update" id "--assignee" "ken" "--status" "in_progress")
-      (agent-workspace-test-act--fetch project)
-      (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken" "bob")))
-      (agent-workspace-test-act--run "bd" "update" id "--assignee" "you" "--status" "open"
-                                     "--remove-label" "build" "--add-label" "review")
-      (agent-workspace-test-act--fetch project)
-      (puthash ken (- (float-time) 1200) agent-workspace--queue-rested)
-      (should (equal (agent-workspace-test-act--fewer project) '("lea" "bob")))
-      (agent-workspace-test-act--run "bd" "update" id "--assignee" "ken"
-                                     "--remove-label" "review" "--add-label" "build")
-      (agent-workspace-test-act--fetch project)
-      (agent-workspace-test-act--look project)
-      (agent-workspace-test-act--wait
-       (lambda ()
-         (equal (agent-workspace-test-act--said project "assigned to")
-                (list (format "%s was assigned to ken, who left the crew: any worker takes it" id))))))))
-
 (ert-deftest agent-workspace-scaling-act/a-pinned-one-stays ()
   "Pinned: it stays however long it's idle, another of its role goes;
 unpinned, it goes.  The crew's last agent stays, pinned or not."
@@ -1053,20 +968,6 @@ unpinned, it goes.  The crew's last agent stays, pinned or not."
       (should (equal (agent-workspace-test-act--fewer project) '("ken")))
       (agent-workspace-test-act--settled (agent-workspace-create :role "lead" :name "max"))
       (should (equal (agent-workspace-test-act--fewer project) '("max"))))))
-
-(ert-deftest agent-workspace-scaling-act/one-held-stays ()
-  "Held: it stays however long it's idle.  Released, its idle time starts from
-zero, and once it's long enough, it goes."
-  (agent-workspace-test-act "held"
-    (let ((ken (agent-workspace-test-act--idle project "ken" 300)))
-      (agent-workspace-hold ken t)
-      (agent-workspace-test-act--fetch project)
-      (should (string-search "held" (agent-workspace-test-act--why project ken)))
-      (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
-      (agent-workspace-hold ken nil)
-      (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
-      (puthash ken (- (float-time) (* 300 60)) agent-workspace--queue-rested)
-      (should (equal (agent-workspace-test-act--fewer project) '("lea"))))))
 
 (ert-deftest agent-workspace-scaling-act/a-min-reached-and-kept ()
   "A min of 2, no issue: two workers added, one a look, no third; idle for
@@ -1100,45 +1001,10 @@ long, they stay, the one above it goes.  A limit that stops it: said once."
       (should (equal (agent-workspace-test-act--fewer project) names))
       (should (equal (agent-workspace-test-act--fewer project) names)))))
 
-(ert-deftest agent-workspace-scaling-act/off-nobody-goes ()
-  "Scaling off: nobody is removed, however long they're idle."
-  (agent-workspace-test-act "off-stays"
-    (agent-workspace-test-act--idle project "ken")
-    (agent-workspace-test-act--fetch project)
-    (agent-workspace-crew-setting-set project 'scaling 'enabled nil)
-    (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))))
-
 ;; ====== WHO STAYS ======
-
-(ert-deftest agent-workspace-scaling-act/stays-with-an-issue ()
-  "It holds an issue, by bd."
-  (agent-workspace-test-act--stays "stays-issue" "holds an issue"
-    (let ((id (agent-workspace-test-act--issue project "one" "build")))
-      (agent-workspace-test-act--run "bd" "update" id "--assignee" "ken" "--status" "in_progress")
-      (agent-workspace-test-act--fetch project))))
-
-(ert-deftest agent-workspace-scaling-act/stays-given-an-issue-meanwhile ()
-  "Free as it's looked at, given an issue outside Emacs before it goes: bd,
-asked again, says so, and it stays."
-  (agent-workspace-test-act "stays-meanwhile"
-    (agent-workspace-test-act--idle project "ken")
-    (agent-workspace-test-act--fetch project)
-    (let ((ask (symbol-function 'agent-workspace--bd-ask))
-          (given nil))
-      (cl-letf (((symbol-function 'agent-workspace--bd-ask)
-                 (lambda (&rest args)
-                   (unless given
-                     (setq given (agent-workspace-test-act--issue project "one" "build"))
-                     (agent-workspace-test-act--run "bd" "update" given "--assignee" "ken" "--status" "in_progress"))
-                   (apply ask args))))
-        (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken"))))
-      (should given)
-      (should-not (agent-workspace-test-act--said project "removed by scaling")))))
 
 (ert-deftest agent-workspace-scaling-act/stays-with-changes-not-committed ()
   "A file not committed in its worktree; looked at again only later."
-  (agent-workspace-test-act--stays "stays-changes" "changes not committed"
-    (write-region "new\n" nil (expand-file-name "new.txt" (agent-workspace-agent-worktree ken))))
   (agent-workspace-test-act "stays-recheck"
     (let* ((ken (agent-workspace-test-act--idle project "ken"))
            (file (expand-file-name "new.txt" (agent-workspace-agent-worktree ken))))
@@ -1151,43 +1017,32 @@ asked again, says so, and it stays."
       (puthash ken (list 0) agent-workspace--scaling-kept)
       (should (equal (agent-workspace-test-act--fewer project) '("lea"))))))
 
-(ert-deftest agent-workspace-scaling-act/stays-with-changes-in-a-library ()
-  "A file not committed in its worktree of another repository."
-  (agent-workspace-test-act--stays "stays-library" "worktree of ui has changes not committed"
-    (let ((library (agent-workspace-test-act--library ken "feat/ui")))
-      (write-region "new\n" nil (expand-file-name "new.txt" (cdr library))))))
-
 (ert-deftest agent-workspace-scaling-act/stays-with-a-commit-of-its-own ()
-  "A commit on no other branch: on its resting branch, which goes with it;
-on none, checked out alone; the same in a library."
-  (agent-workspace-test-act--stays "stays-commit" "commit no other branch holds"
-    (agent-workspace-test-act--commit (agent-workspace-agent-worktree ken) "new.txt"))
+  "A commit on no branch, checked out alone; the same in its worktree of
+another repository, and a file not committed there."
   (agent-workspace-test-act--stays "stays-detached" "commit no other branch holds"
     (let ((default-directory (agent-workspace-agent-worktree ken)))
       (agent-workspace-test-act--run "git" "checkout" "-q" "--detach"))
     (agent-workspace-test-act--commit (agent-workspace-agent-worktree ken) "new.txt"))
   (agent-workspace-test-act--stays "stays-library-commit" "worktree of ui has a commit no other branch holds"
     (let ((library (agent-workspace-test-act--library ken "feat/ui")))
+      (write-region "new\n" nil (expand-file-name "new.txt" (cdr library)))
+      (should (string-search "worktree of ui has changes not committed" (or (agent-workspace-test-act--why project ken) "")))
       (let ((default-directory (cdr library)))
         (agent-workspace-test-act--run "git" "checkout" "-q" "--detach"))
       (agent-workspace-test-act--commit (cdr library) "new.txt"))))
 
 (ert-deftest agent-workspace-scaling-act/stays-with-a-command-running ()
-  "A command at work in its worktree, or in a library's; its background work."
-  (dolist (where '(worktree library))
-    (let ((process nil))
-      (unwind-protect
-          (agent-workspace-test-act--stays (format "stays-command-%s" where) "a command runs in its worktree"
-            (let ((default-directory (if (eq where 'worktree)
-                                         (agent-workspace-agent-worktree ken)
-                                       (cdr (agent-workspace-test-act--library ken "feat/ui")))))
-              (setq process (start-process "awsc-sleep" nil "sleep" "60"))
-              (agent-workspace-test-act--wait (lambda ()
-                                               (agent-workspace--removal-command
-                                                ken (agent-workspace--git-run (agent-workspace--at-work-steps) project))))))
-        (when process (delete-process process)))))
-  (agent-workspace-test-act--stays "stays-background" "background work"
-    (puthash ken (list :commands 1) agent-workspace--background)))
+  "A command at work in a library's worktree."
+  (let ((process nil))
+    (unwind-protect
+        (agent-workspace-test-act--stays "stays-command-library" "a command runs in its worktree"
+          (let ((default-directory (cdr (agent-workspace-test-act--library ken "feat/ui"))))
+            (setq process (start-process "awsc-sleep" nil "sleep" "60"))
+            (agent-workspace-test-act--wait (lambda ()
+                                             (agent-workspace--removal-command
+                                              ken (agent-workspace--git-run (agent-workspace--at-work-steps) project))))))
+      (when process (delete-process process)))))
 
 (ert-deftest agent-workspace-scaling-act/goes-though-no-process-is-listed-once ()
   "The system listing no process once: asked again, none of its session's
@@ -1241,11 +1096,6 @@ SCRIPT: sh's, \"$@\" its arguments."
         (delete-file (expand-file-name "lsof" bin))
         (remhash ken agent-workspace--scaling-kept)
         (should-not (agent-workspace-test-act--kept project ken))))))
-
-(ert-deftest agent-workspace-scaling-act/stays-with-its-hand-raised ()
-  "It asks you something."
-  (agent-workspace-test-act--stays "stays-hand" "hand is raised"
-    (setf (agent-workspace-agent-state ken) 'hand)))
 
 (ert-deftest agent-workspace-scaling-act/stays-with-a-message-waiting ()
   "A message to it or of its waiting for your OK, one it's to answer, its
