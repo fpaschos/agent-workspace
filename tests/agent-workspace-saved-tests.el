@@ -949,6 +949,39 @@ the crew starts here, the lock this Emacs's; closed, the lock goes
       (agent-workspace-close project)
       (should-not (file-exists-p lock)))))
 
+;; The names are given, not real processes': a program copied under another
+;; name doesn't run everywhere.
+(ert-deftest agent-workspace-saved/lock-held-by-an-emacs-alone ()
+  "The crew's lock is held by a live process named as an Emacs, neomacs too:
+opening the crew is refused.  A live one of another name, a zombie and a
+dead pid leave it free."
+  (agent-workspace-test-saved "lock-names"
+    (let ((lock (expand-file-name ".agent-shell/agent-workspace/crew.lock" project))
+          (pid (1+ (emacs-pid)))
+          (real (symbol-function 'process-attributes))
+          attributes)
+      (make-directory (file-name-directory lock) t)
+      (write-region (format "%d somewhere\n" pid) nil lock)
+      (cl-letf (((symbol-function 'process-attributes)
+                 (lambda (asked) (if (eql asked pid) attributes (funcall real asked)))))
+        (dolist (name '("neomacs" "Emacs" "emacs" "emacs-31.1"))
+          (ert-info (name :prefix "Name: ")
+            (setq attributes `((comm . ,name) (state . "S")))
+            (should (eql (agent-workspace--crew-lock-holder project) pid))
+            (should (equal (cadr (should-error (agent-workspace-open t) :type 'user-error))
+                           (format "The crew of lock-names runs in another Emacs (pid %d): open it there" pid)))
+            (should-not (agent-workspace--app project))))
+        (dolist (free '(((comm . "Safari") (state . "S")) ((comm . "neomacs") (state . "Z")) nil))
+          (ert-info ((format "%S" free) :prefix "Attributes: ")
+            (setq attributes free)
+            (should-not (agent-workspace--crew-lock-holder project))))
+        ;; Another program has the pid: taken over.
+        (setq attributes '((comm . "Safari") (state . "S")))
+        (agent-workspace-open t)
+        (agent-workspace-create :role "builder" :name "ada")
+        (should (string-prefix-p (format "%d " (emacs-pid))
+                                 (with-temp-buffer (insert-file-contents lock) (buffer-string))))))))
+
 (ert-deftest agent-workspace-saved/read-again ()
   "gR: an agent added to crew.json started, one taken out forgotten, each
 asked first; a colour changed applied."

@@ -403,7 +403,8 @@ were made.")
 ;; A project's crew runs in one Emacs: .agent-shell/agent-workspace/crew.lock
 ;; names it (its pid) while it does. Another Emacs opening the project (its
 ;; app, an agent made) is refused, saying where it runs; a lock whose Emacs
-;; is gone is taken over.
+;; is gone is taken over. An Emacs is known by its process's name: "macs",
+;; as neomacs is one too.
 
 (defun agent-workspace--crew-lock-file (project)
   "PROJECT's crew lock."
@@ -423,7 +424,7 @@ Emacs), or nil: none, this one, or a lock left by an Emacs gone."
               ((and (> pid 0) (/= pid (emacs-pid))))
               (attributes (process-attributes pid)))
     (and (not (member (alist-get 'state attributes) '("Z" "X")))
-         (string-match-p "emacs" (downcase (or (alist-get 'comm attributes) "")))
+         (string-search "macs" (downcase (or (alist-get 'comm attributes) "")))
          pid)))
 
 (defun agent-workspace--crew-lock-check (project)
