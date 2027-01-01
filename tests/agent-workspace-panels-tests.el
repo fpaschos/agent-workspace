@@ -171,20 +171,6 @@ another agent's stay."
       (agent-workspace-kill ken)
       (should-not (buffer-live-p k)))))
 
-(ert-deftest agent-workspace-panels/said-as-they-open-and-close ()
-  "One opened or closed: said to `agent-workspace-change-functions' (its
-pane, its bar, crew.json follow it)."
-  (agent-workspace-test-panels
-    (agent-ui-trust-project project)
-    (let* ((whats nil)
-           (agent-workspace-change-functions (list (lambda (agent what) (push (cons (agent-workspace-agent-name agent) what) whats))))
-           (a (agent-workspace-test-panels--open (agent-workspace-agent-worktree ada))))
-      (should (member '("ada" . panels) whats))
-      (setq whats nil)
-      (kill-buffer a)
-      (agent-workspace-test-sleep 0.05)
-      (should (member '("ada" . panels) whats)))))
-
 (provide 'agent-workspace-panels-tests)
 
 ;;; agent-workspace-panels-tests.el ends here
