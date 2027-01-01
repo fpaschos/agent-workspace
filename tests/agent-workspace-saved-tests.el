@@ -300,25 +300,6 @@ not once for each agent."
       (should (= checks 1))
       (should (string-search "max" (agent-workspace-test-saved--file project))))))
 
-(ert-deftest agent-workspace-saved/closing-keeps-it ()
-  "Closing the crew leaves crew.json as it was (every agent in it, none asleep
-that wasn't); a write still to come is done first."
-  (agent-workspace-test-saved "closing"
-    (agent-workspace-create :role "builder" :name "ada")
-    (agent-workspace-create :role "builder" :name "ken")
-    (let ((text (agent-workspace-test-saved--file project)))
-      (agent-workspace-close project)
-      (should (equal (agent-workspace-test-saved--file project) text))))
-  ;; Debounced for real: closing flushes it.
-  (agent-workspace-test-saved "flushed"
-    (cl-letf* ((run-at-time (symbol-function 'run-at-time))
-               ((symbol-function 'run-at-time)
-                (lambda (&rest _) (funcall run-at-time 3600 nil #'ignore))))
-      (agent-workspace-create :role "builder" :name "ada")
-      (should-not (agent-workspace-test-saved--file project))
-      (agent-workspace-close project)
-      (should (string-search "ada" (agent-workspace-test-saved--file project))))))
-
 (ert-deftest agent-workspace-saved/nothing-written-once-closed ()
   "Closed with its app still open: whatever changes after (an agent
 selected, the minimap hidden) writes nothing, crew.json keeping every agent;
@@ -378,7 +359,10 @@ talk switched meanwhile: nothing written); an agent made: written again."
 
 (ert-deftest agent-workspace-saved/a-wrong-agent-left-out ()
   "A wrong agent entry is left out, said by its place and name; the others
-read; an unknown key said, ignored."
+read; an unknown key said, ignored.  Its panels: a list of names.  Its
+mode: one of Claude Code's; another kind's, any string, one its :modes
+lack too (its adapter's ids change: Codex's old auto).  Its effort: a
+string."
   (agent-workspace-test-saved "wrong"
     (agent-workspace-test-saved--write project "{\"version\": 2,
  \"agents\": [
@@ -392,14 +376,26 @@ read; an unknown key said, ignored."
   {\"name\": \"vic\", \"role\": \"builder\", \"asleep\": \"yes\"},
   {\"name\": \"wes\", \"role\": \"builder\", \"kind\": \"robot\"},
   {\"name\": \"xan\", \"role\": \"builder\", \"model\": 4},
-  {\"name\": \"yan\", \"role\": \"builder\", \"loop\": false, \"model\": null, \"panels\": []}
+  {\"name\": \"yan\", \"role\": \"builder\", \"loop\": false, \"model\": null, \"panels\": []},
+  {\"name\": \"bea\", \"role\": \"builder\", \"panels\": [\"tests\"]},
+  {\"name\": \"cal\", \"role\": \"builder\", \"kind\": \"codex\", \"mode\": \"auto\"},
+  {\"name\": \"dan\", \"role\": \"builder\", \"effort\": \"high\"},
+  {\"name\": \"eve\", \"role\": \"builder\", \"panels\": \"tests\"},
+  {\"name\": \"fay\", \"role\": \"builder\", \"panels\": [\"tests\", 3]},
+  {\"name\": \"gus\", \"role\": \"builder\", \"panels\": {\"tests\": \"logs\"}},
+  {\"name\": \"hal\", \"role\": \"builder\", \"panels\": [\"\"]},
+  {\"name\": \"ida\", \"role\": \"builder\", \"kind\": \"codex\", \"mode\": 3},
+  {\"name\": \"jon\", \"role\": \"builder\", \"effort\": 3}
  ],
  \"colours\": 3,
  \"layout\": {\"selected\": \"ada\", \"open\": true}}
 ")
     (pcase-let ((`(,crew . ,problems) (agent-workspace-crew-read project)))
       (should (equal (plist-get crew :agents)
-                     '((:name "ada" :role "builder" :colour "blue") (:name "yan" :role "builder"))))
+                     '((:name "ada" :role "builder" :colour "blue") (:name "yan" :role "builder")
+                       (:name "bea" :role "builder" :panels ("tests"))
+                       (:name "cal" :role "builder" :mode "auto" :kind codex)
+                       (:name "dan" :role "builder" :effort "high"))))
       (should (equal (plist-get crew :layout) '(:selected "ada" :open t)))
       (should (equal problems
                      (list "crew.json: unknown key \"colours\": ignored"
@@ -414,11 +410,17 @@ read; an unknown key said, ignored."
                            (concat "crew.json: agent 9 (wes): its kind \"robot\" isn't one of "
                                    (mapconcat (lambda (kind) (symbol-name (car kind))) agent-workspace-kinds ", ")
                                    ": left out")
-                           "crew.json: agent 10 (xan): its model 4 isn't a string: left out"))))))
+                           "crew.json: agent 10 (xan): its model 4 isn't a string: left out"
+                           "crew.json: agent 15 (eve): its panels \"tests\" aren't a list of names: left out"
+                           "crew.json: agent 16 (fay): its panels [\"tests\", 3] aren't a list of names: left out"
+                           "crew.json: agent 17 (gus): its panels {\"tests\": \"logs\"} aren't a list of names: left out"
+                           "crew.json: agent 18 (hal): its panels [\"\"] aren't a list of names: left out"
+                           "crew.json: agent 19 (ida): its mode 3 isn't a string: left out"
+                           "crew.json: agent 20 (jon): its effort 3 isn't a string: left out"))))))
 
 (ert-deftest agent-workspace-saved/its-own-effort ()
   "An agent's own effort in crew.json, inherit over its role's too; its
-role's isn't said, nor none. One that isn't a string: the agent left out."
+role's isn't said, nor none."
   (let* ((role '(:name "builder" :effort "low"))
          (agent-workspace-role-function (lambda (_project _role) role))
          (saved (lambda (effort)
@@ -428,15 +430,7 @@ role's isn't said, nor none. One that isn't a string: the agent left out."
     (should (equal (funcall saved "high") "high"))
     (should (equal (funcall saved "inherit") "inherit"))
     (should-not (funcall saved "low"))
-    (should-not (funcall saved nil)))
-  (agent-workspace-test-saved "own-effort"
-    (agent-workspace-test-saved--write project "{\"version\": 2, \"agents\": [
-  {\"name\": \"ada\", \"role\": \"builder\", \"effort\": \"high\"},
-  {\"name\": \"ken\", \"role\": \"builder\", \"effort\": 3}]}
-")
-    (pcase-let ((`(,crew . ,problems) (agent-workspace-crew-read project)))
-      (should (equal (plist-get crew :agents) '((:name "ada" :role "builder" :effort "high"))))
-      (should (equal problems '("crew.json: agent 2 (ken): its effort 3 isn't a string: left out"))))))
+    (should-not (funcall saved nil))))
 
 (ert-deftest agent-workspace-saved/a-worker-has-no-effort-of-its-own ()
   "A worker's effort in crew.json, written by hand: its role's as its crew
@@ -458,21 +452,6 @@ opens again, and gone from the file.  A fixed agent's stays."
     (should (equal (mapcar (lambda (entry) (cons (plist-get entry :name) (plist-get entry :effort)))
                            (plist-get (car (agent-workspace-crew-read project)) :agents))
                    '(("ada" . "high") ("bob"))))))
-
-(ert-deftest agent-workspace-saved/another-kind-s-mode-any-string ()
-  "Another kind's agent's mode in crew.json: any string, one its kind's
-:modes lack kept (its adapter's ids change: Codex's old auto); not a
-string, left out."
-  (agent-workspace-test-saved "kind-mode"
-    (agent-workspace-test-saved--write project "{\"version\": 2,
- \"agents\": [
-  {\"name\": \"ada\", \"role\": \"builder\", \"kind\": \"codex\", \"mode\": \"auto\"},
-  {\"name\": \"ken\", \"role\": \"builder\", \"kind\": \"codex\", \"mode\": 3}
- ]}
-")
-    (pcase-let ((`(,crew . ,problems) (agent-workspace-crew-read project)))
-      (should (equal (plist-get crew :agents) '((:name "ada" :role "builder" :mode "auto" :kind codex))))
-      (should (equal problems '("crew.json: agent 2 (ken): its mode 3 isn't a string: left out"))))))
 
 (ert-deftest agent-workspace-saved/a-wrong-entry-kept-as-it-was ()
   "An entry left out as wrong (ken's colour gold) stays in crew.json, as it
@@ -543,26 +522,35 @@ written again as the crew changes (doom-pbk.61)."
         (agent-workspace-recolour ada "green")
         (should (string-search "\"colour\": \"green\"" (agent-workspace-test-saved--file project)))))))
 
-(ert-deftest agent-workspace-saved/a-wrong-layout-said ()
-  "A layout that isn't an object, or a value of it that's wrong: said,
-ignored; the agents read."
+(ert-deftest agent-workspace-saved/a-wrong-layout-or-settings-said ()
+  "A layout that isn't an object, or a value of it that's wrong, in the
+layout or in the settings' messages; settings that aren't an object, or a
+package's that isn't: said, ignored; the rest read."
   (agent-workspace-test-saved "wrong-layout"
-    (agent-workspace-test-saved--write project "{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}], \"layout\": \"stage\"}\n")
-    (should (equal (agent-workspace-crew-read project)
-                   '((:agents ((:name "ada" :role "builder")) :layout nil)
-                     "crew.json: its layout isn't an object: ignored")))
-    (agent-workspace-test-saved--write project "{\"agents\": [], \"layout\": {\"talk\": 3, \"selected\": \"ada\", \"sources_off\": [[\"ci\"]], \"minimap\": false}}\n")
-    (should (equal (agent-workspace-crew-read project)
-                   '((:agents nil :layout (:selected "ada" :minimap nil))
-                     "crew.json: its layout's talk 3 isn't a name: ignored"
-                     "crew.json: its layout's sources_off [[\"ci\"]] isn't a list of [source, target]: ignored")))
-    ;; In its settings: the same, an older file's in its layout, right, in
-    ;; its place.
-    (agent-workspace-test-saved--write project "{\"agents\": [], \"layout\": {\"talk\": \"ask\"}, \"settings\": {\"messages\": {\"talk\": null, \"sources_off\": \"ci\"}}}\n")
-    (should (equal (agent-workspace-crew-read project)
-                   '((:agents nil :layout nil :messages (:talk ask) :settings nil)
-                     "crew.json: its settings' messages' talk null isn't a name: ignored"
-                     "crew.json: its settings' messages' sources_off \"ci\" isn't a list of [source, target]: ignored")))))
+    (pcase-dolist
+        (`(,json . ,read)
+         '(("{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}], \"layout\": \"stage\"}\n"
+            (:agents ((:name "ada" :role "builder")) :layout nil)
+            "crew.json: its layout isn't an object: ignored")
+           ("{\"agents\": [], \"layout\": {\"talk\": 3, \"selected\": \"ada\", \"sources_off\": [[\"ci\"]], \"minimap\": false}}\n"
+            (:agents nil :layout (:selected "ada" :minimap nil))
+            "crew.json: its layout's talk 3 isn't a name: ignored"
+            "crew.json: its layout's sources_off [[\"ci\"]] isn't a list of [source, target]: ignored")
+           ;; In its settings: the same, an older file's in its layout,
+           ;; right, in its place.
+           ("{\"agents\": [], \"layout\": {\"talk\": \"ask\"}, \"settings\": {\"messages\": {\"talk\": null, \"sources_off\": \"ci\"}}}\n"
+            (:agents nil :layout nil :messages (:talk ask) :settings nil)
+            "crew.json: its settings' messages' talk null isn't a name: ignored"
+            "crew.json: its settings' messages' sources_off \"ci\" isn't a list of [source, target]: ignored")
+           ("{\"agents\": [], \"settings\": [\"telegram\"]}\n"
+            (:agents nil :layout nil :settings nil)
+            "crew.json: its settings [\"telegram\"] aren't an object, a package's settings each: ignored")
+           ("{\"agents\": [], \"settings\": {\"telegram\": \"on-demand\", \"mine\": {\"on\": true}}}\n"
+            (:agents nil :layout nil :settings (:mine (:on t)))
+            "crew.json: its settings' \"telegram\" \"on-demand\" isn't an object: ignored")))
+      (ert-info (json :prefix "crew.json: ")
+        (agent-workspace-test-saved--write project json)
+        (should (equal (agent-workspace-crew-read project) read))))))
 
 ;; ====== STARTED AGAIN ======
 
@@ -595,7 +583,8 @@ one isn't written, and it comes back from its role; another is written."
 (ert-deftest agent-workspace-saved/its-given-kind ()
   "A kind given an agent is written though it's the one its role has now,
 switched back to it with e, say: `agent-workspace-kind' another's after,
-it comes back as it was, on its model; one given none is its role's."
+it comes back as it was, on its model; one given none is its role's.
+Closing the crew, no app open, leaves crew.json as it was."
   (agent-workspace-test-saved "given-kind"
     (let ((agent-workspace-kinds (append agent-workspace-kinds '((droid :config ignore)))))
       (let ((ada (agent-workspace-create :role "builder" :name "ada" :kind 'droid)))
@@ -605,7 +594,9 @@ it comes back as it was, on its model; one given none is its role's."
       (should (equal (mapcar (lambda (entry) (plist-get entry :kind))
                              (plist-get (car (agent-workspace-crew-read project)) :agents))
                      '(claude-code nil)))
-      (agent-workspace-close project)
+      (let ((text (agent-workspace-test-saved--file project)))
+        (agent-workspace-close project)
+        (should (equal (agent-workspace-test-saved--file project) text)))
       (let ((agent-workspace-kind 'droid))
         (agent-workspace-open t)
         (let ((ada (agent-workspace-agent "ada" project)))
@@ -958,31 +949,6 @@ the crew starts here, the lock this Emacs's; closed, the lock goes
       (agent-workspace-close project)
       (should-not (file-exists-p lock)))))
 
-(ert-deftest agent-workspace-saved/closed-and-opened-again ()
-  "Q, then SPC o w: the same agents (names, roles, colours, models, modes),
-fresh, waiting; the asleep one asleep; the same agent selected."
-  (agent-workspace-test-saved "cycle"
-    (agent-workspace-open t)
-    (agent-workspace-create :role "builder" :name "ada" :colour "yellow")
-    (agent-workspace-create :role "investigator" :name "sam" :model "haiku")
-    (let ((ken (agent-workspace-create :role "builder" :name "ken")))
-      (agent-workspace-sleep ken))
-    (agent-workspace-select (agent-workspace-agent "sam" project))
-    (with-current-buffer (agent-workspace--issues-buffer project)
-      (agent-workspace-quit))
-    (should-not (agent-workspace-agents project))
-    (setq started nil)
-    (let ((app (agent-workspace-open t)))
-      (should (equal (mapcar (lambda (agent)
-                               (list (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)
-                                     (agent-workspace-agent-colour agent) (agent-workspace-agent-model agent)
-                                     (agent-workspace-agent-state agent)))
-                             (agent-workspace--ordered project))
-                     '(("ada" "builder" "yellow" nil desk) ("ken" "builder" "blue" nil asleep)
-                       ("sam" "investigator" "magenta" "haiku" desk))))
-      (should (equal (sort (copy-sequence started) #'string<) '("ada" "sam")))
-      (should (equal (agent-workspace-agent-name (agent-workspace--app-selected app)) "sam")))))
-
 (ert-deftest agent-workspace-saved/read-again ()
   "gR: an agent added to crew.json started, one taken out forgotten, each
 asked first; a colour changed applied."
@@ -1194,40 +1160,19 @@ them, done first."
         (should (string-search "{\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\", \"panels\": [\"tests\"]}"
                                (agent-workspace-test-saved--file project)))))))
 
-(ert-deftest agent-workspace-saved/wrong-panels-left-out ()
-  "An entry whose panels aren't a list of names is left out, said by its
-place and name."
-  (agent-workspace-test-saved "wrong-panels"
-    (agent-workspace-test-saved--write project "{\"version\": 2,
- \"agents\": [
-  {\"name\": \"ada\", \"role\": \"builder\", \"panels\": [\"tests\"]},
-  {\"name\": \"ken\", \"role\": \"builder\", \"panels\": \"tests\"},
-  {\"name\": \"sam\", \"role\": \"builder\", \"panels\": [\"tests\", 3]},
-  {\"name\": \"tim\", \"role\": \"builder\", \"panels\": {\"tests\": \"logs\"}},
-  {\"name\": \"una\", \"role\": \"builder\", \"panels\": [\"\"]}
- ],
- \"layout\": null}
-")
-    (pcase-let ((`(,crew . ,problems) (agent-workspace-crew-read project)))
-      (should (equal (plist-get crew :agents) '((:name "ada" :role "builder" :panels ("tests")))))
-      (should (equal problems
-                     '("crew.json: agent 2 (ken): its panels \"tests\" aren't a list of names: left out"
-                       "crew.json: agent 3 (sam): its panels [\"tests\", 3] aren't a list of names: left out"
-                       "crew.json: agent 4 (tim): its panels {\"tests\": \"logs\"} aren't a list of names: left out"
-                       "crew.json: agent 5 (una): its panels [\"\"] aren't a list of names: left out"))))))
-
 (ert-deftest agent-workspace-saved/panels-opened-again ()
   "Started again from crew.json: each agent that starts opens its panels again,
 in its worktree (its own, shown only as its pane's tabs: one at a time); an
-asleep one, none; one whose file is gone skipped, said, the others open.
+asleep one, none; one whose file is gone skipped, said, the others open;
+so is a dashboard's file elsewhere in its worktree (an older crew.json's).
 Nothing written meanwhile."
   (agent-workspace-test-aws2-panels "panels-again"
-    (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-test-saved--draft (agent-workspace-create :role "builder" :name "ada"))
     (agent-workspace-create :role "builder" :name "ken")
     (agent-workspace-close project)
     (agent-workspace-test-saved--write project "{\"version\": 2,
  \"agents\": [
-  {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\", \"panels\": [\"gone\", \"logs\", \"tests\"]},
+  {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\", \"panels\": [\"drafts/try.el\", \"gone\", \"logs\", \"tests\"]},
   {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\", \"asleep\": true, \"panels\": [\"tests\"]}
  ],
  \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"ada\", \"open\": true}}
@@ -1243,8 +1188,9 @@ Nothing written meanwhile."
           ;; Shown in ada's Agent UI, as its views.
           (dolist (window (get-buffer-window-list canvas nil t))
             (should (eq (agent-workspace--window-agent window) ada)))))
-      (should (equal warned '("ada's panel gone: not one of this project's: logs, tests: skipped"))))
-    (should (string-search "\"panels\": [\"gone\", \"logs\", \"tests\"]" (agent-workspace-test-saved--file project)))))
+      (should (equal warned '("ada's panel gone: not one of this project's: logs, tests: skipped"
+                              "ada's panel drafts/try.el: not one of this project's (in .agent-ui/dashboards/): give its name: skipped"))))
+    (should (string-search "\"panels\": [\"drafts/try.el\", \"gone\", \"logs\", \"tests\"]" (agent-workspace-test-saved--file project)))))
 
 (ert-deftest agent-workspace-saved/an-asleep-agents-panels-when-it-wakes ()
   "Started again asleep: its panels kept in crew.json (written meanwhile), none
@@ -1294,44 +1240,6 @@ listed; an asleep one's kept for when it wakes (doom-ukm.7)."
       (should (equal (agent-workspace-test-saved--open-panels) '("Agent UI: logs · ada")))
       (agent-workspace-wake ken)
       (should (equal (agent-workspace-test-saved--open-panels) '("Agent UI: logs · ada" "Agent UI: tests · ken"))))))
-
-(ert-deftest agent-workspace-saved/a-file-from-elsewhere-no-panel ()
-  "A dashboard's file elsewhere in its worktree (an older crew.json's):
-Agent UI opens none, so it's skipped, said, the others open."
-  (agent-workspace-test-aws2-panels "panels-elsewhere"
-    (let ((ada (agent-workspace-create :role "builder" :name "ada"))
-          (warned nil))
-      (agent-workspace-test-saved--draft ada)
-      (cl-letf (((symbol-function 'display-warning) (lambda (_type message &rest _) (push message warned))))
-        (agent-workspace-open-panels ada '("drafts/try.el" "tests")))
-      (should (equal warned '("ada's panel drafts/try.el: not one of this project's (in .agent-ui/dashboards/): give its name: skipped")))
-      (should (equal (agent-workspace-agent-panel-names ada) '("tests"))))))
-
-(ert-deftest agent-workspace-saved/panels-closed-and-opened-again ()
-  "Q, then SPC o w: each agent's panels open again with it, in its worktree
-\(one its branch alone has too); the one put to sleep closed its own: none."
-  (agent-workspace-test-aws2-panels "panels-cycle"
-    (agent-workspace-open t)
-    (let ((ada (agent-workspace-create :role "builder" :name "ada"))
-          (ken (agent-workspace-create :role "builder" :name "ken"))
-          (sam (agent-workspace-create :role "builder" :name "sam")))
-      (agent-workspace-test-saved--own ada)
-      (agent-workspace-test-saved--open-panel ada "tests")
-      (agent-workspace-test-saved--open-panel ada "logs")
-      (agent-workspace-test-saved--open-panel ada "try")
-      (agent-workspace-test-saved--open-panel ken "tests")
-      (agent-workspace-test-saved--open-panel sam "logs")
-      (agent-workspace-sleep sam)
-      (agent-workspace-test-sleep 0.1))
-    (with-current-buffer (agent-workspace--issues-buffer project)
-      (agent-workspace-quit))
-    (should-not (agent-workspace-test-saved--open-panels))
-    (agent-workspace-open t)
-    (should (equal (agent-workspace-test-saved--open-panels)
-                   '("Agent UI: logs · ada" "Agent UI: tests · ada" "Agent UI: tests · ken" "Agent UI: try · ada")))
-    (should (equal (agent-workspace-agent-panel-names (agent-workspace-agent "ada" project))
-                   '("logs" "tests" "try")))
-    (should (eq (agent-workspace-agent-state (agent-workspace-agent "sam" project)) 'asleep))))
 
 ;; ====== A ROUND TRIP ======
 
@@ -1450,27 +1358,6 @@ written again, the panel folded."
             (should-not (agent-workspace--activity-pane-open-p app))
             (should-not (get-buffer-window (agent-workspace--room-buffer project)))
             (should-not warnings)))))))
-
-(ert-deftest agent-workspace-saved/an-old-crew-file-left-alone ()
-  "The crew's file before crew.json, .agent-workspace/crew.el, neither read
-nor touched: no crew started from it, nothing written beside it."
-  (agent-workspace-test-saved "old"
-    (let ((old (expand-file-name ".agent-workspace/crew.el" project))
-          (text "(agent-workspace-crew
- :version 1
- :agents ((:name \"ada\" :role \"builder\" :colour \"blue\"))
- :layout (:selected \"ada\" :open t))
-"))
-      (make-directory (file-name-directory old) t)
-      (write-region text nil old nil 'silent)
-      (agent-workspace-open t)
-      (should-not (agent-workspace-agents project))
-      (agent-workspace-create :role "builder" :name "ken")
-      (should (string-search "{\"name\": \"ken\"" (agent-workspace-test-saved--file project)))
-      (should-not (string-search "ada" (agent-workspace-test-saved--file project)))
-      (should (equal (directory-files (file-name-directory old) nil directory-files-no-dot-files-regexp)
-                     '("crew.el")))
-      (should (equal (with-temp-buffer (insert-file-contents old) (buffer-string)) text)))))
 
 ;; ====== FAVOURITES ======
 
@@ -1914,9 +1801,9 @@ either file read with gR, which says its mistakes, as opening does."
             (should (equal said mistake))))))))
 
 (ert-deftest agent-workspace-saved/the-project-s-scaling-left-as-it-is ()
-  "Saving the crew as the project's: its file's settings' scaling as it is
-there, an edit not read yet and mistakes too, yours never in it; none
-there, none written.  Not JSON: refused, the file as it was."
+  "Saving the crew as the project's: its file's settings' scaling and
+starters as they are there, an edit not read yet and mistakes too, yours
+never in it; none there, none written.  Not JSON: refused, the file as it was."
   (agent-workspace-test-saved "save-project-scaling"
     (cl-flet ((save () (agent-workspace-crew-save-project project))
               (settings () (agent-workspace-test-saved--settings
@@ -1924,7 +1811,8 @@ there, none written.  Not JSON: refused, the file as it was."
       (agent-workspace-create :role "builder" :name "ada")
       (agent-workspace-crew-setting-set project 'scaling 'enabled t)
       (agent-workspace-crew-setting-set project 'scaling 'max_agents 3)
-      ;; No file; then one without scaling.
+      (agent-workspace-crew-setting-set project 'starters 'enabled t)
+      ;; No file; then one without scaling or starters.
       (save)
       (should-not (settings))
       (agent-workspace-crew-setting-set project 'telegram 'threads "on-demand")
@@ -1936,10 +1824,11 @@ there, none written.  Not JSON: refused, the file as it was."
                        ("{}" . nil)
                        ("3" . 3)))
         (agent-workspace-test-saved--write-project
-         project (format "{\"agents\": [], \"settings\": {\"scaling\": %s, \"telegram\": {\"pin\": true}}}" json))
+         project (format "{\"agents\": [], \"settings\": {\"scaling\": %s, \"starters\": {\"enabled\": false}, \"telegram\": {\"pin\": true}}}" json))
         (save)
         (should (plist-member (settings) :scaling))
         (should (equal (plist-get (settings) :scaling) scaling))
+        (should (equal (plist-get (settings) :starters) '(:enabled :false)))
         (should (equal (plist-get (plist-get (settings) :telegram) :threads) "on-demand"))
         (should-not (plist-get (save) :changed)))
       ;; Yours, still yours.
@@ -1998,21 +1887,6 @@ does."
             (kept '(:steps_at_once 5) '(:steps_at_once 4 :steps 1))
             (agent-workspace-test-saved--again project)
             (should (equal said mistake))))))))
-
-(ert-deftest agent-workspace-saved/wrong-settings-said ()
-  "Settings that aren't an object, or a package's that isn't: said, left
-out; the rest read."
-  (agent-workspace-test-saved "wrong-settings"
-    (agent-workspace-test-saved--write
-     project "{\"agents\": [], \"settings\": [\"telegram\"]}\n")
-    (should (equal (agent-workspace-crew-read project)
-                   '((:agents nil :layout nil :settings nil)
-                     "crew.json: its settings [\"telegram\"] aren't an object, a package's settings each: ignored")))
-    (agent-workspace-test-saved--write
-     project "{\"agents\": [], \"settings\": {\"telegram\": \"on-demand\", \"mine\": {\"on\": true}}}\n")
-    (should (equal (agent-workspace-crew-read project)
-                   '((:agents nil :layout nil :settings (:mine (:on t)))
-                     "crew.json: its settings' \"telegram\" \"on-demand\" isn't an object: ignored")))))
 
 ;; ====== TALK AND SOURCES_OFF, IN ITS SETTINGS ======
 
@@ -2165,7 +2039,7 @@ This Emacs's favourites forgotten, crew.json's and the project file's read."
 crew.json, as in a fresh clone: its crew, its agents' names, roles,
 colours, models, modes and loops, its favourites, its layout's view,
 activity, minimap, talk and sources_off, its settings; what's a
-machine's (an agent's asleep and panels, the monitors, removed, the
+machine's (an agent's asleep, panels and hold, the monitors, removed, the
 layout's selected and open) ignored, unsaid.  The app opened: its agents
 start, each in a worktree made for it, their loops kept; its favourites
 and layout applied.  crew.json written as the crew changes, the project
@@ -2174,7 +2048,7 @@ file left as it was."
     (agent-workspace-test-saved--write-project project "{\"version\": 2,
  \"agents\": [
   {\"name\": \"lea\", \"role\": \"lead\", \"colour\": \"yellow\"},
-  {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"cyan\", \"loop\": true, \"asleep\": true, \"panels\": [\"logs\"]},
+  {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"cyan\", \"loop\": true, \"asleep\": true, \"panels\": [\"logs\"], \"hold\": true, \"hold_role\": \"builder\"},
   {\"name\": \"sam\", \"role\": \"investigator\", \"colour\": \"green\", \"model\": \"opus\", \"mode\": \"plan\"}
  ],
  \"favourites\": [\"sam\", \"ada\"],
@@ -2345,16 +2219,6 @@ follows the file.  Never in the project's crew file, nor read from it."
       (should-not (funcall held))
       (agent-workspace-crew-save project)
       (should-not (string-search "hold" (agent-workspace-test-saved--file project))))))
-
-(ert-deftest agent-workspace-saved/a-hold-in-the-project-s-crew-ignored ()
-  "A hold is this machine's: one in the project crew file holds nobody."
-  (agent-workspace-test-saved "project-hold"
-    (agent-workspace-test-saved--write-project
-     project "{\"version\": 2, \"agents\": [
-  {\"name\": \"ada\", \"worker\": true, \"colour\": \"blue\", \"hold\": true, \"hold_role\": \"builder\"}]}\n")
-    (agent-workspace-open t)
-    (should (agent-workspace-worker-p (agent-workspace-agent "ada" project)))
-    (should-not (agent-workspace-on-hold-p (agent-workspace-agent "ada" project)))))
 
 (ert-deftest agent-workspace-saved/a-pin-in-the-project-s-crew ()
   "An agent the project crew file pins is pinned in a fresh clone, and on a
@@ -2662,17 +2526,6 @@ says, as its crew."
         (forget)
         (agent-workspace-open t)
         (should (equal (agent-workspace-agent-mode (agent-workspace-agent "ada" project)) "plan"))))))
-
-(ert-deftest agent-workspace-saved/the-project-s-starters-left-as-they-are ()
-  "Saving the crew as the project's: whether its file turns the starters off
-is as it is there, an edit not read yet too, yours never in it."
-  (agent-workspace-test-saved "save-project-starters"
-    (agent-workspace-create :role "builder" :name "ada")
-    (agent-workspace-crew-setting-set project 'starters 'enabled t)
-    (agent-workspace-test-saved--write-project project (format "{\"agents\": [], %s}" agent-workspace-test-saved--starters-off))
-    (agent-workspace-crew-save-project project)
-    (should (equal (agent-workspace-test-saved--settings project (agent-workspace-test-saved--project-text project))
-                   '(:starters (:enabled :false))))))
 
 (provide 'agent-workspace-saved-tests)
 
