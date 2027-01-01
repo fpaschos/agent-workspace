@@ -226,7 +226,9 @@ Each agent has its own session, permission mode, worktree, colour and name.
 - **Its colour** is one of `agent-workspace-colours`: 21, as many as the names it's given, so a crew of 21 has no
   colour twice. The first 8 are the theme's ANSI colours, the 13 after them the agent workspace's own, each with a
   colour for a dark theme and one for a light one. By default it's its role's, if that's free, else a free one: none of
-  the crew's, including saved agents not running.
+  the crew's, including saved agents not running. One too close to the theme's background to be seen (`black` in many
+  dark themes) is passed over. An agent that has it already, from a saved crew or another theme, keeps it, and is drawn
+  in a colour near it that can be read.
 - **Its name** goes into the issues' history: its `bd` commands run as `ada`.
 
 | Option | Default | What it does |

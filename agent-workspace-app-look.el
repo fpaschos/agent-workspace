@@ -576,17 +576,50 @@ A buffer may have one of its own (solaire-mode's darker one)."
                         (list a b))))
     (/ (+ (apply #'max lights) 0.05) (+ (apply #'min lights) 0.05))))
 
-(defun agent-workspace--readable (colour background)
+(defun agent-workspace--readable (colour background &optional share)
   "COLOUR, or if text in it can't be read on BACKGROUND, the nearest that can.
 Nearer to the text's colour then.  A light theme's colours are made for
 its background, and a tint of them is too near many (doom-one-light's
-teal: 1.9): 4.5 there.  A dark one's stand out more: 3."
+teal: 1.9): 4.5 there.  A dark one's stand out more: 3.
+SHARE: it's read on BACKGROUND with that much of itself in it, its tint."
   (let ((text (agent-ui-color 'default))
         (least (if (color-dark-p (color-name-to-rgb background)) 3 4.5)))
     (or (cl-loop for tenths from 0 to 9
                  for near = (if (= tenths 0) colour (agent-ui-blend colour text (/ tenths 10.0)))
-                 when (>= (agent-workspace--contrast near background) least) return near)
+                 for behind = (if share (agent-ui-blend background near share) background)
+                 when (>= (agent-workspace--contrast near behind) least) return near)
         text)))
+
+(defun agent-workspace--theme-background ()
+  "The theme's background, the default face's.
+A terminal that doesn't say its own: white if it's a light one, else black."
+  (let ((background (face-background 'default nil t)))
+    (if (and (or (null background) (string-prefix-p "unspecified" background))
+             (eq (frame-parameter nil 'background-mode) 'light))
+        "#ffffff"
+      (agent-ui-background))))
+
+(defun agent-workspace--stands-out-p (face)
+  "Non-nil if FACE's colour can be told from the theme's background.
+A contrast of 2, less than text wants (`agent-workspace--readable'): it's
+for a colour lost in the background, as doom-one's black (1) or a light
+theme's white (1.1), not for one that's only pale.  A FACE that isn't one,
+or whose colour Emacs doesn't know, isn't judged."
+  (let ((colour (and (facep face) (agent-ui-color face))))
+    (or (null colour)
+        (not (color-defined-p colour))
+        (>= (agent-workspace--contrast colour (agent-workspace--theme-background)) 2))))
+
+(defun agent-workspace--readable-face (face)
+  "A face in FACE's colour made readable on the theme's background.
+And on an agent's line, tinted with it (`agent-workspace-line').  A named
+one, `agent-workspace-readable-7f848e': callers ask for its foreground."
+  (let* ((colour (agent-workspace--readable (agent-ui-color face) (agent-workspace--theme-background) 0.3))
+         (readable (intern (concat "agent-workspace-readable-" (string-remove-prefix "#" colour)))))
+    (unless (facep readable)
+      (make-face readable)
+      (set-face-foreground readable colour))
+    readable))
 
 (defun agent-workspace--step-badge (name face count)
   "The badge of the step NAME, then COUNT, in FACE's colour: \" open  2\".

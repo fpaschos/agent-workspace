@@ -344,6 +344,100 @@ own.  One for each name, none twice."
   (should (= (length agent-workspace-colours) (length agent-workspace-names) 21))
   (should (equal (seq-uniq agent-workspace-colours) agent-workspace-colours)))
 
+;; The faces' colours for real, not `agent-ui-color' replaced: which are lost
+;; in the background is the theme's to say.
+(defmacro agent-workspace-test-core--with-theme (background text faces &rest body)
+  "BODY with the default face BACKGROUND and TEXT, FACES' foregrounds set.
+FACES: (FACE . COLOUR)...; the other ANSI ones doom-one's, those of our
+own their colour for a dark background.  Put back after.  Colours as they
+are: batch Emacs takes the nearest of 8."
+  (declare (indent 3))
+  `(let* ((faces (append ,faces
+                         '((ansi-color-blue . "#51afef") (ansi-color-magenta . "#c678dd")
+                           (ansi-color-green . "#98be65") (ansi-color-yellow . "#ecbe7b")
+                           (ansi-color-cyan . "#46d9ff") (ansi-color-red . "#ff6c6b")
+                           (ansi-color-white . "#bbc2cf") (ansi-color-black . "#1b2229"))
+                         (mapcar (lambda (colour)
+                                   (let ((face (agent-workspace-colour-face colour)))
+                                     (cons face (plist-get (cdr (assq t (face-default-spec face))) :foreground))))
+                                 (nthcdr 8 agent-workspace-colours))))
+          (faces (seq-uniq faces (lambda (a b) (eq (car a) (car b)))))
+          (before (mapcar (lambda (face) (cons (car face) (face-attribute (car face) :foreground))) faces))
+          (default (list (face-attribute 'default :background) (face-attribute 'default :foreground))))
+     (cl-letf (((symbol-function 'color-name-to-rgb)
+                (lambda (colour &rest _)
+                  (mapcar (lambda (part) (/ part 65535.0)) (color-values-from-color-spec colour))))
+               ((symbol-function 'color-defined-p) (lambda (colour &rest _) (color-values-from-color-spec colour))))
+       (unwind-protect
+           (progn
+             (set-face-attribute 'default nil :background ,background :foreground ,text)
+             (pcase-dolist (`(,face . ,colour) faces) (set-face-attribute face nil :foreground colour))
+             ,@body)
+         (set-face-attribute 'default nil :background (car default) :foreground (cadr default))
+         (pcase-dolist (`(,face . ,colour) before) (set-face-attribute face nil :foreground colour))))))
+
+(defun agent-workspace-test-core--agents-of (colours)
+  "An agent of each of COLOURS."
+  (mapcar (lambda (colour) (agent-workspace-test-core--agent :colour colour)) colours))
+
+(ert-deftest agent-workspace/a-free-colour-that-can-be-seen ()
+  "A colour too close to the theme's background isn't given while another is
+free, a role's neither: a dark theme's black, a light one's white.  All the
+others in use, the one fewest have, not it.  The rest in their order."
+  (let ((free (lambda (used &optional prefer)
+                (agent-workspace-test-core--with-crew "/tmp/project/" (agent-workspace-test-core--agents-of used)
+                  (agent-workspace-free-colour "/tmp/project/" prefer))))
+        (black (remove "black" agent-workspace-colours)))
+    (agent-workspace-test-core--with-theme "#282c34" "#bbc2cf" '((ansi-color-black . "#282c34"))
+      (should (equal (funcall free (seq-take agent-workspace-colours 7)) "orange"))
+      (should (equal (funcall free nil "black") "blue"))
+      (should (equal (funcall free nil "white") "white"))
+      (dotimes (n (length black))
+        (should (equal (funcall free (seq-take black n)) (nth n black))))
+      (should (equal (funcall free black) "blue"))
+      (should (equal (funcall free (cons "blue" black) "black") "magenta"))
+      ;; None can be seen: as if all could.
+      (let ((agent-workspace-colours '("black")))
+        (should (equal (funcall free nil) "black"))))
+    (agent-workspace-test-core--with-theme "#fafafa" "#383a42"
+        '((ansi-color-white . "#f0f0f0") (ansi-color-black . "#383a42") (ansi-color-blue . "#4078f2")
+          (ansi-color-magenta . "#a626a4") (ansi-color-green . "#50a14f") (ansi-color-yellow . "#986801")
+          (ansi-color-cyan . "#0184bc") (ansi-color-red . "#e45649"))
+      (should (equal (funcall free (seq-take agent-workspace-colours 6)) "black"))
+      (should (equal (funcall free nil "white") "blue")))))
+
+(ert-deftest agent-workspace/a-colour-lost-in-the-background-drawn-readable ()
+  "An agent whose colour is the background's is drawn in one that can be
+read: its avatar, its name, its role's icon and its ↻ in the minimap, its
+line, on its tint too.  Its colour stays; the others' faces are their own."
+  (agent-workspace-test-core--with-theme "#282c34" "#bbc2cf" '((ansi-color-black . "#282c34"))
+    (dolist (colour (remove "black" agent-workspace-colours))
+      (should (eq (agent-workspace-agent-face (agent-workspace-test-core--agent :colour colour))
+                  (agent-workspace-colour-face colour))))
+    (let* ((agent (agent-workspace-test-core--agent :name "tim" :colour "black" :state 'desk :loop t
+                                                    :project "/tmp/project/"))
+           (shown (face-foreground (agent-workspace-agent-face agent) nil t))
+           ;; The colours TEXT's characters are drawn in, those of its own.
+           (drawn (lambda (text)
+                    (cl-loop for i below (length text)
+                             for face = (get-text-property i 'face text)
+                             append (cl-loop for part in (if (keywordp (car-safe face)) (list face) (ensure-list face))
+                                             for fg = (and (consp part) (plist-get part :foreground))
+                                             when fg collect fg)))))
+      (should (>= (agent-workspace--contrast shown "#282c34") 3))
+      (should (>= (agent-workspace--contrast shown (agent-ui-blend "#282c34" shown 0.3)) 3))
+      (should (equal (seq-uniq (funcall drawn (agent-workspace-agent-avatar agent))) (list shown)))
+      (should (equal (seq-uniq (funcall drawn (agent-workspace-agent-name-text agent))) (list shown)))
+      ;; The avatar's bar and letter, the role's icon, the ↻.
+      (let ((who (agent-workspace--minimap-who agent)))
+        (should (equal (seq-uniq (funcall drawn who)) (list shown)))
+        (should (member shown (funcall drawn (substring who -2)))))
+      (let ((line (funcall drawn (agent-workspace-line agent 120 t))))
+        (should (member shown line))
+        (should-not (member "#282c34" line)))
+      ;; What crew.json has of it.
+      (should (equal (plist-get (agent-workspace--crew-entry agent) :colour) "black")))))
+
 ;; Not a `cl-letf' of `require': it's a primitive, advised as one.
 (defmacro agent-workspace-test-core--requires (&rest body)
   "The features `require' was called for while BODY ran, the first first."

@@ -78,6 +78,8 @@
 (declare-function agent-workspace--turn-branch "agent-workspace-worktree")
 (declare-function agent-workspace--branch-sync "agent-workspace-worktree")
 (declare-function agent-workspace--start "agent-workspace-session")
+(declare-function agent-workspace--stands-out-p "agent-workspace-app-look")
+(declare-function agent-workspace--readable-face "agent-workspace-app-look")
 (declare-function agent-workspace--start-asked-p "agent-workspace-session")
 (declare-function agent-workspace--once-started-run "agent-workspace-session")
 (declare-function agent-workspace--start-tries-forget "agent-workspace-start")
@@ -500,8 +502,11 @@ foreground): the agent workspace's own (\"orange\":
 
 (defun agent-workspace-agent-face (agent)
   "AGENT's colour as a face (use its foreground).
-See `agent-workspace-colour-face'."
-  (agent-workspace-colour-face (or (agent-workspace-agent-colour agent) "blue")))
+See `agent-workspace-colour-face'.  One too close to the theme's
+background to be seen (black, in many dark themes): a face in the nearest
+colour that can be read there.  The agent's colour stays as it is."
+  (let ((face (agent-workspace-colour-face (or (agent-workspace-agent-colour agent) "blue"))))
+    (if (agent-workspace--stands-out-p face) face (agent-workspace--readable-face face))))
 
 ;; A WORKER
 ;; An agent with no role of its own: it takes the role of each issue it's
@@ -1748,15 +1753,19 @@ crew keeps while it doesn't run (`agent-workspace-crew-members')."
 
 A colour no agent of PROJECT's crew has, running or saved
 \(`agent-workspace-crew-saved'): PREFER (its role's) if it's free, else the
-first of `agent-workspace-colours'; all in use, the one fewest have."
+first of `agent-workspace-colours'; all in use, the one fewest have.
+One too close to the theme's background to be seen (black, in many dark
+themes) is passed over, PREFER too, unless they all are."
   (let* ((project (or project (agent-workspace-project)))
          (used (append (mapcar #'agent-workspace-agent-colour (agent-workspace-agents project))
                        (seq-keep (lambda (entry) (plist-get entry :colour))
-                                 (and project (agent-workspace-crew-saved project))))))
-    (or (and prefer (not (member prefer used)) prefer)
-        (seq-find (lambda (colour) (not (member colour used))) agent-workspace-colours)
+                                 (and project (agent-workspace-crew-saved project)))))
+         (seen (lambda (colour) (agent-workspace--stands-out-p (agent-workspace-colour-face colour))))
+         (colours (or (seq-filter seen agent-workspace-colours) agent-workspace-colours)))
+    (or (and prefer (not (member prefer used)) (funcall seen prefer) prefer)
+        (seq-find (lambda (colour) (not (member colour used))) colours)
         (car (seq-sort-by (lambda (colour) (seq-count (lambda (c) (equal c colour)) used))
-                          #'< agent-workspace-colours)))))
+                          #'< colours)))))
 
 (defvar agent-workspace--issue-known nil
   "What bd just said of the issue being given, while it is, or nil.
