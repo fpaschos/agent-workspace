@@ -215,47 +215,37 @@ a step's puts the issue in its flow, there."
 
 ;; ====== NOT REMINDED ======
 
-(defmacro agent-workspace-test-unfinished--held (bindings &rest body)
-  "Ken's turn over while BINDINGS (`cl-letf's) hold: nothing said.
-Then, without them, he's reminded; BODY before that."
-  (declare (indent 1))
-  `(agent-workspace-test-unfinished agent-workspace-test-flows--data
-     (cl-letf ,bindings
-       (agent-workspace-test-unfinished--turn ken nil t)
-       (agent-workspace-test-wait-for #'ignore 0.5)
-       (should-not agent-workspace-test-unfinished--sent)
-       (should-not (agent-workspace-questions project))
-       ,@body)
-     (agent-workspace-test-unfinished--idle ken)
-     (should (= (length agent-workspace-test-unfinished--sent) 1))))
-
-(ert-deftest agent-workspace-coordinator-unfinished/not-while-a-message-is-queued ()
-  "A prompt queued in its session, or an event in the inbox: not reminded."
-  (agent-workspace-test-unfinished--held (((symbol-function 'agent-workspace--queued-p) (lambda (_) t))))
-  (agent-workspace-test-unfinished--held
-      (((symbol-function 'agent-workspace--inbox-waiting) (lambda (_) '((:id 1 :to "ken" :text "Hello"))))))
-  ;; Another's holds nothing.
+(ert-deftest agent-workspace-coordinator-unfinished/not-while-something-holds-it ()
+  "Its turn over, but something holds it: nothing said.
+A prompt queued in its session, an event for it in the inbox, a command of
+its running, its crew paused, text typed at its prompt, or an issue being
+claimed for it (bd may have it as its own already, before it's started on
+it).  Once nothing does, it's reminded: another's event holds nothing."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
+    (cl-flet ((held (what)
+                (ert-info (what :prefix "Held by: ")
+                  (agent-workspace-test-unfinished--turn ken nil t)
+                  (agent-workspace-test-wait-for #'ignore 0.5)
+                  (should-not agent-workspace-test-unfinished--sent)
+                  (should-not (agent-workspace-questions project)))))
+      (pcase-dolist (`(,function . ,value)
+                     '((agent-workspace--queued-p . t)
+                       (agent-workspace--inbox-waiting . ((:id 1 :to "ken" :text "Hello")))
+                       (agent-workspace--background-p . t)
+                       (agent-workspace-paused-p . t)
+                       (agent-workspace--typed-p . t)))
+        (cl-letf (((symbol-function function) (lambda (&rest _) value)))
+          (held (symbol-name function))))
+      (let ((agent-workspace--dispatch-runs (make-hash-table :test #'eq)))
+        (puthash ken (list :busy t) agent-workspace--dispatch-runs)
+        (held "an issue claimed for it")))
     (cl-letf (((symbol-function 'agent-workspace--inbox-waiting) (lambda (_) '((:id 1 :to "ada" :text "Hello")))))
-      (agent-workspace-test-unfinished--turn ken)
-      (should agent-workspace-test-unfinished--sent))))
+      (agent-workspace-test-unfinished--idle ken)
+      (should (= (length agent-workspace-test-unfinished--sent) 1)))))
 
-(ert-deftest agent-workspace-coordinator-unfinished/not-while-its-background-work-runs ()
-  "A command of its running: not reminded, until it's over."
-  (agent-workspace-test-unfinished--held (((symbol-function 'agent-workspace--background-p) (lambda (_) t)))))
-
-(ert-deftest agent-workspace-coordinator-unfinished/not-while-an-issue-is-claimed-for-it ()
-  "An issue being claimed for it: bd may have it as its own already, before
-it's started on it: not reminded of it."
-  (agent-workspace-test-unfinished--held
-      ((agent-workspace--dispatch-runs (let ((runs (make-hash-table :test #'eq)))
-                                     (puthash ken (list :busy t) runs)
-                                     runs)))))
-
-(ert-deftest agent-workspace-coordinator-unfinished/not-while-its-crew-is-paused ()
-  "Its crew paused: not reminded.  Asleep by then, its turn's end not looked
-at: you're asked once it's back, as its session remembers nothing."
-  (agent-workspace-test-unfinished--held (((symbol-function 'agent-workspace-paused-p) (lambda (_) t))))
+(ert-deftest agent-workspace-coordinator-unfinished/asleep-by-then-asked-once-back ()
+  "Its crew paused, and it's asleep before its turn's end is looked at.
+You're asked once it's back, as its session remembers nothing."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
     (cl-letf (((symbol-function 'agent-workspace-paused-p) (lambda (_) t)))
       (agent-workspace-test-unfinished--turn ken nil t)
@@ -266,10 +256,6 @@ at: you're asked once it's back, as its session remembers nothing."
     (should-not agent-workspace-test-unfinished--sent)
     (should (string-search "its session started again since"
                            (plist-get (agent-workspace-test-unfinished--asked project) :text)))))
-
-(ert-deftest agent-workspace-coordinator-unfinished/not-while-you-type ()
-  "Text typed at its prompt: not reminded."
-  (agent-workspace-test-unfinished--held (((symbol-function 'agent-workspace--typed-p) (lambda (_) t)))))
 
 (ert-deftest agent-workspace-coordinator-unfinished/not-with-its-hand-raised ()
   "A question on its canvas, asked as its turn ends, a question or a
@@ -491,14 +477,6 @@ closed, answered."
                         agent-workspace-test-unfinished--posts))
       (should-error (agent-workspace-question-answer id "Leave it") :type 'user-error))))
 
-(ert-deftest agent-workspace-coordinator-unfinished/given-back ()
-  "Give it back: open and nobody's, at its step."
-  (agent-workspace-test-unfinished agent-workspace-test-flows--data
-    (dotimes (_ 2) (agent-workspace-test-unfinished--turn ken))
-    (should (equal (agent-workspace-test-unfinished--answer project "Give it back") '(nil)))
-    (should (equal (agent-workspace-test-unfinished--now) '("open" nil ("build" "flow:ticket"))))
-    (should-not (agent-workspace-questions project))))
-
 (ert-deftest agent-workspace-coordinator-unfinished/reminded-again ()
   "Remind it: the message again; its next turn ending so, you're asked again."
   (agent-workspace-test-unfinished agent-workspace-test-flows--data
@@ -611,7 +589,7 @@ you gave; none once it closed by itself."
 
 (ert-deftest agent-workspace-coordinator-unfinished/end-to-end ()
   "A stand-in agent that only answers: one reminder in its session, then the
-question, its buttons in the feed; given back, they're gone."
+question; given back, the issue is open and nobody's, the question gone."
   (agent-workspace-test-with-stand-in-bd
     (agent-workspace-test-with-reset
       (let* ((project (file-name-as-directory
@@ -643,7 +621,8 @@ question, its buttons in the feed; given back, they're gone."
                 (should (string-search " finish demo-1 --outcome hand-back" (nth 1 prompts))))
               (should (memq (agent-workspace-agent-state ken) '(desk done)))
               (should (equal (agent-workspace-test-unfinished--answer project "Give it back") '(nil)))
-              (should (equal (agent-workspace-test-unfinished--now) '("open" nil ("build")))))
+              (should (equal (agent-workspace-test-unfinished--now) '("open" nil ("build"))))
+              (should-not (agent-workspace-questions project)))
           (agent-workspace-close-all))))))
 
 (provide 'agent-workspace-coordinator-unfinished-tests)

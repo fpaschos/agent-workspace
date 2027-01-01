@@ -251,28 +251,22 @@ one: each gets the command of the step it's at, and is moved on from there."
   "Issue ID labelled no-batch."
   (agent-workspace-test-steps--bd "sam" "update" id "--add-label" "no-batch"))
 
-(ert-deftest agent-workspace-coordinator-batches/no-batch-first ()
-  "Labelled no-batch and first, an issue runs alone; those behind go together
-after it.  Without the label again, it goes with them."
-  (dolist (labelled '(t nil))
-    (agent-workspace-test-batches
-      (agent-workspace-test-steps--at-each "publish" "publish" "publish")
-      (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "lib") '("demo-3" "lib"))
-      (agent-workspace-test-batches--alone "demo-1")
-      (unless labelled (agent-workspace-test-steps--bd "sam" "update" "demo-1" "--remove-label" "no-batch"))
-      (agent-workspace-test-steps--look project)
-      (should (equal (agent-workspace-test-batches--ran) (if labelled '("demo-1" "demo-2 demo-3") '("demo-1 demo-2 demo-3"))))
-      (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2" "demo-3") "closed closed closed")))))
-
-(ert-deftest agent-workspace-coordinator-batches/no-batch-behind ()
-  "Labelled no-batch behind one that starts, an issue doesn't join: it runs
-alone at its turn, before those behind it."
-  (agent-workspace-test-batches
-    (agent-workspace-test-steps--at-each "publish" "publish" "publish" "publish")
-    (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "lib") '("demo-3" "lib") '("demo-4" "lib"))
-    (agent-workspace-test-batches--alone "demo-2")
-    (agent-workspace-test-steps--look project)
-    (should (equal (agent-workspace-test-batches--ran) '("demo-1" "demo-2" "demo-3 demo-4")))))
+(ert-deftest agent-workspace-coordinator-batches/no-batch-alone ()
+  "Labelled no-batch, an issue runs alone at its turn.
+First, then those behind it together; or behind one that starts, which it
+doesn't join, before those behind it."
+  (pcase-dolist (`(,id . ,ran) '(("demo-1" "demo-1" "demo-2 demo-3 demo-4")
+                                 ("demo-2" "demo-1" "demo-2" "demo-3 demo-4")))
+    (ert-info (id :prefix "Labelled: ")
+      (agent-workspace-test-batches
+        (agent-workspace-test-steps--at-each "publish" "publish" "publish" "publish")
+        (agent-workspace-test-steps--changed repositories
+                                             '("demo-1" "lib") '("demo-2" "lib") '("demo-3" "lib") '("demo-4" "lib"))
+        (agent-workspace-test-batches--alone id)
+        (agent-workspace-test-steps--look project)
+        (should (equal (agent-workspace-test-batches--ran) ran))
+        (should (equal (agent-workspace-test-batches--states "demo-1" "demo-2" "demo-3" "demo-4")
+                       "closed closed closed closed"))))))
 
 (ert-deftest agent-workspace-coordinator-batches/no-batch-since-it-was-queued ()
   "Labelled no-batch while it waits, or as its batch is claimed, an issue runs
@@ -475,7 +469,8 @@ those that passed."
     (should-not (agent-workspace-test-batches--failed))))
 
 (ert-deftest agent-workspace-coordinator-batches/not-trusted-asks-once ()
-  "A flow's file not trusted yet: asked once for all, then run for all."
+  "A flow's file not trusted yet: nothing runs before your yes.
+Asked once for all, told the file and its command; then run once for all."
   (agent-workspace-test-batches
     (let ((agent-ui-trust-file (agent-workspace-test-tmp-file "batches-trust.eld"))
           (agent-workspace-test-steps--trusted nil))
@@ -484,8 +479,9 @@ those that passed."
       (agent-workspace-test-steps--changed repositories '("demo-1" "lib") '("demo-2" "lib"))
       (agent-workspace-test-steps--look project)
       (should-not (agent-workspace-test-batches--ran))
-      (should (string-prefix-p "demo-1 (Publish) and demo-2 (Publish), at publish: it runs a command that you haven't let run yet"
-                               (plist-get (agent-workspace-test-steps--question project) :text)))
+      (should (equal (plist-get (agent-workspace-test-steps--question project) :text)
+                     "demo-1 (Publish) and demo-2 (Publish), at publish: it runs a command that you haven't let run yet, \
+from .agent-workspace/flows/ship.yml:\n\nscripts/publish.sh\n\nRun it?"))
       (should-not (agent-workspace-test-steps--answer project "Run it"))
       (should (agent-workspace-test-steps--wait
                (lambda () (equal (agent-workspace-test-batches--states "demo-1" "demo-2") "closed closed"))))

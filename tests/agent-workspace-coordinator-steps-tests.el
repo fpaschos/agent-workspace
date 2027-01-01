@@ -65,26 +65,6 @@ it only waits to be merged."
       (should (equal (seq-take (agent-workspace-test-steps--list project) 5)
                      '("▾ IN PROGRESS (1)" "  > automatic 1" "  ▌☻ t demo-1 Lexer" "" "▾ READY (0)"))))))
 
-(ert-deftest agent-workspace-coordinator-steps/one-after-the-other ()
-  "Two approved: the second is claimed once the first is over, P0 first."
-  (agent-workspace-test-steps
-    (let ((first (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n"))
-          (second (agent-workspace-test-steps--approved "Parser" "parser.el" "one\n")))
-      (setq agent-workspace-test-steps--results '(hold))
-      (agent-workspace--steps-soon project)
-      (should (agent-workspace-test-steps--wait (lambda () agent-workspace-test-steps--held)))
-      ;; Looked again meanwhile: nothing more.
-      (agent-workspace--steps-soon project)
-      (agent-workspace-test-sleep 0.3)
-      (should (equal (car (agent-workspace-test-steps--now first)) "in_progress"))
-      (should (equal (car (agent-workspace-test-steps--now second)) "open"))
-      (should (= (length agent-workspace-test-steps--merges) 1))
-      (funcall (car agent-workspace-test-steps--held) '(:branch "task/demo-1-lexer" :into "main" :result nothing))
-      (agent-workspace-test-steps--rest project)
-      (should (equal (mapcar #'car agent-workspace-test-steps--merges) '("task/demo-2-parser" "task/demo-1-lexer")))
-      (should (equal (list (car (agent-workspace-test-steps--now first)) (car (agent-workspace-test-steps--now second)))
-                     '("closed" "closed"))))))
-
 (ert-deftest agent-workspace-coordinator-steps/no-branch-passes ()
   "An issue with no branch, and one whose branch adds nothing: closed."
   (agent-workspace-test-steps
@@ -204,19 +184,22 @@ the branch, and mend them there."))
       (should-not (agent-workspace-questions project)))))
 
 (ert-deftest agent-workspace-coordinator-steps/a-failing-suite-returns-it ()
-  "A suite failing: its status, its output's end, plain, and its log's path."
+  "A suite failing: its status, its output's end, plain, and its log's path.
+Whatever its status: it ran here, with no machine to fail."
   (agent-workspace-test-steps
     (let ((id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")))
+      ;; 125 is a machine's failure only when it runs on one.
       (setq agent-workspace-test-steps--results
-            (list (list :result 'suite-failed :status 2 :log "/tmp/demo-1.log"
+            (list (list :result 'suite-failed :status 125 :log "/tmp/demo-1.log"
                         :output (concat (mapconcat (lambda (n) (format "line %d" n)) (number-sequence 1 50) "\n")
                                         "\n\e[31mFAILED\e[0m lexer\r\n"))))
       (agent-workspace-test-steps--look project)
       (should (equal (agent-workspace-test-steps--now id) '("open" nil ("build" "flow:ship"))))
       (let ((notes (agent-workspace-test-steps--get id 'notes)))
-        (should (string-prefix-p "task/demo-1-lexer merged with main doesn't pass make test: exit status 2. Nothing was merged.\n\
+        (should (string-prefix-p "task/demo-1-lexer merged with main doesn't pass make test: exit status 125. Nothing was merged.\n\
 Log: /tmp/demo-1.log\nThe end of its output:\n\nline 22\n" notes))
-        (should (string-suffix-p "line 50\nFAILED lexer" notes))))
+        (should (string-suffix-p "line 50\nFAILED lexer" notes)))
+      (should-not (plist-member (cdar agent-workspace-test-steps--merges) :grace)))
     (should (equal (car (agent-workspace--steps-suite-told "b" "main" "make test" '(:status timeout :output "")))
                    "b merged with main doesn't pass make test: stopped, it took too long"))))
 
@@ -675,7 +658,8 @@ too, and runs again as the crew starts."
     (agent-workspace--beads-unwatch project)))
 
 (ert-deftest agent-workspace-coordinator-steps/a-merge-then-a-command ()
-  "A merge and a command of two issues: one after the other."
+  "A merge and a command of two issues: one after the other.
+Looked at again while the first goes, nothing more starts."
   (agent-workspace-test-steps
     (setq flows (agent-workspace-test-steps--runs project file agent-workspace-test-steps--tells
                                                   '(("merge" :name "merge" :needs ("publish") :kind merge
@@ -694,23 +678,6 @@ too, and runs again as the crew starts."
     (should (= (length (agent-workspace-test-steps--lines "ran")) 1))
     ;; And on from its command to its own merge.
     (should (equal (agent-workspace-test-steps--now "demo-2") '("closed" "coordinator" ("flow:ship" "step:merge"))))))
-
-(ert-deftest agent-workspace-coordinator-steps/an-untrusted-command ()
-  "A project you don't trust: its command doesn't run before your yes."
-  (agent-workspace-test-steps
-    (let ((agent-ui-trust-file (agent-workspace-test-tmp-file "steps-trust-run.eld"))
-          (agent-workspace-test-steps--trusted nil))
-      (when (file-exists-p agent-ui-trust-file) (delete-file agent-ui-trust-file))
-      (setq flows (agent-workspace-test-steps--runs project file agent-workspace-test-steps--tells))
-      (agent-workspace-test-steps--publish "Lexer")
-      (agent-workspace-test-steps--look project)
-      (should-not (file-exists-p "ran"))
-      (should (string-search "it runs a command that you haven't let run yet, from .agent-workspace/flows/ship.yml:\n\n\
-scripts/publish.sh\n\nRun it?" (plist-get (agent-workspace-test-steps--question project) :text)))
-      (should-not (agent-workspace-test-steps--answer project "Run it"))
-      (should (agent-workspace-test-steps--wait (lambda () (equal (car (agent-workspace-test-steps--now "demo-1")) "closed"))))
-      (agent-workspace-test-steps--rest project)
-      (should (= (length (agent-workspace-test-steps--lines "ran")) 1)))))
 
 ;; ====== TOO LONG, OR STOPPED ======
 
@@ -1472,15 +1439,6 @@ Nothing was merged.\nLog: /log\nThe end of its output:\n\nbuildbox can't be reac
       (agent-workspace-test-steps--rebuilt id)
       (agent-workspace-test-steps--look project)
       (should (equal (car (agent-workspace-test-steps--now id)) "closed")))))
-
-(ert-deftest agent-workspace-coordinator-steps/statuses-of-a-suite-here ()
-  "A suite that runs here and ends with 124 or 125 failed: returned."
-  (agent-workspace-test-steps
-    (let ((id (agent-workspace-test-steps--approved "Lexer" "lexer.el" "two\n")))
-      (setq agent-workspace-test-steps--results '((:result suite-failed :status 125 :output "")))
-      (agent-workspace-test-steps--look project)
-      (should (equal (agent-workspace-test-steps--now id) '("open" nil ("build" "flow:ship"))))
-      (should-not (plist-member (cdar agent-workspace-test-steps--merges) :grace)))))
 
 (ert-deftest agent-workspace-coordinator-steps/no-machine-here ()
   "Nothing here runs a command on another machine, or it can't: you're asked,
