@@ -102,9 +102,10 @@ MODE\" for each mode set."
 ;; ====== TESTS ======
 
 (ert-deftest agent-workspace-inbox/delivered-when-free-as-data-in-its-own-mode ()
-  "An event for ada while she works: queued (✉1, the room says so), then
+  "An event for ada while she works: queued (✉1, kept in its file), then
 delivered once she's free, framed as data, her turn in her own mode (by
-default: nothing switched, no plan prompt); the queue empty, its file gone."
+default: nothing switched, no plan prompt); the queue empty, no ✉ left, its
+file gone."
   (should-not agent-workspace-event-mode)
   (agent-workspace-test-inbox "own-mode" (("ada" "builder"))
     (agent-workspace-send ada "hold on" :submit t)
@@ -112,6 +113,7 @@ default: nothing switched, no plan prompt); the queue empty, its file gone."
     (let ((events (agent-workspace-inbox-add project "ada" "the build broke on main" :from "ci")))
       (should (equal (plist-get (car events) :state) "queued")))
     (should (equal (agent-workspace-inbox-badge ada) "✉1"))
+    (should (file-exists-p (agent-workspace--inbox-path project)))
     (agent-workspace-interrupt ada)
     (should (agent-workspace-test-wait-for (lambda () (member (agent-workspace-test-inbox--event-text "ci" "the build broke on main")
                                                (agent-workspace-test-inbox--said "ada")))
@@ -123,33 +125,8 @@ default: nothing switched, no plan prompt); the queue empty, its file gone."
                    (list "hold on" (agent-workspace-test-inbox--event-text "ci" "the build broke on main"))))
     (should-not (gethash ada agent-workspace--event-turns))
     (should-not (agent-workspace-inbox project))
+    (should-not (agent-workspace-inbox-badge ada))
     (should-not (file-exists-p (agent-workspace--inbox-path project)))))
-
-(ert-deftest agent-workspace-inbox/delivered-when-free-as-data-in-plan-mode ()
-  "With `agent-workspace-event-mode' \"plan\" (as before doom-pbk.137): an
-event for ada while she works, queued (✉1, the room says so), then delivered
-once she's free, framed as data, her turn in plan mode, her own mode (auto:
-her role has none) back after; the queue empty, its file gone."
-  (let ((agent-workspace-event-mode "plan"))
-    (agent-workspace-test-inbox "delivered" (("ada" "builder"))
-      (agent-workspace-send ada "hold on" :submit t)
-      (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state ada) 'working)) 10))
-      (let ((events (agent-workspace-inbox-add project "ada" "the build broke on main" :from "ci")))
-        (should (equal (plist-get (car events) :state) "queued")))
-      (should (equal (agent-workspace-inbox-badge ada) "✉1"))
-      (should (file-exists-p (agent-workspace--inbox-path project)))
-      (agent-workspace-interrupt ada)
-      (should (agent-workspace-test-wait-for (lambda () (member (agent-workspace-test-inbox--event-text "ci" "the build broke on main")
-                                                 (agent-workspace-test-inbox--said "ada")))
-                              20))
-      (agent-workspace-test-inbox--free ada)
-      (should (agent-workspace-test-wait-for (lambda () (equal (last (agent-workspace-test-inbox--said "ada") 3)
-                                                (list "mode plan" (agent-workspace-test-inbox--event-text "ci" "the build broke on main")
-                                                      "mode auto")))
-                              10))
-      (should-not (agent-workspace-inbox project))
-      (should-not (agent-workspace-inbox-badge ada))
-      (should-not (file-exists-p (agent-workspace--inbox-path project))))))
 
 (ert-deftest agent-workspace-inbox/its-session-s-own-mode-back ()
   "An event's turn in another mode: the mode its session was in put back
@@ -213,13 +190,15 @@ after a restart); delivered once she's woken and at the desk."
 
 (ert-deftest agent-workspace-inbox/send-now-drop-and-pause ()
   "In the room: a queued event's [Send now] and [Drop]; Send now gives it at
-once (after her turn), in her own mode; Drop drops it, said. P pauses them:
-queued, not delivered, until P again."
+once (after her turn), in her own mode whatever `agent-workspace-event-mode'
+says; Drop drops it, said. P pauses them: queued, not delivered, until P
+again."
   (agent-workspace-test-inbox "buttons" (("ada" "builder"))
     (agent-workspace-open t)
     (agent-workspace-send ada "slow down" :submit t)
     (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state ada) 'working)) 10))
-    (let* ((one (plist-get (car (agent-workspace-inbox-add project "ada" "one" :from "ci")) :id))
+    (let* ((agent-workspace-event-mode "plan")
+           (one (plist-get (car (agent-workspace-inbox-add project "ada" "one" :from "ci")) :id))
            (two (plist-get (car (agent-workspace-inbox-add project "ada" "two" :from "ci")) :id))
            (feed (with-current-buffer (agent-workspace--room-buffer project) (buffer-string))))
       (should (string-search "✉ → ada one" feed))
@@ -642,44 +621,48 @@ out of them, delivered."
         (should (agent-workspace-test-wait-for (lambda () (member (agent-workspace-test-inbox--event-text "ci" "late") (agent-workspace-test-inbox--said "ada"))) 20))))))
 
 (ert-deftest agent-workspace-inbox/its-view ()
-  "E: the queued events in the room's place; M-down / M-up move one (its
-order of delivery), d drops it, o turns its source off for its agent (its
-other events for her dropped), q gives the room back."
-  (agent-workspace-test-inbox "view" (("ada" "builder") ("ken" "builder"))
-    (agent-workspace-open t)
-    (agent-workspace-sleep ada)
-    (agent-workspace-sleep ken)
-    (dolist (event '(("ada" "one" "ci") ("ada" "two" "cron") ("ada" "three" "ci") ("ken" "four" "ci")))
-      (agent-workspace-inbox-add project (nth 0 event) (nth 1 event) :from (nth 2 event)))
-    (with-current-buffer (agent-workspace--issues-buffer project)
-      (agent-workspace-inbox-view))
-    (set-buffer (window-buffer (selected-window)))
-    (should (eq (current-buffer) (agent-workspace--inbox-view-buffer project)))
-    (let ((texts (lambda () (mapcar (lambda (event) (plist-get event :text)) (agent-workspace-inbox project)))))
-      (should (string-search "three" (buffer-string)))
-      ;; Its header, its own; the columns' names its first line (doom-pbk.85).
-      (should (equal header-line-format '(:eval (agent-workspace--inbox-view-header))))
-      (should (string-match-p "\\` INBOX  4 waiting" (substring-no-properties (agent-workspace--inbox-view-header))))
-      ;; Opened on its first event.
-      (should (equal (aref (tabulated-list-get-entry (window-point (get-buffer-window))) 3) "one"))
-      (goto-char (point-min))
-      (should (string-match-p "To +From +Since +Event" (buffer-substring-no-properties (point) (line-end-position))))
-      (agent-workspace--inbox-view-first)
-      (agent-workspace-inbox-view-down)
-      (should (equal (funcall texts) '("two" "one" "three" "four")))
-      (should (equal (aref (tabulated-list-get-entry) 3) "one"))
-      (agent-workspace-inbox-view-up)
-      (should (equal (funcall texts) '("one" "two" "three" "four")))
-      (forward-line 1)
-      (agent-workspace-inbox-view-drop)
-      (should (equal (funcall texts) '("one" "three" "four")))
-      (agent-workspace--inbox-view-first)
-      (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) "ada")))
-        (agent-workspace-inbox-view-source-off))
-      (should (equal (funcall texts) '("four")))
-      (should (string-search "off: ci for ada" (agent-workspace--inbox-view-header))))
-    (agent-workspace-inbox-view-quit)
-    (should (get-buffer-window (agent-workspace--room-buffer project)))))
+  "E: the queued events in the room's feed's place, the Activity panel opened;
+M-down / M-up move one (its order of delivery), d drops it, o turns its source
+off for its agent (its other events for her dropped), q gives the room back."
+  (let ((agent-workspace--activity-pane-shown t)
+        (agent-workspace--activity-pane-opened (make-hash-table :test #'eq :weakness 'key)))
+    (agent-workspace-test-inbox "view" (("ada" "builder") ("ken" "builder"))
+      (agent-workspace-open t)
+      (agent-workspace-sleep ada)
+      (agent-workspace-sleep ken)
+      (dolist (event '(("ada" "one" "ci") ("ada" "two" "cron") ("ada" "three" "ci") ("ken" "four" "ci")))
+        (agent-workspace-inbox-add project (nth 0 event) (nth 1 event) :from (nth 2 event)))
+      (with-current-buffer (agent-workspace--issues-buffer project)
+        (agent-workspace-inbox-view))
+      (set-buffer (window-buffer (selected-window)))
+      (should (eq (current-buffer) (agent-workspace--inbox-view-buffer project)))
+      (should (agent-workspace--activity-pane-open-p (agent-workspace--app project)))
+      (should-not (get-buffer-window (agent-workspace--room-buffer project)))
+      (let ((texts (lambda () (mapcar (lambda (event) (plist-get event :text)) (agent-workspace-inbox project)))))
+        (should (string-search "three" (buffer-string)))
+        ;; Its header, its own; the columns' names its first line (doom-pbk.85).
+        (should (equal header-line-format '(:eval (agent-workspace--inbox-view-header))))
+        (should (string-match-p "\\` INBOX  4 waiting" (substring-no-properties (agent-workspace--inbox-view-header))))
+        ;; Opened on its first event.
+        (should (equal (aref (tabulated-list-get-entry (window-point (get-buffer-window))) 3) "one"))
+        (goto-char (point-min))
+        (should (string-match-p "To +From +Since +Event" (buffer-substring-no-properties (point) (line-end-position))))
+        (agent-workspace--inbox-view-first)
+        (agent-workspace-inbox-view-down)
+        (should (equal (funcall texts) '("two" "one" "three" "four")))
+        (should (equal (aref (tabulated-list-get-entry) 3) "one"))
+        (agent-workspace-inbox-view-up)
+        (should (equal (funcall texts) '("one" "two" "three" "four")))
+        (forward-line 1)
+        (agent-workspace-inbox-view-drop)
+        (should (equal (funcall texts) '("one" "three" "four")))
+        (agent-workspace--inbox-view-first)
+        (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) "ada")))
+          (agent-workspace-inbox-view-source-off))
+        (should (equal (funcall texts) '("four")))
+        (should (string-search "off: ci for ada" (agent-workspace--inbox-view-header))))
+      (agent-workspace-inbox-view-quit)
+      (should (eq (window-buffer) (agent-workspace--room-buffer project))))))
 
 (ert-deftest agent-workspace-inbox/napping-is-free ()
   "An agent napping (its loop found nothing) takes an event as one at the

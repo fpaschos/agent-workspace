@@ -838,14 +838,12 @@ header line."
 
 (ert-deftest agent-workspace-room/ret-on-a-line ()
   "RET on an issue's line reads the issue (its id kept with it, or one of
-the crew's issues its text names); on an answer, its agent's pane opens,
-the stage again if the panel was full size."
+the crew's issues its text names)."
   (agent-workspace-test-room "ret"
     (agent-workspace-test-room--crew-said project)
     (agent-workspace-room-post project :kind 'issue :agent "ken" :text "took p-7.2: Fix it")
     (agent-workspace-test-room--open project)
-    (let ((read nil)
-          (app (agent-workspace--app project)))
+    (let ((read nil))
       (cl-letf (((symbol-function 'agent-workspace--reader-show)
                  (lambda (_project id &rest _) (setq read id)))
                 ((symbol-function 'agent-workspace-issues-data)
@@ -858,13 +856,7 @@ the stage again if the panel was full size."
             (ret "claimed p-1")
             (should (equal read "p-1"))
             (ret "took p-7.2")
-            (should (equal read "p-7.2"))
-            ;; An answer: its agent's pane, the panel folded.
-            (setf (agent-workspace--app-view app) 'activity)
-            (ret "Fixed the lexer")
-            (should (eq (agent-workspace--app-view app) 'stage))
-            (should (eq (agent-workspace--app-open app) (agent-workspace-agent "ken" project)))
-            (should-not (agent-workspace--activity-pane-open-p app))))))))
+            (should (equal read "p-7.2"))))))))
 
 ;; ====== WHERE IT STAYS ======
 
@@ -1159,16 +1151,6 @@ message as the error (doom-pbk.53)."
                        "Nobody awake to send it to")))
       (should-not sent))))
 
-(ert-deftest agent-workspace-room/typing-a-name-selects-it ()
-  "\"#ada \" typed in the compose line selects ada (its pane opens)."
-  (agent-workspace-test-room "typing"
-    (agent-workspace-create :role "builder" :name "ada")
-    (agent-workspace-create :role "builder" :name "ken")
-    (with-current-buffer (agent-workspace--compose-buffer project)
-      (insert "#ada ")
-      (agent-workspace--compose-typed)
-      (should (equal (agent-workspace-agent-name (agent-workspace--app-selected (agent-workspace--app project))) "ada")))))
-
 (ert-deftest agent-workspace-room/completion ()
   "# at the start of a message: the agents (their role and state), their
 roles, all, whatever follows it (none or more); a # further on is text."
@@ -1320,19 +1302,6 @@ never under 1 (doom-pbk.114)."
         (should (= (window-body-height window) 1)))
       (should (= (+ (window-total-height feed) (window-total-height window)) room)))))
 
-(ert-deftest agent-workspace-room/compose-lines-1-to-5 ()
-  "The compose line's lines: 1 for an empty text, as many as its text's up
-to 5 (doom-pbk.114)."
-  (should (= agent-workspace-compose-lines 1))
-  (should (= agent-workspace-compose-max-lines 5))
-  (agent-workspace-test-room "one-to-five"
-    (agent-workspace-create :role "builder" :name "ada")
-    (agent-workspace-test-room--open project)
-    (let ((window (agent-workspace-test-room--compose-window project)))
-      (pcase-dolist (`(,text . ,lines) '((0 . 1) (1 . 1) (3 . 3) (5 . 5) (8 . 5)))
-        (cl-letf (((symbol-function 'agent-workspace--compose-text-lines) (lambda (_) text)))
-          (should (= (agent-workspace--compose-lines window) lines)))))))
-
 (ert-deftest agent-workspace-room/compose-back-to-1 ()
   "A message sent, the compose line is a line again; M-p / M-n bring one
 back, the line sized to it."
@@ -1429,33 +1398,6 @@ the app opens again, the file trimmed to the last ones kept."
         (should-not (string-search "note 1" (agent-workspace-test-room--feed project)))
         (should (= (length (split-string (with-temp-buffer (insert-file-contents file) (buffer-string)) "\n" t)) 3))))))
 
-;; ====== A REAL TURN ======
-
-(ert-deftest agent-workspace-room/a-turn-in-the-feed ()
-  "A stand-in agent's turn: its answer's first lines in the feed."
-  (agent-workspace-test-with-reset
-    (let* ((project (agent-workspace-test-room--project "turn"))
-           (default-directory project))
-      (agent-workspace-test-frame-size 220 40)
-      (cl-letf (((symbol-function 'agent-workspace--issues-refresh) #'ignore))
-        (unwind-protect
-            (let ((ada (agent-workspace-create :role "builder" :name "ada" :kind 'mock)))
-              (agent-workspace-open t)
-              (let ((end (+ (float-time) 20)))
-                (while (and (not (eq (agent-workspace-agent-state ada) 'desk)) (< (float-time) end))
-                  (accept-process-output nil 0.05)))
-              (with-current-buffer (agent-workspace--compose-buffer project)
-                (insert "#ada hello there")
-                (agent-workspace-compose-send))
-              (let ((end (+ (float-time) 20)))
-                (while (and (not (string-search "↳ ok: hello there" (agent-workspace-test-room--feed project)))
-                            (< (float-time) end))
-                  (accept-process-output nil 0.05)))
-              (should (string-search "→ ada hello there" (agent-workspace-test-room--feed project)))
-              (should (string-search "↳ ok: hello there" (agent-workspace-test-room--feed project))))
-          (when (agent-workspace--app project) (agent-workspace--close-app project))
-          (agent-workspace-close-all))))))
-
 ;; ====== WHAT YOU SEND IN A SESSION ======
 
 (defmacro agent-workspace-test-room--real (name &rest body)
@@ -1543,11 +1485,12 @@ again."
 (require 'agent-shell-prompt-queue)
 
 (ert-deftest agent-workspace-room/what-the-app-sends-isn-t-yours ()
-  "A message sent from the compose line: in the feed once, not again as
-it's submitted, nor when it was queued (said so) and sent after the turn.
-A prompt the app sends (an issue given, a loop's next one, an event, a hand
-answered from the room: `agent-workspace-send'): not said as yours. One you
-type while the agent works: said as it's sent, after its turn."
+  "A message sent from the compose line: in the feed once, the agent's answer
+after its turn; not again as it's submitted, nor when it was queued (said so)
+and sent after the turn. A prompt the app sends (an issue given, a loop's next
+one, an event, a hand answered from the room: `agent-workspace-send'): not
+said as yours. One you type while the agent works: said as it's sent, after
+its turn."
   (agent-workspace-test-room--real "app"
     (with-current-buffer (agent-workspace--compose-buffer project)
       (insert "#ada hello there")

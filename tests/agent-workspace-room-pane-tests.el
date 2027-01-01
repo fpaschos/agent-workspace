@@ -8,9 +8,10 @@
 ;; has agents, opened in place (RET, TAB, a click), the room's feed and
 ;; compose line its pane, folded as an agent is selected, its feed killed;
 ;; full size (V) and back; # writing there, the agent selected without the
-;; panel folding, full size in a frame too low for it; E's events in its
-;; feed's place; the keys acting on an agent saying it isn't one, j/k
-;; reaching it, M-] and M-[ skipping it; R and 2 gone.
+;; panel folding, full size in a frame too low for it; E bound in its
+;; feed (the events in its place: the inbox's tests); a key acting on an
+;; agent saying it isn't one (all of them: the pulse's tests), j/k
+;; reaching it.
 
 ;;; Code:
 
@@ -188,7 +189,8 @@ than fit, it stays in view.  No agents, no bar; off, none."
 feed with its compose line under it, the bars above, its line the feed's
 header line, the cursor in the feed; TAB there (not on a thread) folds
 it.  An agent selected, it folds.  j on the last agent's bar reaches it,
-j on it the first agent, k on the first agent it; M-] and M-[ skip it."
+j on it the first agent, k on the first agent it.  E in its feed has the
+events waiting; on its bar, i, which acts on an agent, says it isn't one."
   (agent-workspace-test-activity-pane "open"
     (pcase-let ((`(,ada ,ken) (agent-workspace-test-activity-pane--crew '("ada" "builder") '("ken" "builder"))))
       (let* ((app (agent-workspace-open t))
@@ -203,11 +205,18 @@ j on it the first agent, k on the first agent it; M-] and M-[ skip it."
         (should-not (agent-workspace--app-open app))
         (should (string-prefix-p "▾ ≡  activity · all" (agent-workspace-test-activity-pane--header feed)))
         (should (= (window-body-height (get-buffer-window compose)) 1))
+        ;; E there: the events waiting.
+        (with-current-buffer feed
+          (should (eq (key-binding (kbd "E")) #'agent-workspace-inbox-view)))
         ;; TAB there: folded, the cursor on its bar.
         (agent-workspace-test-activity-pane--on feed "TAB")
         (should (equal (agent-workspace-test-activity-pane--stage)
                        (list " *bar · ada · open*" " *bar · ken · open*" bar "*stage · open*")))
         (should (eq (window-buffer) (get-buffer bar)))
+        ;; A key that acts on an agent: it isn't one.
+        (should (string-match-p "Activity panel isn.t an agent"
+                                (cadr (should-error (agent-workspace-test-activity-pane--on bar "i")
+                                                    :type 'user-error))))
         ;; TAB on its bar: open; an agent selected, folded; a click: open.
         (agent-workspace-test-activity-pane--on bar "TAB")
         (should (eq (window-buffer) (get-buffer feed)))
@@ -228,15 +237,7 @@ j on it the first agent, k on the first agent it; M-] and M-[ skip it."
         (should (eq (window-buffer) (agent-workspace-agent-buffer ada)))
         (agent-workspace-select ken)
         (agent-workspace-test-activity-pane--on " *bar · ada · open*" "k")
-        (should (eq (window-buffer) (get-buffer feed)))
-        ;; M-] and M-[: agents only.
-        (agent-workspace-select ken t)
-        (call-interactively (cl-letf (((symbol-function 'display-graphic-p) #'always))
-                              (key-binding (kbd "M-]"))))
-        (should (eq (window-buffer) (agent-workspace-agent-buffer ada)))
-        (call-interactively (cl-letf (((symbol-function 'display-graphic-p) #'always))
-                              (key-binding (kbd "M-["))))
-        (should (eq (window-buffer) (agent-workspace-agent-buffer ken)))))))
+        (should (eq (window-buffer) (get-buffer feed)))))))
 
 (ert-deftest agent-workspace-room-pane/its-feed-killed-folds-it ()
   "Its feed killed (C-x k, any `kill-buffer'): folded as TAB folds it,
@@ -262,7 +263,7 @@ the cursor on its bar; RET there opens it again, its entries read back."
   "V in its feed or on its bar: full size, the stage's whole place, the
 agents' bars too, the cursor in its feed; V again, the stage, the panel
 open there; 1, the stage too.  An agent's pane opened from its feed (RET
-on an answer): the stage again."
+on an answer): the stage again, the panel folded."
   (agent-workspace-test-activity-pane "full"
     (pcase-let ((`(,_ada ,ken) (agent-workspace-test-activity-pane--crew '("ada" "builder") '("ken" "builder"))))
       (let ((app (agent-workspace-open t))
@@ -292,14 +293,15 @@ on an answer): the stage again."
           (agent-workspace-room-open))
         (should (eq (agent-workspace--app-view app) 'stage))
         (should (eq (agent-workspace--app-open app) ken))
-        (should (eq (window-buffer) (agent-workspace-agent-buffer ken)))))))
+        (should (eq (window-buffer) (agent-workspace-agent-buffer ken)))
+        (should-not (agent-workspace--activity-pane-open-p app))))))
 
 ;; ====== WRITING ======
 
 (ert-deftest agent-workspace-room-pane/writing-there ()
   "# on an agent's bar: the panel opened, the cursor in its compose line,
-#NAME in it, the agent selected without the panel folding; #ken typed
-there selects ken, and a message sent to him, the panel stays open.  #
+#NAME in it, the agent selected without the panel folding; #ada typed
+there selects ada, and a message sent to her, the panel stays open.  #
 on the panel's bar: its compose line.  In a frame too low for it on the
 stage: full size."
   (agent-workspace-test-activity-pane "write"
@@ -335,61 +337,6 @@ stage: full size."
           (agent-workspace-room-compose))
         (should (eq (agent-workspace--app-view app) 'activity))
         (should (eq (window-buffer) (get-buffer compose)))))))
-
-;; ====== ITS KEYS ======
-
-(ert-deftest agent-workspace-room-pane/the-agent-keys-say-it-isn-t-one ()
-  "On its bar, the keys that act on an agent say it isn't one, and do
-nothing."
-  (agent-workspace-test-activity-pane "agent-keys"
-    (pcase-let ((`(,ada) (agent-workspace-test-activity-pane--crew '("ada" "builder"))))
-      (agent-workspace-open t)
-      (with-current-buffer " *bar · activity · agent-keys*"
-        (dolist (key '("i" "K" "r" "Z" "X" "e" "d" "M" "I" "L" "v"))
-          (let ((command (key-binding (kbd key))))
-            (should command)
-            (should (string-match-p "isn.t an agent"
-                                    (cadr (should-error (call-interactively command) :type 'user-error)))))))
-      (should (eq (agent-workspace-agent-state ada) 'desk)))))
-
-(ert-deftest agent-workspace-room-pane/r-and-2-gone ()
-  "R (the room under the stage) and 2 (the room alone) are gone: unbound
-in the app, in the panel's feed too; their commands and options with
-them.  The panel's keys in its feed: V, F, #, E."
-  (should-not (fboundp 'agent-workspace-room-toggle))
-  (should-not (fboundp 'agent-workspace-view-room))
-  (should-not (boundp 'agent-workspace-room-shown))
-  (should-not (boundp 'agent-workspace-room-height))
-  (agent-workspace-test-activity-pane "keys"
-    (agent-workspace-test-activity-pane--crew '("ada" "builder"))
-    (agent-workspace-open t)
-    (dolist (buffer (list (agent-workspace--issues-buffer project) " *bar · activity · keys*"
-                          (agent-workspace--room-buffer project)))
-      ;; None of ours: undefined, or Emacs's own (a digit argument).
-      (with-current-buffer buffer
-        (dolist (key '("R" "2"))
-          (should-not (string-prefix-p "agent-workspace"
-                                       (symbol-name (or (key-binding (kbd key)) 'undefined)))))))
-    (with-current-buffer (agent-workspace--room-buffer project)
-      (should (eq (key-binding (kbd "V")) #'agent-workspace-activity-pane-full))
-      (should (eq (key-binding (kbd "F")) #'agent-workspace-room-filter))
-      (should (eq (key-binding (kbd "#")) #'agent-workspace-room-compose))
-      (should (eq (key-binding (kbd "E")) #'agent-workspace-inbox-view)))))
-
-(ert-deftest agent-workspace-room-pane/the-events-in-its-feed-s-place ()
-  "E: the events waiting in its feed's place, the panel opened; q gives
-the feed back."
-  (agent-workspace-test-activity-pane "events"
-    (agent-workspace-test-activity-pane--crew '("ada" "builder"))
-    (let ((app (agent-workspace-open t)))
-      (with-current-buffer (agent-workspace--issues-buffer project)
-        (agent-workspace-inbox-view))
-      (should (agent-workspace--activity-pane-open-p app))
-      (should (eq (window-buffer) (agent-workspace--inbox-view-buffer project)))
-      (should-not (get-buffer-window (agent-workspace--room-buffer project)))
-      (with-current-buffer (window-buffer)
-        (agent-workspace-inbox-view-quit))
-      (should (eq (window-buffer) (agent-workspace--room-buffer project))))))
 
 (provide 'agent-workspace-room-pane-tests)
 

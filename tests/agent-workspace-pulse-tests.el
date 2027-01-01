@@ -924,13 +924,6 @@ an agent's), a blank, then pulse."
   "Its bar after every agent's, the hint below it when every pane is
 folded; more agents than fit, those past the rows left out, the pulse
 last, in view.  agent-workspace-pulse nil: no pulse."
-  (let ((agents (mapcar (lambda (name) (agent-workspace-test-pulse--agent name "builder" 'desk))
-                        '("a" "b" "c" "d"))))
-    (cl-letf (((symbol-function 'agent-workspace--pulse-on-p) #'always))
-      (should (equal (agent-workspace--stack-entries agents 3) (list (nth 0 agents) (nth 1 agents) :pulse)))
-      (should (equal (agent-workspace--stack-entries agents 9) (append agents '(:pulse)))))
-    (cl-letf (((symbol-function 'agent-workspace--pulse-on-p) #'ignore))
-      (should (equal (agent-workspace--stack-entries agents 3) agents))))
   (agent-workspace-test-pulse "stage"
     (pcase-let ((`(,ada ,ken) (agent-workspace-test-pulse--crew '("ada" "builder") '("ken" "builder"))))
       (let ((app (agent-workspace-open t)))
